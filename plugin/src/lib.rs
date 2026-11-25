@@ -165,7 +165,7 @@ fn set_input_mode(mode: i32) {
 
 /// The game's road-wheel angle measured ≈ cmd^1.65 (task 4, override A/B), so direct mode
 /// sends wheel^(1/1.65) to make the response roughly linear. Exploratory; 1.0 turns it off.
-const STEER_CURVE_EXP: f32 = 1.65;
+const STEER_CURVE_EXP: f32 = 1.0;
 
 /// Direct-mode steering: ±`STEER_RANGE` of wheel, inverse of the game's curve, no deadzone
 /// compensation (there's no stick for the game to apply one to).

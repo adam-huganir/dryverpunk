@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- **Result** Task 4, recorded `steering.yaml` drive (curve on): about 3× the road-wheel angle at 15–25 m/s compared with before, no extra cut above 25 m/s, and wheel → yaw in 138 ms. Small inputs at speed are noisy. Deployed `STEER_CURVE_EXP` = 1.0 (linear) for the comparison drive. The CSV's text `drive model` column was dropped (the CSV keeps numbers only), so it's now `max wheel turn deg`.
+
+- **Result** Task 4, first drive with `steering.yaml`: "VERY twitchy (in the best way)" (user). The steering now responds directly. The inverse curve may now over-boost small inputs; to be checked with a recording.
+
 - **Update** Steering pass-through values moved to `tweaks/cyber-dryver/steering.yaml` (TweakXL, Caliburn only). Removed the CET steering override, which never applied. Every earlier "override on" drive was effectively override off. CSV rows now carry a `drive model` column.
 
 - **Result** Task 4, TweakXL test: setting the Caliburn's `maxWheelTurnDeg` to 10° from a TweakXL `.yaml` took effect (value read back, handling drastically different). Drive-model changes go through TweakXL at game start, not the CET runtime override.

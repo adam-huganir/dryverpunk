@@ -250,6 +250,7 @@ local function readDriveModel(vehicle)
     state.driveModel = {}
     local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
     state.driveModelId = model
+    state.maxWheelTurnDeg = model and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".maxWheelTurnDeg")) end)
     if model == nil then
         table.insert(state.driveModel, "vehDriveModelData not found")
         return
@@ -299,7 +300,8 @@ function Telemetry.update(dt)
     end
     readDriveModel(vehicle)
     -- Steering values come from TweakXL at game start (tweaks/cyber-dryver/steering.yaml).
-    put("drive model", state.driveModelName)
+    -- The CSV keeps numbers only, so the car is identified by its full lock.
+    put("max wheel turn deg", state.maxWheelTurnDeg, "deg")
     put("input mode", try(function() return Game.CyberDryver_InputMode() end))
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))

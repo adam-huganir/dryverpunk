@@ -94,6 +94,19 @@ Next:
   - **TweakXL result: works.** After a restart, the explorer read `maxWheelTurnDeg` 10 and the car's behavior was drastically different, as expected (user, 2026-11-25). Drive-model changes must go through TweakXL at game start; the CET runtime override is a dead end.
 
 **`tweaks/cyber-dryver/steering.yaml`** (2026-11-25, replaces the test file and the CET toggle). On `Vehicle.v_sport1_rayfield_caliburn_inline0`: input change speeds 100 (from 1 / 0.1), `wheelTurnMaxAdd/SubPerSecond` 2000 (from 100 / 130), `turnUpdateMid/MaxSpeedTurnMul` 1.0 (from 0.41 / 0.16). `maxWheelTurnDeg` stays 45, and `TurnChangeMul` is already above 1. Other cars are unchanged. The telemetry window's **Drive model steering** section shows the applied values, and the CSV's `drive model` column names the record.
+
+- **First drive with `steering.yaml`** (2026-11-25, not recorded): the user's verdict was "VERY twitchy (in the best way)". The inverse curve (wheel^(1/1.65)) was still on and boosts small inputs, so part of the twitchiness may be the curve, which was fitted before the settings applied. Next: record a drive, then compare `STEER_CURVE_EXP` 1.65 against 1.0.
+- **Recorded drive with `steering.yaml`, curve on** (`telemetry-20261125-123650.csv`, 44 s, Caliburn, up to about 40 m/s, 80 fps). Wheel → yaw peaks at 138 ms (r 0.94). Hardly any steady-hold samples, so this uses a regression of `road wheel est` (138 ms later) on the injected steering angle. The gain is per degree of injected command, against the earlier car (yaw-based estimate, so it includes understeer):
+
+  | Speed (m/s) | Caliburn + yaml, \|wheel\| ≤ 0.5 | Earlier car, no yaml (`-120531`) |
+  | --- | --- | --- |
+  | 4–9 | 0.55 (r 0.91) | 0.31 |
+  | 9–15 | 0.33 (r 0.93) | 0.22 |
+  | 15–25 | 0.20 (r 0.75) | 0.08 |
+  | 25–45 | 0.21 (r 0.86) | – |
+
+  In degrees, that's about 3× the road-wheel angle at 15–25 m/s (45° lock against 34.85°), and the gain no longer drops above 25 m/s. It still falls from low to mid speed, probably the car's own understeer. With \|wheel\| ≤ 0.2 the fit is weaker (r 0.48–0.80): small inputs at speed are noisy, which fits "twitchy". The curve's slope near center is unbounded (wheel^0.61), so it's the prime suspect.
+- **Curve off for the next drive:** `STEER_CURVE_EXP` = 1.0 (linear) is deployed for comparison.
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.
 - The CSV gets a `steering override` column, so A/B drives are labeled.
