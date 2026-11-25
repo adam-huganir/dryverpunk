@@ -51,10 +51,10 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 **Pass** (2026-11-25). XInput isn't linear: the game applies a 0.24 stick deadzone and its drive model smooths and speed-limits steering. The input design is:
 
 - **Option B, direct injection** (`plugin/src/vehicle_input.rs`): TurnX, throttle and brake are written into the vehicle each tick, with no deadzone and within a frame.
-- **`tweaks/cyber-dryver/steering.yaml`** (TweakXL, applied at game start) removes the drive model's input smoothing, wheel slew limit and speed-dependent lock. CET runtime changes to these settings never applied.
+- **Drive-model steering pass-through for every car**, set from CET `onInit` (`cet/cyber-dryver/startup_tweaks.lua`): input change speeds 100, wheel slew 2000°/s, speed-lock multipliers 1.0. It removes the drive model's input smoothing, slew limit and speed-dependent lock. The game reads these flats when a car spawns, so they're written before any save loads. A TweakXL `steering.yaml` did the same for the Caliburn during testing. `TweakDB:SetFlat` must not be called inside `pcall`: there it fails with "expected userdata, received nil", which is why the earlier CET runtime override never wrote anything.
 - **Wheel mapping:** ±270° of wheel to full lock, with a mild curve (wheel^(1/1.4)). The car's turning follows the wheel in about 64 ms. The user's verdict: "a little better", with more tuning possible.
 
-Left for Phase 1: steering range, curve and per-car values as config; `steering.yaml` for cars other than the Caliburn; gating for scenes with locked driving and autodrive (untested).
+Left for Phase 1: steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
 
 Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
 
@@ -141,6 +141,7 @@ Next:
   | `-131941` | After a save reload and respawn | 10 | **8.0°** |
 
 - **Runtime write test** (2026-11-25, telemetry window **Runtime lock test** button: a direct `SetFlat` plus `TweakDB:Update` from `onUpdate`, outside `pcall`; the startup changes were empty in this session, confirmed in `scripting.log`). It doesn't apply live, and not on re-entering the car. It does apply after a save reload and a respawn.
+- **Moved to startup** (2026-11-25): `steering.yaml` and the runtime test button are removed. `startup_tweaks.lua` applies the pass-through values to every car's drive model at `onInit`, and TweakXL is no longer needed.
 - **So drive-model flats are read when a vehicle spawns.** A runtime write applies to cars spawned afterwards. Changing steering while driving would need writes to the spawned car's own physics data in memory (offsets unknown). Startup writes from `onInit` cover every car from the first spawn.
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.

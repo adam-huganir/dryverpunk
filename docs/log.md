@@ -2,6 +2,8 @@
 
 ## 2026-11-25
 
+- **Update** Steering pass-through now applies to every car from CET `onInit` (`startup_tweaks.lua`). Removed `tweaks/cyber-dryver/steering.yaml`, the TweakXL deploy step and the runtime lock test button. TweakXL is no longer a dependency.
+
 - **Result** Task 4, runtime write: a direct `SetFlat` on the current car's drive model doesn't apply live or on re-entering the car (full lock stayed about 31°). It does apply after a save reload and a respawn (8°). Drive-model flats are read at vehicle spawn.
 
 - **Result** Task 4: CET `onInit` drive-model changes work for every car (`maxWheelTurnDeg` 10 on 81 drive models, much wider turning radius in game). `TweakDB:SetFlat` fails inside `pcall` ("expected userdata, received nil"), so the earlier CET runtime override never wrote anything, and its "runtime changes don't apply" conclusion is void.

@@ -43,11 +43,11 @@ Hardware details: [G923](hardware/g923.md).
 
 # Roadmap
 
-Phase 0 is a set of [tasks](tasks/index.md). [Task 4](tasks/04-xinput-steering-linearity.md) decided the input design: Option B, direct injection, plus TweakXL drive-model changes. After that, the phases run in order, and each ends with a "done when" check that can be tested in the game.
+Phase 0 is a set of [tasks](tasks/index.md). [Task 4](tasks/04-xinput-steering-linearity.md) decided the input design: Option B, direct injection, plus drive-model steering changes set at CET startup. After that, the phases run in order, and each ends with a "done when" check that can be tested in the game.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
-| 1. Input MVP (flat screen) | The wheel steers; separate throttle and brake axes; per-axis deadzone, curve and invert in TOML. Uses Option B (direct injection) and `steering.yaml`, per task 4. | A lap around a fixed route steers and brakes predictably, with no stick emulation artifacts. |
+| 1. Input MVP (flat screen) | The wheel steers; separate throttle and brake axes; per-axis deadzone, curve and invert in TOML. Uses Option B (direct injection) and the startup drive-model changes (`startup_tweaks.lua`), per task 4. | A lap around a fixed route steers and brakes predictably, with no stick emulation artifacts. |
 | 2. FFB v1 | Per-tick telemetry, the [FFB model](ffb/model-v1.md), the [safety system](ffb/safety.md), hot-reloaded tuning. | The wheel self-centers with speed, goes light when the front tires slide, jolts on impact, and goes to zero force in menus, on pause and on alt-tab. |
 | 3. Texture layer | Capture `XInputSetState` rumble and mix it in as periodic effects; map collision vs road vs weapon if [task 6](tasks/06-rumble-source.md) found the event names. | Rumble adds feel without hiding the constant force. |
 | 4. VR integration | Turn off the VR Port's hand-grab steering while the wheel is active; turn the in-game wheel to match the physical angle using [task 7](tasks/07-ingame-wheel-lock-to-lock.md). | In the headset, hands on the real wheel line up with V's hands on the in-game wheel. |

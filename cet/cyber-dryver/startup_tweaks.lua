@@ -1,14 +1,24 @@
 -- Drive-model changes applied from CET's onInit, before any save or car is loaded (task 4).
 --
--- Changing these flats while a car is spawned had no effect, but the same change from
--- TweakXL at game start did. This checks whether onInit is early enough. If it is,
--- steering values can be computed per car here instead of a static TweakXL .yaml.
+-- The game reads drive-model flats when a vehicle spawns, so writing them here covers
+-- every car from its first spawn. (A write while playing only affects cars spawned later.)
+-- Values can be computed per car from its original. Replaces the old TweakXL steering.yaml.
 
 local StartupTweaks = {}
 
 -- flat -> function(original) returning the new value, applied to every vehicle's drive model.
+-- Steering pass-through for the wheel: the plugin's direct input already shapes steering,
+-- so the drive model shouldn't smooth or speed-limit it again.
 local CHANGES = {
-    -- (empty while the runtime lock test runs; the onInit 10 deg test worked, task 4)
+    -- input rate limiting (Caliburn: 1 / 0.1 per second): effectively instant
+    turnUpdateInputFastChangeSpeed = function() return 100.0 end,
+    turnUpdateInputSlowChangeSpeed = function() return 100.0 end,
+    -- road-wheel slew rate (Caliburn: 100 / 130 deg/s): effectively instant
+    wheelTurnMaxAddPerSecond = function() return 2000.0 end,
+    wheelTurnMaxSubPerSecond = function() return 2000.0 end,
+    -- speed-dependent lock (Caliburn: 0.41 above 25 m/s, 0.16 above 45 m/s): none
+    turnUpdateMidSpeedTurnMul = function() return 1.0 end,
+    turnUpdateMaxSpeedTurnMul = function() return 1.0 end,
 }
 
 StartupTweaks.summary = "startup tweaks: not run"

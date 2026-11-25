@@ -30,7 +30,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | --- | --- | --- |
 | [RED4ext](https://github.com/wopss/RED4ext) (WopsS) | MIT | Loads the plugin; provides hooking and the address library |
 | [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks) | GPL-3.0 | Runs our Lua mod (`cet/cyber-dryver/`). The mod calls CET's API; no CET code is copied. |
-| [TweakXL](https://github.com/psiberx/cp2077-tweak-xl) (psiberx) | MIT | Applies our `tweaks/cyber-dryver/*.yaml` TweakDB changes at game start ([task 4](../tasks/04-xinput-steering-linearity.md)) |
+| [TweakXL](https://github.com/psiberx/cp2077-tweak-xl) (psiberx) | MIT | Used on 2026-11-25 only, for task 4's drive-model tests (`.yaml` at game start). Not a dependency now: `cet/cyber-dryver/startup_tweaks.lua` sets the flats instead. |
 | [Codeware](https://github.com/psiberx/cp2077-codeware) (psiberx) | MIT | `Reflection` API used by the telemetry explorer's blackboard listing and class dump |
 | [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port) (dariulone) | MIT | VR target (Phase 4); not integrated yet |
 

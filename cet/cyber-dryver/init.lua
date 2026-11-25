@@ -42,7 +42,7 @@ local function pollPluginKeys()
     seenRecordPresses, seenDumpPresses = record, dump
 end
 
--- Before any save loads: drive-model changes (task 4; runtime changes don't apply).
+-- Before any save loads: drive-model steering for every car (task 4; flats are read at spawn).
 registerForEvent("onInit", function()
     StartupTweaks.apply() -- not in pcall: SetFlat failed inside pcall (startup_tweaks.lua)
 end)
@@ -58,7 +58,6 @@ registerForEvent("onUpdate", function(deltaTime)
     local updated, err = pcall(Telemetry.update, deltaTime)
     telemetryError = (not updated) and tostring(err) or nil
     pcall(pollPluginKeys)
-    Telemetry.applyPending() -- not in pcall: TweakDB:SetFlat fails inside pcall
 end)
 
 registerForEvent("onDraw", function()
