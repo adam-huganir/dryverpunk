@@ -32,7 +32,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** writes every numeric field once per tick to `telemetry-<time>.csv`.
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`CyberDryver_RecordPresses()`, `CyberDryver_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. Optional CET bindings for both actions exist too.
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/`.
 
@@ -59,15 +59,25 @@ First recording, 2026-11-24: 25 s (1,110 ticks), keyboard driving, gears R/N/1�
 | Flags | `IsPlayerDriver()`, `IsEngineTurnedOn()` | bool | | `IsOnPavement()` read false the whole time |
 | Steering angle, angular velocity, tire and wheel data | — | | — | No script getter. `GetAngularVelocity()` doesn't exist. |
 
-The method dump (Codeware reflection, `vehicleCarBaseObject` → `vehicleWheeledBaseObject` → `vehicleBaseObject`) found more candidates. They're added to the explorer and still need a recording:
+Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s and 5th gear, several collisions, a jump. CET `onUpdate` median 19.6 ms. Fields found by the method dump (Codeware reflection on `vehicleCarBaseObject` → `vehicleWheeledBaseObject` → `vehicleBaseObject`, plus `VehicleComponent`):
 
-- `GetCollisionForce()` (collision vector), `GetTotalMass()`
-- `IsInAir()`, `IsFlippedOver()`, `IsLeaningOnOneWheel()`, `AreFrontWheelsCentered()`
-- `IsSkidding(1 param)`: the earlier call passed no argument and failed
-- properties `acceleration`, `deceleration` and `burnout`, which might be throttle and brake input; and `isReversing`, `isOnGround`, `bumpedRecently`, `bumpTimestamp`, `hitTimestamp`
-- `GetVehicleComponent()`, whose class the next dump covers
+| Field | Source | Values | What it tracks |
+| --- | --- | --- | --- |
+| Throttle input | property `acceleration` | 0/1 with the keyboard | Throttle key. Mean `a_long` is +0.83 g when 1, and -0.06 g when 0. The wheel run should show whether it's analog. |
+| Brake input | property `deceleration` | 0/1 with the keyboard | Brake/reverse key. Mean `a_long` is -0.69 g when 1, and it also reads 1 while reversing. |
+| Reversing | property `isReversing` | 0/1 | Set in gears 0 and -1, and briefly in 1 |
+| Burnout | property `burnout` | 0/1 | A standing launch |
+| Airborne | `IsInAir()`, property `isOnGround` | bool | Exact complements of each other. Airborne 7.5% of this drive. Useful to drop aligning torque in the air. |
+| Steering active | `AreFrontWheelsCentered()` | bool | False while steering: mean \|yaw rate\| is 60 deg/s off-center and 23 deg/s centered. On/off only, not an angle. |
+| Wheel slip | `IsSkidding(wheelSlipThreshold: Float)` | bool | The game computes wheel slip internally. Threshold 0.5 was true 71% of the time, at standstill too, so the scale is unknown. The explorer now sweeps 0.02–5.0 each tick and records the highest threshold exceeded as `wheel slip >=`. |
+| Collision | `GetCollisionForce()` | Vector4, world | Nonzero on about 3% of ticks, during impacts. Its size follows the per-tick \|Δv\| (3.2 vs 3.3, 5.7 vs 5.6, 8.9 vs 20.7), and its direction gives the hit side in the vehicle frame. A few \|Δv\| spikes with almost no force (a landing at 47 m/s) are probably ground hits, not collisions. |
+| Hit time | property `hitTimestamp` | game seconds | Changes once per hit event, so it can trigger a single jolt |
+| Mass | `GetTotalMass()` | 1750 kg | Constant for this car |
+| Not useful | `IsFlippedOver()`, `IsLeaningOnOneWheel()`, `bumpedRecently`, `bumpTimestamp` | | Stayed 0 |
+
+`VehicleComponent` → `GetVehicleController()` returns a `vehicleController`, which the next dump covers. `VehicleComponent` also has `SetSteeringLimitAnimFeature(limit: Int32)` and an input `OnAction` listener, which are leads for task 4.
 
 Notes:
 
-- The first CSV's `wheel steer` column read 0, not empty, although the DLL running then didn't export `CyberDryver_Steer` yet. Recheck it with the current DLL.
+- `wheel steer` works with the current DLL: it read a steady -0.002 with the wheel connected and untouched (second recording).
 - Codeware reflection works from CET: the `VehicleDef` blackboard listing and the class dump both ran.

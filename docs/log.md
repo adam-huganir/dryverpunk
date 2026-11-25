@@ -2,6 +2,10 @@
 
 ## 2026-11-24
 
+- **Update** F6 starts and stops the telemetry CSV, and F7 dumps the vehicle methods. The plugin reads the keys and exposes press counters for the CET mod.
+
+- **Result** Task 5, second recording: the vehicle properties `acceleration`/`deceleration` are the throttle and brake inputs (0/1 on the keyboard). `IsInAir`, `AreFrontWheelsCentered`, `GetCollisionForce` and `hitTimestamp` are usable. `IsSkidding` takes a wheel-slip threshold, so the explorer now sweeps it as a coarse wheel slip. The dump also covers `vehicleController`.
+
 - **Update** Corrected the task 5 gear encoding: `GearValue` 0 is reverse and -1 is neutral, not the other way round.
 
 - **Result** Task 5, first recording: speed, RPM, gear and velocity read every tick, and yaw rate, lateral velocity, slip and g can be derived. There is no script getter for steering angle, angular velocity or tire data. Added candidates from the method dump to the explorer.

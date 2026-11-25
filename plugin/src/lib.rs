@@ -11,7 +11,7 @@
 //! released when `Running` exits or the plugin unloads.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use cyber_dryver_core::wheel::{AXIS_MAX, State, Wheel};
@@ -22,7 +22,7 @@ use red4ext_rs::{
 };
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F7, VK_F10, VK_F11};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
     IsWindowVisible,
@@ -45,6 +45,8 @@ impl Plugin for CyberDryver {
         exports![
             GlobalExport(global!(c"CyberDryver_Status", status)),
             GlobalExport(global!(c"CyberDryver_Steer", steer)),
+            GlobalExport(global!(c"CyberDryver_RecordPresses", record_presses)),
+            GlobalExport(global!(c"CyberDryver_DumpPresses", dump_presses)),
         ]
     }
 
@@ -90,6 +92,22 @@ fn set_steer(value: f32) {
 }
 
 /// `CyberDryver_Steer() -> Float`, called from the CET telemetry window.
+/// F6 / F7 presses (with the game focused) since load. The CET telemetry window polls
+/// these counters and toggles CSV recording / dumps the vehicle methods when they grow.
+/// CET can't give its own hotkeys default keys, so the plugin reads the keys instead.
+static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
+static DUMP_PRESSES: AtomicI32 = AtomicI32::new(0);
+
+/// `CyberDryver_RecordPresses() -> Int32`: F6 presses so far.
+fn record_presses() -> i32 {
+    RECORD_PRESSES.load(Ordering::Relaxed)
+}
+
+/// `CyberDryver_DumpPresses() -> Int32`: F7 presses so far.
+fn dump_presses() -> i32 {
+    DUMP_PRESSES.load(Ordering::Relaxed)
+}
+
 fn steer() -> f32 {
     f32::from_bits(STEER.load(Ordering::Relaxed))
 }
@@ -104,6 +122,8 @@ struct Probe {
     ticks_since_report: u32,
     last_report: Instant,
     rate: f32,
+    f6_down: bool,
+    f7_down: bool,
 }
 
 // SAFETY: the state callbacks run on the game's main thread; `on_unload` only drops the
@@ -170,6 +190,8 @@ impl Probe {
             ticks_since_report: 0,
             last_report: Instant::now(),
             rate: 0.0,
+            f6_down: false,
+            f7_down: false,
         }
     }
 
@@ -208,6 +230,15 @@ impl Probe {
         }
 
         let focused = self.window.is_some_and(|w| unsafe { GetForegroundWindow() } == w);
+        // Count F6 / F7 presses (rising edges) for the CET telemetry window.
+        let (f6, f7) = (focused && down(VK_F6), focused && down(VK_F7));
+        if f6 && !self.f6_down {
+            RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
+        }
+        if f7 && !self.f7_down {
+            DUMP_PRESSES.fetch_add(1, Ordering::Relaxed);
+        }
+        (self.f6_down, self.f7_down) = (f6, f7);
         let force = match (focused, down(VK_F10), down(VK_F11)) {
             (true, true, false) => -TEST_FORCE,
             (true, false, true) => TEST_FORCE,

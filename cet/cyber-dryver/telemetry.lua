@@ -13,7 +13,9 @@ local Telemetry = {}
 
 local HISTORY = 300 -- samples kept per numeric field for the plots
 local GRAVITY = 9.81
-local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer" }
+-- IsSkidding thresholds swept each tick, ascending.
+local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
+local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "wheel slip >=", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer" }
 
 local atan2 = math.atan2 or math.atan
 
@@ -164,6 +166,11 @@ local function dumpMethods(vehicle)
     if component then
         file:write("## VehicleComponent\n")
         classes = classes + dumpClass(file, try(function() return Reflection.GetClass(component:GetClassName()) end))
+        local controller = try(function() return component:GetVehicleController() end)
+        if controller then
+            file:write("## vehicleController\n")
+            classes = classes + dumpClass(file, try(function() return Reflection.GetClass(controller:GetClassName()) end))
+        end
     end
     file:close()
     state.message = string.format("wrote vehicle-methods.txt (%d classes)", classes)
@@ -230,7 +237,13 @@ function Telemetry.update(dt)
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))
     put("IsEngineTurnedOn", try(function() return vehicle:IsEngineTurnedOn() end))
-    put("IsSkidding(0.5)", try(function() return vehicle:IsSkidding(0.5) end))
+    -- IsSkidding(wheelSlipThreshold: Float): true when some wheel's slip is over the
+    -- threshold. Sweeping thresholds gives the highest one exceeded, a coarse wheel slip.
+    local slip = 0
+    for _, threshold in ipairs(SLIP_THRESHOLDS) do
+        if try(function() return vehicle:IsSkidding(threshold) end) then slip = threshold else break end
+    end
+    put("wheel slip >=", slip)
     put("IsInAir", try(function() return vehicle:IsInAir() end))
     put("IsFlippedOver", try(function() return vehicle:IsFlippedOver() end))
     put("IsLeaningOnOneWheel", try(function() return vehicle:IsLeaningOnOneWheel() end))
@@ -300,6 +313,28 @@ function Telemetry.toggle()
     state.visible = not state.visible
 end
 
+local function mountedVehicle()
+    local player = Game.GetPlayer()
+    return player and try(function() return Game.GetMountedVehicle(player) end)
+end
+
+-- Start or stop CSV recording (Record CSV button, F6).
+function Telemetry.toggleCsv()
+    if state.csv then
+        stopCsv()
+    elseif state.inVehicle then
+        startCsv()
+    else
+        state.message = "get in a vehicle to record"
+    end
+end
+
+-- Write vehicle-methods.txt (Dump vehicle methods button, F7).
+function Telemetry.dump()
+    local vehicle = mountedVehicle()
+    if vehicle then dumpMethods(vehicle) else state.message = "get in a vehicle to dump its methods" end
+end
+
 function Telemetry.draw()
     if not state.visible then return end
     if ImGui.Begin("cyber-dryver telemetry") then
@@ -307,15 +342,9 @@ function Telemetry.draw()
             ImGui.Text("Not in a vehicle. Get in and drive.")
         else
             ImGui.Text(state.name)
-            if ImGui.Button(state.csv and "Stop CSV" or "Record CSV") then
-                if state.csv then stopCsv() else startCsv() end
-            end
+            if ImGui.Button(state.csv and "Stop CSV (F6)" or "Record CSV (F6)") then Telemetry.toggleCsv() end
             ImGui.SameLine()
-            if ImGui.Button("Dump vehicle methods") then
-                local player = Game.GetPlayer()
-                local vehicle = player and try(function() return Game.GetMountedVehicle(player) end)
-                if vehicle then dumpMethods(vehicle) end
-            end
+            if ImGui.Button("Dump vehicle methods (F7)") then Telemetry.dump() end
             ImGui.SameLine()
             state.showBlackboard = ImGui.Checkbox("All blackboard entries", state.showBlackboard)
             if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
