@@ -4,7 +4,7 @@ title: "Task 4: XInput steering linearity"
 description: Is XInput steering linear, or does the game smooth and limit it?
 tags: [task, input, steering, xinput]
 status: draft
-task_result: pending
+task_result: partial
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24
@@ -48,7 +48,9 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 # Result
 
-Partial. Option A works: the hook attached, and the game received the injected steering and analog pedals. But steering through it isn't linear or immediate. Two causes were on our side and are now fixed: the game's stick deadzone and the full-range mapping. The game-side smoothing and speed limit still need the TweakDB experiment.
+Partial. **Option B (direct injection) is chosen:** the input reaches the game within a frame with no deadzone (three-mode drive below). Still open: the drive model's smoothing and speed-dependent lock reduce the road-wheel angle at speed. The next step is direct mode with the steering override.
+
+Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
 
 # Findings
 
@@ -83,8 +85,8 @@ Next:
 **Steering override toggle** (telemetry window, `STEERING_OVERRIDES` in `cet/cyber-dryver/telemetry.lua`, added 2026-11-24):
 
 - The button changes the current car's `vehDriveModelData` flats with CET `TweakDB:SetFlat`, then calls `TweakDB:Update` on the record:
-  - `turnUpdateInputFast/SlowChangeSpeed` and `wheelTurnMaxAdd/SubPerSecond` × 10
-  - `turnUpdateMid/MaxSpeedTurnMul` and `turnUpdateMid/MaxSpeedTurnChangeMul` raised to at least 1.0
+  - first version (used in the A/B drives below): `turnUpdateInputFast/SlowChangeSpeed` and `wheelTurnMaxAdd/SubPerSecond` × 10, and `turnUpdateMid/MaxSpeedTurnMul` and `TurnChangeMul` raised to at least 1.0
+  - current version (after the three-mode drive): input change speeds 100, `wheelTurnMaxAdd/SubPerSecond` 2000, `turnUpdateMid/MaxSpeedTurnMul` 1.0, `TurnChangeMul` at least 1.0
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.
 - The CSV gets a `steering override` column, so A/B drives are labeled.
@@ -107,5 +109,35 @@ Next:
 
 Writing TurnX directly skips the XInput stick, its deadzone and the game's input-action mapping. Whether the drive model's `turnUpdate*` smoothing applies before or after TurnX is unknown. If after, the steering override is still needed.
 
-- Decision (A or B): A so far. B only if the TweakDB overrides can't remove the smoothing.
-- Steering input field / call site (if B):
+**Option B implementation** (`plugin/src/vehicle_input.rs`, 2026-11-24). Exploratory and pinned to game 2.5:
+
+- **Hook:** `addr_hashes::resolve(501486464)` → detour `UpdateVehicleCameraInput`. After the original runs, the detour rewrites TurnX `0x278`, Accelerate `0x264`, Decelerate `0x268` and the forward axis `0x270`. The forward axis is adjusted by the pedal deltas, as Immersive Driving does, and clamped to -1..1. Handbrake and lean are left to the game.
+- **Player vehicle only:** each tick, on the game thread, `GetPlayerObject;GameInstance` → `GetMountedVehicle;GameObject` → `IsPlayerDriver` (signatures from NativeDB `globals.json`) gives the vehicle pointer. The detour writes only when its argument is that pointer.
+- **Offset sanity check:** the game's own values at the four offsets must be in range and either exactly 0 or a normal float. A tick that fails is skipped and counted as `invalid`.
+- **Focus gate:** direct values are published only while the game window has focus. The writes bypass the game's input contexts, so an alt-tabbed pedal press must not move the car.
+- **Mixing:**
+  - Steering is the wheel, linear over ±270° (`STEER_RANGE`), with no deadzone compensation. Within 0.002 of center, the game's own TurnX (keyboard) passes through.
+  - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
+- **Modes:** `CyberDryver_InputMode()` / `CyberDryver_SetInputMode(i32)`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; switch with the telemetry window's **Input** button. The CSV has an `input mode` column.
+- **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.
+- **Known risks** (accepted while exploring; from the code review):
+  - RED4ext terminates the game if the hash is missing, so on another game build the plugin closes the game at load.
+  - On another build, fields that moved but read as 0 still pass the sanity check.
+  - Scenes with locked driving, and autodrive, aren't gated. The pedals could move the car there; untested.
+  - The fields are rewritten by the game every tick: in the direct recording the throttle was exactly 0 on 49% of ticks and the brake on 93%, so the `max()` mixing doesn't latch.
+
+**Three-mode drive**, 2026-11-24 22:34–22:36. Override off in all three. `telemetry-20261124-223453.csv` direct, `-223538` off (unintended, a useful control), `-223620` XInput:
+
+| Metric | XInput | **Direct** | Off |
+| --- | --- | --- | --- |
+| Smallest steady wheel input that turns the front wheels | 0.125 (0.05–0.10: 0%) | **0.05 (100%)** | never |
+| \|wheel\| while the game reports centered (p90) | 0.10 | **0.03** | 0.92 |
+| Wheel crosses 0.03 → front wheels off-center | 77–729 ms | **19–25 ms** (once 152) | 1418 ms |
+| Wheel → yaw correlation | 0.84 at 0 ms | **0.88 at 0 ms, 0.94 at 291 ms** | 0.01 |
+| Analog throttle / brake (distinct values) | 178 / 69 | 210 / 82 | 2 / 2 |
+
+- **Option B works:** the writes reach the game within a frame, small inputs register, and the pedals are analog. The off run shows the effect comes from the injection.
+- **Still limited by the drive model:** in direct mode, the road-wheel angle estimated from motion was about 32% of the commanded angle at 4–9.4 m/s (input 0.43). It was only about 3% at 9.4–14.4 m/s and above 14.4 m/s, for small steady inputs (0.09–0.16). The `turnUpdate*` smoothing and the speed multiplier apply after TurnX, so the steering override is needed on top of direct mode. The override now uses near-instant values: input change speeds 100, wheel slew 2000°/s, speed lock multipliers 1.0. The explorer shows a live `road wheel est` next to `wheel steer`.
+
+- Decision (A or B): **B**, direct injection (the default). A stays as a selectable mode.
+- Steering input field / call site: TurnX at `vehicle::BaseObject + 0x278`, written in the `UpdateVehicleCameraInput` detour.

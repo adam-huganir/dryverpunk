@@ -13,9 +13,13 @@ local Telemetry = {}
 
 local HISTORY = 300 -- samples kept per numeric field for the plots
 local GRAVITY = 9.81
+-- Assumed wheelbase for the road-wheel angle estimate (m); the real one isn't read yet.
+local WHEELBASE = 2.8
+-- Plugin input modes (CyberDryver_InputMode).
+local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
-local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "wheel slip >=", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce", "bb MeanSlipRatio", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer" }
+local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "wheel slip >=", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce", "bb MeanSlipRatio", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer", "road wheel est" }
 
 local atan2 = math.atan2 or math.atan
 
@@ -262,15 +266,15 @@ end
 -- smoothing and speed limit. Each entry maps the original value to the override. The
 -- roles are inferred from the flat names (docs/references/nativedb.md); tune here.
 local STEERING_OVERRIDES = {
-    -- input rate limiting: let the steering input change 10x faster
-    turnUpdateInputFastChangeSpeed = function(v) return v * 10 end,
-    turnUpdateInputSlowChangeSpeed = function(v) return v * 10 end,
-    -- road-wheel slew rate: 10x
-    wheelTurnMaxAddPerSecond = function(v) return v * 10 end,
-    wheelTurnMaxSubPerSecond = function(v) return v * 10 end,
-    -- speed-dependent lock and rate: no reduction at mid and max speed
-    turnUpdateMidSpeedTurnMul = function(v) return math.max(v, 1.0) end,
-    turnUpdateMaxSpeedTurnMul = function(v) return math.max(v, 1.0) end,
+    -- input rate limiting (test car: fast 1, slow 0.1 per second): effectively instant
+    turnUpdateInputFastChangeSpeed = function() return 100 end,
+    turnUpdateInputSlowChangeSpeed = function() return 100 end,
+    -- road-wheel slew rate (test car: 100 / 145 deg/s): effectively instant
+    wheelTurnMaxAddPerSecond = function() return 2000 end,
+    wheelTurnMaxSubPerSecond = function() return 2000 end,
+    -- speed-dependent lock (test car: 0.59 above 14.4 m/s, 0.35 above 38.9 m/s): none
+    turnUpdateMidSpeedTurnMul = function() return 1.0 end,
+    turnUpdateMaxSpeedTurnMul = function() return 1.0 end,
     turnUpdateMidSpeedTurnChangeMul = function(v) return math.max(v, 1.0) end,
     turnUpdateMaxSpeedTurnChangeMul = function(v) return math.max(v, 1.0) end,
 }
@@ -355,6 +359,7 @@ function Telemetry.update(dt)
     end
     readDriveModel(vehicle)
     put("steering override", state.override ~= nil)
+    put("input mode", try(function() return Game.CyberDryver_InputMode() end))
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))
     put("IsEngineTurnedOn", try(function() return vehicle:IsEngineTurnedOn() end))
@@ -397,7 +402,11 @@ function Telemetry.update(dt)
         local heading = atan2(fwd.y, fwd.x)
         if state.prev and dt > 0 then
             local p = state.prev
-            put("yaw rate right+", math.deg(-wrapAngle(heading - p.heading) / dt), "deg/s")
+            local yawRate = -wrapAngle(heading - p.heading) / dt
+            put("yaw rate right+", math.deg(yawRate), "deg/s")
+            -- Road-wheel angle the motion implies (no-slip bicycle: tan delta = yaw * L / v).
+            -- Compare with the commanded `wheel steer` (task 4).
+            put("road wheel est", vx > 4 and math.deg(math.atan(yawRate * WHEELBASE / vx)) or 0, "deg")
             local dv = { x = vel.x - p.vel.x, y = vel.y - p.vel.y, z = vel.z - p.vel.z }
             put("a_long", dot(dv, fwd) / dt / GRAVITY, "g")
             put("a_lat right+", dot(dv, right) / dt / GRAVITY, "g")
@@ -470,6 +479,12 @@ function Telemetry.draw()
             state.showBlackboard = ImGui.Checkbox("All blackboard entries", state.showBlackboard)
             if ImGui.Button(state.override and "Steering override: ON (click to restore)" or "Steering override: OFF") then
                 Telemetry.toggleSteeringOverride()
+            end
+            ImGui.SameLine()
+            local mode = try(function() return Game.CyberDryver_InputMode() end)
+            if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
+                -- off (0) -> xinput (1) -> direct (2) -> off
+                try(function() return Game.CyberDryver_SetInputMode(((mode or 0) + 1) % 3) end)
             end
             if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
             if state.message then ImGui.Text(state.message) end

@@ -2,6 +2,11 @@
 
 ## 2026-11-24
 
+- **Result** Task 4, three-mode drive: **Option B (direct) works and is chosen.** The wheel registers from 0.05 (XInput: 0.125), and the front wheels react in 19–25 ms (XInput: 77–729 ms). The pedals are analog, and the unintended "off" run confirms the effect. The drive model's smoothing and speed lock still cut the road-wheel angle at speed (about 3% pass-through above 9.4 m/s for small inputs). The steering override now uses near-instant values, and the explorer shows a live `road wheel est`.
+- **Update** Code review triage (`CLAUDE-REVIEW.md`). Kept: the forward-axis clamp, the denormal check in the offset sanity check, a focus gate for direct writes, and the injected values in the overlay. Reverted as too much for exploratory code: the exe-version gate, the session-long disable latch, the automatic Direct→XInput fallback and the 4% pedal deadzone. Their risks are listed in [task 4](tasks/04-xinput-steering-linearity.md).
+
+- **Update** Built Option B (`plugin/src/vehicle_input.rs`). It detours `UpdateVehicleCameraInput` and writes TurnX, Accelerate, Decelerate and the forward axis for the player's vehicle only, with an offset sanity check. Direct mode is the default; XInput and off are selectable from the telemetry window. Not yet tested in game.
+
 - **Update** The project is now MIT-licensed (`LICENSE`, plus `license` in both crates). Relicensing under the GPL stays an option if real GPL code is ever needed. [Credits](references/credits.md) and the conventions are updated.
 
 - **Creation** [Credits and attribution](references/credits.md): every outside project, dataset and write-up used so far, with what was taken, where, and its license. Added a repo convention to credit sources in the same change and not to copy GPL code. Immersive Driving is GPL-3.0, so only its facts (hook hash, offsets) are used. This repo has no license yet.

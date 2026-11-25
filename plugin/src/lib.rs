@@ -6,11 +6,14 @@
 //! - push the wheel while F10 (left) or F11 (right) is held and the game has focus;
 //! - publish a live status text for the CET overlay (`cet/cyber-dryver/init.lua`)
 //!   through the global native function `CyberDryver_Status`;
-//! - feed the wheel and pedals to the game as Xbox controller 0 (`xinput.rs`).
+//! - feed the wheel and pedals to the game in one of three modes, chosen from the CET
+//!   telemetry window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
+//!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default).
 //!
 //! Force is zero unless a test key is held with the game focused, and every effect is
 //! released when `Running` exits or the plugin unloads.
 
+mod vehicle_input;
 mod xinput;
 
 use std::sync::Mutex;
@@ -50,6 +53,8 @@ impl Plugin for CyberDryver {
             GlobalExport(global!(c"CyberDryver_Steer", steer)),
             GlobalExport(global!(c"CyberDryver_RecordPresses", record_presses)),
             GlobalExport(global!(c"CyberDryver_DumpPresses", dump_presses)),
+            GlobalExport(global!(c"CyberDryver_InputMode", get_input_mode)),
+            GlobalExport(global!(c"CyberDryver_SetInputMode", set_input_mode)),
         ]
     }
 
@@ -57,6 +62,7 @@ impl Plugin for CyberDryver {
         info!(env, "loaded (version {})", env!("CARGO_PKG_VERSION"));
         set_status("loaded; waiting for the game loop".into());
         xinput::install(env);
+        vehicle_input::install(env);
         let listener = StateListener::default()
             .with_on_update(on_running_update)
             .with_on_exit(on_running_exit);
@@ -112,6 +118,58 @@ fn dump_presses() -> i32 {
     DUMP_PRESSES.load(Ordering::Relaxed)
 }
 
+/// How wheel input reaches the game (docs/tasks/04-xinput-steering-linearity.md).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InputMode {
+    /// No injection; keyboard/pad only.
+    Off = 0,
+    /// Option A: the G923 as Xbox controller 0.
+    XInput = 1,
+    /// Option B: write the player vehicle's driving inputs directly.
+    Direct = 2,
+}
+
+impl InputMode {
+    fn from_i32(v: i32) -> Self {
+        match v {
+            1 => InputMode::XInput,
+            2 => InputMode::Direct,
+            _ => InputMode::Off,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            InputMode::Off => "off",
+            InputMode::XInput => "xinput",
+            InputMode::Direct => "direct",
+        }
+    }
+}
+
+static INPUT_MODE: AtomicI32 = AtomicI32::new(InputMode::Direct as i32);
+
+fn input_mode() -> InputMode {
+    InputMode::from_i32(INPUT_MODE.load(Ordering::Relaxed))
+}
+
+/// `CyberDryver_InputMode() -> Int32`: 0 off, 1 XInput, 2 direct.
+fn get_input_mode() -> i32 {
+    INPUT_MODE.load(Ordering::Relaxed)
+}
+
+/// `CyberDryver_SetInputMode(mode: Int32)`: 0 off, 1 XInput, 2 direct.
+fn set_input_mode(mode: i32) {
+    INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
+}
+
+/// Direct-mode steering: linear over ±`STEER_RANGE` of wheel, no deadzone compensation
+/// (there's no stick for the game to apply one to).
+fn direct_steer(wheel: f32) -> f32 {
+    let s = (wheel / STEER_RANGE).clamp(-1.0, 1.0);
+    if s.abs() < CENTER_EPSILON { 0.0 } else { s }
+}
+
 fn steer() -> f32 {
     f32::from_bits(STEER.load(Ordering::Relaxed))
 }
@@ -144,6 +202,7 @@ fn release() {
     // Dropping the wheel stops and unloads every effect.
     *probe = None;
     xinput::deactivate();
+    vehicle_input::deactivate();
     set_steer(f32::NAN);
     set_status("released (game loop stopped)".into());
 }
@@ -318,11 +377,26 @@ impl Probe {
         }
         set_steer(input.as_ref().map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32));
 
-        // Feed controller 0 through the XInput hook while the wheel is readable.
+        // Feed the game through the selected path while the wheel is readable.
+        vehicle_input::track_player_vehicle();
         let injected = input.as_ref().map(|state| self.injected(state));
-        match injected {
-            Some(values) => xinput::publish(values),
-            None => xinput::deactivate(),
+        let mode = input_mode();
+        match (injected, mode) {
+            (Some(values), InputMode::XInput) => {
+                xinput::publish(values);
+                vehicle_input::deactivate();
+            }
+            // Direct writes bypass the game's input contexts, so only while the game has
+            // focus (an alt-tabbed pedal press mustn't move the car).
+            (Some(values), InputMode::Direct) if focused => {
+                let wheel = input.as_ref().map_or(0.0, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
+                vehicle_input::publish(direct_steer(wheel), values.throttle, values.brake);
+                xinput::deactivate();
+            }
+            _ => {
+                xinput::deactivate();
+                vehicle_input::deactivate();
+            }
         }
 
         let report = self.last_report.elapsed() >= REPORT_EVERY;
@@ -337,10 +411,11 @@ impl Probe {
             None => "no wheel".into(),
         };
         let mut text = format!("{device}\ntick {}  {:.0}/s  focused={focused}\nforce {force:+.2}  (F10 left, F11 right)", self.ticks, self.rate);
+        text += &format!("\ninput mode: {}  (switch in the telemetry window)", mode.name());
         if let Some(values) = injected {
-            text += &format!("\ninject: steer {:+.3}  throttle {:.2}  brake {:.2}", values.steer, values.throttle, values.brake);
+            text += &format!("\ninject: stick {:+.3}  throttle {:.2}  brake {:.2}", values.steer, values.throttle, values.brake);
         }
-        text += &format!("\n{}", xinput::status());
+        text += &format!("\n{}\n{}", xinput::status(), vehicle_input::status());
         if let Some(state) = &input {
             text += &format!(
                 "\nsteer {:+.3}  gear {}  dpad {}\naxes [{}]\nbuttons [{}]",

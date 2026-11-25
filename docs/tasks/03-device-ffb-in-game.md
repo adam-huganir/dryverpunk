@@ -48,6 +48,7 @@ Two steps:
 
 # Findings
 
+- **Known issue** (code review, 2026-11-24): if the wheel is unplugged mid-session, `poll` fails every tick but `Wheel` stays open. The plugin logs an error every frame and never reopens the device. Plugging it back in needs a game restart. Fix later: drop the wheel on a poll error so the 5 s reopen path runs, and log only on state changes.
 - `046D:C26E` "G923 Racing Wheel for Xbox One and PC", force feedback reported (`ffb_probe --list`, 2026-11-24). Also attached: a Keychron Link receiver (`3434:D030`, no force feedback), which the VID match skips.
 - Axis indices and shifter button indices (copy into [G923](../hardware/g923.md#device-map-to-measure)):
 - Force direction: on the G923, a negative DirectInput constant-force magnitude on X turns the wheel right (F10 sent -0.25 and turned it right, 2026-11-24). `Wheel::set_force` flips the sign (`FORCE_SIGN`) so positive means push right. Still to confirm: the steering axis reads positive when the wheel is turned right.
