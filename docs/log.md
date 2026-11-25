@@ -2,6 +2,16 @@
 
 ## 2026-11-24
 
+- **Update** The project is now MIT-licensed (`LICENSE`, plus `license` in both crates). Relicensing under the GPL stays an option if real GPL code is ever needed. [Credits](references/credits.md) and the conventions are updated.
+
+- **Creation** [Credits and attribution](references/credits.md): every outside project, dataset and write-up used so far, with what was taken, where, and its license. Added a repo convention to credit sources in the same change and not to copy GPL code. Immersive Driving is GPL-3.0, so only its facts (hook hash, offsets) are used. This repo has no license yet.
+
+- **Update** Option B located: Immersive Driving (ArthurHub) hooks `vehicle::BaseObject::UpdateVehicleCameraInput` (hash `501486464`) and writes TurnX at `+0x278` on game 2.5. Both the offsets and the hash check out on this install. Added it and the natpoh Moza wheel mod to [Mods](references/mods.md).
+
+- **Result** Task 4 A/B: the test car's drive model limits steering input to 0.1–1 per second and cuts lock to 59% above 14.4 m/s and 35% above 38.9 m/s. The steering override made the yaw response faster (half-rise 691 to 388 ms), but small wheel inputs (≤0.1–0.14) still don't steer. Hand driving can't separate the deadzone from the slow input rate.
+
+- **Update** Added a steering override toggle to the telemetry window. It raises the current car's `turnUpdate*` and `wheelTurnMax*` drive-model flats to pass-through values, restores them on toggle-off, and labels CSV rows with `steering override`. It's for the task 4 A/B test.
+
 - **Result** Task 4, second wheel drive: deadzone compensation works (steering registers from about 0.15 of wheel, and the front wheels react in about 100 ms), but the yaw response is still weak and lags 250–370 ms. Task 5: the blackboard suspension forces and `MeanSlipRatio` stay 0 on cars, so there's no ready-made lateral force. `wheel slip >=` tracks driven-wheel spin.
 
 - **Result** Task 4, first wheel drive: injection works (analog throttle and brake reach the game), but steering was unresponsive. The causes measured: the game's 0.24 stick deadzone (about ±108° of wheel), full stick only at ±450°, about 300 ms of game-side smoothing, and steering gain falling with speed. The plugin now maps ±270° to full stick and compensates for the deadzone.

@@ -245,14 +245,80 @@ local function readDriveModel(vehicle)
     state.driveModelKey = key
     state.driveModel = {}
     local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
+    state.driveModelId = model
     if model == nil then
         table.insert(state.driveModel, "vehDriveModelData not found")
         return
     end
     for _, flat in ipairs(DRIVE_MODEL_FLATS) do
         local value = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
-        table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
+        local original = state.override and state.override.model == model and state.override.originals[flat]
+        local note = original and string.format("   (override; was %s)", tostring(original)) or ""
+        table.insert(state.driveModel, string.format("%-34s %s%s", flat, value == nil and "n/a" or tostring(value), note))
     end
+end
+
+-- Steering override (task 4): pass-through values for the drive model's steering
+-- smoothing and speed limit. Each entry maps the original value to the override. The
+-- roles are inferred from the flat names (docs/references/nativedb.md); tune here.
+local STEERING_OVERRIDES = {
+    -- input rate limiting: let the steering input change 10x faster
+    turnUpdateInputFastChangeSpeed = function(v) return v * 10 end,
+    turnUpdateInputSlowChangeSpeed = function(v) return v * 10 end,
+    -- road-wheel slew rate: 10x
+    wheelTurnMaxAddPerSecond = function(v) return v * 10 end,
+    wheelTurnMaxSubPerSecond = function(v) return v * 10 end,
+    -- speed-dependent lock and rate: no reduction at mid and max speed
+    turnUpdateMidSpeedTurnMul = function(v) return math.max(v, 1.0) end,
+    turnUpdateMaxSpeedTurnMul = function(v) return math.max(v, 1.0) end,
+    turnUpdateMidSpeedTurnChangeMul = function(v) return math.max(v, 1.0) end,
+    turnUpdateMaxSpeedTurnChangeMul = function(v) return math.max(v, 1.0) end,
+}
+
+local function flatId(model, flat) return TweakDBID.new(model, "." .. flat) end
+
+local function restoreSteering()
+    local o = state.override
+    if o == nil then return end
+    for flat, original in pairs(o.originals) do
+        try(function() return TweakDB:SetFlat(flatId(o.model, flat), original) end)
+    end
+    try(function() return TweakDB:Update(o.model) end)
+    state.override = nil
+    state.driveModelKey = nil -- re-read the displayed values
+end
+
+-- Turn the steering override on (for the current car's drive model) or off (restoring
+-- the originals). The game may only read these values when a car spawns, so re-enter or
+-- respawn the car if the change doesn't take effect.
+function Telemetry.toggleSteeringOverride()
+    if state.override then
+        restoreSteering()
+        state.message = "steering override OFF (originals restored); re-enter or respawn the car if needed"
+        return
+    end
+    local model = state.driveModelId
+    if model == nil then
+        state.message = "no drive model for this vehicle; can't override steering"
+        return
+    end
+    local originals, changed = {}, 0
+    for flat, override in pairs(STEERING_OVERRIDES) do
+        local original = try(function() return TweakDB:GetFlat(flatId(model, flat)) end)
+        if type(original) == "number" then
+            originals[flat] = original
+            local target = override(original)
+            try(function() return TweakDB:SetFlat(flatId(model, flat), target) end)
+            local now = try(function() return TweakDB:GetFlat(flatId(model, flat)) end)
+            if type(now) == "number" and math.abs(now - target) < 1e-4 * math.max(1, math.abs(target)) then
+                changed = changed + 1
+            end
+        end
+    end
+    try(function() return TweakDB:Update(model) end)
+    state.override = { model = model, originals = originals }
+    state.driveModelKey = nil -- re-read the displayed values
+    state.message = string.format("steering override ON (%d flats); re-enter or respawn the car if it doesn't apply", changed)
 end
 
 function Telemetry.update(dt)
@@ -288,6 +354,7 @@ function Telemetry.update(dt)
         end
     end
     readDriveModel(vehicle)
+    put("steering override", state.override ~= nil)
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))
     put("IsEngineTurnedOn", try(function() return vehicle:IsEngineTurnedOn() end))
@@ -401,6 +468,9 @@ function Telemetry.draw()
             if ImGui.Button("Dump vehicle methods (F7)") then Telemetry.dump() end
             ImGui.SameLine()
             state.showBlackboard = ImGui.Checkbox("All blackboard entries", state.showBlackboard)
+            if ImGui.Button(state.override and "Steering override: ON (click to restore)" or "Steering override: OFF") then
+                Telemetry.toggleSteeringOverride()
+            end
             if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
             if state.message then ImGui.Text(state.message) end
             if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
@@ -442,6 +512,7 @@ end
 
 function Telemetry.shutdown()
     if state.csv then stopCsv() end
+    restoreSteering()
 end
 
 return Telemetry

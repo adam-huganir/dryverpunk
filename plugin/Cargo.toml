@@ -2,6 +2,7 @@
 name = "cyber-dryver-plugin"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 publish = false
 description = "RED4ext plugin: Logitech G923 wheel input and force feedback for Cyberpunk 2077"
 

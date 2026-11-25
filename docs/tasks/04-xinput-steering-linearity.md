@@ -80,5 +80,32 @@ Next:
 2. Read the car's `vehDriveModelData` steering flats from the explorer's **Drive model steering** section.
 3. Try pass-through values for the `turnUpdate*` and `wheelTurnMax*PerSecond` flats (CET `TweakDB:SetFlat` first, TweakXL `.yaml` once settled), and re-measure the delay and the speed gain.
 
+**Steering override toggle** (telemetry window, `STEERING_OVERRIDES` in `cet/cyber-dryver/telemetry.lua`, added 2026-11-24):
+
+- The button changes the current car's `vehDriveModelData` flats with CET `TweakDB:SetFlat`, then calls `TweakDB:Update` on the record:
+  - `turnUpdateInputFast/SlowChangeSpeed` and `wheelTurnMaxAdd/SubPerSecond` × 10
+  - `turnUpdateMid/MaxSpeedTurnMul` and `turnUpdateMid/MaxSpeedTurnChangeMul` raised to at least 1.0
+- Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
+- The **Drive model steering** section shows the overridden values next to the originals.
+- The CSV gets a `steering override` column, so A/B drives are labeled.
+- The game may only read drive-model data when a car spawns, so re-enter or respawn the car after toggling. Whether a toggle takes effect live is itself one of the things to find out.
+
+**Drive model of the test car** (F7 dump, 2026-11-24): `maxWheelTurnDeg` 34.85, `useAlternativeTurnUpdate` true, `perfectSteeringFactor` 1, `wheelTurnMaxAddPerSecond` 100, `wheelTurnMaxSubPerSecond` 145. Speed thresholds are base 9.36, mid 14.39 and max 38.89 m/s. `turnUpdateMidSpeedTurnMul` 0.591, `turnUpdateMaxSpeedTurnMul` 0.353, and the TurnChangeMul values are mid 3, max 1.5. `turnUpdateInputDiffForFastChange` 1, `ForSlowChange` 0, `InputFastChangeSpeed` 1, `InputSlowChangeSpeed` 0.1, `ProgressionPow` 0.8. Read literally:
+- the steering lock drops to 59% above 14.4 m/s and to 35% above 38.9 m/s
+- steering input can change at 0.1/s for small changes, up to 1/s for full-scale ones (a power curve in between)
+- the road wheels turn at most 100°/s outward and 145°/s back
+
+**A/B drives**: override off `telemetry-20261124-221729.csv` (25 s), override on `telemetry-20261124-221842.csv` (28 s, on for the whole run).
+
+- The yaw half-rise after the wheel leaves center was 691 ms off (n=4) vs 388 ms on (n=10), so faster with the override. The samples are small.
+- The steady yaw per unit of wheel at 14–39 m/s was 1.4 off vs 4.2 deg/s on. Below 14 m/s it was 48 vs 22. The two runs had different maneuvers, so this isn't a clean comparison.
+- The road-wheel angle back-calculated from motion (atan(yaw·L/v), L = 2.8 m assumed) was near 0° at steady inputs of about 0.2 at 14–24 m/s, in both runs.
+- **Small inputs still don't steer.** The car drove straight with the wheel at up to +0.13/+0.14 (p90), and the game reported the front wheels centered up to +0.10. With the current mapping that's a stick value of about 0.37. Either the game's deadzone is larger than 0.24, or the slow input rate (0.1/s) keeps small inputs from building up. Hand driving can't separate the two.
+- Not known: whether the override takes effect without respawning the car.
+
+**Option B is known** (2026-11-24, from an outside write-up, checked against the source): [Immersive Driving](../references/mods.md) detours `vehicle::BaseObject::UpdateVehicleCameraInput` (address hash `501486464`, which is in this install's `cyberpunk2077_addresses.json`). It writes TurnX at `vehicle::BaseObject + 0x278` after the game has written its own inputs and before the vehicle consumes them. Its offsets are documented for exe 3.0.88.46235, the same build as this install. red4ext-rs can resolve the hash (`addr_hashes::resolve`) and attach the detour with the same `hooks!` machinery as the XInput hook.
+
+Writing TurnX directly skips the XInput stick, its deadzone and the game's input-action mapping. Whether the drive model's `turnUpdate*` smoothing applies before or after TurnX is unknown. If after, the steering override is still needed.
+
 - Decision (A or B): A so far. B only if the TweakDB overrides can't remove the smoothing.
 - Steering input field / call site (if B):

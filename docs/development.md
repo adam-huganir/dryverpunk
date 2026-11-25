@@ -23,6 +23,8 @@ generated:
 # Conventions
 
 - **YAML files use the `.yaml` extension**, never `.yml` (for example `Taskfile.yaml`).
+- **Credit every outside source.** When code, data, offsets, hashes, techniques or ideas from another project, site or write-up go into the repo, add or update its entry in [Credits and attribution](references/credits.md) in the same change. Say what was taken, where it's used, and its license.
+- **The project is MIT** (`LICENSE`). **Don't copy code from GPL-licensed sources** (for example Immersive Driving or Cyber Engine Tweaks) without asking first. Facts such as hashes, offsets and call order, and calling their APIs, are fine with credit. If real GPL code turns out to be needed, the owner is open to relicensing the project under the GPL. Raise it as a decision; don't do it implicitly.
 
 # Prerequisites
 
