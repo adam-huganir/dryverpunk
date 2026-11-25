@@ -67,9 +67,16 @@ Changes made after this drive (`plugin/src/lib.rs`, `stick_from_wheel`):
 
 Both become TOML settings in Phase 1.
 
+Second wheel drive, 2026-11-24 (43 s, up to 21 m/s, CSV `telemetry-20261124-220948.csv`), with the new mapping:
+
+- **Deadzone fixed:** with the wheel held steady at 0.15–0.20 (about 70–90° of wheel), the game reported the front wheels off-center on 100% of ticks. Before, 0% up to 0.25.
+- **Faster start:** from the wheel crossing 0.03 to the game's front wheels off-center took 77–126 ms (an outlier of 960 ms), down from about 300 ms.
+- **Yaw still lags:** steering correlates best with yaw rate 250–370 ms later (0.75, vs 0.65 at 0 ms). That's part vehicle dynamics and part game smoothing. At moderate steering (0.15–0.20) the yaw rate was only 1–3 deg/s at 9–15 m/s. The response is weak until larger inputs.
+- **Pedals:** brake reached 1.00 this time; the 0.57 before was a partial press.
+
 Next:
 
-1. Drive again with the new mapping.
+1. ~~Drive again with the new mapping.~~ Done: the deadzone is fixed, but there's still a weak and lagging yaw response.
 2. Read the car's `vehDriveModelData` steering flats from the explorer's **Drive model steering** section.
 3. Try pass-through values for the `turnUpdate*` and `wheelTurnMax*PerSecond` flats (CET `TweakDB:SetFlat` first, TweakXL `.yaml` once settled), and re-measure the delay and the speed gain.
 

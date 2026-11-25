@@ -2,6 +2,8 @@
 
 ## 2026-11-24
 
+- **Result** Task 4, second wheel drive: deadzone compensation works (steering registers from about 0.15 of wheel, and the front wheels react in about 100 ms), but the yaw response is still weak and lags 250–370 ms. Task 5: the blackboard suspension forces and `MeanSlipRatio` stay 0 on cars, so there's no ready-made lateral force. `wheel slip >=` tracks driven-wheel spin.
+
 - **Result** Task 4, first wheel drive: injection works (analog throttle and brake reach the game), but steering was unresponsive. The causes measured: the game's 0.24 stick deadzone (about ±108° of wheel), full stick only at ±450°, about 300 ms of game-side smoothing, and steering gain falling with speed. The plugin now maps ±270° to full stick and compensates for the deadzone.
 
 - **Creation** [NativeDB vehicle findings](references/nativedb.md): blackboard physics outputs (`SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio` and more), the TweakDB steering pipeline flats (`maxWheelTurnDeg`, `turnUpdate*`, `wheelTurnMax*PerSecond`), and per-wheel persistent state. The telemetry explorer now reads the new blackboard entries and shows the steering parameters.

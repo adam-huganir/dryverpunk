@@ -24,7 +24,7 @@ Read with `vehicle:GetBlackboard()` and `GetAllBlackboardDefs().Vehicle`, as in 
 
 | Entry | Type | Why it matters |
 | --- | --- | --- |
-| `SuspensionTransversalForce` | Float | Lateral suspension/tire force from the game's physics. The best candidate stand-in for aligning torque. |
+| `SuspensionTransversalForce` | Float | Lateral suspension/tire force. Reads 0 on cars (measured), so it can't be used for aligning torque. |
 | `SuspensionLongitudinalForce` | Float | Longitudinal force: braking and traction load |
 | `MeanSlipRatio` | Float | The game's own wheel slip ratio, for traction loss and the texture layer |
 | `IsHandbraking` | Int32 | Handbrake state |
@@ -33,7 +33,7 @@ Read with `vehicle:GetBlackboard()` and `GetAllBlackboardDefs().Vehicle`, as in 
 | `HandlingPenalty` | Float | Handling penalty (damage or effects) |
 | `IsInWater`, `DamageState`, `BikeTilt` | Bool, Int32, Float | Context |
 
-The telemetry explorer now reads all of these every tick. Their units and per-tick behavior are still to be measured.
+Measured on a car in game 2.5 ([task 5](../tasks/05-vehicle-telemetry.md), 2026-11-24): `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at 0. `Collision` stayed true. Only `DeclutchTimer`, `HandlingPenalty` and `BikeTilt` changed. These entries exist, but the game doesn't keep them updated for cars; they may serve bikes, other vehicle types or UI.
 
 # Steering pipeline (TweakDB `vehicleDriveModelData`)
 

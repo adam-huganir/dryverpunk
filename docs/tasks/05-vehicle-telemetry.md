@@ -83,7 +83,15 @@ Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the 
 - `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.
 - `wheel slip >=` read the lowest threshold (0.02) the whole time at rest. The slip scale still needs a moving recording.
 
-NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. `SuspensionTransversalForce` is the main candidate for aligning torque; it needs a moving recording. The explorer also shows the car's drive-model steering parameters from TweakDB (`maxWheelTurnDeg` and the `turnUpdate*` smoothing).
+NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. Fourth recording, 2026-11-24 (43 s, wheel driving, up to 21 m/s, CSV `telemetry-20261124-220948.csv`):
+
+- `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at exactly 0 the whole drive. The game doesn't fill them for this car, so **there's no ready-made lateral force**. Aligning torque stays on the model's estimated slip angle from v_y and yaw rate.
+- `Collision` read true the whole drive, so it's stale.
+- `HandlingPenalty` (0.004–0.74) and `BikeTilt` (±13.7 on a car) change every tick, but their correlations with speed, steering, yaw, throttle and slip are all weak (|r| ≤ 0.39). They look like assist or stability internals; not used.
+- `DeclutchTimer` runs 0–0.4 s around gear changes.
+- **`wheel slip >=` is driven-wheel spin.** It's 0 coasting, 0.4–1.0 at part throttle (median throttle 0.5–0.9), and 3–5 at full throttle. It's a longitudinal (wheelspin) signal, usable for a traction-loss or texture effect, not for lateral grip.
+
+The explorer also shows the car's drive-model steering parameters from TweakDB (`maxWheelTurnDeg` and the `turnUpdate*` smoothing).
 
 Notes:
 
