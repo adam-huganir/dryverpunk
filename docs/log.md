@@ -2,6 +2,8 @@
 
 ## 2026-11-24
 
+- **Update** Started the RED4ext plugin (`plugin/`, red4ext-rs v0.11.2, Rust 1.95.0). It logs the per-tick rate and runs the task 3 wheel test in the game. Added the [Development](development.md) page.
+
 - **Result** Task 3, outside the game: the probe reads all G923 inputs and plays constant force correctly.
 
 - **Update** Task 3 started: added the DirectInput8 device layer (`src/wheel.rs`) and `task probe`. The G923 enumerates as `046D:C26E` with force feedback.

@@ -1,0 +1,42 @@
+---
+type: Guide
+title: Development
+description: Repository layout, build prerequisites and the task commands for building, deploying and testing the plugin.
+tags: [build, toolchain, red4ext, rust]
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
+---
+
+# Layout
+
+| Path | What it is |
+| --- | --- |
+| `src/` | `cyber-dryver` library. Code shared by the plugin and the tools, currently the DirectInput8 device layer `src/wheel.rs`. |
+| `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
+| `plugin/` | `cyber-dryver-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2`; it produces `cyber_dryver_plugin.dll`. |
+| `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
+| `scripts/` | Build helpers (the docs site) |
+
+# Prerequisites
+
+- **Rust 1.95.0.** Pinned in `rust-toolchain.toml`; rustup installs it on the first build. red4ext-rs needs 1.95 or later.
+- **Visual Studio 2022 C++ build tools** (MSVC, C++20) and the **Windows SDK**. red4ext-rs builds the RED4ext SDK with them.
+- **CMake 3.21+** on PATH.
+- **LLVM / libclang.** bindgen uses it to generate bindings from the SDK headers. `winget install LLVM.LLVM` puts it in `C:\Program Files\LLVM`, where it's found automatically. Otherwise, set `LIBCLANG_PATH`.
+- **Java 25+** and **uv**, only for building the docs site.
+
+# Dependency pin
+
+`Cargo.lock` makes bindgen use `syn` 3.0.6, the same as red4ext-rs's own lockfile. Left alone, Cargo resolves bindgen to `syn` 2, because the `windows` crate already depends on it. bindgen's prettyplease formatter is built on `syn` 3, so the build then fails with `syn::File: ParseQuote is not satisfied`. If a `cargo update` brings the error back, set the `syn` entry under `bindgen` in `Cargo.lock` back to `syn 3.0.6`.
+
+# Commands
+
+| Command | What it does |
+| --- | --- |
+| `task plugin` | Build the plugin DLL (release) |
+| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/cyber-dryver/`. The game folder defaults to `D:/steam/steamapps/common/Cyberpunk 2077`; override it with `GAME_DIR=...`. Close the game first, because the DLL is locked while the game runs. |
+| `task plugin:log` | Show the end of the newest cyber-dryver log written by RED4ext |
+| `task probe` | Run the standalone wheel probe |
+| `task docs` | Build this wiki as a static site |

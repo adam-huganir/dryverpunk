@@ -9,6 +9,7 @@ description: Design, hardware notes and task results for a RED4ext plugin that d
 - [Overview](overview.md) - Goal, v1/v2 scope, target setup and the phase roadmap.
 - [Architecture](architecture.md) - The single in-process RED4ext plugin and its components.
 - [Risks](risks.md) - Known risks and their mitigations.
+- [Development](development.md) - Repository layout, build prerequisites and the task commands for building, deploying and testing the plugin.
 - [Wiki conventions](wiki-conventions.md) - How pages in this wiki are written and maintained (OKF v0.3).
 
 # Sections

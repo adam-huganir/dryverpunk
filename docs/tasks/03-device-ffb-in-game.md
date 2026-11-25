@@ -43,7 +43,7 @@ Two steps:
 Partial.
 
 - **Outside the game: pass.** The user reports that everything registers correctly in `task probe`: steering, pedals, shifter and the arrow-key force (2026-11-24).
-- **Inside the game:** not run yet. It needs the RED4ext plugin shell.
+- **Inside the game:** ready to test. The plugin (`plugin/src/lib.rs`) finds the game's main window (the first visible, unowned top-level window of the process) and opens the wheel with it. It logs axes and buttons once a second and pushes the wheel 25% left or right while **F9** or **F10** is held with the game focused. Force is zero otherwise, and every effect is released when the `Running` state exits or the plugin unloads.
 
 # Findings
 

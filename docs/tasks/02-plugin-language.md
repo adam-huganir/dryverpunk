@@ -37,3 +37,10 @@ Use C++ for the plugin shell. Rust can still be a static lib behind a C ABI.
 - Function hooking (detours) for `XInputGetState` / `XInputSetState`
 
 # Findings
+
+- red4ext-rs `v0.11.2` (git tag; not published on crates.io) builds a plugin that exports `Main`, `Query` and `Supports` ([Development](../development.md)).
+- Per-tick hook: `SdkEnv::add_listener(StateType::Running, StateListener::default().with_on_update(..))`. `on_update` runs every frame of the main loop, menus included.
+- Logging: `red4ext_rs::log::{info, warn, error}` with the plugin's `SdkEnv`, written by RED4ext.
+- Hooks: `SdkEnv::attach_hook` with `hooks!` storage, for the later `XInputGetState` / `XInputSetState` work.
+- `Plugin::RUNTIME` defaults to runtime-independent. Game 2.5 compatibility is only proven by loading the plugin in the game.
+- In-game check still to run: install with `task deploy`, start the game, and look for the `loaded` line and the once-a-second `tick N (rate/s)` lines (`task plugin:log`).

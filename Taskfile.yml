@@ -1,5 +1,10 @@
 version: '3'
 
+vars:
+  # Override with: task deploy GAME_DIR="E:/Games/Cyberpunk 2077"
+  GAME_DIR: '{{.GAME_DIR | default "D:/steam/steamapps/common/Cyberpunk 2077"}}'
+  PLUGIN_DIR: '{{.GAME_DIR}}/red4ext/plugins/cyber-dryver'
+
 tasks:
   docs:
     desc: Build the docs wiki as a static site in target/docs-site (needs uv and Java 25+)
@@ -15,3 +20,25 @@ tasks:
     desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
     cmds:
       - cargo run --example ffb_probe -- {{.CLI_ARGS}}
+
+  plugin:
+    desc: Build the RED4ext plugin DLL (release)
+    cmds:
+      - cargo build --release -p cyber-dryver-plugin
+
+  deploy:
+    desc: Build the plugin and copy it into the game's red4ext/plugins/cyber-dryver folder
+    deps: [plugin]
+    vars:
+      GAME_DIR: '{{.GAME_DIR | default "D:/steam/steamapps/common/Cyberpunk 2077"}}'
+      PLUGIN_DIR: '{{.GAME_DIR}}/red4ext/plugins/cyber-dryver'
+    cmds:
+      - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.PLUGIN_DIR}}' | Out-Null"
+      - pwsh -NoProfile -Command "Copy-Item -Force 'target/release/cyber_dryver_plugin.dll' '{{.PLUGIN_DIR}}/'"
+      - pwsh -NoProfile -Command "if (Test-Path 'target/release/cyber_dryver_plugin.pdb') { Copy-Item -Force 'target/release/cyber_dryver_plugin.pdb' '{{.PLUGIN_DIR}}/' }"
+      - echo "deployed to {{.PLUGIN_DIR}}"
+
+  plugin:log:
+    desc: Show the newest cyber-dryver log from RED4ext
+    cmds:
+      - pwsh -NoProfile -Command "Get-ChildItem '{{.GAME_DIR}}/red4ext/logs','{{.GAME_DIR}}/red4ext/plugins/cyber-dryver' -Filter '*cyber-dryver*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 40"
