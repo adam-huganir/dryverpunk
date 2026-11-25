@@ -32,7 +32,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`CyberDryver_RecordPresses()`, `CyberDryver_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. Optional CET bindings for both actions exist too.
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`CyberDryver_RecordPresses()`, `CyberDryver_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/`.
 
@@ -75,7 +75,13 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 | Mass | `GetTotalMass()` | 1750 kg | Constant for this car |
 | Not useful | `IsFlippedOver()`, `IsLeaningOnOneWheel()`, `bumpedRecently`, `bumpTimestamp` | | Stayed 0 |
 
-`VehicleComponent` → `GetVehicleController()` returns a `vehicleController`, which the next dump covers. `VehicleComponent` also has `SetSteeringLimitAnimFeature(limit: Int32)` and an input `OnAction` listener, which are leads for task 4.
+`VehicleComponent` → `GetVehicleController()` returns a `vehicleController`, which only controls lights (third dump), so it's a dead end for telemetry. `VehicleComponent` also has `SetSteeringLimitAnimFeature(limit: Int32)` and an input `OnAction` listener, which are leads for task 4.
+
+Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game doesn't receive G923 input yet; input injection is Phase 1, designed in [task 4](04-xinput-steering-linearity.md).
+
+- `wheel steer` swept the full -1.00 to +1.00, so the plugin sees full lock both ways.
+- `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.
+- `wheel slip >=` read the lowest threshold (0.02) the whole time at rest. The slip scale still needs a moving recording.
 
 Notes:
 

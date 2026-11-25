@@ -2,6 +2,8 @@
 
 ## 2026-11-24
 
+- **Result** Task 5, third recording (parked, wheel and pedals in use): the wheel reaches ±1.00, the game gets no G923 input yet, and `vehicleController` only controls lights. Removed the CET hotkeys for recording and dumping, because a CET binding on F6 together with the plugin's own F6 fired twice and made recording hold-to-record.
+
 - **Update** F6 starts and stops the telemetry CSV, and F7 dumps the vehicle methods. The plugin reads the keys and exposes press counters for the CET mod.
 
 - **Result** Task 5, second recording: the vehicle properties `acceleration`/`deceleration` are the throttle and brake inputs (0/1 on the keyboard). `IsInAir`, `AreFrontWheelsCentered`, `GetCollisionForce` and `hitTimestamp` are usable. `IsSkidding` takes a wheel-slip threshold, so the explorer now sweeps it as a coarse wheel slip. The dump also covers `vehicleController`.

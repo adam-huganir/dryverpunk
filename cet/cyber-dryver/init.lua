@@ -24,15 +24,9 @@ registerHotkey("toggle_telemetry", "Toggle cyber-dryver telemetry", function()
     Telemetry.toggle()
 end)
 
--- F6 / F7 are read by the plugin (CET hotkeys can't have default keys); these CET
--- bindings are optional extras for the same actions.
-registerHotkey("record_csv", "Start/stop telemetry CSV (also F6)", function()
-    Telemetry.toggleCsv()
-end)
-
-registerHotkey("dump_methods", "Dump vehicle methods (also F7)", function()
-    Telemetry.dump()
-end)
+-- F6 (record CSV) and F7 (dump methods) are read by the plugin, because CET hotkeys can't
+-- have default keys. There are deliberately no CET hotkeys for them: binding one to the
+-- same key fired the action twice per press, so F6 acted like hold-to-record.
 
 -- Last seen plugin press counters; nil until the first read, so presses made before
 -- this mod loaded don't fire.
