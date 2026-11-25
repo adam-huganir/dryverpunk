@@ -163,14 +163,18 @@ fn set_input_mode(mode: i32) {
     INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
 }
 
-/// The game's road-wheel angle measured ≈ cmd^1.65 (task 4, override A/B), so direct mode
-/// sends wheel^(1/1.65) to make the response roughly linear. Exploratory; 1.0 turns it off.
+/// Optional response curve: direct mode sends wheel^(1/exp). 1.0 is linear. With
+/// tweaks/cyber-dryver/steering.yaml the game responds linearly, so 1.65 felt twitchy (task 4).
 const STEER_CURVE_EXP: f32 = 1.0;
 
-/// Direct-mode steering: ±`STEER_RANGE` of wheel, inverse of the game's curve, no deadzone
+/// Wheel travel (fraction of 900°, each way) for full lock in direct mode: 0.4 = ±180°,
+/// 360° lock to lock. ±270° (0.6) felt unresponsive with linear steering (task 4).
+const DIRECT_STEER_RANGE: f32 = 0.4;
+
+/// Direct-mode steering: ±`DIRECT_STEER_RANGE` of wheel, optional curve, no deadzone
 /// compensation (there's no stick for the game to apply one to).
 fn direct_steer(wheel: f32) -> f32 {
-    let s = (wheel / STEER_RANGE).clamp(-1.0, 1.0);
+    let s = (wheel / DIRECT_STEER_RANGE).clamp(-1.0, 1.0);
     if s.abs() < CENTER_EPSILON {
         0.0
     } else {
@@ -247,8 +251,8 @@ const THROTTLE_AXIS: usize = 1;
 const BRAKE_AXIS: usize = 5;
 const CLUTCH_AXIS: usize = 6;
 
-/// Wheel travel (fraction of the 900° G HUB range, each way) that gives full stick:
-/// 0.6 = ±270°, 540° lock to lock. Becomes a config value in Phase 1.
+/// XInput mode: wheel travel (fraction of the 900° G HUB range, each way) that gives full
+/// stick: 0.6 = ±270°, 540° lock to lock. Becomes a config value in Phase 1.
 const STEER_RANGE: f32 = 0.6;
 /// The game's left-stick deadzone as a fraction of full stick. Task 4's first wheel drive
 /// (2026-11-24) saw no front-wheel response at steady steer up to ~0.24, matching the

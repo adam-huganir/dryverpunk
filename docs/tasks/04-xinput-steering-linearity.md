@@ -107,6 +107,9 @@ Next:
 
   In degrees, that's about 3× the road-wheel angle at 15–25 m/s (45° lock against 34.85°), and the gain no longer drops above 25 m/s. It still falls from low to mid speed, probably the car's own understeer. With \|wheel\| ≤ 0.2 the fit is weaker (r 0.48–0.80): small inputs at speed are noisy, which fits "twitchy". The curve's slope near center is unbounded (wheel^0.61), so it's the prime suspect.
 - **Curve off for the next drive:** `STEER_CURVE_EXP` = 1.0 (linear) is deployed for comparison.
+- **Curve-off drive** (`telemetry-20261125-124111.csv`, 41 s, Caliburn, up to 33 m/s): the user's verdict was "unresponsive". Per degree of *injected* command, the game's response is about the same as with the curve: 0.32 / 0.38 / 0.19 / 0.18 for \|wheel\| ≤ 0.5 at 4–9 / 9–15 / 15–25 / 25–45 m/s, against 0.55 / 0.33 / 0.20 / 0.21. Wheel → yaw peaks at 113 ms (r 0.91).
+- **So with `steering.yaml`, the game responds to TurnX roughly linearly.** The 1.65 curve measured earlier came from the drive model's input smoothing, which the yaml removes. What's left is our own wheel → TurnX sensitivity. With the curve, 45° of wheel (0.1) sends 0.34 of lock; linear sends 0.17. The curve felt twitchy and linear felt unresponsive, so the right sensitivity is in between. That's a tuning setting (Phase 1 config), not a game limit.
+- **Next drive:** linear over ±180° (`DIRECT_STEER_RANGE` 0.4): 45° of wheel sends 25% of lock, between the two.
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.
 - The CSV gets a `steering override` column, so A/B drives are labeled.
@@ -136,7 +139,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 - **Offset sanity check:** the game's own values at the four offsets must be in range and either exactly 0 or a normal float. A tick that fails is skipped and counted as `invalid`.
 - **Focus gate:** direct values are published only while the game window has focus. The writes bypass the game's input contexts, so an alt-tabbed pedal press must not move the car.
 - **Mixing:**
-  - Steering is the wheel over ±270° (`STEER_RANGE`), with no deadzone compensation. Since 2026-11-25 it's raised to the power 1/1.65 (`STEER_CURVE_EXP`) to undo the game's measured curve (override A/B below); 1.0 makes it linear again. Within 0.002 of center, the game's own TurnX (keyboard) passes through.
+  - Steering is the wheel, linear over ±180° (`DIRECT_STEER_RANGE` 0.4, since 2026-11-25), with no deadzone compensation. It was ±270° before; XInput mode keeps `STEER_RANGE` ±270°. An optional curve sends wheel^(1/`STEER_CURVE_EXP`). It's 1.0 now; 1.65 was tried and felt twitchy with `steering.yaml`.
   - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
 - **Modes:** `CyberDryver_InputMode()` / `CyberDryver_SetInputMode(i32)`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; switch with the telemetry window's **Input** button. The CSV has an `input mode` column.
 - **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.

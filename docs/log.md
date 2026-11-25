@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- **Update** Direct mode steering is now linear over ±180° of wheel (`DIRECT_STEER_RANGE` 0.4, 360° lock to lock); XInput mode keeps ±270°.
+
+- **Result** Task 4, curve-off drive: "unresponsive" (user). With `steering.yaml`, the game's response per degree of TurnX is about the same with or without the curve, so the game is now roughly linear. The earlier 1.65 curve came from the drive model's input smoothing. What's left is our wheel → TurnX sensitivity: between the curve (twitchy) and linear at ±270° (unresponsive).
+
 - **Result** Task 4, recorded `steering.yaml` drive (curve on): about 3× the road-wheel angle at 15–25 m/s compared with before, no extra cut above 25 m/s, and wheel → yaw in 138 ms. Small inputs at speed are noisy. Deployed `STEER_CURVE_EXP` = 1.0 (linear) for the comparison drive. The CSV's text `drive model` column was dropped (the CSV keeps numbers only), so it's now `max wheel turn deg`.
 
 - **Result** Task 4, first drive with `steering.yaml`: "VERY twitchy (in the best way)" (user). The steering now responds directly. The inverse curve may now over-boost small inputs; to be checked with a recording.
