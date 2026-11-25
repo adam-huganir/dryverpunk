@@ -48,7 +48,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 # Result
 
-Partial. **Option B (direct injection) is chosen:** the input reaches the game within a frame with no deadzone (three-mode drive below). Still open: the drive model's smoothing and speed-dependent lock reduce the road-wheel angle at speed. The next step is direct mode with the steering override.
+Partial. **Option B (direct injection) is chosen:** the input reaches the game within a frame with no deadzone (three-mode drive below). Still open: small and medium steady inputs give much less road-wheel angle than commanded (about 0.22 · cmd^1.65 of full lock). The steering override only made the response slightly quicker, so the cut comes from something it doesn't touch (override A/B below).
 
 Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
 
@@ -138,6 +138,22 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 
 - **Option B works:** the writes reach the game within a frame, small inputs register, and the pedals are analog. The off run shows the effect comes from the injection.
 - **Still limited by the drive model:** in direct mode, the road-wheel angle estimated from motion was about 32% of the commanded angle at 4–9.4 m/s (input 0.43). It was only about 3% at 9.4–14.4 m/s and above 14.4 m/s, for small steady inputs (0.09–0.16). The `turnUpdate*` smoothing and the speed multiplier apply after TurnX, so the steering override is needed on top of direct mode. The override now uses near-instant values: input change speeds 100, wheel slew 2000°/s, speed lock multipliers 1.0. The explorer shows a live `road wheel est` next to `wheel steer`.
+
+**Override A/B in direct mode**, 2026-11-25. `telemetry-20261125-104700.csv` override off (23 s, up to 26 m/s), `-104739` override on with the near-instant values (30 s, up to 21 m/s, on for the whole run):
+
+- **The override makes the response slightly quicker:** wheel → yaw correlation peaks at 160 ms off (r 0.88) and 147 ms on (r 0.93).
+- **It doesn't change the steady-state gain.** With the wheel held steady for 0.4 s at 4–26 m/s, the road-wheel angle estimated from motion was:
+
+  | Steady command (fraction of 34.85°) | Off | On |
+  | --- | --- | --- |
+  | 0.05–0.10 | 0.23° | 0.13° |
+  | 0.10–0.20 | 0.09° (n=1) | 0.20° |
+  | 0.20–0.35 | 0.42° | 0.88° |
+  | 0.35–0.50 | 1.38° | 2.17° |
+  | 0.75–1.00 | 16.5° | 10.3° |
+
+  Across both runs, where the car stayed below 0.3 g lateral (so not grip-limited), the fit is road wheel ≈ 0.22 · cmd^1.65 of full lock (n=171). Small and medium inputs are cut much more than large ones, so the response curve is non-linear. That's not what the rate and speed flats do, so something else shapes TurnX: an input curve in the drive model, or a flat we don't override yet.
+- Caveats: the estimate assumes a kinematic bicycle (L = 2.8 m) and ignores understeer, the maneuvers differ between runs, and whether the override applied (the car was re-entered) isn't confirmed in the CSV.
 
 - Decision (A or B): **B**, direct injection (the default). A stays as a selectable mode.
 - Steering input field / call site: TurnX at `vehicle::BaseObject + 0x278`, written in the `UpdateVehicleCameraInput` detour.

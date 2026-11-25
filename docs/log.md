@@ -1,5 +1,9 @@
 # cyber-dryver wiki log
 
+## 2026-11-25
+
+- **Result** Task 4, override A/B in direct mode: the near-instant override makes the yaw response slightly quicker (wheel → yaw peak 160 → 147 ms) but doesn't change the steady-state gain. Unsaturated, the road-wheel angle is about 0.22 · cmd^1.65 of full lock, so small and medium inputs are heavily cut by something the rate and speed flats don't explain.
+
 ## 2026-11-24
 
 - **Result** Task 4, three-mode drive: **Option B (direct) works and is chosen.** The wheel registers from 0.05 (XInput: 0.125), and the front wheels react in 19–25 ms (XInput: 77–729 ms). The pedals are analog, and the unintended "off" run confirms the effect. The drive model's smoothing and speed lock still cut the road-wheel angle at speed (about 3% pass-through above 9.4 m/s for small inputs). The steering override now uses near-instant values, and the explorer shows a live `road wheel est`.
