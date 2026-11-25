@@ -20,6 +20,10 @@ generated:
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
 | `scripts/` | Build helpers (the docs site) |
 
+# Conventions
+
+- **YAML files use the `.yaml` extension**, never `.yml` (for example `Taskfile.yaml`).
+
 # Prerequisites
 
 - **Rust 1.95.0.** Pinned in `rust-toolchain.toml`; rustup installs it on the first build. red4ext-rs needs 1.95 or later.

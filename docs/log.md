@@ -2,6 +2,8 @@
 
 ## 2026-11-24
 
+- **Update** Added a repo convention: YAML files use `.yaml`. Renamed `Taskfile.yml` to `Taskfile.yaml`.
+
 - **Update** Fixed the force direction. The G923 turns right on a negative DirectInput magnitude, so `set_force` now flips the sign and positive means push right. F10 pushes left and F11 right, as labeled.
 
 - **Update** The overlay, plugin log and probe now show the D-pad (POV hat 0) as a direction.
