@@ -2,6 +2,12 @@
 
 ## 2026-11-24
 
+- **Result** Task 4, first wheel drive: injection works (analog throttle and brake reach the game), but steering was unresponsive. The causes measured: the game's 0.24 stick deadzone (about ±108° of wheel), full stick only at ±450°, about 300 ms of game-side smoothing, and steering gain falling with speed. The plugin now maps ±270° to full stick and compensates for the deadzone.
+
+- **Creation** [NativeDB vehicle findings](references/nativedb.md): blackboard physics outputs (`SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio` and more), the TweakDB steering pipeline flats (`maxWheelTurnDeg`, `turnUpdate*`, `wheelTurnMax*PerSecond`), and per-wheel persistent state. The telemetry explorer now reads the new blackboard entries and shows the steering parameters.
+
+- **Update** Phase 1 input injection, Option A: the plugin detours `XInputGetState` (from `XINPUT9_1_0.dll`) and reports the G923 as Xbox controller 0. The wheel drives the left stick X, the throttle the right trigger and the brake the left trigger. Ready for the task 4 test.
+
 - **Result** Task 5, third recording (parked, wheel and pedals in use): the wheel reaches ±1.00, the game gets no G923 input yet, and `vehicleController` only controls lights. Removed the CET hotkeys for recording and dumping, because a CET binding on F6 together with the plugin's own F6 fired twice and made recording hold-to-record.
 
 - **Update** F6 starts and stops the telemetry CSV, and F7 dumps the vehicle methods. The plugin reads the keys and exposes press counters for the CET mod.

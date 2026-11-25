@@ -83,6 +83,8 @@ Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the 
 - `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.
 - `wheel slip >=` read the lowest threshold (0.02) the whole time at rest. The slip scale still needs a moving recording.
 
+NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. `SuspensionTransversalForce` is the main candidate for aligning torque; it needs a moving recording. The explorer also shows the car's drive-model steering parameters from TweakDB (`maxWheelTurnDeg` and the `turnUpdate*` smoothing).
+
 Notes:
 
 - `wheel steer` works with the current DLL: it read a steady -0.002 with the wheel connected and untouched (second recording).

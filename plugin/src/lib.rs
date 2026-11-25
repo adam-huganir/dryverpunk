@@ -5,10 +5,13 @@
 //! - open the G923 with the game's window and log its inputs once a second;
 //! - push the wheel while F10 (left) or F11 (right) is held and the game has focus;
 //! - publish a live status text for the CET overlay (`cet/cyber-dryver/init.lua`)
-//!   through the global native function `CyberDryver_Status`.
+//!   through the global native function `CyberDryver_Status`;
+//! - feed the wheel and pedals to the game as Xbox controller 0 (`xinput.rs`).
 //!
 //! Force is zero unless a test key is held with the game focused, and every effect is
 //! released when `Running` exits or the plugin unloads.
+
+mod xinput;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
@@ -53,6 +56,7 @@ impl Plugin for CyberDryver {
     fn on_load(env: &SdkEnv) {
         info!(env, "loaded (version {})", env!("CARGO_PKG_VERSION"));
         set_status("loaded; waiting for the game loop".into());
+        xinput::install(env);
         let listener = StateListener::default()
             .with_on_update(on_running_update)
             .with_on_exit(on_running_exit);
@@ -124,6 +128,8 @@ struct Probe {
     rate: f32,
     f6_down: bool,
     f7_down: bool,
+    /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
+    pedal_seen: [bool; 3],
 }
 
 // SAFETY: the state callbacks run on the game's main thread; `on_unload` only drops the
@@ -137,6 +143,7 @@ fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
     // Dropping the wheel stops and unloads every effect.
     *probe = None;
+    xinput::deactivate();
     set_steer(f32::NAN);
     set_status("released (game loop stopped)".into());
 }
@@ -163,6 +170,40 @@ fn class_name(hwnd: HWND) -> String {
     let mut buffer = [0u16; 128];
     let len = unsafe { GetClassNameW(hwnd, &mut buffer) } as usize;
     String::from_utf16_lossy(&buffer[..len])
+}
+
+/// Axis indices in `State::axes` (X, Y, Z, Rx, Ry, Rz, slider 0, slider 1). The pedal axes
+/// are the usual Logitech layout and match the axes that rest at +1.00; not yet confirmed
+/// per pedal (docs/hardware/g923.md).
+const STEER_AXIS: usize = 0;
+const THROTTLE_AXIS: usize = 1;
+const BRAKE_AXIS: usize = 5;
+const CLUTCH_AXIS: usize = 6;
+
+/// Wheel travel (fraction of the 900° G HUB range, each way) that gives full stick:
+/// 0.6 = ±270°, 540° lock to lock. Becomes a config value in Phase 1.
+const STEER_RANGE: f32 = 0.6;
+/// The game's left-stick deadzone as a fraction of full stick. Task 4's first wheel drive
+/// (2026-11-24) saw no front-wheel response at steady steer up to ~0.24, matching the
+/// standard XInput left-thumb deadzone (7849 / 32767).
+const GAME_STICK_DEADZONE: f32 = 0.24;
+/// Wheel jitter around center that stays exactly at zero stick.
+const CENTER_EPSILON: f32 = 0.002;
+
+/// The stick value for a wheel position (-1..1 over the full wheel range): scaled so
+/// ±`STEER_RANGE` is full stick, then shifted past the game's deadzone so the smallest
+/// wheel movement already steers.
+fn stick_from_wheel(wheel: f32) -> f32 {
+    let s = (wheel / STEER_RANGE).clamp(-1.0, 1.0);
+    if s.abs() < CENTER_EPSILON {
+        return 0.0;
+    }
+    s.signum() * (GAME_STICK_DEADZONE + (1.0 - GAME_STICK_DEADZONE) * s.abs())
+}
+
+/// A pedal axis as 0 (released, axis at +max) .. 1 (fully pressed, axis at -max).
+fn pedal_value(raw: i32) -> f32 {
+    ((1.0 - raw as f32 / AXIS_MAX as f32) / 2.0).clamp(0.0, 1.0)
 }
 
 fn down(key: VIRTUAL_KEY) -> bool {
@@ -192,6 +233,7 @@ impl Probe {
             rate: 0.0,
             f6_down: false,
             f7_down: false,
+            pedal_seen: [false; 3],
         }
     }
 
@@ -220,6 +262,21 @@ impl Probe {
             }
             Err(e) => self.fail(env, format!("could not open the wheel: {e} (retrying every {}s)", RETRY_OPEN_EVERY.as_secs())),
         }
+    }
+
+    /// What to inject into controller 0: steering linear over the full wheel range, and the
+    /// pedals as 0..1. A pedal counts as released until its axis has reported once, because
+    /// every axis reads 0 (half pressed) before the device's first report.
+    fn injected(&mut self, state: &State) -> xinput::Injected {
+        let mut pedal = |slot: usize, axis: usize| {
+            let raw = state.axes[axis];
+            self.pedal_seen[slot] |= raw != 0;
+            if self.pedal_seen[slot] { pedal_value(raw) } else { 0.0 }
+        };
+        let throttle = pedal(0, THROTTLE_AXIS);
+        let brake = pedal(1, BRAKE_AXIS);
+        let _clutch = pedal(2, CLUTCH_AXIS);
+        xinput::Injected { steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32), throttle, brake }
     }
 
     fn update(&mut self, env: &SdkEnv) {
@@ -261,6 +318,13 @@ impl Probe {
         }
         set_steer(input.as_ref().map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32));
 
+        // Feed controller 0 through the XInput hook while the wheel is readable.
+        let injected = input.as_ref().map(|state| self.injected(state));
+        match injected {
+            Some(values) => xinput::publish(values),
+            None => xinput::deactivate(),
+        }
+
         let report = self.last_report.elapsed() >= REPORT_EVERY;
         if report {
             self.rate = self.ticks_since_report as f32 / self.last_report.elapsed().as_secs_f32();
@@ -273,6 +337,10 @@ impl Probe {
             None => "no wheel".into(),
         };
         let mut text = format!("{device}\ntick {}  {:.0}/s  focused={focused}\nforce {force:+.2}  (F10 left, F11 right)", self.ticks, self.rate);
+        if let Some(values) = injected {
+            text += &format!("\ninject: steer {:+.3}  throttle {:.2}  brake {:.2}", values.steer, values.throttle, values.brake);
+        }
+        text += &format!("\n{}", xinput::status());
         if let Some(state) = &input {
             text += &format!(
                 "\nsteer {:+.3}  gear {}  dpad {}\naxes [{}]\nbuttons [{}]",

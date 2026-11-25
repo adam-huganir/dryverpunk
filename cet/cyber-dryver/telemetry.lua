@@ -15,7 +15,7 @@ local HISTORY = 300 -- samples kept per numeric field for the plots
 local GRAVITY = 9.81
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
-local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "wheel slip >=", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer" }
+local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "wheel slip >=", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce", "bb MeanSlipRatio", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer" }
 
 local atan2 = math.atan2 or math.atan
 
@@ -172,6 +172,10 @@ local function dumpMethods(vehicle)
             classes = classes + dumpClass(file, try(function() return Reflection.GetClass(controller:GetClassName()) end))
         end
     end
+    if state.driveModel then
+        file:write("## drive model steering (TweakDB vehDriveModelData)\n")
+        for _, line in ipairs(state.driveModel) do file:write("  " .. line .. "\n") end
+    end
     file:close()
     state.message = string.format("wrote vehicle-methods.txt (%d classes)", classes)
 end
@@ -212,6 +216,45 @@ local function writeCsvRow()
     if state.csvRows % 120 == 0 then state.csv:flush() end
 end
 
+-- VehicleDef blackboard entries read every tick, by type (NativeDB, game 2.5).
+local BB_FLOATS = { "SuspensionTransversalForce", "SuspensionLongitudinalForce", "MeanSlipRatio", "DeclutchTimer", "HandlingPenalty", "BikeTilt" }
+local BB_INTS = { "IsHandbraking", "DamageState" }
+local BB_BOOLS = { "Collision", "IsInWater" }
+
+-- Steering pipeline parameters of the vehicle's drive model (TweakDB flats on
+-- vehicleDriveModelData). The TurnUpdate* and WheelTurnMax* values look like the game's
+-- steering smoothing and speed-dependent limit that task 4 measures.
+local DRIVE_MODEL_FLATS = {
+    "maxWheelTurnDeg", "perfectSteeringFactor", "useAlternativeTurnUpdate",
+    "wheelTurnMaxAddPerSecond", "wheelTurnMaxSubPerSecond",
+    "turnUpdateBaseSpeedThreshold", "turnUpdateMidSpeedThreshold", "turnUpdateMaxSpeedThreshold",
+    "turnUpdateMidSpeedTurnMul", "turnUpdateMaxSpeedTurnMul",
+    "turnUpdateMidSpeedTurnChangeMul", "turnUpdateMaxSpeedTurnChangeMul",
+    "turnUpdateInputDiffForFastChange", "turnUpdateInputDiffForSlowChange",
+    "turnUpdateInputFastChangeSpeed", "turnUpdateInputSlowChangeSpeed",
+    "turnUpdateInputDiffProgressionPow",
+    "slipAngleCurveScale", "slipRatioCurveScale", "slipAngleMinSpeedThreshold",
+    "total_mass", "momentOfInertia", "sideWeightTransferFactor", "forwardWeightTransferFactor",
+}
+
+-- Read the drive model's steering parameters once per vehicle record.
+local function readDriveModel(vehicle)
+    local recordId = try(function() return vehicle:GetRecordID() end)
+    local key = recordId and tostring(try(function() return recordId.hash end) or recordId)
+    if key == nil or state.driveModelKey == key then return end
+    state.driveModelKey = key
+    state.driveModel = {}
+    local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
+    if model == nil then
+        table.insert(state.driveModel, "vehDriveModelData not found")
+        return
+    end
+    for _, flat in ipairs(DRIVE_MODEL_FLATS) do
+        local value = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
+        table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
+    end
+end
+
 function Telemetry.update(dt)
     state.time = state.time + dt
     local player = Game.GetPlayer()
@@ -233,7 +276,18 @@ function Telemetry.update(dt)
         put("bb SpeedValue", try(function() return bb:GetFloat(defs.SpeedValue) end))
         put("bb RPMValue", try(function() return bb:GetFloat(defs.RPMValue) end), "rpm")
         put("bb GearValue", try(function() return bb:GetInt(defs.GearValue) end))
+        -- Physics outputs on the vehicle blackboard (found in NativeDB, VehicleDef).
+        for _, name in ipairs(BB_FLOATS) do
+            put("bb " .. name, try(function() return bb:GetFloat(defs[name]) end))
+        end
+        for _, name in ipairs(BB_INTS) do
+            put("bb " .. name, try(function() return bb:GetInt(defs[name]) end))
+        end
+        for _, name in ipairs(BB_BOOLS) do
+            put("bb " .. name, try(function() return bb:GetBool(defs[name]) end))
+        end
     end
+    readDriveModel(vehicle)
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))
     put("IsEngineTurnedOn", try(function() return vehicle:IsEngineTurnedOn() end))
@@ -349,6 +403,9 @@ function Telemetry.draw()
             state.showBlackboard = ImGui.Checkbox("All blackboard entries", state.showBlackboard)
             if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
             if state.message then ImGui.Text(state.message) end
+            if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
+                for _, line in ipairs(state.driveModel) do ImGui.Text(line) end
+            end
             ImGui.Separator()
 
             ImGui.Columns(4)
