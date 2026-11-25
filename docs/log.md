@@ -2,6 +2,12 @@
 
 ## 2026-11-25
 
+- **Update** Task 8 prior work for the core four (08.1–08.4): Wikipedia tire facts (aligning torque, pneumatic trail, slip angle, Magic Formula, relaxation length), OpenFFBoard (MIT) for endstop, spring, damper, friction and inertia, Microsoft's `DICONDITION`, and irFFB's wiki (no license, so docs only). LMUFFB is proprietary and excluded. Brush-model formulas are still missing. Credits updated.
+
+- **Update** Docs math: GitHub-style ```` ```math ```` blocks and inline `` $`...`$ ``, rendered on the site with a pinned KaTeX (see [Wiki conventions](wiki-conventions.md#math)). The FFB model's formulas now use it.
+
+- **Creation** [Task 8: Force feedback](tasks/08-ffb.md) with ten subtasks (`tasks/08-ffb/`): aligning torque, centering, damping and friction, soft lock, road and suspension feel, impacts, slip effects, engine and drivetrain, output shaping, and the safety gate. Each lists the feel, our inputs, a pass check, open questions and an empty prior-work table.
+
 - **Update** Docs review for stale facts: risks, architecture, task index, tools, G923, NativeDB, FFB model and tasks 2–5 now reflect the task 4 outcome. Task 4 marks the CET override results as void (`SetFlat` inside `pcall` never wrote) and drops leftover toggle notes. The throttle and brake axes are confirmed; the clutch is still assumed. Tasks 3–5 set to `status: stable` per the conventions. The export window's `collision` channel now uses `GetCollisionForce()` (the blackboard flag is stuck true), and `damage_state` is dropped.
 
 - **Update** Renamed the project from cyber-dryver to **Dryverpunk**: crates `dryverpunk` and `dryverpunk-plugin` (`dryverpunk_plugin.dll`), the game folders `red4ext/plugins/dryverpunk/` and CET `mods/dryverpunk/`, natives `Dryverpunk_*`, and the CET window and binding names. Earlier log entries keep the old names. CET key bindings must be set again under the new mod.

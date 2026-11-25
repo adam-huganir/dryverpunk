@@ -1,0 +1,53 @@
+---
+type: Task
+title: "Task 8: Force feedback"
+description: "Which standard sim force feedback effects can be built from Cyberpunk's vehicle state, and how should each be computed?"
+tags: [task, ffb, phase-2]
+status: draft
+task_result: pending
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-25
+---
+
+# Question
+
+Which of the standard sim racing force feedback effects can Dryverpunk build from the vehicle state it can read, and how should each be computed? This is the [Phase 2](../overview.md#roadmap) work, starting from the sketch in [FFB model v1](../ffb/model-v1.md), which the subtasks refine or replace.
+
+# Pass
+
+The Phase 2 check: the wheel self-centers with speed, goes light when the front tires slide, jolts on impact, and goes to zero force in menus, on pause and on alt-tab. Each subtask has its own pass check.
+
+# Subtasks
+
+| # | Effect | What it should feel like |
+| --- | --- | --- |
+| [08.1](08-ffb/08.1-aligning-torque.md) | Aligning torque and steering weight | The wheel gets heavier as cornering force builds, then goes light when the front tires pass peak grip (understeer). |
+| [08.2](08-ffb/08.2-centering.md) | Centering and low-speed weight | The wheel returns to center when let go while rolling, and feels heavy when turning while parked or crawling, then lighter as the car starts to roll. |
+| [08.3](08-ffb/08.3-damping-friction.md) | Damping, friction and inertia | The wheel has some resistance to quick movement, doesn't oscillate around center, and hides the G923's gear notchiness. |
+| [08.4](08-ffb/08.4-soft-lock.md) | Soft lock | Turning past the point where the car's wheels are at full lock hits a firm wall, instead of the wheel spinning freely to the G923's 900° stop. |
+| [08.5](08-ffb/08.5-road-suspension.md) | Road and suspension feel | Small bumps and road texture are felt in the rim; kerbs rattle; going off-road feels rougher than tarmac. |
+| [08.6](08-ffb/08.6-impacts.md) | Impacts and landings | Hitting something jerks the wheel in the direction of the hit; the wheel goes light in the air and thumps on landing. |
+| [08.7](08-ffb/08.7-slip-effects.md) | Slip effects | A buzz in the rim when the driven wheels spin, when the brakes lock, or when the front tires scrub in hard understeer. |
+| [08.8](08-ffb/08.8-engine-drivetrain.md) | Engine and drivetrain | A faint engine buzz that rises with RPM, and a short kick on each gear change. |
+| [08.9](08-ffb/08.9-output-shaping.md) | Output shaping | Small forces are still felt, big ones don't clip into a flat wall, and nothing buzzes at center. |
+| [08.10](08-ffb/08.10-safety-gate.md) | Safety gate | No force in menus, on pause, in photo mode, while loading, on alt-tab or as a passenger; force fades back in rather than snapping. |
+
+Order: the safety gate (08.10) and output shaping (08.9) first, so every other effect is tested behind them. Then centering, damping and soft lock (08.2–08.4), which need no game data; then aligning torque (08.1), impacts (08.6) and slip (08.7); road feel (08.5) last, since it needs new data.
+
+# Approach
+
+1. **Prior work:** for each subtask, find how sims and wheel tools usually compute it and record it on the subtask page.
+2. **Adapt** it to the data we have ([task 5](05-vehicle-telemetry.md), the export telemetry channels) and the [G923](../hardware/g923.md).
+3. **Build and tune** in game, with the forces logged to the telemetry CSV.
+
+# Constraints
+
+- **Update rate:** the plugin ticks with the game's frame rate (44–80 Hz, as low as 5 Hz in the background; [task 2](02-plugin-language.md)). Sims usually update FFB at several hundred Hz or more. Effects that need a high rate (damping, vibrations) may be better as DirectInput effects that run on the device.
+- **Device:** today the plugin owns one constant-force effect (`src/wheel.rs`). DirectInput also offers spring, damper, friction, inertia and periodic effects ([G923](../hardware/g923.md)).
+- **Data:** there's no tire, suspension or per-wheel data yet ([task 5](05-vehicle-telemetry.md)); forces come from body motion and estimates.
+- **Safety:** every effect goes through the [safety rules](../ffb/safety.md).
+
+# Result
+
+Pending.

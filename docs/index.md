@@ -16,5 +16,5 @@ description: Design, hardware notes and task results for a RED4ext plugin that d
 
 - [hardware/](hardware/index.md) - Notes on the G923 wheel, pedals and shifter.
 - [ffb/](ffb/index.md) - Force feedback model, tuning parameters and safety rules.
-- [tasks/](tasks/index.md) - Phase 0 tasks: questions, pass criteria and results.
+- [tasks/](tasks/index.md) - Tasks: questions, pass criteria and results (Phase 0, and force feedback).
 - [references/](references/index.md) - External mods, SDKs and tools.

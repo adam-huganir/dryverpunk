@@ -1,6 +1,6 @@
-# Phase 0 tasks
+# Tasks
 
-Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../wiki-conventions.md#tasks).
+Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work. Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../wiki-conventions.md#tasks).
 
 # Tasks
 
@@ -11,3 +11,5 @@ Each task answers one question and has a pass/fail result. Task 4 decided the in
 - [Task 5: Vehicle telemetry](05-vehicle-telemetry.md) - What vehicle state can be read every tick? Partial; speed, RPM, gear and velocity, with yaw and g derived, but no steering angle or tire data.
 - [Task 6: Rumble source](06-rumble-source.md) - How is controller rumble produced, and can it be tied to in-game events?
 - [Task 7: In-game wheel lock-to-lock](07-ingame-wheel-lock-to-lock.md) - What is the in-game steering wheel's lock-to-lock angle?
+- [Task 8: Force feedback](08-ffb.md) - Which standard sim force feedback effects can be built from Cyberpunk's vehicle state, and how should each be computed?
+- [08-ffb/](08-ffb/index.md) - Task 8 subtasks, one per effect.

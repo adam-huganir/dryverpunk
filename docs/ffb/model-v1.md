@@ -21,31 +21,37 @@ Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`,
 
 **1. Estimated front slip angle** (`a` = center of mass to front axle, a tuning value per car class):
 
-```
-alpha_f = delta - atan( (v_y + a * r) / max(v_x, 1) )
+```math
+\alpha_f = \delta - \arctan\frac{v_y + a\,r}{\max(v_x,\ 1)}
 ```
 
 **2. Aligning torque.** It peaks at the slip angle of peak grip, then falls off, so the wheel goes light when the front washes out:
 
-```
-s(v)    = min(1, v / v_ref)
-T_align = -k_a * s(v) * sin( 2 * atan(alpha_f / alpha_peak) )
+```math
+s(v) = \min\left(1,\ \frac{v}{v_\text{ref}}\right) \qquad
+T_\text{align} = -k_a\, s(v)\, \sin\left(2 \arctan\frac{\alpha_f}{\alpha_\text{peak}}\right)
 ```
 
 **3. Low-speed centering and damping.** Parking-speed weight fades out as speed rises:
 
-```
-T_low = -k_s * theta * (1 - s(v)) - c * omega
+```math
+T_\text{low} = -k_s\,\theta\,\bigl(1 - s(v)\bigr) - c\,\omega
 ```
 
 **4. Jolts.** A decaying pulse when the change in velocity per tick exceeds a threshold, signed by the lateral part of the hit.
 
 # Output shaping
 
+```math
+T = T_\text{align} + T_\text{low} + T_\text{jolt}
 ```
-T   = T_align + T_low + T_jolt
-out = |T| > eps ? sign(T) * (m + (1 - m) * min(|T|, 1)) : 0
-out = slew_limit(out, prev_out, slew) * gain
+
+```math
+\text{out} = \begin{cases} \operatorname{sign}(T)\,\bigl(m + (1 - m)\min(|T|,\ 1)\bigr) & |T| > \varepsilon \\ 0 & \text{otherwise} \end{cases}
+```
+
+```math
+\text{out} \leftarrow \text{gain} \cdot \operatorname{slew\_limit}(\text{out},\ \text{out}_\text{prev},\ \text{slew})
 ```
 
 `m` is the deadband offset ([G923 center deadband](../hardware/g923.md)); `eps` keeps tiny forces from buzzing at center.
