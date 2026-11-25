@@ -32,13 +32,15 @@ tasks:
     vars:
       GAME_DIR: '{{.GAME_DIR | default "D:/steam/steamapps/common/Cyberpunk 2077"}}'
       PLUGIN_DIR: '{{.GAME_DIR}}/red4ext/plugins/cyber-dryver'
+      CET_MOD_DIR: '{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver'
     cmds:
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.PLUGIN_DIR}}' | Out-Null"
       - pwsh -NoProfile -Command "Copy-Item -Force 'target/release/cyber_dryver_plugin.dll' '{{.PLUGIN_DIR}}/'"
       - pwsh -NoProfile -Command "if (Test-Path 'target/release/cyber_dryver_plugin.pdb') { Copy-Item -Force 'target/release/cyber_dryver_plugin.pdb' '{{.PLUGIN_DIR}}/' }"
-      - echo "deployed to {{.PLUGIN_DIR}}"
+      - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.CET_MOD_DIR}}' | Out-Null; Copy-Item -Force 'cet/cyber-dryver/init.lua' '{{.CET_MOD_DIR}}/'"
+      - echo "deployed to {{.PLUGIN_DIR}} and {{.CET_MOD_DIR}}"
 
   plugin:log:
     desc: Show the newest cyber-dryver log from RED4ext
     cmds:
-      - pwsh -NoProfile -Command "Get-ChildItem '{{.GAME_DIR}}/red4ext/logs','{{.GAME_DIR}}/red4ext/plugins/cyber-dryver' -Filter '*cyber-dryver*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 40"
+      - pwsh -NoProfile -Command "Get-ChildItem '{{.GAME_DIR}}/red4ext/logs' -Filter 'cyber_dryver_plugin-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 40"

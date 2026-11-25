@@ -3,7 +3,9 @@
 //! Current scope (docs/tasks/02-plugin-language.md, docs/tasks/03-device-ffb-in-game.md):
 //! - log on load and report the per-tick rate of the `Running` state once a second;
 //! - open the G923 with the game's window and log its inputs once a second;
-//! - push the wheel while F9 (left) or F10 (right) is held and the game has focus.
+//! - push the wheel while F10 (left) or F11 (right) is held and the game has focus;
+//! - publish a live status text for the CET overlay (`cet/cyber-dryver/init.lua`)
+//!   through the global native function `CyberDryver_Status`.
 //!
 //! Force is zero unless a test key is held with the game focused, and every effect is
 //! released when `Running` exits or the plugin unloads.
@@ -11,22 +13,22 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use cyber_dryver_core::wheel::{AXIS_MAX, Wheel};
+use cyber_dryver_core::wheel::{AXIS_MAX, State, Wheel};
 use red4ext_rs::log::{error, info, warn};
 use red4ext_rs::{
-    GameApp, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult, StateListener, StateType,
-    U16CStr, export_plugin_symbols, wcstr,
+    Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
+    StateListener, StateType, U16CStr, export_plugin_symbols, exports, global, wcstr,
 };
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F9, VK_F10};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
     IsWindowVisible,
 };
 use windows::core::BOOL;
 
-/// Test force while F9/F10 is held, as a fraction of full scale.
+/// Test force while F10/F11 is held, as a fraction of full scale.
 const TEST_FORCE: f32 = 0.25;
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
@@ -38,8 +40,13 @@ impl Plugin for CyberDryver {
     const AUTHOR: &'static U16CStr = wcstr!("cyber-dryver");
     const VERSION: SemVer = SemVer::new(0, 1, 0);
 
+    fn exports() -> impl Exportable {
+        exports![GlobalExport(global!(c"CyberDryver_Status", status))]
+    }
+
     fn on_load(env: &SdkEnv) {
         info!(env, "loaded (version {})", env!("CARGO_PKG_VERSION"));
+        set_status("loaded; waiting for the game loop".into());
         let listener = StateListener::default()
             .with_on_update(on_running_update)
             .with_on_exit(on_running_exit);
@@ -56,14 +63,29 @@ impl Plugin for CyberDryver {
 
 export_plugin_symbols!(CyberDryver);
 
+/// The overlay text, written every tick by the game loop and read by CET. It has its own
+/// lock so a CET call never waits on (or re-enters) the game-loop state in `PROBE`.
+static STATUS: Mutex<String> = Mutex::new(String::new());
+
+fn set_status(text: String) {
+    *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
+}
+
+/// `CyberDryver_Status() -> String`, called from the CET overlay.
+fn status() -> String {
+    STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// Plugin state, touched from the game's state callbacks.
 struct Probe {
     window: Option<HWND>,
     wheel: Option<Wheel>,
     last_open_attempt: Option<Instant>,
+    last_error: Option<String>,
     ticks: u64,
     ticks_since_report: u32,
     last_report: Instant,
+    rate: f32,
 }
 
 // SAFETY: the state callbacks run on the game's main thread; `on_unload` only drops the
@@ -77,6 +99,7 @@ fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
     // Dropping the wheel stops and unloads every effect.
     *probe = None;
+    set_status("released (game loop stopped)".into());
 }
 
 /// The game's main window: the first visible, unowned top-level window of this process.
@@ -107,9 +130,33 @@ fn down(key: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
 }
 
+fn axes_text(state: &State) -> String {
+    let axes: Vec<String> = state.axes.iter().map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32)).collect();
+    axes.join(" ")
+}
+
+fn buttons_text(state: &State) -> String {
+    let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
+    buttons.join(",")
+}
+
 impl Probe {
     fn new() -> Self {
-        Probe { window: None, wheel: None, last_open_attempt: None, ticks: 0, ticks_since_report: 0, last_report: Instant::now() }
+        Probe {
+            window: None,
+            wheel: None,
+            last_open_attempt: None,
+            last_error: None,
+            ticks: 0,
+            ticks_since_report: 0,
+            last_report: Instant::now(),
+            rate: 0.0,
+        }
+    }
+
+    fn fail(&mut self, env: &SdkEnv, message: String) {
+        error!(env, "{message}");
+        self.last_error = Some(message);
     }
 
     fn try_open(&mut self, env: &SdkEnv) {
@@ -126,10 +173,11 @@ impl Probe {
         match Wheel::open(window) {
             Ok(wheel) => {
                 let i = wheel.info();
-                info!(env, "opened {} ({:04X}:{:04X}); hold F9/F10 with the game focused to push left/right", i.name, i.vid, i.pid);
+                info!(env, "opened {} ({:04X}:{:04X}); hold F10/F11 with the game focused to push left/right", i.name, i.vid, i.pid);
                 self.wheel = Some(wheel);
+                self.last_error = None;
             }
-            Err(e) => error!(env, "could not open the wheel: {e} (retrying every {}s)", RETRY_OPEN_EVERY.as_secs()),
+            Err(e) => self.fail(env, format!("could not open the wheel: {e} (retrying every {}s)", RETRY_OPEN_EVERY.as_secs())),
         }
     }
 
@@ -141,36 +189,58 @@ impl Probe {
         }
 
         let focused = self.window.is_some_and(|w| unsafe { GetForegroundWindow() } == w);
-        let force = match (focused, down(VK_F9), down(VK_F10)) {
+        let force = match (focused, down(VK_F10), down(VK_F11)) {
             (true, true, false) => -TEST_FORCE,
             (true, false, true) => TEST_FORCE,
             _ => 0.0,
         };
 
         let mut input = None;
+        let mut failure = None;
         if let Some(wheel) = &mut self.wheel {
             if let Err(e) = wheel.set_force(force) {
-                error!(env, "set_force failed: {e}");
+                failure = Some(format!("set_force failed: {e}"));
             }
             match wheel.poll() {
                 Ok(state) => input = Some(state),
-                Err(e) => error!(env, "poll failed: {e}"),
+                Err(e) => failure = Some(format!("poll failed: {e}")),
             }
         }
+        if let Some(message) = failure {
+            self.fail(env, message);
+        }
 
-        if self.last_report.elapsed() >= REPORT_EVERY {
-            let rate = self.ticks_since_report as f32 / self.last_report.elapsed().as_secs_f32();
-            match input {
-                Some(state) => {
-                    let axes: Vec<String> = state.axes.iter().map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32)).collect();
-                    let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
-                    info!(env, "tick {} ({rate:.0}/s) focused={focused} force={force:+.2} axes=[{}] buttons=[{}]", self.ticks, axes.join(" "), buttons.join(","));
-                }
-                None => info!(env, "tick {} ({rate:.0}/s) focused={focused}, no wheel", self.ticks),
-            }
+        let report = self.last_report.elapsed() >= REPORT_EVERY;
+        if report {
+            self.rate = self.ticks_since_report as f32 / self.last_report.elapsed().as_secs_f32();
             self.ticks_since_report = 0;
             self.last_report = Instant::now();
         }
+
+        let device = match &self.wheel {
+            Some(wheel) => format!("{} ({:04X}:{:04X})", wheel.info().name, wheel.info().vid, wheel.info().pid),
+            None => "no wheel".into(),
+        };
+        let mut text = format!("{device}\ntick {}  {:.0}/s  focused={focused}\nforce {force:+.2}  (F10 left, F11 right)", self.ticks, self.rate);
+        if let Some(state) = &input {
+            text += &format!(
+                "\nsteer {:+.3}  gear {}  dpad {}\naxes [{}]\nbuttons [{}]",
+                state.axes[0] as f32 / AXIS_MAX as f32,
+                state.gear(),
+                state.dpad(),
+                axes_text(state),
+                buttons_text(state)
+            );
+            if report {
+                info!(env, "tick {} ({:.0}/s) focused={focused} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, state.gear(), state.dpad(), axes_text(state), buttons_text(state));
+            }
+        } else if report {
+            info!(env, "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate);
+        }
+        if let Some(message) = &self.last_error {
+            text += &format!("\nlast error: {message}");
+        }
+        set_status(text);
     }
 }
 

@@ -2,6 +2,16 @@
 
 ## 2026-11-24
 
+- **Update** Fixed the force direction. The G923 turns right on a negative DirectInput magnitude, so `set_force` now flips the sign and positive means push right. F10 pushes left and F11 right, as labeled.
+
+- **Update** The overlay, plugin log and probe now show the D-pad (POV hat 0) as a direction.
+
+- **Update** Added a CET status overlay (`cet/cyber-dryver/init.lua`). The plugin exports `CyberDryver_Status()`, a live text of the device, tick rate, focus, force, steering, gear, axes, buttons and the last error.
+
+- **Update** Mapped the shifter: R = button 11, 1–6 = buttons 12–17. Added `State::gear()`, and the plugin log now shows the gear.
+
+- **Result** Tasks 2 and 3 passed in game 2.5. The plugin loads, ticks every frame, opens the G923 with the game window (`W2ViewportClass`, exclusive and background), reads the wheel and shifter, and plays constant force. Moved the test keys to F10/F11, because F9 is quick load.
+
 - **Update** Started the RED4ext plugin (`plugin/`, red4ext-rs v0.11.2, Rust 1.95.0). It logs the per-tick rate and runs the task 3 wheel test in the game. Added the [Development](development.md) page.
 
 - **Result** Task 3, outside the game: the probe reads all G923 inputs and plays constant force correctly.

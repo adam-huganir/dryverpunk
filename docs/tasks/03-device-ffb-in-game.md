@@ -4,7 +4,7 @@ title: "Task 3: Device and FFB in game"
 description: Can the plugin open the G923 and play FFB from inside the game?
 tags: [task, g923, ffb, directinput, sdl3]
 status: draft
-task_result: partial
+task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24
@@ -40,14 +40,19 @@ Two steps:
 
 # Result
 
-Partial.
+**Pass.**
 
 - **Outside the game: pass.** The user reports that everything registers correctly in `task probe`: steering, pedals, shifter and the arrow-key force (2026-11-24).
-- **Inside the game:** ready to test. The plugin (`plugin/src/lib.rs`) finds the game's main window (the first visible, unowned top-level window of the process) and opens the wheel with it. It logs axes and buttons once a second and pushes the wheel 25% left or right while **F9** or **F10** is held with the game focused. Force is zero otherwise, and every effect is released when the `Running` state exits or the plugin unloads.
+- **Inside the game: pass** (2026-11-24, game 2.5, wheel and shifter connected, pedals not). The plugin (`plugin/src/lib.rs`) found the game window and opened the wheel with it about 30 s after load. Steering and buttons came through, and the test key pushed the wheel; the user confirmed it by feel. Force was released when the game exited.
+- **Test keys:** **F10** pushes left and **F11** pushes right, at 25%. They were F9/F10 in the first session, but F9 is quick load in the game. Force is zero unless a key is held with the game focused.
 
 # Findings
 
 - `046D:C26E` "G923 Racing Wheel for Xbox One and PC", force feedback reported (`ffb_probe --list`, 2026-11-24). Also attached: a Keychron Link receiver (`3434:D030`, no force feedback), which the VID match skips.
 - Axis indices and shifter button indices (copy into [G923](../hardware/g923.md#device-map-to-measure)):
-- Does the force push in the expected direction (positive = right)?
-- Cooperative level that works in the game:
+- Force direction: on the G923, a negative DirectInput constant-force magnitude on X turns the wheel right (F10 sent -0.25 and turned it right, 2026-11-24). `Wheel::set_force` flips the sign (`FORCE_SIGN`) so positive means push right. Still to confirm: the steering axis reads positive when the wheel is turned right.
+- Game window: class `W2ViewportClass`, the first visible, unowned top-level window of the process.
+- Cooperative level that works in the game: `DISCL_EXCLUSIVE | DISCL_BACKGROUND` with that window. Background mode keeps the device acquired when the game loses focus, so the plugin must zero force itself when unfocused. It already does this for the test keys; [Safety rules](../ffb/safety.md) require it in general.
+- Disconnected pedals: once the device reports, the Y, Rz and slider 0 axes sit at +1.00. Those are probably the pedal axes at rest or unplugged; confirm with the pedals connected.
+- Shifter: R = button 11, gears 1–6 = buttons 12–17 (mapped by the user, 2026-11-24). The other buttons seen (7, 8, 19, 22) are on the wheel.
+- Before the first input event, every axis reads 0.

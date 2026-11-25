@@ -5,7 +5,7 @@ Each task answers one question and has a pass/fail result. Task 4 decides the in
 # Tasks
 
 - [Task 1: VR Port baseline](01-vr-port-baseline.md) - Does the game run with the VR Port and all its dependencies? Done; it works on 2.5.
-- [Task 2: Plugin language](02-plugin-language.md) - Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Decided; Rust.
+- [Task 2: Plugin language](02-plugin-language.md) - Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Rust; the plugin loads and ticks in game 2.5.
 - [Task 3: Device and FFB in game](03-device-ffb-in-game.md) - Can the plugin open the G923 and play FFB from inside the game?
 - [Task 4: XInput steering linearity](04-xinput-steering-linearity.md) - Is XInput steering linear, or does the game smooth and limit it?
 - [Task 5: Vehicle telemetry](05-vehicle-telemetry.md) - What vehicle state can be read every tick?

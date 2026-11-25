@@ -104,9 +104,10 @@ fn main() -> Result<()> {
             let axes: Vec<String> = state.axes.iter().map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32)).collect();
             let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
             print!(
-                "\rX Y Z Rx Ry Rz S0 S1 = [{}]  pov={:<5}  buttons=[{}]  level={:.0}%  force={:+.2}   \x1b[K",
+                "\rX Y Z Rx Ry Rz S0 S1 = [{}]  dpad={:<10}  gear={}  buttons=[{}]  level={:.0}%  force={:+.2}   \x1b[K",
                 axes.join(" "),
-                if state.pov == u32::MAX { "-".into() } else { (state.pov / 100).to_string() },
+                state.dpad(),
+                state.gear(),
                 buttons.join(","),
                 level * 100.0,
                 force,

@@ -1,10 +1,10 @@
 ---
 type: Task
 title: "Task 2: Plugin language"
-description: Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Decided; Rust.
+description: Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Rust; the plugin loads and ticks in game 2.5.
 tags: [task, red4ext, rust]
 status: stable
-task_result: decided
+task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24
@@ -27,7 +27,7 @@ Use C++ for the plugin shell. Rust can still be a static lib behind a C ABI.
 
 # Result
 
-**Decided: Rust**, with red4ext-rs for the plugin shell. This was a project decision; the in-game hello-world test hasn't been run. It happens on the way to [task 3](03-device-ffb-in-game.md), which needs the plugin loaded in the game. If red4ext-rs turns out to be missing something, fall back to C-ABI glue for that piece only.
+**Pass: Rust**, with red4ext-rs for the plugin shell. The language was a project decision. On 2026-11-24 the plugin loaded in game 2.5 ("cyber-dryver (version: 0.1.0) has been loaded" in the RED4ext log) and logged from the `Running` state's per-frame update until the game exited. If red4ext-rs turns out to be missing something later, fall back to C-ABI glue for that piece only.
 
 # What to check while building
 
@@ -43,4 +43,6 @@ Use C++ for the plugin shell. Rust can still be a static lib behind a C ABI.
 - Logging: `red4ext_rs::log::{info, warn, error}` with the plugin's `SdkEnv`, written by RED4ext.
 - Hooks: `SdkEnv::attach_hook` with `hooks!` storage, for the later `XInputGetState` / `XInputSetState` work.
 - `Plugin::RUNTIME` defaults to runtime-independent. Game 2.5 compatibility is only proven by loading the plugin in the game.
-- In-game check still to run: install with `task deploy`, start the game, and look for the `loaded` line and the once-a-second `tick N (rate/s)` lines (`task plugin:log`).
+- RED4ext names the plugin's log after the DLL file: `red4ext/logs/cyber_dryver_plugin-<timestamp>.log`.
+- `Running` updates follow the frame rate: median 47/s, up to 80/s, and as low as 5/s while the game is in the background (first session, 2026-11-24).
+- On exit, `on_exit` of `Running` fires before `on_unload`, so force is released at the first of the two.

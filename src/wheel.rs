@@ -22,6 +22,11 @@ const INFINITE: u32 = u32::MAX;
 pub const AXIS_MIN: i32 = -32768;
 pub const AXIS_MAX: i32 = 32767;
 
+/// Multiplier from our force convention (positive = push right) to the DirectInput
+/// constant-force magnitude on X. On the G923 a negative magnitude turns the wheel right
+/// (observed in game 2026-11-24: the old F10 key sent -0.25 and the wheel turned right).
+const FORCE_SIGN: f32 = -1.0;
+
 /// `MAKEDIPROP(n)`: DirectInput property IDs are small integers passed as GUID pointers.
 /// (The `windows` crate exposes them as GUID values, which DirectInput would misread.)
 fn make_diprop(id: usize) -> *const GUID {
@@ -50,9 +55,56 @@ pub struct State {
     pub buttons: [bool; 128],
 }
 
+/// Driving Force Shifter button for reverse; gears 1–6 follow it (buttons 11–17, user-mapped 2026-11-24).
+pub const SHIFTER_REVERSE_BUTTON: usize = 11;
+
+/// The H-shifter position: neutral when no gear button is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gear {
+    Reverse,
+    Neutral,
+    /// 1–6.
+    Forward(u8),
+}
+
+impl std::fmt::Display for Gear {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Gear::Reverse => write!(f, "R"),
+            Gear::Neutral => write!(f, "N"),
+            Gear::Forward(n) => write!(f, "{n}"),
+        }
+    }
+}
+
 impl State {
     pub fn pressed(&self) -> impl Iterator<Item = usize> + '_ {
         self.buttons.iter().enumerate().filter(|(_, b)| **b).map(|(i, _)| i)
+    }
+
+    /// The D-pad (first POV hat) angle in whole degrees clockwise from up, or `None` when
+    /// centered. DirectInput reports centered as 0xFFFF in the low word.
+    pub fn dpad_degrees(&self) -> Option<u32> {
+        (self.pov & 0xFFFF != 0xFFFF).then_some(self.pov / 100)
+    }
+
+    /// The D-pad direction as text: "up", "up-right", …, or "-" when centered.
+    pub fn dpad(&self) -> &'static str {
+        const NAMES: [&str; 8] = ["up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"];
+        match self.dpad_degrees() {
+            Some(degrees) => NAMES[(((degrees + 22) / 45) % 8) as usize],
+            None => "-",
+        }
+    }
+
+    /// The shifter gear. If several gear buttons read as held, the lowest wins.
+    pub fn gear(&self) -> Gear {
+        let first = SHIFTER_REVERSE_BUTTON;
+        match (first..=first + 6).find(|&b| self.buttons[b]) {
+            Some(b) if b == first => Gear::Reverse,
+            Some(b) => Gear::Forward((b - first) as u8),
+            None => Gear::Neutral,
+        }
     }
 }
 
@@ -236,10 +288,12 @@ impl Wheel {
         Ok(State { axes, pov: raw.pov[0], buttons: raw.buttons.map(|b| b & 0x80 != 0) })
     }
 
-    /// Set the constant force, -1.0 (full left) to 1.0 (full right). Values are clamped.
+    /// Set the constant force: positive pushes the wheel right, negative left, full scale at
+    /// ±1.0. Values are clamped. [`FORCE_SIGN`] maps this onto the device's DirectInput sign.
     pub fn set_force(&mut self, force: f32) -> Result<()> {
         let Some(effect) = &self.effect else { return Ok(()) };
-        let mut constant = DICONSTANTFORCE { lMagnitude: (force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32) as i32 };
+        let magnitude = FORCE_SIGN * force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32;
+        let mut constant = DICONSTANTFORCE { lMagnitude: magnitude as i32 };
         let mut params = DIEFFECT {
             dwSize: size_of::<DIEFFECT>() as u32,
             cbTypeSpecificParams: size_of::<DICONSTANTFORCE>() as u32,

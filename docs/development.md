@@ -16,6 +16,7 @@ generated:
 | `src/` | `cyber-dryver` library. Code shared by the plugin and the tools, currently the DirectInput8 device layer `src/wheel.rs`. |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
 | `plugin/` | `cyber-dryver-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2`; it produces `cyber_dryver_plugin.dll`. |
+| `cet/cyber-dryver/` | CET mod that draws the plugin's live status in an ImGui window. It calls the plugin's global native `CyberDryver_Status()` each frame. To hide it, bind "Toggle cyber-dryver status" in CET's Bindings tab. |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
 | `scripts/` | Build helpers (the docs site) |
 
@@ -36,7 +37,7 @@ generated:
 | Command | What it does |
 | --- | --- |
 | `task plugin` | Build the plugin DLL (release) |
-| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/cyber-dryver/`. The game folder defaults to `D:/steam/steamapps/common/Cyberpunk 2077`; override it with `GAME_DIR=...`. Close the game first, because the DLL is locked while the game runs. |
+| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/cyber-dryver/`, and the CET mod to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/`. The game folder defaults to `D:/steam/steamapps/common/Cyberpunk 2077`; override it with `GAME_DIR=...`. Close the game first, because the DLL is locked while the game runs. |
 | `task plugin:log` | Show the end of the newest cyber-dryver log written by RED4ext |
 | `task probe` | Run the standalone wheel probe |
 | `task docs` | Build this wiki as a static site |
