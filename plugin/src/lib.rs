@@ -51,6 +51,7 @@ impl Plugin for CyberDryver {
         exports![
             GlobalExport(global!(c"CyberDryver_Status", status)),
             GlobalExport(global!(c"CyberDryver_Steer", steer)),
+            GlobalExport(global!(c"CyberDryver_Pedal", pedal)),
             GlobalExport(global!(c"CyberDryver_RecordPresses", record_presses)),
             GlobalExport(global!(c"CyberDryver_DumpPresses", dump_presses)),
             GlobalExport(global!(c"CyberDryver_InputMode", get_input_mode)),
@@ -101,7 +102,6 @@ fn set_steer(value: f32) {
     STEER.store(value.to_bits(), Ordering::Relaxed);
 }
 
-/// `CyberDryver_Steer() -> Float`, called from the CET telemetry window.
 /// F6 / F7 presses (with the game focused) since load. The CET telemetry window polls
 /// these counters and toggles CSV recording / dumps the vehicle methods when they grow.
 /// CET can't give its own hotkeys default keys, so the plugin reads the keys instead.
@@ -182,8 +182,24 @@ fn direct_steer(wheel: f32) -> f32 {
     }
 }
 
+/// `CyberDryver_Steer() -> Float`, called from the CET telemetry window.
 fn steer() -> f32 {
     f32::from_bits(STEER.load(Ordering::Relaxed))
+}
+
+/// Pedals as 0 (released) .. 1 (pressed), f32 bits: throttle, brake, clutch. NaN without a
+/// wheel. Read by the CET export telemetry window.
+static PEDALS: [AtomicU32; 3] = [const { AtomicU32::new(NO_STEER) }; 3];
+
+fn set_pedals(values: [f32; 3]) {
+    for (slot, value) in PEDALS.iter().zip(values) {
+        slot.store(value.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// `CyberDryver_Pedal(index: Int32) -> Float`: 0 throttle, 1 brake, 2 clutch.
+fn pedal(index: i32) -> f32 {
+    usize::try_from(index).ok().and_then(|i| PEDALS.get(i)).map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
 /// Plugin state, touched from the game's state callbacks.
@@ -216,6 +232,7 @@ fn release() {
     xinput::deactivate();
     vehicle_input::deactivate();
     set_steer(f32::NAN);
+    set_pedals([f32::NAN; 3]);
     set_status("released (game loop stopped)".into());
 }
 
@@ -346,7 +363,8 @@ impl Probe {
         };
         let throttle = pedal(0, THROTTLE_AXIS);
         let brake = pedal(1, BRAKE_AXIS);
-        let _clutch = pedal(2, CLUTCH_AXIS);
+        let clutch = pedal(2, CLUTCH_AXIS);
+        set_pedals([throttle, brake, clutch]);
         xinput::Injected { steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32), throttle, brake }
     }
 
@@ -388,6 +406,9 @@ impl Probe {
             self.fail(env, message);
         }
         set_steer(input.as_ref().map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32));
+        if input.is_none() {
+            set_pedals([f32::NAN; 3]);
+        }
 
         // Feed the game through the selected path while the wheel is readable.
         vehicle_input::track_player_vehicle();

@@ -36,6 +36,17 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/`.
 
+- **Export telemetry window** (`export_telemetry.lua`, toggle "Toggle cyber-dryver export telemetry" in CET Bindings): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../overview.md) packet and is CET-only for now. The channels are:
+  - **Drivetrain:** speed in km/h, mph and m/s forward; RPM, plus max and idle RPM and the fraction of max; gear and gear count; reversing; engine on. Max and idle RPM and the gear count are read from the vehicle record's `vehEngineData` (`maxRPM`, `minRPM`, `gears`); these names are unconfirmed.
+  - **Inputs:**
+    - the throttle and brake the game applies (`acceleration`, `deceleration`)
+    - the handbrake
+    - the wheel's own pedals, from the plugin's `CyberDryver_Pedal(0 throttle, 1 brake, 2 clutch)`
+    - the steering wheel angle (`wheel steer` × 450°)
+    - the road-wheel estimate and full lock
+  - **Motion:** lateral and longitudinal g, yaw rate, body slip and wheel slip.
+  - **State:** in the air, collision and damage state.
+
 # Result
 
 Partial. Speed, RPM, gear and linear velocity can be read every tick. Yaw rate, lateral velocity, body slip and g-forces can be derived every tick. The script API has no steering angle, angular velocity, tire or wheel data; those would need native physics internals.

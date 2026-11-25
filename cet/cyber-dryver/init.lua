@@ -4,6 +4,7 @@
 --    function CyberDryver_Status.
 -- 2. "cyber-dryver telemetry": the vehicle telemetry explorer (telemetry.lua). F6 starts
 --    and stops CSV recording, F7 dumps the vehicle methods.
+-- 3. "cyber-dryver export telemetry": dashboard values with stable ids (export_telemetry.lua).
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
@@ -12,6 +13,7 @@
 
 local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
+local ExportTelemetry = require("export_telemetry")
 
 local statusVisible = true
 local statusText = "cyber-dryver: waiting for the plugin"
@@ -23,6 +25,10 @@ end)
 
 registerHotkey("toggle_telemetry", "Toggle cyber-dryver telemetry", function()
     Telemetry.toggle()
+end)
+
+registerHotkey("toggle_export_telemetry", "Toggle cyber-dryver export telemetry", function()
+    ExportTelemetry.toggle()
 end)
 
 -- F6 (record CSV) and F7 (dump methods) are read by the plugin, because CET hotkeys can't
@@ -57,6 +63,10 @@ registerForEvent("onUpdate", function(deltaTime)
 
     local updated, err = pcall(Telemetry.update, deltaTime)
     telemetryError = (not updated) and tostring(err) or nil
+    if updated then
+        local exported, exportErr = pcall(ExportTelemetry.update, Telemetry)
+        if not exported then telemetryError = "export: " .. tostring(exportErr) end
+    end
     pcall(pollPluginKeys)
 end)
 
@@ -70,6 +80,7 @@ registerForEvent("onDraw", function()
         ImGui.End()
     end
     Telemetry.draw()
+    ExportTelemetry.draw(Telemetry)
 end)
 
 registerForEvent("onShutdown", function()

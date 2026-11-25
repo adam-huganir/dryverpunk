@@ -382,6 +382,12 @@ function Telemetry.update(dt)
     if state.csv then writeCsvRow() end
 end
 
+-- Latest value of a field (nil if never read), and whether the player is in a vehicle.
+-- Used by the export telemetry window (export_telemetry.lua).
+function Telemetry.value(name) return state.values[name] end
+function Telemetry.inVehicle() return state.inVehicle end
+function Telemetry.vehicleName() return state.name end
+
 function Telemetry.toggle()
     state.visible = not state.visible
 end

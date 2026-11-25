@@ -2,6 +2,8 @@
 
 ## 2026-11-25
 
+- **Update** Added the CET **export telemetry** window (`export_telemetry.lua`): dashboard and overlay channels with stable ids, a first draft of the Phase 6 packet. Added the plugin native `CyberDryver_Pedal(index)` for the wheel's raw pedals. Checked in game in three cars (one with a 54° full lock and six gears, so the startup steering changes also work beyond the Caliburn): "everything looks good" (user).
+
 - **Update** Steering pass-through now applies to every car from CET `onInit` (`startup_tweaks.lua`). Removed `tweaks/cyber-dryver/steering.yaml`, the TweakXL deploy step and the runtime lock test button. TweakXL is no longer a dependency.
 
 - **Result** Task 4, runtime write: a direct `SetFlat` on the current car's drive model doesn't apply live or on re-entering the car (full lock stayed about 31°). It does apply after a save reload and a respawn (8°). Drive-model flats are read at vehicle spawn.
