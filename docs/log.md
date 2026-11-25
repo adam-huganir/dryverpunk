@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- **Update** Direct mode steering: ±270° with a mild curve (wheel^(1/1.4)).
+
+- **Result** Task 4, ±180° drive: full lock comes too early. The wheel was past 180° on 13% of ticks (28% at 4–15 m/s), up to 377°. Near center it's slightly sluggish at mid speed.
+
 - **Update** Direct mode steering is now linear over ±180° of wheel (`DIRECT_STEER_RANGE` 0.4, 360° lock to lock); XInput mode keeps ±270°.
 
 - **Result** Task 4, curve-off drive: "unresponsive" (user). With `steering.yaml`, the game's response per degree of TurnX is about the same with or without the curve, so the game is now roughly linear. The earlier 1.65 curve came from the drive model's input smoothing. What's left is our wheel → TurnX sensitivity: between the curve (twitchy) and linear at ±270° (unresponsive).

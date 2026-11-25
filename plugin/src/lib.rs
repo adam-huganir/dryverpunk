@@ -163,13 +163,13 @@ fn set_input_mode(mode: i32) {
     INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
 }
 
-/// Optional response curve: direct mode sends wheel^(1/exp). 1.0 is linear. With
-/// tweaks/cyber-dryver/steering.yaml the game responds linearly, so 1.65 felt twitchy (task 4).
-const STEER_CURVE_EXP: f32 = 1.0;
+/// Response curve: direct mode sends wheel^(1/exp); 1.0 is linear. With steering.yaml the
+/// game responds linearly; 1.65 felt twitchy, linear felt slow near center (task 4).
+const STEER_CURVE_EXP: f32 = 1.4;
 
-/// Wheel travel (fraction of 900°, each way) for full lock in direct mode: 0.4 = ±180°,
-/// 360° lock to lock. ±270° (0.6) felt unresponsive with linear steering (task 4).
-const DIRECT_STEER_RANGE: f32 = 0.4;
+/// Wheel travel (fraction of 900°, each way) for full lock in direct mode: 0.6 = ±270°,
+/// 540° lock to lock. ±180° ran out of lock in corners (task 4).
+const DIRECT_STEER_RANGE: f32 = 0.6;
 
 /// Direct-mode steering: ±`DIRECT_STEER_RANGE` of wheel, optional curve, no deadzone
 /// compensation (there's no stick for the game to apply one to).
