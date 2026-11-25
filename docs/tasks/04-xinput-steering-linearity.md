@@ -116,7 +116,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 - **Offset sanity check:** the game's own values at the four offsets must be in range and either exactly 0 or a normal float. A tick that fails is skipped and counted as `invalid`.
 - **Focus gate:** direct values are published only while the game window has focus. The writes bypass the game's input contexts, so an alt-tabbed pedal press must not move the car.
 - **Mixing:**
-  - Steering is the wheel, linear over ±270° (`STEER_RANGE`), with no deadzone compensation. Within 0.002 of center, the game's own TurnX (keyboard) passes through.
+  - Steering is the wheel over ±270° (`STEER_RANGE`), with no deadzone compensation. Since 2026-11-25 it's raised to the power 1/1.65 (`STEER_CURVE_EXP`) to undo the game's measured curve (override A/B below); 1.0 makes it linear again. Within 0.002 of center, the game's own TurnX (keyboard) passes through.
   - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
 - **Modes:** `CyberDryver_InputMode()` / `CyberDryver_SetInputMode(i32)`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; switch with the telemetry window's **Input** button. The CSV has an `input mode` column.
 - **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.
@@ -154,6 +154,22 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 
   Across both runs, where the car stayed below 0.3 g lateral (so not grip-limited), the fit is road wheel ≈ 0.22 · cmd^1.65 of full lock (n=171). Small and medium inputs are cut much more than large ones, so the response curve is non-linear. That's not what the rate and speed flats do, so something else shapes TurnX: an input curve in the drive model, or a flat we don't override yet.
 - Caveats: the estimate assumes a kinematic bicycle (L = 2.8 m) and ignores understeer, the maneuvers differ between runs, and whether the override applied (the car was re-entered) isn't confirmed in the CSV.
+
+**Inverse curve drives**, 2026-11-25, direct mode with wheel^(1/1.65). `telemetry-20261125-120436.csv` override off (31 s, up to 13 m/s, medium and large inputs only), `-120531` override on (48 s, up to 21 m/s, including small inputs):
+
+- **Low speed now feels linear:** override off, below 13 m/s, road wheel ≈ 0.66 · wheel^1.07 of lock, and wheel → yaw correlates at 0.99 with no lag. The two runs' speeds differ, so the earlier 1.65 fit was partly the speed effect below.
+- **The gain falls steeply with speed, override or not.** Road-wheel angle per unit of injected TurnX, steady inputs:
+
+  | Speed (m/s) | Wheel 0.02–0.20 | Wheel 0.20–0.50 |
+  | --- | --- | --- |
+  | 4–9.4 | 0.17–0.19 (on) | 0.38–0.39 (off), 0.37 (on) |
+  | 9.4–12 | – | 0.38 (off), 0.34 (on) |
+  | 12–14.4 | 0.05 (on) | 0.31 (off) |
+  | 14.4–18 | 0.06 (on) | 0.11 (on) |
+  | 18–25 | 0.04 (on) | 0.08 (on) |
+
+- **The override has no measurable effect.** Where both runs overlap (4–12 m/s, wheel 0.2–0.5), the gain is the same off and on (0.38 vs 0.34–0.37). The speed drop remains with the speed-lock multipliers set to 1.0. Across four A/B runs, the override has changed nothing beyond noise, so it probably isn't reaching the car's physics: either the record we write isn't the one the car uses, or the car only reads it at spawn and re-entering isn't a respawn.
+- Small inputs are still cut more than medium ones (0.17 vs 0.37 at low speed), so the curve under-compensates near center.
 
 - Decision (A or B): **B**, direct injection (the default). A stays as a selectable mode.
 - Steering input field / call site: TurnX at `vehicle::BaseObject + 0x278`, written in the `UpdateVehicleCameraInput` detour.

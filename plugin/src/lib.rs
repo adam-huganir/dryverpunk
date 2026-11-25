@@ -163,11 +163,19 @@ fn set_input_mode(mode: i32) {
     INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
 }
 
-/// Direct-mode steering: linear over ±`STEER_RANGE` of wheel, no deadzone compensation
-/// (there's no stick for the game to apply one to).
+/// The game's road-wheel angle measured ≈ cmd^1.65 (task 4, override A/B), so direct mode
+/// sends wheel^(1/1.65) to make the response roughly linear. Exploratory; 1.0 turns it off.
+const STEER_CURVE_EXP: f32 = 1.65;
+
+/// Direct-mode steering: ±`STEER_RANGE` of wheel, inverse of the game's curve, no deadzone
+/// compensation (there's no stick for the game to apply one to).
 fn direct_steer(wheel: f32) -> f32 {
     let s = (wheel / STEER_RANGE).clamp(-1.0, 1.0);
-    if s.abs() < CENTER_EPSILON { 0.0 } else { s }
+    if s.abs() < CENTER_EPSILON {
+        0.0
+    } else {
+        s.signum() * s.abs().powf(1.0 / STEER_CURVE_EXP)
+    }
 }
 
 fn steer() -> f32 {
