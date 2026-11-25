@@ -4,7 +4,7 @@ title: "Task 4: XInput steering linearity"
 description: Is XInput steering linear, or does the game smooth and limit it?
 tags: [task, input, steering, xinput]
 status: draft
-task_result: partial
+task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24
@@ -48,7 +48,13 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 # Result
 
-Partial. **Option B (direct injection) is chosen:** the input reaches the game within a frame with no deadzone (three-mode drive below). **Drive-model steering changes only work from TweakXL at game start**; the CET runtime override never applied, so every "override on" drive below was really a second override-off drive. The pass-through values now live in `tweaks/cyber-dryver/steering.yaml` (Caliburn only). Still open: measure steering gain against speed with them applied, and recheck the inverse curve.
+**Pass** (2026-11-25). XInput isn't linear: the game applies a 0.24 stick deadzone and its drive model smooths and speed-limits steering. The input design is:
+
+- **Option B, direct injection** (`plugin/src/vehicle_input.rs`): TurnX, throttle and brake are written into the vehicle each tick, with no deadzone and within a frame.
+- **`tweaks/cyber-dryver/steering.yaml`** (TweakXL, applied at game start) removes the drive model's input smoothing, wheel slew limit and speed-dependent lock. CET runtime changes to these settings never applied.
+- **Wheel mapping:** ±270° of wheel to full lock, with a mild curve (wheel^(1/1.4)). The car's turning follows the wheel in about 64 ms. The user's verdict: "a little better", with more tuning possible.
+
+Left for Phase 1: steering range, curve and per-car values as config; `steering.yaml` for cars other than the Caliburn; gating for scenes with locked driving and autodrive (untested).
 
 Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
 
@@ -112,6 +118,12 @@ Next:
 - **Next drive:** linear over ±180° (`DIRECT_STEER_RANGE` 0.4): 45° of wheel sends 25% of lock, between the two.
 - **±180° drive** (`telemetry-20261125-124747.csv`, 137 s, Caliburn): the user felt full lock arrive too early, and small adjustments at mid speed were "maybe a little more sluggish than expected, but only by a little". The log agrees: the wheel was past ±180° (clamped at full lock) on 13% of ticks, 28% at 4–15 m/s, in 12 turns lasting 0.3–4.8 s, peaking at 205–377°. p90 was 202° and p99 338°, so the user naturally turns to about ±270–340°.
 - **Next drive:** ±270° with curve 1.4. 45° of wheel sends 28% of lock, 90° 46%, 180° 75%, 270° full. If corners feel lazy, try ±240°.
+- **±270° curve 1.4 drive** (`telemetry-20261125-125430.csv`, 90 s, Caliburn, up to 38 m/s): "definitely felt a little better, though more tweaking can be done in the future" (user).
+  - Full lock is now reached mostly when parked or crawling: the wheel was at 270° or more on 24% of ticks below 4 m/s, 2.8% at 4–15 m/s and never above 15 m/s. Before, at ±180°, it was 28% at 4–15 m/s.
+  - Wheel → yaw peaks at **64 ms** (r 0.95), the quickest so far (113–160 ms before).
+  - Small inputs track yaw better at speed: r 0.70–0.86 for \|wheel\| ≤ 0.2 (0.29–0.73 in the linear runs).
+  - Gain per injected degree above 25 m/s was lower than in earlier runs (0.07–0.09 against about 0.2). The drives differ, so it isn't confirmed. Check whether high-speed steering feels weak.
+  - Further tuning (range, curve, per-car lock) goes to the Phase 1 config.
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.
 - The CSV gets a `steering override` column, so A/B drives are labeled.

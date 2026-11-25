@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- **Result** Task 4 **passed**: direct injection, plus `steering.yaml` through TweakXL, plus ±270° steering with curve 1.4. Range and curve tuning, other cars, and scene and autodrive gating move to Phase 1.
+
+- **Result** Task 4, ±270° with curve 1.4: "a little better" (user). Full lock is reached mainly when crawling, wheel → yaw is 64 ms (the quickest yet), and small inputs track better. Further tuning goes to the Phase 1 config.
+
 - **Update** Direct mode steering: ±270° with a mild curve (wheel^(1/1.4)).
 
 - **Result** Task 4, ±180° drive: full lock comes too early. The wheel was past 180° on 13% of ticks (28% at 4–15 m/s), up to 377°. Near center it's slightly sluggish at mid speed.
