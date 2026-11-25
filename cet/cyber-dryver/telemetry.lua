@@ -254,6 +254,10 @@ local function readDriveModel(vehicle)
         table.insert(state.driveModel, "vehDriveModelData not found")
         return
     end
+    -- Record names, for targeting a TweakXL .yaml (task 4).
+    local name = function(id) return try(function() return TDBID.ToStringDEBUG(id) end) or tostring(id) end
+    table.insert(state.driveModel, "vehicle record                     " .. name(recordId))
+    table.insert(state.driveModel, "drive model record                 " .. name(model))
     for _, flat in ipairs(DRIVE_MODEL_FLATS) do
         local value = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
         local original = state.override and state.override.model == model and state.override.originals[flat]
@@ -277,6 +281,9 @@ local STEERING_OVERRIDES = {
     turnUpdateMaxSpeedTurnMul = function() return 1.0 end,
     turnUpdateMidSpeedTurnChangeMul = function(v) return math.max(v, 1.0) end,
     turnUpdateMaxSpeedTurnChangeMul = function(v) return math.max(v, 1.0) end,
+    -- TEMPORARY detection test (task 4): full lock 34.85 -> 10 deg. If the turning circle at
+    -- full lock doesn't get obviously wider, the override isn't reaching the car's physics.
+    maxWheelTurnDeg = function() return 10 end,
 }
 
 local function flatId(model, flat) return TweakDBID.new(model, "." .. flat) end

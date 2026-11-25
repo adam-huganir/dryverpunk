@@ -17,6 +17,7 @@ generated:
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
 | `plugin/` | `cyber-dryver-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2`; it produces `cyber_dryver_plugin.dll`. |
 | `cet/cyber-dryver/` | CET mod that draws the plugin's live status in an ImGui window. It calls the plugin's global native `CyberDryver_Status()` each frame. To hide it, bind "Toggle cyber-dryver status" in CET's Bindings tab. |
+| `tweaks/cyber-dryver/` | TweakXL `.yaml` files that change TweakDB records at game start. `task deploy` copies them to `r6/tweaks/cyber-dryver/`. They need TweakXL. |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
 | `scripts/` | Build helpers (the docs site) |
 

@@ -2,6 +2,13 @@
 
 ## 2026-11-25
 
+- **Result** Task 4, TweakXL test: setting the Caliburn's `maxWheelTurnDeg` to 10° from a TweakXL `.yaml` took effect (value read back, handling drastically different). Drive-model changes go through TweakXL at game start, not the CET runtime override.
+
+- **Result** Task 4, full-lock test: setting `maxWheelTurnDeg` to 10° with the CET override made no visible difference, even after a save reload and a car respawn. The runtime override doesn't reach the physics; the next test is TweakXL at game start. The telemetry window shows the record names to target.
+- **Update** Added a TweakXL detection test (`tweaks/cyber-dryver/steering-test.yaml`: the Caliburn's full lock 45° → 10°). `task deploy` now also copies the tweaks to `r6/tweaks/cyber-dryver/`.
+
+- **Update** The steering override temporarily also sets `maxWheelTurnDeg` to 10° (from 34.85°), to check whether the override reaches the car's physics at all.
+
 - **Result** Task 4, override A/B in direct mode: the near-instant override makes the yaw response slightly quicker (wheel → yaw peak 160 → 147 ms) but doesn't change the steady-state gain. Unsaturated, the road-wheel angle is about 0.22 · cmd^1.65 of full lock, so small and medium inputs are heavily cut by something the rate and speed flats don't explain.
 - **Result** Task 4, inverse curve drives: below 13 m/s the response is close to linear (0.66 · wheel^1.07, no lag), but the gain falls about 5× from 9 to 20 m/s, and the steering override still shows no measurable effect. It's probably not reaching the car's physics.
 - **Update** Direct mode now sends wheel^(1/1.65) (`STEER_CURVE_EXP` in `plugin/src/lib.rs`) to undo that curve. Not yet tested in game.
