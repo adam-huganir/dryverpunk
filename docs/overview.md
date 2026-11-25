@@ -36,20 +36,20 @@ Build one RED4ext plugin that makes a Logitech G923 drive Cyberpunk 2077 like a 
 | Wheel base | Logitech G923 (gear-driven, 900° range) |
 | Pedals | G923 3-pedal set: throttle, brake, clutch |
 | Shifter | Logitech Driving Force Shifter, 6 speeds + reverse |
-| Game | Cyberpunk 2077 PC, pinned at 2.31 (the VR Port's target) |
+| Game | Cyberpunk 2077 PC, pinned at 2.5 (the VR Port works on it; see [task 1](tasks/01-vr-port-baseline.md)) |
 | VR | CyberpunkVR Port (OpenXR or SteamVR) |
 
 Hardware details: [G923](hardware/g923.md).
 
 # Roadmap
 
-Phase 0 is a set of [spikes](spikes/index.md). [Spike 4](spikes/04-xinput-steering-linearity.md) decides the input design, so Phase 1 waits for it. After that, the phases run in order, and each ends with a "done when" check that can be tested in the game.
+Phase 0 is a set of [tasks](tasks/index.md). [Task 4](tasks/04-xinput-steering-linearity.md) decides the input design, so Phase 1 waits for it. After that, the phases run in order, and each ends with a "done when" check that can be tested in the game.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
-| 1. Input MVP (flat screen) | The wheel steers; separate throttle and brake axes; per-axis deadzone, curve and invert in TOML. Uses Option A or B, whichever spike 4 picks. | A lap around a fixed route steers and brakes predictably, with no stick emulation artifacts. |
+| 1. Input MVP (flat screen) | The wheel steers; separate throttle and brake axes; per-axis deadzone, curve and invert in TOML. Uses Option A or B, whichever task 4 picks. | A lap around a fixed route steers and brakes predictably, with no stick emulation artifacts. |
 | 2. FFB v1 | Per-tick telemetry, the [FFB model](ffb/model-v1.md), the [safety system](ffb/safety.md), hot-reloaded tuning. | The wheel self-centers with speed, goes light when the front tires slide, jolts on impact, and goes to zero force in menus, on pause and on alt-tab. |
-| 3. Texture layer | Capture `XInputSetState` rumble and mix it in as periodic effects; map collision vs road vs weapon if [spike 6](spikes/06-rumble-source.md) found the event names. | Rumble adds feel without hiding the constant force. |
-| 4. VR integration | Turn off the VR Port's hand-grab steering while the wheel is active; turn the in-game wheel to match the physical angle using [spike 7](spikes/07-ingame-wheel-lock-to-lock.md). | In the headset, hands on the real wheel line up with V's hands on the in-game wheel. |
+| 3. Texture layer | Capture `XInputSetState` rumble and mix it in as periodic effects; map collision vs road vs weapon if [task 6](tasks/06-rumble-source.md) found the event names. | Rumble adds feel without hiding the constant force. |
+| 4. VR integration | Turn off the VR Port's hand-grab steering while the wheel is active; turn the in-game wheel to match the physical angle using [task 7](tasks/07-ingame-wheel-lock-to-lock.md). | In the headset, hands on the real wheel line up with V's hands on the in-game wheel. |
 | 5. H-shifter and clutch | Gear buttons select the gear directly; neutral when no gear button is held; the clutch gates gear changes; optional stall and grind. Decide whether to drive Manual Transmission or own the gearbox. | A route can be driven in 1st–6th and reverse using only the shifter and clutch. |
 | 6. Telemetry out | UDP packets with speed, RPM, gear, g-forces and slip, sent to SimHub. | SimHub shows a live dash and drives a shaker effect from Cyberpunk data. |

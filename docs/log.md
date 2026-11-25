@@ -2,6 +2,13 @@
 
 ## 2026-11-24
 
+- **Result** Task 3, outside the game: the probe reads all G923 inputs and plays constant force correctly.
+
+- **Update** Task 3 started: added the DirectInput8 device layer (`src/wheel.rs`) and `task probe`. The G923 enumerates as `046D:C26E` with force feedback.
+
+- **Update** Renamed the Phase 0 "spikes" to "tasks": `spikes/` is now `tasks/`, with page type `Task` and the `task_result` key. Older entries below still say "spike".
+- **Result** Task 1 passed: the VR Port works on game 2.5, so the project now targets 2.5 instead of 2.31. Task 2 decided: Rust with red4ext-rs.
+
 - **Deprecation** Deleted `cp2077-wheel-ffb-plan.md` from the repo root. This wiki is now the source of truth for the plan.
 
 - **Update** Added `scripts/okf_site.py`, which builds the wiki as a static site with Kiso 0.2.7. Documented it in [Wiki conventions](wiki-conventions.md#building-the-site).

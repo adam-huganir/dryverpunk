@@ -1,10 +1,10 @@
 ---
-type: Spike
-title: "Spike 5: Vehicle telemetry"
+type: Task
+title: "Task 5: Vehicle telemetry"
 description: What vehicle state can be read every tick?
-tags: [spike, telemetry, vehicle]
+tags: [task, telemetry, vehicle]
 status: draft
-spike_result: pending
+task_result: pending
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24

@@ -10,3 +10,8 @@ tasks:
       - target/docs-site/index.html
     cmds:
       - uv run scripts/okf_site.py {{.CLI_ARGS}}
+
+  probe:
+    desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
+    cmds:
+      - cargo run --example ffb_probe -- {{.CLI_ARGS}}

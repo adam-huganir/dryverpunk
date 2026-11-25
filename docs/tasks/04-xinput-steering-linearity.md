@@ -1,10 +1,10 @@
 ---
-type: Spike
-title: "Spike 4: XInput steering linearity"
+type: Task
+title: "Task 4: XInput steering linearity"
 description: Is XInput steering linear, or does the game smooth and limit it?
-tags: [spike, input, steering, xinput]
+tags: [task, input, steering, xinput]
 status: draft
-spike_result: pending
+task_result: pending
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24
@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-Is steering through XInput linear? This spike decides between input injection Option A (hook `XInputGetState`) and Option B (write the vehicle's steering input directly). See [Architecture](../architecture.md#components) and the top item in [Risks](../risks.md).
+Is steering through XInput linear? This task decides between input injection Option A (hook `XInputGetState`) and Option B (write the vehicle's steering input directly). See [Architecture](../architecture.md#components) and the top item in [Risks](../risks.md).
 
 # Pass
 
@@ -24,7 +24,7 @@ Find where the vehicle stores its steering input and write it directly (Option B
 
 # Method
 
-Needs per-tick telemetry from [spike 5](05-vehicle-telemetry.md) to log the road-wheel steer angle next to the injected stick value.
+Needs per-tick telemetry from [task 5](05-vehicle-telemetry.md) to log the road-wheel steer angle next to the injected stick value.
 
 # Result
 

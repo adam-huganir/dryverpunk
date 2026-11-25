@@ -11,7 +11,7 @@ generated:
 # Tools and SDKs
 
 - [RED4ext](https://github.com/WopsS/RED4ext) and [RED4ext.SDK](https://github.com/WopsS/RED4ext.SDK): native plugin loader and C++ SDK
-- [red4ext-rs](https://github.com/jac3km4/red4ext-rs): Rust bindings; [spike 2](../spikes/02-plugin-language.md) checks how complete they are
+- [red4ext-rs](https://github.com/jac3km4/red4ext-rs): Rust bindings; [task 2](../tasks/02-plugin-language.md) checks how complete they are
 - [RED modding wiki](https://wiki.redmodding.org/cyberpunk-2077-modding): game types, tweak database, input files
 - [SDL3 haptic API](https://wiki.libsdl.org/SDL3/CategoryHaptic): cross-device FFB effects
 - [SimHub external sim integration](https://manual.simhubdash.com/external-sim-integration): Phase 6 target

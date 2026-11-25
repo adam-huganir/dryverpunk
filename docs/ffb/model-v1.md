@@ -11,7 +11,7 @@ generated:
 
 # Summary
 
-The wheel's force is a sum of terms computed from vehicle state every tick, then shaped for the G923 and sent as one constant-force effect. Without tire data, aligning torque comes from an estimated front slip angle. The inputs come from [spike 5](../spikes/05-vehicle-telemetry.md); the output passes through the [safety gate](safety.md).
+The wheel's force is a sum of terms computed from vehicle state every tick, then shaped for the G923 and sent as one constant-force effect. Without tire data, aligning torque comes from an estimated front slip angle. The inputs come from [task 5](../tasks/05-vehicle-telemetry.md); the output passes through the [safety gate](safety.md).
 
 # Inputs
 
@@ -70,4 +70,4 @@ TOML, hot reload. The starting points are guesses to tune from, not measured val
 
 # Fallback
 
-If [spike 5](../spikes/05-vehicle-telemetry.md) can't get lateral velocity, use lateral acceleration as a stand-in for aligning torque and add the slip estimate later.
+If [task 5](../tasks/05-vehicle-telemetry.md) can't get lateral velocity, use lateral acceleration as a stand-in for aligning torque and add the slip estimate later.

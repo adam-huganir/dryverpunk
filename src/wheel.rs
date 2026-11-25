@@ -1,0 +1,265 @@
+//! DirectInput8 device layer for the Logitech G923 (docs/tasks/03-device-ffb-in-game.md).
+//!
+//! Opens the wheel by VID/PID, reads its axes and buttons, and owns one constant-force
+//! effect. The same code runs in a standalone probe now and inside the game later; the
+//! only difference is the window handle passed to [`Wheel::open`].
+
+use std::ffi::c_void;
+use std::mem::size_of;
+use std::ptr::{null, null_mut};
+
+use windows::Win32::Devices::HumanInterfaceDevice::*;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::core::{BOOL, GUID, Interface, Result};
+
+pub const LOGITECH_VID: u16 = 0x046D;
+
+/// `DIDFT_OPTIONAL`, missing from the `windows` crate: don't fail if the device lacks the object.
+const DIDFT_OPTIONAL: u32 = 0x8000_0000;
+const INFINITE: u32 = u32::MAX;
+/// Axis range we ask DirectInput to report every axis in.
+pub const AXIS_MIN: i32 = -32768;
+pub const AXIS_MAX: i32 = 32767;
+
+/// `MAKEDIPROP(n)`: DirectInput property IDs are small integers passed as GUID pointers.
+/// (The `windows` crate exposes them as GUID values, which DirectInput would misread.)
+fn make_diprop(id: usize) -> *const GUID {
+    id as *const GUID
+}
+const DIPROP_RANGE_ID: usize = 4;
+const DIPROP_AUTOCENTER_ID: usize = 9;
+
+/// An attached game controller as DirectInput reports it.
+#[derive(Clone, Debug)]
+pub struct DeviceInfo {
+    pub name: String,
+    pub vid: u16,
+    pub pid: u16,
+    pub force_feedback: bool,
+    instance: GUID,
+}
+
+/// One snapshot of the device. Axes are scaled to `AXIS_MIN..=AXIS_MAX`.
+#[derive(Clone, Debug)]
+pub struct State {
+    /// X, Y, Z, Rx, Ry, Rz, slider 0, slider 1, in DirectInput order.
+    pub axes: [i32; 8],
+    /// First POV hat in hundredths of a degree, or `u32::MAX` when centered.
+    pub pov: u32,
+    pub buttons: [bool; 128],
+}
+
+impl State {
+    pub fn pressed(&self) -> impl Iterator<Item = usize> + '_ {
+        self.buttons.iter().enumerate().filter(|(_, b)| **b).map(|(i, _)| i)
+    }
+}
+
+/// The buffer layout our data format describes (the same as `DIJOYSTATE2`'s first part).
+#[repr(C)]
+struct RawState {
+    axes: [i32; 6],
+    sliders: [i32; 2],
+    pov: [u32; 4],
+    buttons: [u8; 128],
+}
+
+pub struct Wheel {
+    info: DeviceInfo,
+    device: IDirectInputDevice8W,
+    effect: Option<IDirectInputEffect>,
+    // Keeps DirectInput alive as long as the device.
+    _di: IDirectInput8W,
+}
+
+fn direct_input() -> Result<IDirectInput8W> {
+    unsafe {
+        let module = GetModuleHandleW(None)?;
+        let mut out: *mut c_void = null_mut();
+        DirectInput8Create(module.into(), DIRECTINPUT_VERSION, &IDirectInput8W::IID, &mut out, None)?;
+        Ok(IDirectInput8W::from_raw(out))
+    }
+}
+
+unsafe extern "system" fn collect(instance: *mut DIDEVICEINSTANCEW, found: *mut c_void) -> BOOL {
+    let (instance, found) = unsafe { (&*instance, &mut *(found as *mut Vec<DIDEVICEINSTANCEW>)) };
+    found.push(*instance);
+    BOOL(DIENUM_CONTINUE as i32)
+}
+
+fn utf16(text: &[u16]) -> String {
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    String::from_utf16_lossy(&text[..end])
+}
+
+fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {
+    let all = enumerate_flags(di, DIEDFL_ATTACHEDONLY)?;
+    let ffb = enumerate_flags(di, DIEDFL_ATTACHEDONLY | DIEDFL_FORCEFEEDBACK)?;
+    Ok(all
+        .iter()
+        .map(|d| DeviceInfo {
+            name: utf16(&d.tszProductName),
+            // DirectInput packs the USB IDs into the product GUID: Data1 = MAKELONG(VID, PID).
+            vid: (d.guidProduct.data1 & 0xFFFF) as u16,
+            pid: (d.guidProduct.data1 >> 16) as u16,
+            force_feedback: ffb.iter().any(|f| f.guidInstance == d.guidInstance),
+            instance: d.guidInstance,
+        })
+        .collect())
+}
+
+fn enumerate_flags(di: &IDirectInput8W, flags: u32) -> Result<Vec<DIDEVICEINSTANCEW>> {
+    let mut found: Vec<DIDEVICEINSTANCEW> = Vec::new();
+    unsafe {
+        di.EnumDevices(DI8DEVCLASS_GAMECTRL, Some(collect), &mut found as *mut _ as *mut c_void, flags)?;
+    }
+    Ok(found)
+}
+
+/// Attached game controllers, for diagnostics.
+pub fn list_devices() -> Result<Vec<DeviceInfo>> {
+    enumerate(&direct_input()?)
+}
+
+/// Set the data format to [`RawState`]. DirectInput copies the format, so the arrays only
+/// need to live for the call.
+fn set_data_format(device: &IDirectInputDevice8W) -> Result<()> {
+    let flags = DIDFT_ANYINSTANCE | DIDFT_OPTIONAL;
+    let axis_guids = [GUID_XAxis, GUID_YAxis, GUID_ZAxis, GUID_RxAxis, GUID_RyAxis, GUID_RzAxis, GUID_Slider, GUID_Slider];
+    let mut objects = Vec::with_capacity(8 + 4 + 128);
+    for (i, guid) in axis_guids.iter().enumerate() {
+        objects.push(DIOBJECTDATAFORMAT { pguid: guid, dwOfs: (i * 4) as u32, dwType: DIDFT_AXIS | flags, dwFlags: DIDOI_ASPECTPOSITION });
+    }
+    for i in 0..4 {
+        objects.push(DIOBJECTDATAFORMAT { pguid: &GUID_POV, dwOfs: (32 + i * 4) as u32, dwType: DIDFT_POV | flags, dwFlags: 0 });
+    }
+    for i in 0..128 {
+        objects.push(DIOBJECTDATAFORMAT { pguid: null(), dwOfs: (48 + i) as u32, dwType: DIDFT_BUTTON | flags, dwFlags: 0 });
+    }
+    let mut format = DIDATAFORMAT {
+        dwSize: size_of::<DIDATAFORMAT>() as u32,
+        dwObjSize: size_of::<DIOBJECTDATAFORMAT>() as u32,
+        dwFlags: DIDF_ABSAXIS,
+        dwDataSize: size_of::<RawState>() as u32,
+        dwNumObjs: objects.len() as u32,
+        rgodf: objects.as_mut_ptr(),
+    };
+    unsafe { device.SetDataFormat(&mut format) }
+}
+
+fn header<T>(how: u32) -> DIPROPHEADER {
+    DIPROPHEADER { dwSize: size_of::<T>() as u32, dwHeaderSize: size_of::<DIPROPHEADER>() as u32, dwObj: 0, dwHow: how }
+}
+
+impl Wheel {
+    /// Open the first Logitech force-feedback wheel (by VID) and start a zero constant force.
+    ///
+    /// `window` must be a top-level window of this process; DirectInput needs it for
+    /// exclusive access, which force feedback requires.
+    pub fn open(window: HWND) -> Result<Self> {
+        let di = direct_input()?;
+        let info = enumerate(&di)?
+            .into_iter()
+            .find(|d| d.vid == LOGITECH_VID && d.force_feedback)
+            .ok_or_else(|| windows::core::Error::new(windows::Win32::Foundation::E_FAIL, "no Logitech force-feedback wheel attached"))?;
+
+        let mut device = None;
+        unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
+        let device: IDirectInputDevice8W = device.expect("CreateDevice succeeded without a device");
+
+        set_data_format(&device)?;
+        unsafe {
+            device.SetCooperativeLevel(window, DISCL_EXCLUSIVE | DISCL_BACKGROUND)?;
+
+            let mut range = DIPROPRANGE { diph: header::<DIPROPRANGE>(DIPH_DEVICE), lMin: AXIS_MIN, lMax: AXIS_MAX };
+            device.SetProperty(make_diprop(DIPROP_RANGE_ID), &mut range.diph)?;
+            // The plugin owns all force; turn off the device's own centering spring.
+            let mut autocenter = DIPROPDWORD { diph: header::<DIPROPDWORD>(DIPH_DEVICE), dwData: DIPROPAUTOCENTER_OFF };
+            device.SetProperty(make_diprop(DIPROP_AUTOCENTER_ID), &mut autocenter.diph)?;
+
+            device.Acquire()?;
+        }
+
+        let mut wheel = Wheel { info, device, effect: None, _di: di };
+        wheel.effect = Some(wheel.create_constant_force()?);
+        Ok(wheel)
+    }
+
+    pub fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+
+    fn create_constant_force(&self) -> Result<IDirectInputEffect> {
+        let mut axes = [0u32]; // X axis offset in our data format
+        let mut directions = [0i32];
+        let mut force = DICONSTANTFORCE { lMagnitude: 0 };
+        let mut params = DIEFFECT {
+            dwSize: size_of::<DIEFFECT>() as u32,
+            dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
+            dwDuration: INFINITE,
+            dwSamplePeriod: 0,
+            dwGain: DI_FFNOMINALMAX,
+            dwTriggerButton: DIEB_NOTRIGGER,
+            dwTriggerRepeatInterval: 0,
+            cAxes: 1,
+            rgdwAxes: axes.as_mut_ptr(),
+            rglDirection: directions.as_mut_ptr(),
+            lpEnvelope: null_mut(),
+            cbTypeSpecificParams: size_of::<DICONSTANTFORCE>() as u32,
+            lpvTypeSpecificParams: &mut force as *mut _ as *mut c_void,
+            dwStartDelay: 0,
+        };
+        let mut effect = None;
+        unsafe {
+            self.device.CreateEffect(&GUID_ConstantForce, &mut params, &mut effect, None)?;
+            let effect = effect.expect("CreateEffect succeeded without an effect");
+            effect.Start(1, 0)?;
+            Ok(effect)
+        }
+    }
+
+    /// Read the current state, re-acquiring once if the device was lost.
+    pub fn poll(&mut self) -> Result<State> {
+        let mut raw = RawState { axes: [0; 6], sliders: [0; 2], pov: [0; 4], buttons: [0; 128] };
+        let read = |raw: &mut RawState| unsafe {
+            let _ = self.device.Poll();
+            self.device.GetDeviceState(size_of::<RawState>() as u32, raw as *mut _ as *mut c_void)
+        };
+        if read(&mut raw).is_err() {
+            unsafe { self.device.Acquire()? };
+            read(&mut raw)?;
+        }
+        let mut axes = [0; 8];
+        axes[..6].copy_from_slice(&raw.axes);
+        axes[6..].copy_from_slice(&raw.sliders);
+        Ok(State { axes, pov: raw.pov[0], buttons: raw.buttons.map(|b| b & 0x80 != 0) })
+    }
+
+    /// Set the constant force, -1.0 (full left) to 1.0 (full right). Values are clamped.
+    pub fn set_force(&mut self, force: f32) -> Result<()> {
+        let Some(effect) = &self.effect else { return Ok(()) };
+        let mut constant = DICONSTANTFORCE { lMagnitude: (force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32) as i32 };
+        let mut params = DIEFFECT {
+            dwSize: size_of::<DIEFFECT>() as u32,
+            cbTypeSpecificParams: size_of::<DICONSTANTFORCE>() as u32,
+            lpvTypeSpecificParams: &mut constant as *mut _ as *mut c_void,
+            ..Default::default()
+        };
+        unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS) }
+    }
+}
+
+impl Drop for Wheel {
+    /// Stop and release every effect so the wheel never keeps pulling after we're gone.
+    fn drop(&mut self) {
+        unsafe {
+            if let Some(effect) = self.effect.take() {
+                let _ = effect.Stop();
+                let _ = effect.Unload();
+            }
+            let _ = self.device.SendForceFeedbackCommand(DISFFC_STOPALL);
+            let _ = self.device.Unacquire();
+        }
+    }
+}

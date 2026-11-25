@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
 title: cyber-dryver wiki
-description: Design, hardware notes and spike results for a RED4ext plugin that drives Cyberpunk 2077 with a Logitech G923 wheel and force feedback.
+description: Design, hardware notes and task results for a RED4ext plugin that drives Cyberpunk 2077 with a Logitech G923 wheel and force feedback.
 ---
 
 # Project
@@ -15,5 +15,5 @@ description: Design, hardware notes and spike results for a RED4ext plugin that 
 
 - [hardware/](hardware/index.md) - Notes on the G923 wheel, pedals and shifter.
 - [ffb/](ffb/index.md) - Force feedback model, tuning parameters and safety rules.
-- [spikes/](spikes/index.md) - Phase 0 spikes: questions, pass criteria and results.
+- [tasks/](tasks/index.md) - Phase 0 tasks: questions, pass criteria and results.
 - [references/](references/index.md) - External mods, SDKs and tools.

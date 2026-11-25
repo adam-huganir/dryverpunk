@@ -1,10 +1,10 @@
 ---
-type: Spike
-title: "Spike 6: Rumble source"
+type: Task
+title: "Task 6: Rumble source"
 description: How is controller rumble produced, and can it be tied to in-game events?
-tags: [spike, rumble, xinput, texture]
+tags: [task, rumble, xinput, texture]
 status: draft
-spike_result: pending
+task_result: pending
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24

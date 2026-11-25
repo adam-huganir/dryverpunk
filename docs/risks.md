@@ -11,14 +11,14 @@ generated:
 
 # Top risk
 
-The biggest risk is the game's own steering filter. If it can't be bypassed, the wheel will feel vague whatever the FFB does, so [spike 4](spikes/04-xinput-steering-linearity.md) comes first.
+The biggest risk is the game's own steering filter. If it can't be bypassed, the wheel will feel vague whatever the FFB does, so [task 4](tasks/04-xinput-steering-linearity.md) comes first.
 
 # Register
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
 | Game smooths or limits stick steering | Vague, laggy wheel | Option B: write steering into the vehicle input directly ([Architecture](architecture.md)) |
-| Game patch moves offsets | Plugin breaks | Pin 2.31; use RTTI type and function lookups, not raw offsets; keep hooks in one module |
+| Game patch moves offsets | Plugin breaks | Pin 2.5; use RTTI type and function lookups, not raw offsets; keep hooks in one module |
 | No tire data reachable | Aligning torque is estimated from body motion | Accept for v1. The slip estimate is good enough to feel the front wash out ([FFB model v1](ffb/model-v1.md)). |
 | VR Port is experimental and changes often | Our patch to it breaks | Keep the change small and behind one flag; offer it upstream |
 | Two mods hooking the same input path | Double or fighting input | Our plugin is the only XInput or steering hook; remove Limitless Bridge, x360ce and similar tools ([Mods](references/mods.md)) |

@@ -1,10 +1,10 @@
 ---
-type: Spike
-title: "Spike 7: In-game wheel lock-to-lock"
+type: Task
+title: "Task 7: In-game wheel lock-to-lock"
 description: What is the in-game steering wheel's lock-to-lock angle?
-tags: [spike, vr, rotation]
+tags: [task, vr, rotation]
 status: draft
-spike_result: pending
+task_result: pending
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24

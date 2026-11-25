@@ -14,12 +14,12 @@ generated:
 `docs/` is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) v0.3 bundle. The bundle root is `docs/`; the root `index.md` declares `okf_version`.
 
 - **One concept per file.** Every `.md` file except `index.md` and `log.md` is a concept and starts with YAML frontmatter.
-- **`type` is required.** Types used here: `Project Plan`, `Architecture`, `Risk Register`, `Hardware Reference`, `Model Spec`, `Requirements`, `Spike`, `Reference`, `Convention`. Add a new type when none of these fits.
+- **`type` is required.** Types used here: `Project Plan`, `Architecture`, `Risk Register`, `Hardware Reference`, `Model Spec`, `Requirements`, `Task`, `Reference`, `Convention`. Add a new type when none of these fits.
 - **Recommended keys:** `title`, `description` (one sentence, reused in `index.md`), `tags` (a YAML list), and `resource` when the page describes an external thing with a URL.
-- **Lifecycle:** `status: draft | stable | deprecated`. If it's missing, the page counts as `stable`. Open spikes and unmeasured tuning values stay `draft`. For a deprecated page, set `superseded_by` to the page that replaces it.
+- **Lifecycle:** `status: draft | stable | deprecated`. If it's missing, the page counts as `stable`. Open tasks and unmeasured tuning values stay `draft`. For a deprecated page, set `superseded_by` to the page that replaces it.
 - **Trust:** agent-written pages carry `generated: {by: <tool>/<model>, at: <date>}`. When a person checks a page, add `verified: [{by: "human:<id>", at: <date>}]`. Hardware facts aren't verified until they've been tested on the real device.
 - **Dates:** `YYYY-MM-DD` or an ISO 8601 date-time with an offset.
-- **Extension keys:** project-specific keys, such as `spike_result` on spike pages, are allowed. Consumers ignore keys they don't know.
+- **Extension keys:** project-specific keys, such as `task_result` on task pages, are allowed. Consumers ignore keys they don't know.
 
 # Links
 
@@ -37,6 +37,6 @@ generated:
 
 `task docs` (or `uv run scripts/okf_site.py`) renders this wiki with [Kiso](https://github.com/oak-invest/kiso) into `target/docs-site/` (open `index.html`). It needs Java 25 or later, found through `JAVA_HOME` or on PATH. The script builds from a temporary copy and adjusts it for Kiso 0.2.7: bare dates become datetimes, and heading anchors are fixed after the build. You don't need to write pages differently for it. Kiso warns that it doesn't know `okf_version` 0.3; the warning is harmless.
 
-# Spikes
+# Tasks
 
-Record a spike result on its page under `# Result`. Set the extension key `spike_result` to `pass`, `fail` or `partial`, and set `status: stable`. Put offsets, type names and call sites under `# Findings`. Add a **Result** entry to `log.md`.
+Record a task result on its page under `# Result`. Set the extension key `task_result` to `pass`, `fail`, `partial`, or `decided` (settled by a project decision instead of a test), and set `status: stable`. Put offsets, type names and call sites under `# Findings`. Add a **Result** entry to `log.md`.
