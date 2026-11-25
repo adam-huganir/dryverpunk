@@ -1,0 +1,12 @@
+version: '3'
+
+tasks:
+  docs:
+    desc: Build the docs wiki as a static site in target/docs-site (needs uv and Java 25+)
+    sources:
+      - docs/**/*.md
+      - scripts/okf_site.py
+    generates:
+      - target/docs-site/index.html
+    cmds:
+      - uv run scripts/okf_site.py {{.CLI_ARGS}}
