@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- **Update** Docs review for stale facts: risks, architecture, task index, tools, G923, NativeDB, FFB model and tasks 2–5 now reflect the task 4 outcome. Task 4 marks the CET override results as void (`SetFlat` inside `pcall` never wrote) and drops leftover toggle notes. The throttle and brake axes are confirmed; the clutch is still assumed. Tasks 3–5 set to `status: stable` per the conventions. The export window's `collision` channel now uses `GetCollisionForce()` (the blackboard flag is stuck true), and `damage_state` is dropped.
+
+- **Update** Renamed the project from cyber-dryver to **Dryverpunk**: crates `dryverpunk` and `dryverpunk-plugin` (`dryverpunk_plugin.dll`), the game folders `red4ext/plugins/dryverpunk/` and CET `mods/dryverpunk/`, natives `Dryverpunk_*`, and the CET window and binding names. Earlier log entries keep the old names. CET key bindings must be set again under the new mod.
+
 - **Update** Added the CET **export telemetry** window (`export_telemetry.lua`): dashboard and overlay channels with stable ids, a first draft of the Phase 6 packet. Added the plugin native `CyberDryver_Pedal(index)` for the wheel's raw pedals. Checked in game in three cars (one with a 54° full lock and six gears, so the startup steering changes also work beyond the Caliburn): "everything looks good" (user).
 
 - **Update** Steering pass-through now applies to every car from CET `onInit` (`startup_tweaks.lua`). Removed `tweaks/cyber-dryver/steering.yaml`, the TweakXL deploy step and the runtime lock test button. TweakXL is no longer a dependency.

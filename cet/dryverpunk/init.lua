@@ -1,33 +1,33 @@
--- cyber-dryver overlays for Cyber Engine Tweaks.
+-- Dryverpunk overlays for Cyber Engine Tweaks.
 --
--- 1. "cyber-dryver": the RED4ext plugin's live status, read through the global native
---    function CyberDryver_Status.
--- 2. "cyber-dryver telemetry": the vehicle telemetry explorer (telemetry.lua). F6 starts
+-- 1. "Dryverpunk": the RED4ext plugin's live status, read through the global native
+--    function Dryverpunk_Status.
+-- 2. "Dryverpunk telemetry": the vehicle telemetry explorer (telemetry.lua). F6 starts
 --    and stops CSV recording, F7 dumps the vehicle methods.
--- 3. "cyber-dryver export telemetry": dashboard values with stable ids (export_telemetry.lua).
+-- 3. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
 --
--- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/.
+-- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/.
 
 local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
 
 local statusVisible = true
-local statusText = "cyber-dryver: waiting for the plugin"
+local statusText = "Dryverpunk: waiting for the plugin"
 local telemetryError = nil
 
-registerHotkey("toggle_status", "Toggle cyber-dryver status", function()
+registerHotkey("toggle_status", "Toggle Dryverpunk status", function()
     statusVisible = not statusVisible
 end)
 
-registerHotkey("toggle_telemetry", "Toggle cyber-dryver telemetry", function()
+registerHotkey("toggle_telemetry", "Toggle Dryverpunk telemetry", function()
     Telemetry.toggle()
 end)
 
-registerHotkey("toggle_export_telemetry", "Toggle cyber-dryver export telemetry", function()
+registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", function()
     ExportTelemetry.toggle()
 end)
 
@@ -40,8 +40,8 @@ end)
 local seenRecordPresses, seenDumpPresses = nil, nil
 
 local function pollPluginKeys()
-    local record = Game.CyberDryver_RecordPresses()
-    local dump = Game.CyberDryver_DumpPresses()
+    local record = Game.Dryverpunk_RecordPresses()
+    local dump = Game.Dryverpunk_DumpPresses()
     if type(record) ~= "number" or type(dump) ~= "number" then return end
     if seenRecordPresses and record > seenRecordPresses then Telemetry.toggleCsv() end
     if seenDumpPresses and dump > seenDumpPresses then Telemetry.dump() end
@@ -54,11 +54,11 @@ registerForEvent("onInit", function()
 end)
 
 registerForEvent("onUpdate", function(deltaTime)
-    local ok, result = pcall(function() return Game.CyberDryver_Status() end)
+    local ok, result = pcall(function() return Game.Dryverpunk_Status() end)
     if ok and result ~= nil then
         statusText = result
     else
-        statusText = "cyber-dryver plugin not reachable: " .. tostring(result)
+        statusText = "Dryverpunk plugin not reachable: " .. tostring(result)
     end
 
     local updated, err = pcall(Telemetry.update, deltaTime)
@@ -72,7 +72,7 @@ end)
 
 registerForEvent("onDraw", function()
     if statusVisible then
-        if ImGui.Begin("cyber-dryver", ImGuiWindowFlags.AlwaysAutoResize) then
+        if ImGui.Begin("Dryverpunk", ImGuiWindowFlags.AlwaysAutoResize) then
             ImGui.Text(statusText)
             ImGui.Text(StartupTweaks.summary)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end

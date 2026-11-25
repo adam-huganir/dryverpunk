@@ -1,10 +1,10 @@
--- cyber-dryver export telemetry: the values an external dashboard, sim-racing telemetry app
+-- Dryverpunk export telemetry: the values an external dashboard, sim-racing telemetry app
 -- or HUD overlay would want (speed, RPM, gear, pedals, steering, g-forces, flags).
 --
 -- For now it only shows them in a CET window. Each channel has a stable id (snake_case)
 -- and a unit, so a later exporter (UDP, shared memory, file) can send the same list.
 -- Most values come from the telemetry explorer (telemetry.lua), which reads the vehicle
--- every tick; the wheel's own pedals come from the plugin (CyberDryver_Pedal).
+-- every tick; the wheel's own pedals come from the plugin (Dryverpunk_Pedal).
 
 local Export = {}
 
@@ -63,7 +63,7 @@ function Export.update(Telemetry)
     local speed = num(v("|v|"))
     local rpm = num(v("bb RPMValue"))
     local wheel = num(v("wheel steer"))
-    local pedal = function(i) return num(try(function() return Game.CyberDryver_Pedal(i) end)) end
+    local pedal = function(i) return num(try(function() return Game.Dryverpunk_Pedal(i) end)) end
 
     -- Drivetrain
     add("speed_kmh", speed and speed * 3.6, "km/h")
@@ -95,8 +95,8 @@ function Export.update(Telemetry)
     add("wheel_slip", num(v("wheel slip >=")), "")
     -- State
     add("in_air", flag(v("IsInAir")), "")
-    add("collision", flag(v("bb Collision")), "")
-    add("damage_state", num(v("bb DamageState")), "")
+    -- The blackboard Collision flag is stuck true and DamageState stays 0 on cars (task 5).
+    add("collision", (num(v("collision |F|")) or 0) > 0, "")
 end
 
 function Export.toggle()
@@ -125,7 +125,7 @@ end
 
 function Export.draw(Telemetry)
     if not state.visible then return end
-    if ImGui.Begin("cyber-dryver export telemetry") then
+    if ImGui.Begin("Dryverpunk export telemetry") then
         if #state.channels == 0 then
             ImGui.Text("Not in a vehicle.")
         else

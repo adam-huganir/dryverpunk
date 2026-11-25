@@ -3,7 +3,7 @@ type: Task
 title: "Task 5: Vehicle telemetry"
 description: What vehicle state can be read every tick?
 tags: [task, telemetry, vehicle]
-status: draft
+status: stable
 task_result: partial
 generated:
   by: claude-code/claude-opus-5-5
@@ -24,28 +24,30 @@ Note which fields need physics internals (tire load, slip) and park them.
 
 # Approach
 
-Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/cyber-dryver/telemetry.lua` draws a **cyber-dryver telemetry** CET window. For each field it shows the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stays at age 0 while driving.
+Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` draws a **dryverpunk telemetry** CET window. For each field it shows the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stays at age 0 while driving.
 
 - **Direct:** the vehicle blackboard (`GetAllBlackboardDefs().Vehicle`: `SpeedValue`, `RPMValue`, `GearValue`), `GetCurrentSpeed()`, `GetLinearVelocity()`, `GetWorldForward()`, `GetAngularVelocity()` (unconfirmed), and the flags `IsSkidding`, `IsOnPavement`, `IsEngineTurnedOn`, `IsPlayerDriver` and `IsPerformingAWheelieOrEndo`. Installed mods (Authentic Shift GUI, Manual Transmission) already use the confirmed calls.
 - **Derived:** forward and lateral velocity (`v_x`, `v_y`, right positive), body slip angle, yaw rate (right turn positive, from the heading change), longitudinal and lateral g (from the velocity change), and the per-tick |Δv| for collision jolts.
-- **Wheel:** `CyberDryver_Steer()` from the plugin, so a recording lines up wheel input with the vehicle's response ([task 4](04-xinput-steering-linearity.md)).
+- **Wheel:** `Dryverpunk_Steer()` from the plugin, so a recording lines up wheel input with the vehicle's response ([task 4](04-xinput-steering-linearity.md)).
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`CyberDryver_RecordPresses()`, `CyberDryver_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
 
-  Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/`.
+  Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-- **Export telemetry window** (`export_telemetry.lua`, toggle "Toggle cyber-dryver export telemetry" in CET Bindings): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../overview.md) packet and is CET-only for now. The channels are:
+- **Export telemetry window** (`export_telemetry.lua`, toggle "Toggle Dryverpunk export telemetry" in CET Bindings): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../overview.md) packet and is CET-only for now. The channels are:
   - **Drivetrain:** speed in km/h, mph and m/s forward; RPM, plus max and idle RPM and the fraction of max; gear and gear count; reversing; engine on. Max and idle RPM and the gear count are read from the vehicle record's `vehEngineData` (`maxRPM`, `minRPM`, `gears`); these names are unconfirmed.
   - **Inputs:**
     - the throttle and brake the game applies (`acceleration`, `deceleration`)
     - the handbrake
-    - the wheel's own pedals, from the plugin's `CyberDryver_Pedal(0 throttle, 1 brake, 2 clutch)`
+    - the wheel's own pedals, from the plugin's `Dryverpunk_Pedal(0 throttle, 1 brake, 2 clutch)`
     - the steering wheel angle (`wheel steer` × 450°)
     - the road-wheel estimate and full lock
   - **Motion:** lateral and longitudinal g, yaw rate, body slip and wheel slip.
-  - **State:** in the air, collision and damage state.
+  - **State:** in the air, and collision (`GetCollisionForce()` nonzero; the blackboard `Collision` flag is stuck true on cars).
+
+  `gear` is the raw blackboard value: 0 = reverse, -1 = neutral.
 
 # Result
 
@@ -74,7 +76,7 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 
 | Field | Source | Values | What it tracks |
 | --- | --- | --- | --- |
-| Throttle input | property `acceleration` | 0/1 with the keyboard | Throttle key. Mean `a_long` is +0.83 g when 1, and -0.06 g when 0. The wheel run should show whether it's analog. |
+| Throttle input | property `acceleration` | 0/1 with the keyboard | Throttle key. Mean `a_long` is +0.83 g when 1, and -0.06 g when 0. It's analog with the wheel's pedals injected (task 4). |
 | Brake input | property `deceleration` | 0/1 with the keyboard | Brake/reverse key. Mean `a_long` is -0.69 g when 1, and it also reads 1 while reversing. |
 | Reversing | property `isReversing` | 0/1 | Set in gears 0 and -1, and briefly in 1 |
 | Burnout | property `burnout` | 0/1 | A standing launch |
@@ -88,7 +90,7 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 
 `VehicleComponent` → `GetVehicleController()` returns a `vehicleController`, which only controls lights (third dump), so it's a dead end for telemetry. `VehicleComponent` also has `SetSteeringLimitAnimFeature(limit: Int32)` and an input `OnAction` listener, which are leads for task 4.
 
-Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game doesn't receive G923 input yet; input injection is Phase 1, designed in [task 4](04-xinput-steering-linearity.md).
+Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game didn't receive G923 input yet at the time; [task 4](04-xinput-steering-linearity.md) added injection later.
 
 - `wheel steer` swept the full -1.00 to +1.00, so the plugin sees full lock both ways.
 - `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.

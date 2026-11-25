@@ -1,4 +1,4 @@
-# cyber-dryver
+# Dryverpunk
 
 A RED4ext plugin (Rust, red4ext-rs) that drives Cyberpunk 2077 with a Logitech G923 wheel and force feedback.
 

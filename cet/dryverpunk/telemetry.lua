@@ -1,4 +1,4 @@
--- cyber-dryver telemetry explorer (docs/tasks/05-vehicle-telemetry.md).
+-- Dryverpunk telemetry explorer (docs/tasks/05-vehicle-telemetry.md).
 --
 -- Reads what vehicle state is available every tick and shows it in a CET window:
 --   * direct values: vehicle blackboard (speed, RPM, gear), script getters, flags
@@ -15,7 +15,7 @@ local HISTORY = 300 -- samples kept per numeric field for the plots
 local GRAVITY = 9.81
 -- Assumed wheelbase for the road-wheel angle estimate (m); the real one isn't read yet.
 local WHEELBASE = 2.8
--- Plugin input modes (CyberDryver_InputMode).
+-- Plugin input modes (Dryverpunk_InputMode).
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
@@ -302,7 +302,7 @@ function Telemetry.update(dt)
     -- Steering values are set at CET onInit (startup_tweaks.lua).
     -- The CSV keeps numbers only, so the car is identified by its full lock.
     put("max wheel turn deg", state.maxWheelTurnDeg, "deg")
-    put("input mode", try(function() return Game.CyberDryver_InputMode() end))
+    put("input mode", try(function() return Game.Dryverpunk_InputMode() end))
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))
     put("IsEngineTurnedOn", try(function() return vehicle:IsEngineTurnedOn() end))
@@ -367,7 +367,7 @@ function Telemetry.update(dt)
     end
 
     -- The physical wheel, from the plugin (normalized -1..1, right positive).
-    put("wheel steer", try(function() return Game.CyberDryver_Steer() end))
+    put("wheel steer", try(function() return Game.Dryverpunk_Steer() end))
 
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then
@@ -416,7 +416,7 @@ end
 
 function Telemetry.draw()
     if not state.visible then return end
-    if ImGui.Begin("cyber-dryver telemetry") then
+    if ImGui.Begin("Dryverpunk telemetry") then
         if not state.inVehicle then
             ImGui.Text("Not in a vehicle. Get in and drive.")
         else
@@ -426,10 +426,10 @@ function Telemetry.draw()
             if ImGui.Button("Dump vehicle methods (F7)") then Telemetry.dump() end
             ImGui.SameLine()
             state.showBlackboard = ImGui.Checkbox("All blackboard entries", state.showBlackboard)
-            local mode = try(function() return Game.CyberDryver_InputMode() end)
+            local mode = try(function() return Game.Dryverpunk_InputMode() end)
             if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
                 -- off (0) -> xinput (1) -> direct (2) -> off
-                try(function() return Game.CyberDryver_SetInputMode(((mode or 0) + 1) % 3) end)
+                try(function() return Game.Dryverpunk_SetInputMode(((mode or 0) + 1) % 3) end)
             end
             if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
             if state.message then ImGui.Text(state.message) end

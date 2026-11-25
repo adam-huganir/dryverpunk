@@ -15,7 +15,7 @@ The wheel's force is a sum of terms computed from vehicle state every tick, then
 
 # Inputs
 
-Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`, road-wheel steer angle `δ` (wheel position × a per-car steer ratio), wheel position `θ` (normalized −1..1) and wheel angular velocity `ω` from the device.
+Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`, road-wheel steer angle `δ` (with the task 4 pass-through the game responds linearly, so δ ≈ the injected TurnX × the car's `maxWheelTurnDeg`; TurnX is the wheel over ±270° with a mild curve), wheel position `θ` (normalized −1..1) and wheel angular velocity `ω` from the device.
 
 # Terms
 
@@ -62,7 +62,7 @@ TOML, hot reload. The starting points are guesses to tune from, not measured val
 | `k_s` | Low-speed centering gain | 0.3 |
 | `c` | Damping gain | 0.05 |
 | `a` | Center of mass to front axle | 1.3 m |
-| `steer_ratio` | Wheel degrees per road-wheel degree | 15 |
+| `steer_ratio` | Wheel degrees per road-wheel degree. Not needed if δ comes from TurnX and `maxWheelTurnDeg` (see Inputs); about 6 at full lock on the Caliburn (270° / 45°), more near center | 15 |
 | `m` | G923 deadband offset | 0.04 |
 | `eps` | Zero-force threshold | 0.01 |
 | `slew` | Max output change per tick | 0.15 |
@@ -70,4 +70,4 @@ TOML, hot reload. The starting points are guesses to tune from, not measured val
 
 # Fallback
 
-If [task 5](../tasks/05-vehicle-telemetry.md) can't get lateral velocity, use lateral acceleration as a stand-in for aligning torque and add the slip estimate later.
+[Task 5](../tasks/05-vehicle-telemetry.md) gets lateral velocity and yaw rate every tick, so this isn't needed: had lateral velocity been missing, lateral acceleration would have stood in for aligning torque.

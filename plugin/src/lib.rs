@@ -1,11 +1,11 @@
-//! cyber-dryver RED4ext plugin.
+//! Dryverpunk RED4ext plugin.
 //!
 //! Current scope (docs/tasks/02-plugin-language.md, docs/tasks/03-device-ffb-in-game.md):
 //! - log on load and report the per-tick rate of the `Running` state once a second;
 //! - open the G923 with the game's window and log its inputs once a second;
 //! - push the wheel while F10 (left) or F11 (right) is held and the game has focus;
-//! - publish a live status text for the CET overlay (`cet/cyber-dryver/init.lua`)
-//!   through the global native function `CyberDryver_Status`;
+//! - publish a live status text for the CET overlay (`cet/dryverpunk/init.lua`)
+//!   through the global native function `Dryverpunk_Status`;
 //! - feed the wheel and pedals to the game in one of three modes, chosen from the CET
 //!   telemetry window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
 //!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default).
@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use cyber_dryver_core::wheel::{AXIS_MAX, State, Wheel};
+use dryverpunk_core::wheel::{AXIS_MAX, State, Wheel};
 use red4ext_rs::log::{error, info, warn};
 use red4ext_rs::{
     Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
@@ -40,22 +40,22 @@ const TEST_FORCE: f32 = 0.25;
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 
-pub struct CyberDryver;
+pub struct Dryverpunk;
 
-impl Plugin for CyberDryver {
-    const NAME: &'static U16CStr = wcstr!("cyber-dryver");
-    const AUTHOR: &'static U16CStr = wcstr!("cyber-dryver");
+impl Plugin for Dryverpunk {
+    const NAME: &'static U16CStr = wcstr!("Dryverpunk");
+    const AUTHOR: &'static U16CStr = wcstr!("Dryverpunk");
     const VERSION: SemVer = SemVer::new(0, 1, 0);
 
     fn exports() -> impl Exportable {
         exports![
-            GlobalExport(global!(c"CyberDryver_Status", status)),
-            GlobalExport(global!(c"CyberDryver_Steer", steer)),
-            GlobalExport(global!(c"CyberDryver_Pedal", pedal)),
-            GlobalExport(global!(c"CyberDryver_RecordPresses", record_presses)),
-            GlobalExport(global!(c"CyberDryver_DumpPresses", dump_presses)),
-            GlobalExport(global!(c"CyberDryver_InputMode", get_input_mode)),
-            GlobalExport(global!(c"CyberDryver_SetInputMode", set_input_mode)),
+            GlobalExport(global!(c"Dryverpunk_Status", status)),
+            GlobalExport(global!(c"Dryverpunk_Steer", steer)),
+            GlobalExport(global!(c"Dryverpunk_Pedal", pedal)),
+            GlobalExport(global!(c"Dryverpunk_RecordPresses", record_presses)),
+            GlobalExport(global!(c"Dryverpunk_DumpPresses", dump_presses)),
+            GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
+            GlobalExport(global!(c"Dryverpunk_SetInputMode", set_input_mode)),
         ]
     }
 
@@ -78,7 +78,7 @@ impl Plugin for CyberDryver {
     }
 }
 
-export_plugin_symbols!(CyberDryver);
+export_plugin_symbols!(Dryverpunk);
 
 /// The overlay text, written every tick by the game loop and read by CET. It has its own
 /// lock so a CET call never waits on (or re-enters) the game-loop state in `PROBE`.
@@ -88,7 +88,7 @@ fn set_status(text: String) {
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
 }
 
-/// `CyberDryver_Status() -> String`, called from the CET overlay.
+/// `Dryverpunk_Status() -> String`, called from the CET overlay.
 fn status() -> String {
     STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
@@ -108,12 +108,12 @@ fn set_steer(value: f32) {
 static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
 static DUMP_PRESSES: AtomicI32 = AtomicI32::new(0);
 
-/// `CyberDryver_RecordPresses() -> Int32`: F6 presses so far.
+/// `Dryverpunk_RecordPresses() -> Int32`: F6 presses so far.
 fn record_presses() -> i32 {
     RECORD_PRESSES.load(Ordering::Relaxed)
 }
 
-/// `CyberDryver_DumpPresses() -> Int32`: F7 presses so far.
+/// `Dryverpunk_DumpPresses() -> Int32`: F7 presses so far.
 fn dump_presses() -> i32 {
     DUMP_PRESSES.load(Ordering::Relaxed)
 }
@@ -153,12 +153,12 @@ fn input_mode() -> InputMode {
     InputMode::from_i32(INPUT_MODE.load(Ordering::Relaxed))
 }
 
-/// `CyberDryver_InputMode() -> Int32`: 0 off, 1 XInput, 2 direct.
+/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 XInput, 2 direct.
 fn get_input_mode() -> i32 {
     INPUT_MODE.load(Ordering::Relaxed)
 }
 
-/// `CyberDryver_SetInputMode(mode: Int32)`: 0 off, 1 XInput, 2 direct.
+/// `Dryverpunk_SetInputMode(mode: Int32)`: 0 off, 1 XInput, 2 direct.
 fn set_input_mode(mode: i32) {
     INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
 }
@@ -182,7 +182,7 @@ fn direct_steer(wheel: f32) -> f32 {
     }
 }
 
-/// `CyberDryver_Steer() -> Float`, called from the CET telemetry window.
+/// `Dryverpunk_Steer() -> Float`, called from the CET telemetry window.
 fn steer() -> f32 {
     f32::from_bits(STEER.load(Ordering::Relaxed))
 }
@@ -197,7 +197,7 @@ fn set_pedals(values: [f32; 3]) {
     }
 }
 
-/// `CyberDryver_Pedal(index: Int32) -> Float`: 0 throttle, 1 brake, 2 clutch.
+/// `Dryverpunk_Pedal(index: Int32) -> Float`: 0 throttle, 1 brake, 2 clutch.
 fn pedal(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| PEDALS.get(i)).map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
@@ -472,7 +472,7 @@ impl Probe {
 }
 
 unsafe extern "C" fn on_running_update(_app: &GameApp) -> StateHandlerResult {
-    let env = CyberDryver::env();
+    let env = Dryverpunk::env();
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
     probe.get_or_insert_with(Probe::new).update(env);
     StateHandlerResult::Running
@@ -480,6 +480,6 @@ unsafe extern "C" fn on_running_update(_app: &GameApp) -> StateHandlerResult {
 
 unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
     release();
-    info!(CyberDryver::env(), "Running state exited; force released");
+    info!(Dryverpunk::env(), "Running state exited; force released");
     StateHandlerResult::Finished
 }

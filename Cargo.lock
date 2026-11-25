@@ -110,17 +110,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68d13f542d70e5b339bf46f6f74704ac052cfd526c58cd87996bd1ef4615b9a0"
 
 [[package]]
-name = "cyber-dryver"
+name = "dryverpunk"
 version = "0.1.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
-name = "cyber-dryver-plugin"
+name = "dryverpunk-plugin"
 version = "0.1.0"
 dependencies = [
- "cyber-dryver",
+ "dryverpunk",
  "red4ext-rs",
  "windows",
 ]

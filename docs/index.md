@@ -1,6 +1,6 @@
 ---
 okf_version: "0.3"
-title: cyber-dryver wiki
+title: Dryverpunk wiki
 description: Design, hardware notes and task results for a RED4ext plugin that drives Cyberpunk 2077 with a Logitech G923 wheel and force feedback.
 ---
 

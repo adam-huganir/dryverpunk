@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 KISO_VERSION = "0.2.7"
 KISO_SHA256 = "9e2a3843d7857add1706aad9a53d5877ba8738d28686ead45bf74799101e75a0"
 KISO_URL = f"https://github.com/oak-invest/kiso/releases/download/v{KISO_VERSION}/kiso-cli.jar"
-CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "cyber-dryver"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "dryverpunk"
 MERMAID_VERSION = "11.4.1"
 MERMAID_URL = f"https://registry.npmjs.org/mermaid/-/mermaid-{MERMAID_VERSION}.tgz"
 MERMAID_INTEGRITY = "sha512-Mb01JT/x6CKDWaxigwfZYuYmDZ6xtrNwNlidKZwkSrDaY9n90tdrJTV5Umk+wP1fZscGptmKFXHsXMDEVZ+Q6A=="
@@ -42,8 +42,8 @@ MIN_JAVA = 25
 
 CONFIGURATION = """\
 site:
-  name: cyber-dryver wiki
-  title: cyber-dryver wiki
+  name: Dryverpunk wiki
+  title: Dryverpunk wiki
   language: en
   description: Design, hardware notes and spike results for the Cyberpunk 2077 G923 wheel and FFB plugin
 """

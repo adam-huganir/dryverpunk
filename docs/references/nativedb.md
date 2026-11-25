@@ -49,7 +49,7 @@ Each vehicle record's `.vehDriveModelData` points to a drive model whose flats d
 | `slipAngleCurveScale`, `slipRatioCurveScale`, `slipAngleMinSpeedThreshold`, `slipRatioMinSpeedThreshold` | Tire curves |
 | `total_mass`, `chassis_mass`, `center_of_mass_offset`, `momentOfInertia`, `side/forwardWeightTransferFactor` | Body parameters for the FFB model |
 
-Because these are TweakDB values, they can be changed per car: TweakXL `.yaml` tweaks, or CET `TweakDB:SetFlat`. If XInput steering turns out smoothed or limited, setting the input rates and speed multipliers to pass-through values may make Option A 1:1 without reverse engineering (Option B). The explorer shows the current values under **Drive model steering (TweakDB)** and adds them to the method dump.
+Because these are TweakDB values, they can be changed per car: TweakXL `.yaml` tweaks, or CET `TweakDB:SetFlat`. [Task 4](../tasks/04-xinput-steering-linearity.md) confirmed the input rates, slew and speed multipliers smooth and limit steering, and sets pass-through values for every car from CET `onInit` (`startup_tweaks.lua`), together with Option B. The game reads these flats when a car spawns, so a write while playing only affects cars spawned later. Don't call `TweakDB:SetFlat` inside `pcall`; it fails there. The explorer shows the current values under **Drive model steering (TweakDB)** and adds them to the method dump.
 
 Related records: `vehicleWheelDimensionsPreset` (`rimRadius`, `tireRadius`, `tireWidth`, `wheelOffset`) and `vehicleWheelDrivingPreset` (spring and damper rates, `tireFrictionCoef`, `frictionMulLateral`/`Longitudinal`, `maxBrakingTorque`, swaybar).
 

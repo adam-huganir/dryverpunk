@@ -15,7 +15,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use cyber_dryver::wheel::{self, AXIS_MAX, Wheel};
+use dryverpunk::wheel::{self, AXIS_MAX, Wheel};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -41,9 +41,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
 fn hidden_window() -> Result<HWND> {
     unsafe {
         let instance = GetModuleHandleW(None)?.into();
-        let class = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: instance, lpszClassName: w!("cyber_dryver_probe"), ..Default::default() };
+        let class = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: instance, lpszClassName: w!("dryverpunk_probe"), ..Default::default() };
         RegisterClassW(&class);
-        CreateWindowExW(WINDOW_EX_STYLE(0), w!("cyber_dryver_probe"), w!("cyber-dryver probe"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance), None)
+        CreateWindowExW(WINDOW_EX_STYLE(0), w!("dryverpunk_probe"), w!("Dryverpunk probe"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance), None)
     }
 }
 

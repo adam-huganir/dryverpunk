@@ -3,7 +3,7 @@ type: Task
 title: "Task 4: XInput steering linearity"
 description: Is XInput steering linear, or does the game smooth and limit it?
 tags: [task, input, steering, xinput]
-status: draft
+status: stable
 task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
@@ -28,7 +28,7 @@ Find where the vehicle stores its steering input and write it directly (Option B
 
 # The game's steering pipeline
 
-NativeDB shows the steering smoothing and speed limit as TweakDB flats on each car's `vehicleDriveModelData`: `turnUpdateInput*` (input rate limiting), `turnUpdate*Speed*` (speed-dependent lock and rate), `wheelTurnMaxAdd/SubPerSecond` (road-wheel slew), and `maxWheelTurnDeg` (lock). See [NativeDB vehicle findings](../references/nativedb.md#steering-pipeline-tweakdb-vehicledrivemodeldata). The telemetry explorer shows them per car. If the test shows smoothing or limiting, the first fix to try is overriding these flats with TweakXL or `TweakDB:SetFlat`, before Option B.
+NativeDB shows the steering smoothing and speed limit as TweakDB flats on each car's `vehicleDriveModelData`: `turnUpdateInput*` (input rate limiting), `turnUpdate*Speed*` (speed-dependent lock and rate), `wheelTurnMaxAdd/SubPerSecond` (road-wheel slew), and `maxWheelTurnDeg` (lock). See [NativeDB vehicle findings](../references/nativedb.md#steering-pipeline-tweakdb-vehicledrivemodeldata). The telemetry explorer shows them per car. The plan was to try overriding these flats before Option B. In the end both were needed: Option B for the deadzone and delay, and the flats for the smoothing and speed limit (see Result).
 
 # Option A implementation
 
@@ -42,7 +42,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 - **Thread safety:** the game loop publishes values through atomics, so the detour never locks.
 - **Active:** while the wheel is open and readable. Injection turns off when the `Running` state exits or the plugin unloads.
 - **Pedal safety:** each pedal counts as released until its axis has reported once. Before the first device report every axis reads 0, which would decode as half pressed.
-- **Pedal axes:** throttle = Y, brake = Rz, clutch = slider 0. This is the usual Logitech layout and matches the axes that rest at +1.00, but it's **not confirmed per pedal** yet. The overlay's `inject:` line shows the decoded values, so you can check by pressing each pedal.
+- **Pedal axes:** throttle = Y, brake = Rz, clutch = slider 0. Throttle and brake are confirmed by driving (analog values in game); the clutch isn't used yet and is still assumed.
 - **Overlay:** the `xinput:` line shows whether the hook is on, whether injection is active, the number of calls for controller 0, whether a real pad is present, and the raw injected values.
 - **Conflicts:** none on this install. There's no ViGEm or x360ce, and no other XInput proxy DLL in `bin/x64`.
 
@@ -51,7 +51,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 **Pass** (2026-11-25). XInput isn't linear: the game applies a 0.24 stick deadzone and its drive model smooths and speed-limits steering. The input design is:
 
 - **Option B, direct injection** (`plugin/src/vehicle_input.rs`): TurnX, throttle and brake are written into the vehicle each tick, with no deadzone and within a frame.
-- **Drive-model steering pass-through for every car**, set from CET `onInit` (`cet/cyber-dryver/startup_tweaks.lua`): input change speeds 100, wheel slew 2000°/s, speed-lock multipliers 1.0. It removes the drive model's input smoothing, slew limit and speed-dependent lock. The game reads these flats when a car spawns, so they're written before any save loads. A TweakXL `steering.yaml` did the same for the Caliburn during testing. `TweakDB:SetFlat` must not be called inside `pcall`: there it fails with "expected userdata, received nil", which is why the earlier CET runtime override never wrote anything.
+- **Drive-model steering pass-through for every car**, set from CET `onInit` (`cet/dryverpunk/startup_tweaks.lua`): input change speeds 100, wheel slew 2000°/s, speed-lock multipliers 1.0. It removes the drive model's input smoothing, slew limit and speed-dependent lock. The game reads these flats when a car spawns, so they're written before any save loads. A TweakXL `steering.yaml` did the same for the Caliburn during testing. `TweakDB:SetFlat` must not be called inside `pcall`: there it fails with "expected userdata, received nil", which is why the earlier CET runtime override never wrote anything.
 - **Wheel mapping:** ±270° of wheel to full lock, with a mild curve (wheel^(1/1.4)). The car's turning follows the wheel in about 64 ms. The user's verdict: "a little better", with more tuning possible.
 
 Left for Phase 1: steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
@@ -88,16 +88,16 @@ Next:
 2. Read the car's `vehDriveModelData` steering flats from the explorer's **Drive model steering** section.
 3. Try pass-through values for the `turnUpdate*` and `wheelTurnMax*PerSecond` flats (CET `TweakDB:SetFlat` first, TweakXL `.yaml` once settled), and re-measure the delay and the speed gain.
 
-**Steering override toggle** (telemetry window, `STEERING_OVERRIDES` in `cet/cyber-dryver/telemetry.lua`, added 2026-11-24, **removed 2026-11-25**: runtime `SetFlat` never reached the physics; replaced by `steering.yaml` below):
+**Steering override toggle** (telemetry window, `STEERING_OVERRIDES` in `cet/cyber-dryver/telemetry.lua`, added 2026-11-24, **removed 2026-11-25**). **It never wrote anything:** its `SetFlat` calls ran inside `pcall`, where they fail (found later, see the `onInit` test below). Every "override on" drive on this page was really override off, and the conclusions drawn from them about runtime writes are void.
 
 - The button changes the current car's `vehDriveModelData` flats with CET `TweakDB:SetFlat`, then calls `TweakDB:Update` on the record:
   - first version (used in the A/B drives below): `turnUpdateInputFast/SlowChangeSpeed` and `wheelTurnMaxAdd/SubPerSecond` × 10, and `turnUpdateMid/MaxSpeedTurnMul` and `TurnChangeMul` raised to at least 1.0
   - current version (after the three-mode drive): input change speeds 100, `wheelTurnMaxAdd/SubPerSecond` 2000, `turnUpdateMid/MaxSpeedTurnMul` 1.0, `TurnChangeMul` at least 1.0
   - temporary detection test (2026-11-25): also `maxWheelTurnDeg` 34.85 → 10. If the turning circle at full lock doesn't widen, the override isn't reaching the physics. Remove it after the test.
-  - **Result:** no visible change in the full-lock circle, even after reloading a save and respawning the car with the override on (user, 2026-11-25). Only the override-off baseline was recorded (`telemetry-20261125-122313.csv`: full-lock road wheel est 30.8°, 88% of 34.85°, at about 6 m/s). Conclusion: CET `TweakDB:SetFlat` at runtime doesn't reach the drive model the physics uses, probably because the game builds it from TweakDB earlier. Next: the same test as a TweakXL `.yaml`, applied at game start. The telemetry window now shows the vehicle and drive model record names to target.
+  - **Result:** no visible change in the full-lock circle, even after reloading a save and respawning the car with the override on (user, 2026-11-25). Only the override-off baseline was recorded (`telemetry-20261125-122313.csv`: full-lock road wheel est 30.8°, 88% of 34.85°, at about 6 m/s). Conclusion at the time: CET runtime `SetFlat` doesn't reach the physics. **Wrong:** the write failed inside `pcall`. A working runtime write applies to cars spawned afterwards (runtime write test below). Next at the time: the same test as a TweakXL `.yaml`, applied at game start. The telemetry window now shows the vehicle and drive model record names to target.
   - **Test car is now the Rayfield Caliburn** (`Vehicle.v_sport1_rayfield_caliburn_02_player`, drive model `Vehicle.v_sport1_rayfield_caliburn_inline0`). It has `maxWheelTurnDeg` 45, wheel slew 100/130°/s, speed thresholds 5/25/45 m/s, speed lock multipliers 0.41/0.16, and TurnChangeMul 1.58/2.15 (screenshot, 2026-11-25). The earlier drives used a different car (34.85° lock) whose record wasn't noted.
   - **TweakXL test:** `tweaks/cyber-dryver/steering-test.yaml` sets the Caliburn's `maxWheelTurnDeg` to 10. `task deploy` copies `tweaks/cyber-dryver/*.yaml` to `r6/tweaks/cyber-dryver/`. TweakXL applies it at game start.
-  - **TweakXL result: works.** After a restart, the explorer read `maxWheelTurnDeg` 10 and the car's behavior was drastically different, as expected (user, 2026-11-25). Drive-model changes must go through TweakXL at game start; the CET runtime override is a dead end.
+  - **TweakXL result: works.** After a restart, the explorer read `maxWheelTurnDeg` 10 and the car's behavior was drastically different, as expected (user, 2026-11-25). The conclusion then was that drive-model changes must go through TweakXL at game start; CET `onInit` later turned out to work just as well (below).
 
 **`tweaks/cyber-dryver/steering.yaml`** (2026-11-25, replaces the test file and the CET toggle). On `Vehicle.v_sport1_rayfield_caliburn_inline0`: input change speeds 100 (from 1 / 0.1), `wheelTurnMaxAdd/SubPerSecond` 2000 (from 100 / 130), `turnUpdateMid/MaxSpeedTurnMul` 1.0 (from 0.41 / 0.16). `maxWheelTurnDeg` stays 45, and `TurnChangeMul` is already above 1. Other cars are unchanged. The telemetry window's **Drive model steering** section shows the applied values, and the CSV's `drive model` column names the record.
 
@@ -125,7 +125,7 @@ Next:
   - Gain per injected degree above 25 m/s was lower than in earlier runs (0.07–0.09 against about 0.2). The drives differ, so it isn't confirmed. Check whether high-speed steering feels weak.
   - Further tuning (range, curve, per-car lock) goes to the Phase 1 config.
 
-**Dynamic alternative to the `.yaml`: CET `onInit` test** (2026-11-25). `cet/cyber-dryver/startup_tweaks.lua` runs from CET's `onInit`, before any save loads. It walks every `gamedataVehicle_Record`, finds each `vehDriveModelData` once, and sets flats from a table of functions of the original value. As a detection test it sets `maxWheelTurnDeg` to 10 on every car. The status window shows the counts. If cars turn much wider after a full game restart, `onInit` is early enough, and steering values can be computed per car in Lua instead of the static `.yaml`. If not, the next option is a TweakXL `ScriptableTweak` (redscript), which runs while TweakXL applies its tweaks.
+**Dynamic alternative to the `.yaml`: CET `onInit` test** (2026-11-25). `cet/dryverpunk/startup_tweaks.lua` runs from CET's `onInit`, before any save loads. It walks every `gamedataVehicle_Record`, finds each `vehDriveModelData` once, and sets flats from a table of functions of the original value. As a detection test it sets `maxWheelTurnDeg` to 10 on every car. The status window shows the counts. If cars turn much wider after a full game restart, `onInit` is early enough, and steering values can be computed per car in Lua instead of the static `.yaml`. If not, the next option is a TweakXL `ScriptableTweak` (redscript), which runs while TweakXL applies its tweaks.
 
 - **Result: `onInit` works** (2026-11-25). The first three attempts wrote nothing: every `TweakDB:SetFlat` raised "stack index -1, expected userdata, received nil: value is not a userdata". That happened with the flat's name and with its ID, and with integer and float values. The cause was calling it **inside `pcall`**; reads (`GetFlat`) work there. Called directly, it set 81 of 82 drive models' `maxWheelTurnDeg` (one has no such flat). After loading a save, the full-lock turning radius was much wider (user: "a shitty turning radius, it's working").
 - **This invalidates the CET runtime override results.** Its `SetFlat` calls also ran inside `pcall`, so they almost certainly never wrote anything. "Runtime changes don't reach the physics" is unproven. Whether a direct `SetFlat` on a spawned car applies is still open.
@@ -143,10 +143,6 @@ Next:
 - **Runtime write test** (2026-11-25, telemetry window **Runtime lock test** button: a direct `SetFlat` plus `TweakDB:Update` from `onUpdate`, outside `pcall`; the startup changes were empty in this session, confirmed in `scripting.log`). It doesn't apply live, and not on re-entering the car. It does apply after a save reload and a respawn.
 - **Moved to startup** (2026-11-25): `steering.yaml` and the runtime test button are removed. `startup_tweaks.lua` applies the pass-through values to every car's drive model at `onInit`, and TweakXL is no longer needed.
 - **So drive-model flats are read when a vehicle spawns.** A runtime write applies to cars spawned afterwards. Changing steering while driving would need writes to the spawned car's own physics data in memory (offsets unknown). Startup writes from `onInit` cover every car from the first spawn.
-- Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
-- The **Drive model steering** section shows the overridden values next to the originals.
-- The CSV gets a `steering override` column, so A/B drives are labeled.
-- The game may only read drive-model data when a car spawns, so re-enter or respawn the car after toggling. Whether a toggle takes effect live is itself one of the things to find out.
 
 **Drive model of the test car** (F7 dump, 2026-11-24): `maxWheelTurnDeg` 34.85, `useAlternativeTurnUpdate` true, `perfectSteeringFactor` 1, `wheelTurnMaxAddPerSecond` 100, `wheelTurnMaxSubPerSecond` 145. Speed thresholds are base 9.36, mid 14.39 and max 38.89 m/s. `turnUpdateMidSpeedTurnMul` 0.591, `turnUpdateMaxSpeedTurnMul` 0.353, and the TurnChangeMul values are mid 3, max 1.5. `turnUpdateInputDiffForFastChange` 1, `ForSlowChange` 0, `InputFastChangeSpeed` 1, `InputSlowChangeSpeed` 0.1, `ProgressionPow` 0.8. Read literally:
 - the steering lock drops to 59% above 14.4 m/s and to 35% above 38.9 m/s
@@ -163,7 +159,7 @@ Next:
 
 **Option B is known** (2026-11-24, from an outside write-up, checked against the source): [Immersive Driving](../references/mods.md) detours `vehicle::BaseObject::UpdateVehicleCameraInput` (address hash `501486464`, which is in this install's `cyberpunk2077_addresses.json`). It writes TurnX at `vehicle::BaseObject + 0x278` after the game has written its own inputs and before the vehicle consumes them. Its offsets are documented for exe 3.0.88.46235, the same build as this install. red4ext-rs can resolve the hash (`addr_hashes::resolve`) and attach the detour with the same `hooks!` machinery as the XInput hook.
 
-Writing TurnX directly skips the XInput stick, its deadzone and the game's input-action mapping. Whether the drive model's `turnUpdate*` smoothing applies before or after TurnX is unknown. If after, the steering override is still needed.
+Writing TurnX directly skips the XInput stick, its deadzone and the game's input-action mapping. The drive model's `turnUpdate*` smoothing turned out to apply after TurnX, so the flats are changed too (see Result).
 
 **Option B implementation** (`plugin/src/vehicle_input.rs`, 2026-11-24). Exploratory and pinned to game 2.5:
 
@@ -174,7 +170,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 - **Mixing:**
   - Steering is the wheel over ±270° (`DIRECT_STEER_RANGE` 0.6) with a mild curve: it sends wheel^(1/1.4) (`STEER_CURVE_EXP`, since 2026-11-25). No deadzone compensation. Tried before: linear ±270° (unresponsive), curve 1.65 (twitchy), linear ±180° (lock too early). XInput mode keeps `STEER_RANGE` ±270°.
   - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
-- **Modes:** `CyberDryver_InputMode()` / `CyberDryver_SetInputMode(i32)`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; switch with the telemetry window's **Input** button. The CSV has an `input mode` column.
+- **Modes:** `Dryverpunk_InputMode()` / `Dryverpunk_SetInputMode(i32)`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; switch with the telemetry window's **Input** button. The CSV has an `input mode` column.
 - **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.
 - **Known risks** (accepted while exploring; from the code review):
   - RED4ext terminates the game if the hash is missing, so on another game build the plugin closes the game at load.
@@ -210,6 +206,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 
   Across both runs, where the car stayed below 0.3 g lateral (so not grip-limited), the fit is road wheel ≈ 0.22 · cmd^1.65 of full lock (n=171). Small and medium inputs are cut much more than large ones, so the response curve is non-linear. That's not what the rate and speed flats do, so something else shapes TurnX: an input curve in the drive model, or a flat we don't override yet.
 - Caveats: the estimate assumes a kinematic bicycle (L = 2.8 m) and ignores understeer, the maneuvers differ between runs, and whether the override applied (the car was re-entered) isn't confirmed in the CSV.
+- **Later:** the override never applied (`pcall`), so both runs are override off. The cmd^1.65 shape was the drive model's input smoothing; with real pass-through values the response is roughly linear (the `steering.yaml` drives above).
 
 **Inverse curve drives**, 2026-11-25, direct mode with wheel^(1/1.65). `telemetry-20261125-120436.csv` override off (31 s, up to 13 m/s, medium and large inputs only), `-120531` override on (48 s, up to 21 m/s, including small inputs):
 
@@ -224,7 +221,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
   | 14.4–18 | 0.06 (on) | 0.11 (on) |
   | 18–25 | 0.04 (on) | 0.08 (on) |
 
-- **The override has no measurable effect.** Where both runs overlap (4–12 m/s, wheel 0.2–0.5), the gain is the same off and on (0.38 vs 0.34–0.37). The speed drop remains with the speed-lock multipliers set to 1.0. Across four A/B runs, the override has changed nothing beyond noise, so it probably isn't reaching the car's physics: either the record we write isn't the one the car uses, or the car only reads it at spawn and re-entering isn't a respawn.
+- **The override has no measurable effect.** Where both runs overlap (4–12 m/s, wheel 0.2–0.5), the gain is the same off and on (0.38 vs 0.34–0.37). The speed drop remains with the speed-lock multipliers set to 1.0. Across four A/B runs, the override has changed nothing beyond noise, so it probably isn't reaching the car's physics. **Later:** it never wrote at all (`SetFlat` inside `pcall`), so these are two override-off runs.
 - Small inputs are still cut more than medium ones (0.17 vs 0.37 at low speed), so the curve under-compensates near center.
 
 - Decision (A or B): **B**, direct injection (the default). A stays as a selectable mode.

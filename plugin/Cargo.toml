@@ -1,5 +1,5 @@
 [package]
-name = "cyber-dryver-plugin"
+name = "dryverpunk-plugin"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
@@ -7,10 +7,10 @@ publish = false
 description = "RED4ext plugin: Logitech G923 wheel input and force feedback for Cyberpunk 2077"
 
 [lib]
-name = "cyber_dryver_plugin"
+name = "dryverpunk_plugin"
 crate-type = ["cdylib"]
 
 [dependencies]
-cyber-dryver-core = { package = "cyber-dryver", path = ".." }
+dryverpunk-core = { package = "dryverpunk", path = ".." }
 red4ext-rs = { git = "https://github.com/jac3km4/red4ext-rs", rev = "v0.11.2" }
 windows = { workspace = true }

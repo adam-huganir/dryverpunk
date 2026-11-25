@@ -79,7 +79,7 @@ function StartupTweaks.apply()
     end
     StartupTweaks.summary = string.format("startup tweaks: %d vehicle records, %d drive models, %d numeric originals, %d flats set (by name %d, by id %d)%s",
         #records, models, originals, flats, forms.name or 0, forms.id or 0, firstIssue and ("; first issue: " .. firstIssue) or "")
-    print("[cyber-dryver] " .. StartupTweaks.summary)
+    print("[dryverpunk] " .. StartupTweaks.summary)
 end
 
 return StartupTweaks
