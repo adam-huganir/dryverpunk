@@ -1,32 +1,51 @@
--- cyber-dryver status overlay for Cyber Engine Tweaks.
+-- cyber-dryver overlays for Cyber Engine Tweaks.
 --
--- Shows the live status text the RED4ext plugin publishes through the global native
--- function CyberDryver_Status. The text is fetched in onUpdate (game thread) and only
--- drawn in onDraw. The window shows even with the CET overlay closed; bind
--- "Toggle cyber-dryver status" in CET's Bindings tab to hide it.
+-- 1. "cyber-dryver": the RED4ext plugin's live status, read through the global native
+--    function CyberDryver_Status.
+-- 2. "cyber-dryver telemetry": the vehicle telemetry explorer (telemetry.lua).
+--
+-- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
+-- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
 --
 -- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/.
 
-local visible = true
-local text = "cyber-dryver: waiting for the plugin"
+local Telemetry = require("telemetry")
+
+local statusVisible = true
+local statusText = "cyber-dryver: waiting for the plugin"
+local telemetryError = nil
 
 registerHotkey("toggle_status", "Toggle cyber-dryver status", function()
-    visible = not visible
+    statusVisible = not statusVisible
 end)
 
-registerForEvent("onUpdate", function()
+registerHotkey("toggle_telemetry", "Toggle cyber-dryver telemetry", function()
+    Telemetry.toggle()
+end)
+
+registerForEvent("onUpdate", function(deltaTime)
     local ok, result = pcall(function() return Game.CyberDryver_Status() end)
     if ok and result ~= nil then
-        text = result
+        statusText = result
     else
-        text = "cyber-dryver plugin not reachable: " .. tostring(result)
+        statusText = "cyber-dryver plugin not reachable: " .. tostring(result)
     end
+
+    local updated, err = pcall(Telemetry.update, deltaTime)
+    telemetryError = (not updated) and tostring(err) or nil
 end)
 
 registerForEvent("onDraw", function()
-    if not visible then return end
-    if ImGui.Begin("cyber-dryver", ImGuiWindowFlags.AlwaysAutoResize) then
-        ImGui.Text(text)
+    if statusVisible then
+        if ImGui.Begin("cyber-dryver", ImGuiWindowFlags.AlwaysAutoResize) then
+            ImGui.Text(statusText)
+            if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
+        end
+        ImGui.End()
     end
-    ImGui.End()
+    Telemetry.draw()
+end)
+
+registerForEvent("onShutdown", function()
+    Telemetry.shutdown()
 end)

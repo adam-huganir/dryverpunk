@@ -2,6 +2,12 @@
 
 ## 2026-11-24
 
+- **Update** Corrected the task 5 gear encoding: `GearValue` 0 is reverse and -1 is neutral, not the other way round.
+
+- **Result** Task 5, first recording: speed, RPM, gear and velocity read every tick, and yaw rate, lateral velocity, slip and g can be derived. There is no script getter for steering angle, angular velocity or tire data. Added candidates from the method dump to the explorer.
+
+- **Update** Task 5 started: a CET telemetry explorer window (`cet/cyber-dryver/telemetry.lua`) with ages per field, derived kinematics, blackboard discovery, a method dump and CSV recording. The plugin now exports `CyberDryver_Steer()`.
+
 - **Update** Added a repo convention: YAML files use `.yaml`. Renamed `Taskfile.yml` to `Taskfile.yaml`.
 
 - **Update** Fixed the force direction. The G923 turns right on a negative DirectInput magnitude, so `set_force` now flips the sign and positive means push right. F10 pushes left and F11 right, as labeled.

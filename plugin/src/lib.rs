@@ -11,6 +11,7 @@
 //! released when `Running` exits or the plugin unloads.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use cyber_dryver_core::wheel::{AXIS_MAX, State, Wheel};
@@ -41,7 +42,10 @@ impl Plugin for CyberDryver {
     const VERSION: SemVer = SemVer::new(0, 1, 0);
 
     fn exports() -> impl Exportable {
-        exports![GlobalExport(global!(c"CyberDryver_Status", status))]
+        exports![
+            GlobalExport(global!(c"CyberDryver_Status", status)),
+            GlobalExport(global!(c"CyberDryver_Steer", steer)),
+        ]
     }
 
     fn on_load(env: &SdkEnv) {
@@ -76,6 +80,20 @@ fn status() -> String {
     STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// The wheel position (-1 left .. 1 right) as f32 bits, NaN without a wheel. Read by the
+/// CET telemetry window so recordings line up wheel input with vehicle response.
+static STEER: AtomicU32 = AtomicU32::new(NO_STEER);
+const NO_STEER: u32 = 0x7FC0_0000; // f32::NAN
+
+fn set_steer(value: f32) {
+    STEER.store(value.to_bits(), Ordering::Relaxed);
+}
+
+/// `CyberDryver_Steer() -> Float`, called from the CET telemetry window.
+fn steer() -> f32 {
+    f32::from_bits(STEER.load(Ordering::Relaxed))
+}
+
 /// Plugin state, touched from the game's state callbacks.
 struct Probe {
     window: Option<HWND>,
@@ -99,6 +117,7 @@ fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
     // Dropping the wheel stops and unloads every effect.
     *probe = None;
+    set_steer(f32::NAN);
     set_status("released (game loop stopped)".into());
 }
 
@@ -209,6 +228,7 @@ impl Probe {
         if let Some(message) = failure {
             self.fail(env, message);
         }
+        set_steer(input.as_ref().map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32));
 
         let report = self.last_report.elapsed() >= REPORT_EVERY;
         if report {
