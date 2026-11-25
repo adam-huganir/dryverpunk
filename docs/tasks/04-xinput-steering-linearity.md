@@ -48,7 +48,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 # Result
 
-Partial. **Option B (direct injection) is chosen:** the input reaches the game within a frame with no deadzone (three-mode drive below). Still open: small and medium steady inputs give much less road-wheel angle than commanded (about 0.22 · cmd^1.65 of full lock). The steering override only made the response slightly quicker, so the cut comes from something it doesn't touch (override A/B below).
+Partial. **Option B (direct injection) is chosen:** the input reaches the game within a frame with no deadzone (three-mode drive below). **Drive-model steering changes only work from TweakXL at game start**; the CET runtime override never applied, so every "override on" drive below was really a second override-off drive. The pass-through values now live in `tweaks/cyber-dryver/steering.yaml` (Caliburn only). Still open: measure steering gain against speed with them applied, and recheck the inverse curve.
 
 Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
 
@@ -82,7 +82,7 @@ Next:
 2. Read the car's `vehDriveModelData` steering flats from the explorer's **Drive model steering** section.
 3. Try pass-through values for the `turnUpdate*` and `wheelTurnMax*PerSecond` flats (CET `TweakDB:SetFlat` first, TweakXL `.yaml` once settled), and re-measure the delay and the speed gain.
 
-**Steering override toggle** (telemetry window, `STEERING_OVERRIDES` in `cet/cyber-dryver/telemetry.lua`, added 2026-11-24):
+**Steering override toggle** (telemetry window, `STEERING_OVERRIDES` in `cet/cyber-dryver/telemetry.lua`, added 2026-11-24, **removed 2026-11-25**: runtime `SetFlat` never reached the physics; replaced by `steering.yaml` below):
 
 - The button changes the current car's `vehDriveModelData` flats with CET `TweakDB:SetFlat`, then calls `TweakDB:Update` on the record:
   - first version (used in the A/B drives below): `turnUpdateInputFast/SlowChangeSpeed` and `wheelTurnMaxAdd/SubPerSecond` × 10, and `turnUpdateMid/MaxSpeedTurnMul` and `TurnChangeMul` raised to at least 1.0
@@ -92,6 +92,8 @@ Next:
   - **Test car is now the Rayfield Caliburn** (`Vehicle.v_sport1_rayfield_caliburn_02_player`, drive model `Vehicle.v_sport1_rayfield_caliburn_inline0`). It has `maxWheelTurnDeg` 45, wheel slew 100/130°/s, speed thresholds 5/25/45 m/s, speed lock multipliers 0.41/0.16, and TurnChangeMul 1.58/2.15 (screenshot, 2026-11-25). The earlier drives used a different car (34.85° lock) whose record wasn't noted.
   - **TweakXL test:** `tweaks/cyber-dryver/steering-test.yaml` sets the Caliburn's `maxWheelTurnDeg` to 10. `task deploy` copies `tweaks/cyber-dryver/*.yaml` to `r6/tweaks/cyber-dryver/`. TweakXL applies it at game start.
   - **TweakXL result: works.** After a restart, the explorer read `maxWheelTurnDeg` 10 and the car's behavior was drastically different, as expected (user, 2026-11-25). Drive-model changes must go through TweakXL at game start; the CET runtime override is a dead end.
+
+**`tweaks/cyber-dryver/steering.yaml`** (2026-11-25, replaces the test file and the CET toggle). On `Vehicle.v_sport1_rayfield_caliburn_inline0`: input change speeds 100 (from 1 / 0.1), `wheelTurnMaxAdd/SubPerSecond` 2000 (from 100 / 130), `turnUpdateMid/MaxSpeedTurnMul` 1.0 (from 0.41 / 0.16). `maxWheelTurnDeg` stays 45, and `TurnChangeMul` is already above 1. Other cars are unchanged. The telemetry window's **Drive model steering** section shows the applied values, and the CSV's `drive model` column names the record.
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.
 - The CSV gets a `steering override` column, so A/B drives are labeled.

@@ -1,5 +1,0 @@
-# TEMPORARY detection test (docs/tasks/04-xinput-steering-linearity.md): does a TweakXL
-# change at game start reach the drive model? The test car's full lock is 45 deg; 10 deg
-# should make its full-lock turning circle obviously wider. Remove after the test.
-Vehicle.v_sport1_rayfield_caliburn_inline0:
-  maxWheelTurnDeg: 10.0

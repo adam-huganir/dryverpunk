@@ -2,6 +2,8 @@
 
 ## 2026-11-25
 
+- **Update** Steering pass-through values moved to `tweaks/cyber-dryver/steering.yaml` (TweakXL, Caliburn only). Removed the CET steering override, which never applied. Every earlier "override on" drive was effectively override off. CSV rows now carry a `drive model` column.
+
 - **Result** Task 4, TweakXL test: setting the Caliburn's `maxWheelTurnDeg` to 10° from a TweakXL `.yaml` took effect (value read back, handling drastically different). Drive-model changes go through TweakXL at game start, not the CET runtime override.
 
 - **Result** Task 4, full-lock test: setting `maxWheelTurnDeg` to 10° with the CET override made no visible difference, even after a save reload and a car respawn. The runtime override doesn't reach the physics; the next test is TweakXL at game start. The telemetry window shows the record names to target.
