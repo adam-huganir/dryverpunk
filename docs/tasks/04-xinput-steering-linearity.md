@@ -124,6 +124,24 @@ Next:
   - Small inputs track yaw better at speed: r 0.70–0.86 for \|wheel\| ≤ 0.2 (0.29–0.73 in the linear runs).
   - Gain per injected degree above 25 m/s was lower than in earlier runs (0.07–0.09 against about 0.2). The drives differ, so it isn't confirmed. Check whether high-speed steering feels weak.
   - Further tuning (range, curve, per-car lock) goes to the Phase 1 config.
+
+**Dynamic alternative to the `.yaml`: CET `onInit` test** (2026-11-25). `cet/cyber-dryver/startup_tweaks.lua` runs from CET's `onInit`, before any save loads. It walks every `gamedataVehicle_Record`, finds each `vehDriveModelData` once, and sets flats from a table of functions of the original value. As a detection test it sets `maxWheelTurnDeg` to 10 on every car. The status window shows the counts. If cars turn much wider after a full game restart, `onInit` is early enough, and steering values can be computed per car in Lua instead of the static `.yaml`. If not, the next option is a TweakXL `ScriptableTweak` (redscript), which runs while TweakXL applies its tweaks.
+
+- **Result: `onInit` works** (2026-11-25). The first three attempts wrote nothing: every `TweakDB:SetFlat` raised "stack index -1, expected userdata, received nil: value is not a userdata". That happened with the flat's name and with its ID, and with integer and float values. The cause was calling it **inside `pcall`**; reads (`GetFlat`) work there. Called directly, it set 81 of 82 drive models' `maxWheelTurnDeg` (one has no such flat). After loading a save, the full-lock turning radius was much wider (user: "a shitty turning radius, it's working").
+- **This invalidates the CET runtime override results.** Its `SetFlat` calls also ran inside `pcall`, so they almost certainly never wrote anything. "Runtime changes don't reach the physics" is unproven. Whether a direct `SetFlat` on a spawned car applies is still open.
+- CET API note: don't wrap `TweakDB:SetFlat` in `pcall`.
+- **Full-lock angle by recording** (road-wheel angle estimated from motion, wheel at 270° or more, 3–12 m/s, median):
+
+  | Recording | Setup | `maxWheelTurnDeg` in TweakDB | Full-lock angle |
+  | --- | --- | --- | --- |
+  | `-130333` | `onInit` test, writes failed | 45 | 31.1° |
+  | `-131433` | `onInit` 10° applied | 10 | **7.3°** |
+  | `-131827`, first 10 s | Runtime test, before the button | 45 | 25.3° |
+  | `-131827`, after the button (in the car, then re-entered) | Runtime 10° | 10 | 31.1°, no change |
+  | `-131941` | After a save reload and respawn | 10 | **8.0°** |
+
+- **Runtime write test** (2026-11-25, telemetry window **Runtime lock test** button: a direct `SetFlat` plus `TweakDB:Update` from `onUpdate`, outside `pcall`; the startup changes were empty in this session, confirmed in `scripting.log`). It doesn't apply live, and not on re-entering the car. It does apply after a save reload and a respawn.
+- **So drive-model flats are read when a vehicle spawns.** A runtime write applies to cars spawned afterwards. Changing steering while driving would need writes to the spawned car's own physics data in memory (offsets unknown). Startup writes from `onInit` cover every car from the first spawn.
 - Each value is read back to confirm the change. Clicking again, reloading mods or quitting restores the originals.
 - The **Drive model steering** section shows the overridden values next to the originals.
 - The CSV gets a `steering override` column, so A/B drives are labeled.

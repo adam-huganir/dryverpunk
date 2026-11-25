@@ -408,6 +408,33 @@ function Telemetry.dump()
     if vehicle then dumpMethods(vehicle) else state.message = "get in a vehicle to dump its methods" end
 end
 
+-- TEMPORARY runtime test (task 4): set the current car's full lock to 10 deg (or back) with a
+-- direct SetFlat while the car is spawned. Must be called from onUpdate OUTSIDE pcall:
+-- TweakDB:SetFlat fails inside pcall.
+function Telemetry.applyPending()
+    if not state.lockTestRequest then return end
+    state.lockTestRequest = false
+    if state.driveModelName == nil or state.driveModelId == nil then
+        state.message = "runtime lock test: no drive model for this vehicle"
+        return
+    end
+    local flatName = state.driveModelName .. ".maxWheelTurnDeg"
+    local target
+    if state.lockTest then
+        target = state.lockTest.original
+    else
+        state.lockTest = { original = TweakDB:GetFlat(flatName) }
+        target = 10.0
+    end
+    TweakDB:SetFlat(flatName, target)
+    TweakDB:Update(state.driveModelId)
+    local now = TweakDB:GetFlat(flatName)
+    if target ~= 10.0 then state.lockTest = nil end
+    state.driveModelKey = nil -- re-read the displayed values
+    state.message = string.format("runtime lock test: %s set to %s, reads back %s. Drive a full-lock circle; then try re-entering the car.",
+        flatName, tostring(target), tostring(now))
+end
+
 function Telemetry.draw()
     if not state.visible then return end
     if ImGui.Begin("cyber-dryver telemetry") then
@@ -424,6 +451,10 @@ function Telemetry.draw()
             if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
                 -- off (0) -> xinput (1) -> direct (2) -> off
                 try(function() return Game.CyberDryver_SetInputMode(((mode or 0) + 1) % 3) end)
+            end
+            ImGui.SameLine()
+            if ImGui.Button(state.lockTest and "Runtime lock test: 10 deg (click to restore)" or "Runtime lock test: off") then
+                state.lockTestRequest = true -- applied in Telemetry.applyPending, outside pcall
             end
             if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
             if state.message then ImGui.Text(state.message) end

@@ -11,6 +11,7 @@
 -- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/cyber-dryver/.
 
 local Telemetry = require("telemetry")
+local StartupTweaks = require("startup_tweaks")
 
 local statusVisible = true
 local statusText = "cyber-dryver: waiting for the plugin"
@@ -41,6 +42,11 @@ local function pollPluginKeys()
     seenRecordPresses, seenDumpPresses = record, dump
 end
 
+-- Before any save loads: drive-model changes (task 4; runtime changes don't apply).
+registerForEvent("onInit", function()
+    StartupTweaks.apply() -- not in pcall: SetFlat failed inside pcall (startup_tweaks.lua)
+end)
+
 registerForEvent("onUpdate", function(deltaTime)
     local ok, result = pcall(function() return Game.CyberDryver_Status() end)
     if ok and result ~= nil then
@@ -52,12 +58,14 @@ registerForEvent("onUpdate", function(deltaTime)
     local updated, err = pcall(Telemetry.update, deltaTime)
     telemetryError = (not updated) and tostring(err) or nil
     pcall(pollPluginKeys)
+    Telemetry.applyPending() -- not in pcall: TweakDB:SetFlat fails inside pcall
 end)
 
 registerForEvent("onDraw", function()
     if statusVisible then
         if ImGui.Begin("cyber-dryver", ImGuiWindowFlags.AlwaysAutoResize) then
             ImGui.Text(statusText)
+            ImGui.Text(StartupTweaks.summary)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
         end
         ImGui.End()

@@ -2,6 +2,12 @@
 
 ## 2026-11-25
 
+- **Result** Task 4, runtime write: a direct `SetFlat` on the current car's drive model doesn't apply live or on re-entering the car (full lock stayed about 31°). It does apply after a save reload and a respawn (8°). Drive-model flats are read at vehicle spawn.
+
+- **Result** Task 4: CET `onInit` drive-model changes work for every car (`maxWheelTurnDeg` 10 on 81 drive models, much wider turning radius in game). `TweakDB:SetFlat` fails inside `pcall` ("expected userdata, received nil"), so the earlier CET runtime override never wrote anything, and its "runtime changes don't apply" conclusion is void.
+
+- **Update** Added `cet/cyber-dryver/startup_tweaks.lua`: drive-model changes for every car from CET `onInit`, before a save loads. Detection test: `maxWheelTurnDeg` 10 on all cars.
+
 - **Result** Task 4 **passed**: direct injection, plus `steering.yaml` through TweakXL, plus ±270° steering with curve 1.4. Range and curve tuning, other cars, and scene and autodrive gating move to Phase 1.
 
 - **Result** Task 4, ±270° with curve 1.4: "a little better" (user). Full lock is reached mainly when crawling, wheel → yaw is 64 ms (the quickest yet), and small inputs track better. Further tuning goes to the Phase 1 config.
