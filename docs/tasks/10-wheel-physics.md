@@ -37,7 +37,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 - `plugin/src/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
 - The overlay's `phys:` line shows the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression.
-- The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 27 floats per wheel (`phys w0 steerAngle` … `phys w3 u18C`; the 2.5 layout since the wheel blocks were placed). Column names come from the plugin (`Dryverpunk_PhysNames`).
+- The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 25 floats per wheel (`phys w0 steerAngle`, `phys w0 load`, … `phys w3 u18C`). Column names come from the plugin (`Dryverpunk_PhysNames`).
 - Memory scan poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
 
 # Test
@@ -45,7 +45,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 1. Deploy, get in a car. The `phys:` line should read **MATCH** and back-pointer **ok**, and the mass should look like a car (1,000–3,000 kg).
 2. Record a CSV (F6) with:
    - full left and right lock at a standstill: `turnAngle` should swing on two wheels, which shows the front wheels and the order
-   - a slow drive over kerbs or bumps: spring compression should move per wheel
+   - a slow drive over curbs or bumps: spring compression should move per wheel
    - a jump
    - wheelspin (reverse, floor it) and a hard stop that would lock the wheels: look for unnamed floats that move
 3. Try a second car: the anchors should hold.
@@ -68,4 +68,23 @@ The fork itself records +0x40 on later fields (`driveHelpers` `D68 → DA8`). St
 - The fork's later fields fit at their offset + 8 by range: wheel rotation 0–360°, spring compression 0–0.25, swaybar mirrored left and right, damped spring force up to 12,500.
 - `[vehicle+0x2D0]` also holds the commanded angle and input (`+0xF4`/`+0xF8`, again at `+0xE40`/`+0xE44`) and the inner and outer wheel angles (`+0xE38`/`+0xE3C`).
 
-`wheel_phys.rs` now uses this layout; the CSV columns are renamed to match (`steerAngle`, `rotation`, and so on). Full table in [Memory layout](../memory-layout.md#wheel-runtime-data). Next: a CSV drive with wheelspin, a hard stop and a jump, to name the unknowns and check the in-air and ground-time fields.
+`wheel_phys.rs` now uses this layout; the CSV columns are renamed to match (`steerAngle`, `rotation`, and so on). Full table in [Memory layout](../memory-layout.md#wheel-runtime-data).
+
+**Drive** (2026-11-26, `telemetry-20261126-124021.csv`, 47 s: up to 40 m/s, reverse to 18 m/s, a jump, wheelspin at 32 m/s, full braking from 27 m/s):
+- **Load per wheel** (`+0xFC`, N): the four sum to the car's weight (17,568 against 17,168 N), front 4,100–4,150 each, rear 4,880–4,900, 0 in the air. **Contact** (`+0x100`, 0/1) and **time in the air** (`+0x134`) also behave as named.
+- **Brake torque?** (`+0xE8`): about 7,000 × the brake pedal on each wheel. **Drive torque?** (`+0xEC`): rises with throttle.
+- **Slip?** (`+0x118`): 0 rolling, 0.6–2 in wheelspin. **Ground speed?** (`+0xF4`): tracks the car's forward speed, not the wheel's spin.
+- **No lock-up:** under full braking the slip stays 0 on all four wheels and the wheels keep turning with the ground. Lock-up isn't simulated, so 08.7's lock-up cue would have to be synthesized.
+- The fork's "related to in air" (`+0xBC`) is always 0.
+- Tire radius from the rotation angle: 0.365 m front, 0.385 m rear.
+
+The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brakeTorque?`, …).
+
+**Second car** (2026-11-26, `telemetry-20261126-124722.csv`, 960 kg, 102 s: full lock, full braking, wheelspin, two jumps), to check the first wasn't special:
+- Loads sum to m·g exactly when stopped (9,418 N); contact, steering order and Ackermann (62.4/34.1° at 45° lock) hold; time in the air matched both jumps (0.75 and 0.52 s for 0.70 and 0.48 s).
+- **Still no lock-up:** slip within ±0.1 under full braking on all four wheels, wheels turning with the ground.
+- Brake torque differs per car (about 2,000 × pedal front and 2,300 rear here, against 7,000 all round on car 1), so the first car did have stronger brakes, but neither locks.
+- Load moves forward under braking but stays within about 1.2–1.6× static, even on landings; the landing impact shows in the damper force (up to 25,000).
+- Tire size: radius 0.21–0.25 m from rotation; the `+0x178` pair scales with it.
+
+**For the FFB:** the front wheels' real steering angle and load (aligning torque, weight transfer), per-wheel slip (wheelspin, instead of the `IsSkidding` sweep), contact and time in the air (landings, curb drops), and spring compression and damper force (road feel, 08.5).

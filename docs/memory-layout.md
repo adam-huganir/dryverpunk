@@ -75,22 +75,32 @@ At `[vehicle+0x5F8]`.
 
 `physicsVehiclePhysicsInsert2` in the fork. On 2.5 each block is `0x190` bytes (fork `0x188`), starting at `[vehicle+0x2D0]+0x5E0`. Up to the rigid body pointer the fork's offsets hold; after it, fields sit **8 bytes later** than the fork's. Offsets below are inside the block, on 2.5. Wheels: w0 front left, w1 front right (from the steering angles), w2 and w3 rear (steer 0), order of the rear pair not yet known.
 
-Checked against one recording (`memscan-1795714431`: steering lock to lock, slow driving to 6 m/s).
+Checked against three recordings (2026-11-26) and two cars: `memscan-1795714431` (steering lock to lock, slow driving), `telemetry-20261126-124021.csv` (car 1, 1,750 kg, 47 s: up to 40 m/s, reverse, a jump, wheelspin, full braking) and `telemetry-20261126-124722.csv` (car 2, 960 kg, 102 s: full lock, full braking, wheelspin, two jumps). CSV column names in brackets.
 
 | Offset (2.5) | Fork | Type | Meaning | Status |
 | --- | --- | --- | --- | --- |
 | `+0x00` | `+0x00` | Vector3 | Wheel world position | Fits (car position) |
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
 | `+0xA8` | `+0xA0` | CName | `physMaterial`, the surface | Fork + 8, not read |
-| `+0xBC` | `+0xB4` | f32 | Related to in air | Fork + 8 (0 throughout, no jump yet) |
-| `+0x104` | `+0xFC` | f32 | **Steering angle** (deg, left positive; inner wheel turns more) | **Confirmed** (corr 0.98 with the wheel; the fork calls `+0xF8` `turnAngle`) |
-| `+0x108` | `+0x100` | f32 | Likely the wheel's rotation angle (0–360°), so its spin speed by differencing | Fits |
+| `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
+| `+0xE8` | | f32 | Brake torque? (`brakeTorque?`): proportional to the brake pedal, per car and axle (car 1 about 7,000 × pedal on all four; car 2 about 2,000 front, 2,300 rear). Off the brake it holds a smaller value on some wheels (car 1 about 1,500 on all four; car 2 1,370 rear, 40 front), likely engine braking on driven wheels | Fits, two cars |
+| `+0xEC`, `+0xF0` | | f32 | Drive torque? (`driveTorque?`; the two are equal): rises with throttle, up to 7,800 at full throttle | Fits |
+| `+0xF4` | | f32 | Forward ground speed at the wheel (`groundSpeed?`): within 0.04 m/s of the car's `v_x`, corr 0.93–0.98; it doesn't rise in wheelspin, so it isn't the wheel's spin. Occasional spikes over 100 | Fits |
+| `+0xFC` | | f32 | **Vertical load (N)** (`load`): stopped, the four sum to m·g (car 2: 9,418 N exactly at 960 kg); 0 in the air; shifts forward under braking (car 1 front +25%, rear −4%). It stays within about 1.2–1.6× static even on landings, which show in the damper force instead | **Confirmed**, two cars |
+| `+0x100` | `+0xF8` (`turnAngle`) | f32 | **Ground contact**, 0 or 1 (`contact`); `+0x168` and `+0x16C` are copies | **Confirmed**, two cars |
+| `+0x104` | `+0xFC` | f32 | **Steering angle** (deg, left positive; inner wheel turns more: 54.4/37.9 on car 1, 62.4/34.1 on car 2, both at 45° lock) | **Confirmed**, two cars, same wheel order |
+| `+0x108` | `+0x100` | f32 | Wheel rotation angle (0–360°); by differencing gives a tire radius of 0.36–0.38 m on car 1 and 0.21–0.25 m on car 2 | Fits; too coarse for wheel speed at the CSV rate |
+| `+0x118` | | f32 | Longitudinal slip? (`slip?`): 0 when rolling, 0.6–2 in wheelspin (up to 9), within ±0.1 under full braking | Fits, two cars |
 | `+0x11C` | `+0x114` | f32 | Visual displacement (0.36–0.57) | Fits |
-| `+0x120` | `+0x118` | f32 | Logical spring compression (0–0.25) | Fits |
+| `+0x120` | `+0x118` | f32 | Logical spring compression (0–0.62); fronts compress under braking | Fits |
 | `+0x124` | `+0x11C` | f32 | Swaybar displacement (mirrored between left and right) | Fits well |
-| `+0x128` | `+0x120` | f32 | Damped spring force (−2,700 to 12,500) | Fits |
-| `+0x134` | `+0x12C` | f32 | Time since touching the ground | Fits (0–0.25) |
-| `+0xE8`…`+0x100`, `+0x118`, `+0x12C`, `+0x130`, `+0x164`…`+0x18C` | | f32 | Unnamed; some up to 9,000–11,000 (torques or speeds?) | Candidates for wheel spin or slip, 08.7 |
+| `+0x128` | `+0x120` | f32 | Damped spring force (−13,000 to 40,000) | Fits |
+| `+0x134` | `+0x12C` | f32 | **Time in the air** (s; `airTime`): 0 on the ground, counts up off it; car 2's jumps of 0.70 and 0.48 s read 0.75 and 0.52 | **Confirmed**, two cars |
+| `+0x170`, `+0x180` | | f32 | 0.1 and 0.025 on both cars | Constant |
+| `+0x178`, `+0x17C` | | f32 | Equal pair, scales with the tire (0.37–0.45 on car 1, about 0.27 on car 2); slightly larger than the radius from rotation | Tire size related |
+| `+0x164` | | f32 | 56–65 grounded, inf in the air | Unknown |
+
+**No lock-up in the game's model** (both cars): under full braking (car 1 from 27 m/s, car 2 from up to 28 m/s, 458 rows) slip stays within ±0.1 and the wheels keep turning with the ground, on all four wheels, although the brake torques differ per car. The brakes act as a torque on a wheel that never stops, so a lock-up cue (task 08.7) can't be read from the game. It would have to be synthesized, for example brake torque against load.
 
 # Rigid body
 
@@ -108,7 +118,7 @@ Checked against one recording (`memscan-1795714431`: steering lock to lock, slow
 | `+0x1B4` | f32 | Alternative chassis mass; flag `+0x1B8` (u8) selects it | Confirmed by Kineticle | Fork, Kineticle |
 | `+0x1BC` | f32 | Total mass | Confirmed 2026-11-26 (1,750 kg) | Fork, Kineticle |
 | `+0x1C0` | f32 | Chassis mass | Confirmed by Kineticle | Fork, Kineticle |
-| `+0x1C8`, `+0x1D4` | Vector3 | Moment of inertia scale, centre of mass | Fork | Fork |
+| `+0x1C8`, `+0x1D4` | Vector3 | Moment of inertia scale, center of mass | Fork | Fork |
 
 Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*, void* chassis, PhysicsData*, float, float dt)`. Not used.
 

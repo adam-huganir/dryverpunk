@@ -19,6 +19,7 @@ generated:
 - **Lifecycle:** `status: draft | stable | deprecated`. If it's missing, the page counts as `stable`. Open tasks and unmeasured tuning values stay `draft`. For a deprecated page, set `superseded_by` to the page that replaces it.
 - **Trust:** agent-written pages carry `generated: {by: <tool>/<model>, at: <date>}`. When a person checks a page, add `verified: [{by: "human:<id>", at: <date>}]`. Hardware facts aren't verified until they've been tested on the real device.
 - **Dates:** `YYYY-MM-DD` or an ISO 8601 date-time with an offset.
+- **Spelling:** American English (tire, curb, center, asphalt, color, -ize), in pages and code comments.
 - **Extension keys:** project-specific keys, such as `task_result` on task pages, are allowed. Consumers ignore keys they don't know.
 
 # Links

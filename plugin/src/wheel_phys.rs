@@ -48,34 +48,32 @@ const PHYS_FIELDS: [(&str, usize); 6] = [
     ("outer wheel deg", 0xE3C),
 ];
 
-/// Per-wheel floats: (name, offset in the 2.5 wheel block). `steerAngle` is confirmed; the
-/// others are the fork's names at the fork's offset + 8, from their ranges in one recording.
-/// The `u..` ones are unnamed in the fork (some "related to torque?"), kept to look for wheel
-/// spin speed or slip (wheelspin and lock-up, task 08.7).
-const WHEEL_FIELDS: [(&str, usize); 27] = [
+/// Per-wheel floats: (name, offset in the 2.5 wheel block), named from two recordings
+/// (2026-11-26; docs/memory-layout.md#wheel-runtime-data). `steerAngle`, `load` and
+/// `contact` are clear; the names with `?` fit their behavior but aren't proven. The `u..`
+/// ones are still unknown or constant.
+const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("steerAngle", 0x104),
     ("rotation", 0x108),
-    ("visualDisplacement", 0x11C),
+    ("load", 0xFC),
+    ("contact", 0x100),
+    ("slip?", 0x118),
+    ("groundSpeed?", 0xF4),
+    ("brakeTorque?", 0xE8),
+    ("driveTorque?", 0xEC),
     ("springCompression", 0x120),
-    ("swaybarDisplacement", 0x124),
     ("dampedSpringForce", 0x128),
-    ("relatedToInAir", 0xBC),
-    ("groundTime", 0x134),
-    ("uE8", 0xE8),
-    ("uEC", 0xEC),
+    ("swaybarDisplacement", 0x124),
+    ("visualDisplacement", 0x11C),
+    ("airTime", 0x134),
+    ("uBC", 0xBC),
     ("uF0", 0xF0),
-    ("uF4", 0xF4),
     ("uF8", 0xF8),
-    ("uFC", 0xFC),
-    ("u100", 0x100),
-    ("u118", 0x118),
     ("u12C", 0x12C),
     ("u130", 0x130),
     ("u164", 0x164),
     ("u168", 0x168),
-    ("u16C", 0x16C),
     ("u170", 0x170),
-    ("u174", 0x174),
     ("u178", 0x178),
     ("u17C", 0x17C),
     ("u180", 0x180),
@@ -187,7 +185,7 @@ pub fn status(tweakdb_max_turn: Option<f32>) -> String {
         value(4),
         value(WHEEL_START),
         value(WHEEL_START + WHEEL_FIELDS.len()),
-        value(WHEEL_START + 3),
-        value(WHEEL_START + WHEEL_FIELDS.len() + 3),
+        value(WHEEL_START + 8),
+        value(WHEEL_START + WHEEL_FIELDS.len() + 8),
     )
 }

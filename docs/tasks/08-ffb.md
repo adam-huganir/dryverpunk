@@ -26,7 +26,7 @@ The Phase 2 check: the wheel self-centers with speed, goes light when the front 
 | [08.2](08-ffb/08.2-centering.md) | Centering and low-speed weight | The wheel returns to center when let go while rolling, and feels heavy when turning while parked or crawling, then lighter as the car starts to roll. |
 | [08.3](08-ffb/08.3-damping-friction.md) | Damping, friction and inertia | The wheel has some resistance to quick movement, doesn't oscillate around center, and hides the G923's gear notchiness. |
 | [08.4](08-ffb/08.4-soft-lock.md) | Soft lock | Turning past the point where the car's wheels are at full lock hits a firm wall, instead of the wheel spinning freely to the G923's 900° stop. |
-| [08.5](08-ffb/08.5-road-suspension.md) | Road and suspension feel | Small bumps and road texture are felt in the rim; kerbs rattle; going off-road feels rougher than tarmac. |
+| [08.5](08-ffb/08.5-road-suspension.md) | Road and suspension feel | Small bumps and road texture are felt in the rim; curbs rattle; going off-road feels rougher than asphalt. |
 | [08.6](08-ffb/08.6-impacts.md) | Impacts and landings | Hitting something jerks the wheel in the direction of the hit; the wheel goes light in the air and thumps on landing. |
 | [08.7](08-ffb/08.7-slip-effects.md) | Slip effects | A buzz in the rim when the driven wheels spin, when the brakes lock, or when the front tires scrub in hard understeer. |
 | [08.8](08-ffb/08.8-engine-drivetrain.md) | Engine and drivetrain | A faint engine buzz that rises with RPM, and a short kick on each gear change. |
