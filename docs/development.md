@@ -81,7 +81,7 @@ Every DLL and every installed copy of the CET mod says which source it came from
   - `0.2.0+nogit`: built without git. Setting the `DRYVERPUNK_VERSION` environment variable overrides the whole string.
 
   The script reruns on a commit, checkout or tag and on edits to those paths, so the string stays current without a clean build.
-- **Where it shows up.** The plugin logs `loaded (version …)` and exports `Dryverpunk_Version()`. The DLL's Windows file properties carry it as `ProductVersion` and `FileVersion` (Explorer → Properties → Details, or `task version`). RED4ext's own log line uses the numeric part. Release PDBs are named after the tag.
+- **Where it shows up.** The plugin logs `loaded (version …)` and exports `Dryverpunk_Version()`. The DLL's Windows file properties carry it as `ProductVersion` and `FileVersion` (Explorer → Properties → Details, or `task version`). RED4ext's own log line shows the numeric part and the prerelease (alpha, beta or rc and its number), parsed from Cargo's prerelease at compile time; build metadata isn't shown there. Release PDBs are named after the tag.
 - **CET mod.** Lua files aren't compiled, so `task deploy` and the release write `version.lua` next to them, read from the DLL's `ProductVersion` (`scripts/stamp_cet_version.ps1`). The Dryverpunk window shows that version and warns if the loaded plugin reports a different one. Without `version.lua` (files copied by hand) it shows `unknown`.
 
 The version resource needs `rc.exe` from the Windows SDK, already a prerequisite. If it's missing, the build warns and the DLL has no file properties; the log and `Dryverpunk_Version()` still work.
