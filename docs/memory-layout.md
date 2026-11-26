@@ -106,17 +106,31 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 
 `vehicle::Wheel` in the fork (`physicsVehiclePhysicsInsert1`, `0x130` bytes), the engine's copy of the car's TweakDB wheel presets: four structs inside the wheeled physics, at `[vehicle+0x2D0]+0x110 + i·0x130` (`0x110`, `0x240`, `0x370`, `0x4A0`). Structs 0 and 1 hold the front preset and 2 and 3 the back preset (left and right within each pair not yet known). Found 2026-11-26 with poke set 5 (`findset` of the Delamain's TweakDB values): every value of both driving presets matched in its struct.
 
-| Offset | Fork name | Delamain front / back | Status |
+| Offset | Field | Delamain front / back | Status |
 | --- | --- | --- | --- |
-| `+0x68` | actualVisualSuspensionDroop | 0.15 / 0.15 | Value matches |
-| `+0x6C`…`+0x78` | tireRadius, rimRadius, tireWidth, wheelOffset | 0.38, 0.32, 0.33, 0.05 | **Confirmed** (TweakDB dimensions preset) |
-| `+0x80` | tireRollingResistanceCoef | 0.002 | Value matches |
-| `+0x84`, `+0x88` | springReboundDampingLowRate, springBoundDampingLowRate | 0.87 / 0.86 | Value matches |
-| `+0x94` | frictionMulLongitudinal? | 25 / 25 | Value matches; name to check |
-| `+0xA0` | maxBrakingTorque? | 580 / 380 | Value matches; name to check |
-| `+0xAC`…`+0xD8` | the fork's spring, swaybar and suspension-length fields | 0.14, 1.6 / 1.3, 3300 / 3200, 2800 / 2600, 1900 / 1800, 1800 / 1700, 0.26, 0.4, 0.7, 0.15, 0.11 | Values match; names to check |
+| `+0x60`, `+0x64`, `+0x68` | Fork: boneDistance, actualTotalVerticalDistance, actualVisualSuspensionDroop | 0.45, 0.6, 0.15 | Fork names; not TweakDB values |
+| `+0x6C`…`+0x78` | tireRadius, rimRadius, tireWidth, wheelOffset | 0.38, 0.32, 0.33, 0.05 | **Confirmed** (dimensions preset) |
+| `+0x7C` | Fork: tireLateralSlipEffectMul | 1 | Fork name |
+| `+0x80` | tireRollingResistanceCoef | 0.002 | **Confirmed** |
+| `+0x84`, `+0x88` | frictionMulLongitudinal and frictionMulLateral (order open: equal on the Delamain; the Archer's 0.88/0.89 will tell) | 0.87 / 0.86 | **Confirmed** by value; the fork calls them damping rates |
+| `+0x8C`, `+0x90` | Unknown, differ front to rear (fork: tireLongitudinalSlipEffectMul, tireFrictionCoef) | 0.68, 1.0 / 0.91, 1.2 | Not plain TweakDB values (TweakDB `tireFrictionCoef` is 1): derived grip or slip factors, the likeliest input for a grip limit |
+| `+0x94` | mass | 25 | **Confirmed** by value; the fork calls it frictionMulLongitudinal |
+| `+0x98`, `+0x9C` | tireGrip, invTireGrip | 1.805, 0.554 (= 1/1.805) | Fork names, consistent; tireGrip isn't a TweakDB flat of the preset |
+| `+0xA0` | maxBrakingTorque | 580 / 380 | **Confirmed** |
+| `+0xA4` | springStiffness × 1,635 | 32,700 / 29,430 (20 / 18) | **Confirmed** by ratio; changes slightly while driving |
+| `+0xA8` | swaybarStiffness × 1,635 | 27,795 / 24,525 (17 / 15) | **Confirmed** by ratio |
+| `+0xAC`, `+0xB0` | swaybarDisplacementLimit, swaybarLengthScalar | 0.14, 1.6 / 1.3 | **Confirmed** |
+| `+0xB4`, `+0xB8` | springDamping, springReboundDamping | 3,300, 2,800 / 3,200, 2,600 | **Confirmed** |
+| `+0xBC`, `+0xC0` | springBoundDampingLowRate, springReboundDampingLowRate | 1,900, 1,800 / 1,800, 1,700 | **Confirmed** |
+| `+0xC4`, `+0xC8` | springDampingLowRateCompression, springDampingHighRateCompression | 0.26, 0.4 | **Confirmed** |
+| `+0xCC` | extremeCompressionEventScalor | 0.7 | **Confirmed** |
+| `+0xD0` | visualSuspensionDroop | 0.15 | **Confirmed** |
+| `+0xD4` | Fork: logicalSuspensionCompressionLength | 0.45 | Not the TweakDB value (converted?) |
+| `+0xD8` | visualSuspensionCompressionLength | 0.11 / 0.15 | **Confirmed** |
+| `+0xDC` | wheelsVerticalOffset | 0 | Fits |
+| `+0xF0`… | Changing values, not floats in range | | Not part of the preset |
 
-The TweakDB name of each value is written to `wheel-presets.txt` in the CET mod's folder when a car is entered, to name the remaining fields. Tire friction and grip (`tireFrictionCoef`, `tireGrip`; the set left out 0 and ±1, so a coefficient of 1 wasn't searched) are the ones the FFB grip limit needs.
+Named from the Delamain's search values (which come in TweakDB flat order) against the Archer Hella's resolved flat names, then a dump of the Delamain's four structs from memory scan `memscan-1795718077`. The CET mod writes each car's presets to `wheel-presets-<record>.txt`.
 
 # Rigid body
 

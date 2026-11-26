@@ -351,7 +351,9 @@ local function readWheelPresets(recordId, model, name)
     end
     -- Also to a file (this mod's folder), so the values can be matched to memory offsets
     -- offline: one line per flat, "preset record flat value".
-    local out = io.open("wheel-presets.txt", "w")
+    -- One file per vehicle record, e.g. wheel-presets-Vehicle.v_sport1_quadra_turbo_player.txt.
+    local file = "wheel-presets-" .. tostring(name(recordId)):gsub("[^%w%._-]", "_") .. ".txt"
+    local out = io.open(file, "w")
     if out then
         out:write("# vehicle " .. name(recordId) .. "\n")
         for _, e in ipairs(state.wheelPresets) do
@@ -361,7 +363,7 @@ local function readWheelPresets(recordId, model, name)
         end
         out:close()
     end
-    table.insert(state.driveModel, "wheel presets (TweakDB; searched by poke set 5; also in wheel-presets.txt)")
+    table.insert(state.driveModel, "wheel presets (TweakDB; searched by poke set 5; also in wheel-presets-<record>.txt)")
     if #state.wheelPresets == 0 then
         table.insert(state.driveModel, "  none found: the setup or preset flat names differ")
     end
