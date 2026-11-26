@@ -2,6 +2,7 @@
 
 ## 2026-11-26
 
+- **Update** PR #1 review fixes: the manual gearbox gets gear count 0, not the previous car's, when a car has no drive model or the telemetry update fails ([task 9](tasks/09-manual-gearbox.md)); the plugin gearbox stays off if `Vehicle/BlockChangeGear` can't be set; impacts skip ticks over 50 ms so frame hitches aren't hits ([08.6](tasks/08-ffb/08.6-impacts.md)); memscan Clear all also cancels queued finds; `task memscan` finds recordings through `GAME_DIR` (`--dir`) and says so when there are none; `task plugin:log` needs the game folder. Not yet checked in game.
 - **Creation** `README.md`: a minimal front page (status, requirements, install from the release zip, build tasks, links into `docs/`, license).
 - **Update** Version set to `0.1.0-alpha.0` for the first prerelease. The plugin now reports the prerelease to RED4ext too (`SemVer::exact`, alpha 0), parsed from Cargo's version at compile time.
 - **Result** Wheel setup fields named ([Memory layout](memory-layout.md#wheel-setup)): friction multipliers at `+0x84`/`+0x88` and mass at `+0x94` (the fork's names there were wrong), tire grip 1.805 at `+0x98`, braking torque, dampers and suspension lengths in TweakDB order, and spring and swaybar stiffness stored × 1,635. `+0x8C`/`+0x90` differ front to rear and aren't TweakDB values: the next lead for a grip limit. The presets file is now one per car.

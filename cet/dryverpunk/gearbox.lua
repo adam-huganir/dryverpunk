@@ -18,6 +18,7 @@ end
 local function setBlock(on)
     local ok = pcall(function() GameOptions.SetBool("Vehicle", "BlockChangeGear", on) end)
     state.message = ok and nil or "could not set Vehicle/BlockChangeGear"
+    return ok
 end
 
 local function setEnabled(on)
@@ -25,7 +26,8 @@ local function setEnabled(on)
         if state.originalBlock == nil then
             state.originalBlock = try(function() return GameOptions.GetBool("Vehicle", "BlockChangeGear") end) or false
         end
-        setBlock(true)
+        -- Without the block the automatic fights the plugin: stay off.
+        if not setBlock(true) then return end
     elseif state.originalBlock ~= nil then
         setBlock(state.originalBlock)
     end

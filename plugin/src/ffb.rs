@@ -35,7 +35,8 @@
 //! wheel angle, not grip (task 08.1 result). The slip angle is still computed for the CSV.
 //!
 //! Impacts (docs/tasks/08-ffb/08.6): a hit shows up as a jump in the car's world velocity
-//! within one tick (over 1 m/s; normal driving stays under about 0.4). Its sideways part
+//! within one tick (over 1 m/s; normal driving stays under about 0.4; ticks over 50 ms,
+//! frame hitches, aren't checked). Its sideways part
 //! jolts the wheel toward the side that was hit (a front wheel hitting something is yanked
 //! that way), as a decaying pulse added after the slew limit like the soft lock, capped at
 //! [`IMPACT_GAIN`]. Any hit, and landing after a jump, also gives a short low thump on the
@@ -142,6 +143,9 @@ const SPIN_HZ: f32 = 25.0;
 /// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
 const IMPACT_DV_MIN: f32 = 1.0;
 const IMPACT_DV_FULL: f32 = 6.0;
+/// Longest tick (s) checked for hits: the thresholds are per tick, so over a frame hitch
+/// ordinary cornering or braking would pass them (1 g over 120 ms is 1.2 m/s).
+const IMPACT_DT_MAX: f32 = 0.05;
 /// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
 /// its decay time constant, s.
 const IMPACT_GAIN: f32 = 0.6;
@@ -391,7 +395,7 @@ impl Ffb {
             let [fx, fy] = m.forward;
             let side = dx * fy - dy * fx; // change toward the car's right
             let change = dx.hypot(dy);
-            if !in_air && change > IMPACT_DV_MIN {
+            if !in_air && dt <= IMPACT_DT_MAX && change > IMPACT_DV_MIN {
                 let strength =
                     ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
                 // Pushed left means hit on the right: jolt the wheel right (toward the hit).

@@ -28,7 +28,7 @@ Some game state isn't reachable from scripts. The transmission's live gear is th
 
 ## Analysis
 
-`uv run scripts/memscan.py [memscan-<time>.json] --ref gear --top 25 --types i32,u8,f32` (newest recording by default). Per offset and type:
+`uv run scripts/memscan.py [memscan-<time>.json] --ref gear --top 25 --types i32,u8,f32` (newest recording in `--dir` by default; `task memscan` passes the CET mod's folder, found through Steam). Per offset and type:
 
 | Test | For | Scores |
 | --- | --- | --- |

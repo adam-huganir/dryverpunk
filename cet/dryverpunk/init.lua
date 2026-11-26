@@ -77,6 +77,9 @@ registerForEvent("onUpdate", function(deltaTime)
         if not exported then telemetryError = "export: " .. tostring(exportErr) end
         local geared, gearErr = pcall(Gearbox.update, Telemetry)
         if not geared then telemetryError = "gearbox: " .. tostring(gearErr) end
+    else
+        -- The gear table may be stale: no gear count, so the plugin gearbox writes nothing.
+        pcall(function() return Game.Dryverpunk_SetGearCount(0) end)
     end
     pcall(pollPluginKeys)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read

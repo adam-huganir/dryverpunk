@@ -167,12 +167,12 @@ fn set_status(text: String) {
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
 }
 
-/// `Dryverpunk_Status() -> String`, called from the CET overlay.
 /// `Dryverpunk_Version() -> String`: the build version, checked by the CET mod against its own.
 fn version() -> String {
     BUILD_VERSION.to_string()
 }
 
+/// `Dryverpunk_Status() -> String`, called from the CET overlay.
 fn status() -> String {
     STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
@@ -305,9 +305,6 @@ fn pedal(index: i32) -> f32 {
         .map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
-/// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
-/// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
-/// road-wheel angle for aligning torque.
 /// Memory scan (memscan.rs) requests from CET, handled on the next plugin tick: a toggle,
 /// and parsed poke commands.
 static MEMSCAN_TOGGLE: AtomicBool = AtomicBool::new(false);
@@ -400,6 +397,9 @@ fn memscan_status() -> RedString {
     )
 }
 
+/// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
+/// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
+/// road-wheel angle for aligning torque.
 static MAX_WHEEL_TURN: AtomicU32 = AtomicU32::new(0x7FC0_0000); // f32 NaN
 
 /// `Dryverpunk_SetMaxWheelTurn(degrees: Float)`, called by the CET mod while driving.

@@ -7,7 +7,7 @@
     uv run scripts/memscan.py [RECORDING] --ref gear [--top 25] [--types i32,u8,f32]
 
 RECORDING is the path of a memscan-<time>.json (its .bin sits next to it); by default the
-newest one in the CET mod's folder. --ref is one of the recorded reference values (see the
+newest one in --dir (the CET mod's folder; `task memscan` passes it, found through Steam). --ref is one of the recorded reference values (see the
 JSON header: gear, rpm, speed, throttle, brake, steer, handbrake, shifter).
 
 Three tests per offset and type (docs/memory-scan.md):
@@ -28,8 +28,6 @@ import numpy as np
 
 np.seterr(invalid="ignore")
 
-GAME = Path(r"D:/steam/steamapps/common/Cyberpunk 2077")
-DEFAULT_DIR = GAME / "bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk"
 TYPES = {"i32": ("<i4", 4), "u32": ("<u4", 4), "f32": ("<f4", 4), "u8": ("u1", 1), "i8": ("i1", 1), "i16": ("<i2", 2)}
 
 
@@ -109,12 +107,19 @@ def corr_score(ref: np.ndarray, values: np.ndarray) -> np.ndarray:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("recording", nargs="?", help="memscan-<time>.json (default: newest)")
+    ap.add_argument("--dir", help="folder searched for the newest recording (the CET mod's folder)")
     ap.add_argument("--ref", default="gear")
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--types", default="i32,u8,f32")
     args = ap.parse_args()
 
-    path = Path(args.recording) if args.recording else max(DEFAULT_DIR.glob("memscan-*.json"), key=lambda p: p.stat().st_mtime)
+    if args.recording:
+        path = Path(args.recording)
+    else:
+        found = list(Path(args.dir).glob("memscan-*.json")) if args.dir else []
+        if not found:
+            sys.exit(f"no memscan-*.json in {args.dir!r}: pass RECORDING or --dir (task memscan GAME_DIR=...)")
+        path = max(found, key=lambda p: p.stat().st_mtime)
     header, time, refs, regions = load(path)
     if args.ref not in header["refs"]:
         sys.exit(f"--ref must be one of {header['refs']}")

@@ -710,7 +710,7 @@ impl Memscan {
         rec.frames += 1;
     }
 
-    /// Apply parsed poke commands: `Clear` drops all; `Set` adds a hold or watch, replacing
+    /// Apply parsed poke commands: `Clear` drops all, including queued finds; `Set` adds a hold or watch, replacing
     /// any at the same path.
     pub fn apply_commands(&mut self, commands: Vec<PokeCommand>) {
         for c in commands {
@@ -718,6 +718,7 @@ impl Memscan {
                 PokeCommand::Clear => {
                     self.pokes.clear();
                     self.found.clear();
+                    self.finds.clear();
                 }
                 find @ (PokeCommand::Find { .. } | PokeCommand::FindSet { .. }) => {
                     if self.finds.is_empty() {

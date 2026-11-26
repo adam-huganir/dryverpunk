@@ -406,9 +406,17 @@ function Telemetry.gears() return state.gears end
 local function readDriveModel(vehicle)
     local recordId = try(function() return vehicle:GetRecordID() end)
     local key = recordId and tostring(try(function() return recordId.hash end) or recordId)
-    if key == nil or state.driveModelKey == key then return end
+    if key ~= nil and state.driveModelKey == key then return end
+    -- A new car (or no record): drop the last car's tables before any early return, so the
+    -- gearbox never gets the previous car's gear count.
     state.driveModelKey = key
     state.driveModel = {}
+    state.gears = {}
+    state.wheelPresets, state.wheelFindLines = {}, {}
+    if key == nil then
+        table.insert(state.driveModel, "vehicle record not found")
+        return
+    end
     local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
     state.driveModelId = model
     state.maxWheelTurnDeg = model and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".maxWheelTurnDeg")) end)

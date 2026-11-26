@@ -32,7 +32,7 @@ Can the G923's H-shifter and clutch pedal drive a real manual gearbox in game, w
   - Target gear = the last real gear selected (never −1); engaged gear = that gear, or −1 in neutral or with the clutch in.
   - Clutch: the clutch pedal past half, or automatic while braking over 0.6 or braking below 4 m/s (each gear holds a minimum speed, so a stop needs it).
   - Safety: reads both fields first and writes only if they hold gear values (−1 to the forward gear count) and the pointer looks valid; otherwise the overlay's `gearbox` line says why.
-- **CET** `cet/dryverpunk/gearbox.lua`: the **Manual gearbox** checkbox in the Dryverpunk window turns on `Vehicle/BlockChangeGear` (restored on uncheck or unload) and the plugin side; pushes the car's forward gear count (TweakDB gear table entries minus the first, reverse).
+- **CET** `cet/dryverpunk/gearbox.lua`: the **Manual gearbox** checkbox in the Dryverpunk window turns on `Vehicle/BlockChangeGear` (restored on uncheck or unload) and the plugin side, which stays off if the option can't be set; pushes the car's forward gear count (TweakDB gear table entries minus the first, reverse). The gear table is cleared on every car change, and the count is 0 when there's no table or the telemetry update fails, so the plugin never writes with the previous car's count.
 - **Gear table readout** (`telemetry.lua`): the Drive model section and the methods dump list each gear's record, minSpeed, maxSpeed, min/max engine RPM and torque multiplier.
 
 # Test in game
