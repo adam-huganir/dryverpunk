@@ -50,6 +50,11 @@ tasks:
     cmds:
       - cargo build --release -p dryverpunk-plugin
 
+  version:
+    desc: Show the version stamped into the last built DLL (see docs/development.md#versions)
+    cmds:
+      - pwsh -NoProfile -Command "(Get-Item 'target/release/dryverpunk_plugin.dll').VersionInfo.ProductVersion"
+
   deploy:
     desc: Build the plugin and copy it and the CET mod into the game
     deps: [plugin]
@@ -63,6 +68,7 @@ tasks:
       - pwsh -NoProfile -Command "Copy-Item -Force 'target/release/dryverpunk_plugin.dll' '{{.PLUGIN_DIR}}/'"
       - pwsh -NoProfile -Command "if (Test-Path 'target/release/dryverpunk_plugin.pdb') { Copy-Item -Force 'target/release/dryverpunk_plugin.pdb' '{{.PLUGIN_DIR}}/' }"
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.CET_MOD_DIR}}' | Out-Null; Copy-Item -Force 'cet/dryverpunk/*.lua' '{{.CET_MOD_DIR}}/'"
+      - pwsh -NoProfile -File scripts/stamp_cet_version.ps1 -Dll target/release/dryverpunk_plugin.dll -CetDir '{{.CET_MOD_DIR}}'
       - echo "deployed to {{.PLUGIN_DIR}} and {{.CET_MOD_DIR}}"
 
   start:

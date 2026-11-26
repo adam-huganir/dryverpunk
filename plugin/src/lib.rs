@@ -53,15 +53,37 @@ const TEST_FORCE: f32 = 0.25;
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 
+/// The build's version, set by `build.rs`: `0.2.0` for a tagged release, `0.2.0+g1a2b3c4`
+/// (`.dirty` with local changes) otherwise. Also in the DLL's file properties.
+pub const BUILD_VERSION: &str = env!("DRYVERPUNK_VERSION");
+
+/// Parses a decimal Cargo version component at compile time.
+const fn parse_version_part(s: &str) -> u32 {
+    let bytes = s.as_bytes();
+    let mut n = 0u32;
+    let mut i = 0;
+    while i < bytes.len() {
+        n = n * 10 + (bytes[i] - b'0') as u32;
+        i += 1;
+    }
+    n
+}
+
 pub struct Dryverpunk;
 
 impl Plugin for Dryverpunk {
     const NAME: &'static U16CStr = wcstr!("Dryverpunk");
     const AUTHOR: &'static U16CStr = wcstr!("Dryverpunk");
-    const VERSION: SemVer = SemVer::new(0, 1, 0);
+    // From the workspace version in Cargo.toml; RED4ext logs it at load.
+    const VERSION: SemVer = SemVer::new(
+        parse_version_part(env!("CARGO_PKG_VERSION_MAJOR")) as u8,
+        parse_version_part(env!("CARGO_PKG_VERSION_MINOR")) as u16,
+        parse_version_part(env!("CARGO_PKG_VERSION_PATCH")),
+    );
 
     fn exports() -> impl Exportable {
         exports![
+            GlobalExport(global!(c"Dryverpunk_Version", version)),
             GlobalExport(global!(c"Dryverpunk_Status", status)),
             GlobalExport(global!(c"Dryverpunk_Steer", steer)),
             GlobalExport(global!(c"Dryverpunk_Pedal", pedal)),
@@ -85,7 +107,7 @@ impl Plugin for Dryverpunk {
     }
 
     fn on_load(env: &SdkEnv) {
-        info!(env, "loaded (version {})", env!("CARGO_PKG_VERSION"));
+        info!(env, "loaded (version {BUILD_VERSION})");
         set_status("loaded; waiting for the game loop".into());
         xinput::install(env);
         vehicle_input::install(env);
@@ -114,6 +136,11 @@ fn set_status(text: String) {
 }
 
 /// `Dryverpunk_Status() -> String`, called from the CET overlay.
+/// `Dryverpunk_Version() -> String`: the build version, checked by the CET mod against its own.
+fn version() -> String {
+    BUILD_VERSION.to_string()
+}
+
 fn status() -> String {
     STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }

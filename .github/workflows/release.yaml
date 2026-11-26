@@ -21,6 +21,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The tag must name the version in Cargo.toml, or the DLL would carry a different one.
+      - name: Check tag matches the crate version
+        shell: pwsh
+        run: |
+          $crate = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'dryverpunk-plugin' | Select-Object -ExpandProperty version
+          if ("v$crate" -ne $env:TAG) { throw "tag $env:TAG does not match the Cargo.toml version $crate" }
+
       - name: Install toolchain
         run: rustup toolchain install
 
@@ -38,6 +46,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $plugin, $cet | Out-Null
           Copy-Item target/release/dryverpunk_plugin.dll $plugin/
           Copy-Item cet/dryverpunk/*.lua $cet/
+          # build.rs stamps a clean build at the tag as exactly the crate version.
+          $version = ./scripts/stamp_cet_version.ps1 -Dll target/release/dryverpunk_plugin.dll -CetDir $cet
+          if ("v$version" -ne $env:TAG) { throw "DLL version $version does not match tag $env:TAG" }
           Copy-Item LICENSE stage/dryverpunk-LICENSE.txt
           Compress-Archive -Path stage/* -DestinationPath "dryverpunk-$env:TAG.zip"
           # Debug symbols ship as a separate asset to keep the mod zip small.

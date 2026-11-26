@@ -284,14 +284,22 @@ impl Kind {
 pub enum PokeCommand {
     /// Drop every hold and watch.
     Clear,
-    /// Search a block once for a value: the block `path` points to (every offset followed
-    /// as a pointer; empty = the vehicle object), or with `None` every block the vehicle
-    /// object points to. `size` bytes from the block's start.
+    /// Search blocks once for a value; `size` bytes from each block's start.
     Find {
-        path: Option<Vec<usize>>,
+        scope: Scope,
         kind: Kind,
         value: String,
         size: usize,
+    },
+    /// Search blocks once for places where at least `min` of several f32 `values` lie within
+    /// `window` bytes of each other: how a struct holding known values (a TweakDB preset
+    /// copied into the engine) shows up.
+    FindSet {
+        scope: Scope,
+        values: Vec<f32>,
+        size: usize,
+        window: usize,
+        min: usize,
     },
     /// Hold `value` (with `Some`) or watch (with `None`) at `path`.
     Set {
@@ -323,32 +331,180 @@ fn parse_path(text: &str) -> Result<Vec<usize>, String> {
     Ok(path)
 }
 
-/// `find path;kind;value[;size]`: path `*` for every block the vehicle points to, `vehicle`
-/// for the vehicle object itself; size in hex, default 0x2000.
+/// Which blocks a find searches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Scope {
+    /// The block a path points to (every offset followed as a pointer; empty = the vehicle).
+    Path(Vec<usize>),
+    /// Every block the vehicle object points to (`*`).
+    Children,
+    /// Those, and every block they point to in their first 0x400 bytes (`**`).
+    Grandchildren,
+}
+
+fn parse_scope(text: &str) -> Result<Scope, String> {
+    Ok(match text {
+        "*" => Scope::Children,
+        "**" => Scope::Grandchildren,
+        "vehicle" | "" => Scope::Path(Vec::new()),
+        p => Scope::Path(parse_path(p)?),
+    })
+}
+
+fn parse_hex(text: &str) -> Result<usize, String> {
+    usize::from_str_radix(text.trim_start_matches("0x"), 16)
+        .map_err(|_| format!("bad size {text:?}"))
+}
+
+/// `find path;kind;value[;size]`: path `*` for every block the vehicle points to, `**` for
+/// those and the blocks they point to, `vehicle` for the vehicle object itself; size in hex,
+/// default 0x2000.
 fn parse_find(rest: &str) -> Result<PokeCommand, String> {
     let parts: Vec<&str> = rest.split(';').map(str::trim).collect();
     if !(3..=4).contains(&parts.len()) {
         return Err("expected find path;kind;value[;size]".into());
     }
-    let path = match parts[0] {
-        "*" => None,
-        "vehicle" | "" => Some(Vec::new()),
-        p => Some(parse_path(p)?),
-    };
+    let scope = parse_scope(parts[0])?;
     let kind = Kind::parse(parts[1]).ok_or("bad kind")?;
     kind.encode(parts[2])
         .ok_or_else(|| format!("bad {} value", kind.name()))?;
-    let size = match parts.get(3) {
-        Some(t) => usize::from_str_radix(t.trim_start_matches("0x"), 16)
-            .map_err(|_| format!("bad size {t:?}"))?,
-        None => 0x2000,
-    };
+    let size = parts.get(3).map_or(Ok(0x2000), |t| parse_hex(t))?;
     Ok(PokeCommand::Find {
-        path,
+        scope,
         kind,
         value: parts[2].to_string(),
         size: size.min(0x10000),
     })
+}
+
+/// `findset path;v1,v2,...[;size[;window[;min]]]`: f32 values; size and window in hex
+/// (defaults 0x2000 and 0x140), min (default 3) is how many different values must fall in one
+/// window.
+fn parse_findset(rest: &str) -> Result<PokeCommand, String> {
+    let parts: Vec<&str> = rest.split(';').map(str::trim).collect();
+    if !(2..=5).contains(&parts.len()) {
+        return Err("expected findset path;v1,v2,...[;size[;window[;min]]]".into());
+    }
+    let scope = parse_scope(parts[0])?;
+    let values = parts[1]
+        .split(',')
+        .map(|v| {
+            v.trim()
+                .parse::<f32>()
+                .map_err(|_| format!("bad value {v:?}"))
+        })
+        .collect::<Result<Vec<f32>, String>>()?;
+    let size = parts.get(2).map_or(Ok(0x2000), |t| parse_hex(t))?;
+    let window = parts.get(3).map_or(Ok(0x140), |t| parse_hex(t))?;
+    let min = match parts.get(4) {
+        Some(t) => t.parse::<usize>().map_err(|_| format!("bad min {t:?}"))?,
+        None => 3,
+    };
+    if values.len() < 2 || min < 2 {
+        return Err("findset needs at least 2 values and min 2".into());
+    }
+    Ok(PokeCommand::FindSet {
+        scope,
+        values,
+        size: size.min(0x10000),
+        window,
+        min,
+    })
+}
+
+/// The blocks a scope covers, as paths from the vehicle (deduplicated by address).
+fn scope_blocks(vehicle: usize, scope: &Scope) -> Vec<Vec<usize>> {
+    let pointers_in = |addr: usize, len: usize| -> Vec<(usize, usize)> {
+        let mut buf = vec![0u8; len];
+        if !read(addr, &mut buf) {
+            return Vec::new();
+        }
+        buf.chunks_exact(8)
+            .enumerate()
+            .map(|(i, b)| {
+                (
+                    i * 8,
+                    usize::from_le_bytes(b.try_into().unwrap_or_default()),
+                )
+            })
+            .filter(|&(_, v)| looks_like_pointer(v))
+            .collect()
+    };
+    match scope {
+        Scope::Path(p) => vec![p.clone()],
+        Scope::Children | Scope::Grandchildren => {
+            let mut seen = std::collections::HashSet::from([vehicle]);
+            let mut out = Vec::new();
+            for (o, v) in pointers_in(vehicle, 0x1000) {
+                if seen.insert(v) {
+                    out.push((vec![o], v));
+                }
+            }
+            if *scope == Scope::Grandchildren {
+                let children: Vec<(Vec<usize>, usize)> = out.clone();
+                for (path, addr) in children {
+                    for (o, v) in pointers_in(addr, 0x400) {
+                        if seen.insert(v) {
+                            let mut child = path.clone();
+                            child.push(o);
+                            out.push((child, v));
+                        }
+                    }
+                }
+            }
+            out.into_iter().map(|(p, _)| p).collect()
+        }
+    }
+}
+
+/// Windows (start offsets) in `size` bytes at `addr` where at least `min` different
+/// `values` (f32, within 1e-4 relative) lie within `window` bytes; each with the matched
+/// (offset, value) pairs. Overlapping windows are merged into the first.
+fn find_set_in(
+    addr: usize,
+    size: usize,
+    values: &[f32],
+    window: usize,
+    min: usize,
+) -> Vec<Vec<(usize, f32)>> {
+    let mut hits: Vec<(usize, usize)> = Vec::new(); // (offset, value index)
+    for page in (0..size).step_by(0x1000) {
+        let mut buf = vec![0u8; 0x1000.min(size - page)];
+        if !read(addr + page, &mut buf) {
+            continue;
+        }
+        for (i, chunk) in buf.chunks_exact(4).enumerate() {
+            let v = f32::from_le_bytes(chunk.try_into().unwrap_or_default());
+            if let Some(k) = values
+                .iter()
+                .position(|t| (v - t).abs() <= 1e-4 * t.abs().max(1e-3))
+            {
+                hits.push((page + i * 4, k));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < hits.len() {
+        let start = hits[i].0;
+        let group: Vec<(usize, usize)> = hits[i..]
+            .iter()
+            .take_while(|(o, _)| *o < start + window)
+            .copied()
+            .collect();
+        let distinct = group
+            .iter()
+            .map(|&(_, k)| k)
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        if distinct >= min {
+            out.push(group.iter().map(|&(o, k)| (o, values[k])).collect());
+            i += group.len();
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 /// Follow every offset in `path` from `root` as a pointer: the block it ends at.
@@ -412,6 +568,10 @@ pub fn parse_pokes(text: &str) -> Result<Vec<PokeCommand>, String> {
             continue;
         }
         let err = |e: String| format!("line {}: {e} in {line:?}", n + 1);
+        if let Some(rest) = line.strip_prefix("findset ") {
+            out.push(parse_findset(rest).map_err(err)?);
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("find ") {
             out.push(parse_find(rest).map_err(err)?);
             continue;
@@ -559,7 +719,12 @@ impl Memscan {
                     self.pokes.clear();
                     self.found.clear();
                 }
-                find @ PokeCommand::Find { .. } => self.finds.push(find),
+                find @ (PokeCommand::Find { .. } | PokeCommand::FindSet { .. }) => {
+                    if self.finds.is_empty() {
+                        self.found.clear();
+                    }
+                    self.finds.push(find);
+                }
                 PokeCommand::Set { path, kind, value } => {
                     self.pokes.retain(|p| p.path != path);
                     self.pokes.push(Poke {
@@ -606,67 +771,105 @@ impl Memscan {
     /// Run one find and add its results (as pasteable watch lines, with the two floats after
     /// each hit for context) to `found`.
     fn run_find(&mut self, vehicle: usize, find: &PokeCommand) {
-        let PokeCommand::Find {
-            path,
-            kind,
-            value,
-            size,
-        } = find
-        else {
-            return;
+        let path_line = |p: &[usize], off: usize| {
+            let mut full = p.to_vec();
+            full.push(off);
+            full.iter()
+                .map(|o| format!("{o:#x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
         };
-        let blocks: Vec<Vec<usize>> = match path {
-            Some(p) => vec![p.clone()],
-            None => {
-                // Every pointer in the vehicle object's first 0x1000 bytes, once per target.
-                let mut seen = Vec::new();
-                let mut out = Vec::new();
-                for o in (0..0x1000).step_by(8) {
-                    let mut b = [0u8; 8];
-                    let v =
-                        usize::from_le_bytes(if read(vehicle + o, &mut b) { b } else { [0; 8] });
-                    if !seen.contains(&v) && looks_like_pointer(v) {
-                        seen.push(v);
-                        out.push(vec![o]);
-                    }
-                }
-                out
-            }
+        let scope_text = |scope: &Scope| match scope {
+            Scope::Children => "*".to_string(),
+            Scope::Grandchildren => "**".to_string(),
+            Scope::Path(p) => path_text(p),
         };
         let mut lines = Vec::new();
-        for p in &blocks {
-            let Some(addr) = block(vehicle, p) else {
-                continue;
-            };
-            for off in find_in(addr, *size, *kind, value) {
-                let next = [4, 8].map(|d| {
-                    let mut b = [0u8; 4];
-                    if read(addr + off + d, &mut b) {
-                        format!("{}", f32::from_le_bytes(b))
-                    } else {
-                        "?".into()
+        let (head, blocks) = match find {
+            PokeCommand::Find {
+                scope,
+                kind,
+                value,
+                size,
+            } => {
+                let blocks = scope_blocks(vehicle, scope);
+                for p in &blocks {
+                    let Some(addr) = block(vehicle, p) else {
+                        continue;
+                    };
+                    for off in find_in(addr, *size, *kind, value) {
+                        let next = [4, 8].map(|d| {
+                            let mut b = [0u8; 4];
+                            if read(addr + off + d, &mut b) {
+                                format!("{}", f32::from_le_bytes(b))
+                            } else {
+                                "?".into()
+                            }
+                        });
+                        lines.push(format!(
+                            "{};{}   # then {}, {}",
+                            path_line(p, off),
+                            kind.name(),
+                            next[0],
+                            next[1]
+                        ));
                     }
-                });
-                let mut full = p.clone();
-                full.push(off);
-                let path: Vec<String> = full.iter().map(|o| format!("{o:#x}")).collect();
-                lines.push(format!(
-                    "{};{}   # then {}, {}",
-                    path.join(" "),
-                    kind.name(),
-                    next[0],
-                    next[1]
-                ));
+                }
+                (
+                    format!("find {} = {value}", scope_text(scope)),
+                    blocks.len(),
+                )
             }
-        }
+            PokeCommand::FindSet {
+                scope,
+                values,
+                size,
+                window,
+                min,
+            } => {
+                let blocks = scope_blocks(vehicle, scope);
+                let mut groups = Vec::new();
+                for p in &blocks {
+                    let Some(addr) = block(vehicle, p) else {
+                        continue;
+                    };
+                    for group in find_set_in(addr, *size, values, *window, *min) {
+                        groups.push((p.clone(), group));
+                    }
+                }
+                // Most distinct values first.
+                groups.sort_by_key(|(_, g)| {
+                    std::cmp::Reverse(
+                        g.iter()
+                            .map(|(_, v)| v.to_bits())
+                            .collect::<std::collections::HashSet<_>>()
+                            .len(),
+                    )
+                });
+                for (p, group) in &groups {
+                    let matched: Vec<String> =
+                        group.iter().map(|(o, v)| format!("+{o:#x}={v}")).collect();
+                    lines.push(format!(
+                        "{};f32   # {} values: {}",
+                        path_line(p, group[0].0),
+                        group.len(),
+                        matched.join(" ")
+                    ));
+                }
+                (
+                    format!(
+                        "findset {} ({} values, min {min})",
+                        scope_text(scope),
+                        values.len()
+                    ),
+                    blocks.len(),
+                )
+            }
+            _ => return,
+        };
         let shown = lines.len().min(30);
-        self.found = format!(
-            "\n  find {} = {value} in {} block(s): {} hit(s){}\n{}",
-            match path {
-                None => "*".to_string(),
-                Some(p) => path_text(p),
-            },
-            blocks.len(),
+        self.found += &format!(
+            "\n  {head} in {blocks} block(s): {} hit(s){}\n{}",
             lines.len(),
             if lines.len() > shown {
                 ", first 30"
@@ -760,7 +963,7 @@ mod tests {
         assert_eq!(
             parse_pokes("find 0x2d0;f32;45").unwrap(),
             vec![PokeCommand::Find {
-                path: Some(vec![0x2d0]),
+                scope: Scope::Path(vec![0x2d0]),
                 kind: Kind::F32,
                 value: "45".into(),
                 size: 0x2000
@@ -769,13 +972,46 @@ mod tests {
         assert_eq!(
             parse_pokes("find *;f32;45;1000").unwrap(),
             vec![PokeCommand::Find {
-                path: None,
+                scope: Scope::Children,
                 kind: Kind::F32,
                 value: "45".into(),
                 size: 0x1000
             }]
         );
         assert!(parse_pokes("find 0x2d0;f32").is_err());
+    }
+
+    #[test]
+    fn parses_findset() {
+        assert_eq!(
+            parse_pokes("findset **;0.35,0.2,1.15;1000;100;2").unwrap(),
+            vec![PokeCommand::FindSet {
+                scope: Scope::Grandchildren,
+                values: vec![0.35, 0.2, 1.15],
+                size: 0x1000,
+                window: 0x100,
+                min: 2,
+            }]
+        );
+        assert!(parse_pokes("findset *;0.35").is_err());
+        assert!(parse_pokes("findset *;a,b").is_err());
+    }
+
+    #[test]
+    fn finds_value_sets_in_memory() {
+        let mut buf = [0f32; 256];
+        // A "struct" with three of the values close together, and stray single matches.
+        buf[100] = 0.35;
+        buf[103] = 1.15;
+        buf[110] = 0.2;
+        buf[10] = 0.35;
+        buf[200] = 1.15;
+        let groups = find_set_in(buf.as_ptr() as usize, 1024, &[0.35, 0.2, 1.15], 0x40, 3);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(
+            groups[0].iter().map(|(o, _)| *o).collect::<Vec<_>>(),
+            vec![400, 412, 440]
+        );
     }
 
     #[test]

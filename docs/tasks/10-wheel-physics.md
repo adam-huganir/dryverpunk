@@ -111,4 +111,13 @@ Now used by `ffb.rs` through `wheel_phys::Chassis`, falling back to the old esti
 
 The overlay's aligning line shows `chassis engine (axles front/rear m)` or `estimated`. The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.
 
+**Next: tire friction.** The fork's `vehicle::Wheel` struct (tire radius, friction coefficient, grip, slip multipliers, braking torque, spring rates) would give a per-car grip limit, but isn't located on 2.5. The CET mod now reads the car's wheel presets from TweakDB (front and back, from `vehWheelDimensionsSetup` and the drive model's `wheelSetup`; listed under Drive model) and poke set 5 searches memory for them with `findset`. The flat names follow the fork's field names; any that don't exist in TweakDB are skipped, and the Drive model section shows which resolved.
+
+**Wheel setup found** (2026-11-26, poke set 5 on the Delamain): the engine's copy of the car's TweakDB wheel presets is inside the wheeled physics, four `vehicle::Wheel` structs at `+0x110 + i·0x130` (the fork's size), fronts first. Dimensions, rolling resistance and the low-rate dampers sit at the fork's offsets; the rest match by value and are named once `wheel-presets.txt` (now written by the CET mod) has been read. Table in [Memory layout](../memory-layout.md#wheel-setup).
+
+**Drive with engine values** (2026-11-26, `telemetry-20261126-133437.csv`, Delamain, 54 s):
+- The FFB ran on engine values the whole time; the engine yaw rate matched CET's heading-derived one (corr 0.991, ratio 1.004).
+- Surfaces resolve to names: concrete, asphalt, dirt, grass, metal, metal catwalk, and `default_material` for about a third of the drive.
+- Axle distances summed to the wheelbase but the split drifted (front 1.29–1.72 m) while moving, because the wheel and body positions update at different moments. Now measured near standstill and held per car.
+
 **For the FFB:** the front wheels' real steering angle and load (aligning torque, weight transfer), per-wheel slip (wheelspin, instead of the `IsSkidding` sweep), contact and time in the air (landings, curb drops), and spring compression and damper force (road feel, 08.5).

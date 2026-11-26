@@ -289,6 +289,93 @@ local DRIVE_MODEL_FLATS = {
 -- gearbox (the plugin gets the count) and listed under the drive model.
 local GEAR_FLATS = { "minSpeed", "maxSpeed", "minEngineRPM", "maxEngineRPM", "torqueMultiplier" }
 
+-- Wheel presets (task 10): where the car's tire and suspension values live in TweakDB, to
+-- search for them in memory. Setups hang off the vehicle record and the drive model, each
+-- with a front and a back preset. Flat names follow the SDK fork's vehicle::Wheel fields;
+-- names that don't resolve are skipped, so the list can be generous.
+local WHEEL_SETUPS = {
+    { from = "vehicle", flat = "vehWheelDimensionsSetup" },
+    { from = "model", flat = "wheelSetup" },
+    { from = "vehicle", flat = "vehWheelDrivingSetup" },
+}
+local WHEEL_PRESET_SIDES = { "frontPreset", "backPreset" }
+local WHEEL_FLATS = {
+    "tireRadius", "rimRadius", "tireWidth", "wheelOffset",
+    "tireFrictionCoef", "tireGrip", "frictionMulLongitudinal", "frictionMulLateral",
+    "tireLateralSlipEffectMul", "tireLongitudinalSlipEffectMul", "tireRollingResistanceCoef",
+    "maxBrakingTorque", "springStiffness", "springDamping", "springReboundDamping",
+    "springDampingLowRateCompression", "springDampingHighRateCompression",
+    "springBoundDampingLowRate", "springReboundDampingLowRate", "swaybarStiffness",
+    "swaybarLengthScalar", "swaybarDisplacementLimit", "visualSuspensionDroop",
+    "logicalSuspensionCompressionLength", "visualSuspensionCompressionLength",
+    "wheelsVerticalOffset", "extremeCompressionEventScalor", "mass",
+}
+
+-- Reads the car's wheel presets into state.wheelPresets ({ name, record, values = {flat=value} })
+-- and builds one findset line per preset (state.wheelFindLines): its distinctive values (not
+-- 0 or +-1, no repeats), searched in the vehicle's blocks and the blocks they point to.
+local function readWheelPresets(recordId, model, name)
+    state.wheelPresets, state.wheelFindLines = {}, {}
+    local roots = { vehicle = recordId, model = model }
+    for _, setup in ipairs(WHEEL_SETUPS) do
+        local root = roots[setup.from]
+        local setupId = root and try(function() return TweakDB:GetFlat(TweakDBID.new(root, "." .. setup.flat)) end)
+        for _, side in ipairs(WHEEL_PRESET_SIDES) do
+            local preset = setupId and try(function() return TweakDB:GetFlat(TweakDBID.new(setupId, "." .. side)) end)
+            if preset then
+                local entry = { name = setup.flat .. "." .. side, record = name(preset), values = {} }
+                local values, seen = {}, {}
+                for _, flat in ipairs(WHEEL_FLATS) do
+                    local v = try(function() return TweakDB:GetFlat(TweakDBID.new(preset, "." .. flat)) end)
+                    if type(v) == "number" then
+                        entry.values[flat] = v
+                        local key = string.format("%.6g", v)
+                        if v ~= 0 and math.abs(v) ~= 1 and not seen[key] then
+                            seen[key] = true
+                            table.insert(values, key)
+                        end
+                    end
+                end
+                table.insert(state.wheelPresets, entry)
+                if #values >= 3 then
+                    -- The wheeled physics object is larger than 0x1000, so search it whole; the
+                    -- general sweep reads 0x1000 per block to keep the one-off hitch short.
+                    local list = table.concat(values, ",")
+                    table.insert(state.wheelFindLines,
+                        string.format("findset 0x2d0;%s;3000;140;3   # %s in the physics object", list, entry.name))
+                    table.insert(state.wheelFindLines,
+                        string.format("findset **;%s;1000;140;3   # %s everywhere", list, entry.name))
+                end
+            end
+        end
+    end
+    -- Also to a file (this mod's folder), so the values can be matched to memory offsets
+    -- offline: one line per flat, "preset record flat value".
+    local out = io.open("wheel-presets.txt", "w")
+    if out then
+        out:write("# vehicle " .. name(recordId) .. "\n")
+        for _, e in ipairs(state.wheelPresets) do
+            for flat, v in pairs(e.values) do
+                out:write(string.format("%s %s %s %.9g\n", e.name, e.record, flat, v))
+            end
+        end
+        out:close()
+    end
+    table.insert(state.driveModel, "wheel presets (TweakDB; searched by poke set 5; also in wheel-presets.txt)")
+    if #state.wheelPresets == 0 then
+        table.insert(state.driveModel, "  none found: the setup or preset flat names differ")
+    end
+    for _, e in ipairs(state.wheelPresets) do
+        table.insert(state.driveModel, "  " .. e.name .. "  " .. e.record)
+        local names = {}
+        for flat in pairs(e.values) do table.insert(names, flat) end
+        table.sort(names)
+        for _, flat in ipairs(names) do
+            table.insert(state.driveModel, string.format("    %-34s %s", flat, tostring(e.values[flat])))
+        end
+    end
+end
+
 local function readGearTable(recordId, name)
     state.gears = {}
     local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
@@ -337,6 +424,7 @@ local function readDriveModel(vehicle)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
     readGearTable(recordId, name)
+    readWheelPresets(recordId, model, name)
 end
 
 function Telemetry.update(dt)
@@ -576,6 +664,18 @@ function Telemetry.drawControls()
             state.pokeText = try(function() return Game.Dryverpunk_MemscanPokeText() end) or state.pokeText
         end
         -- Planned sets: replace whatever is held with the preset.
+        -- Set 5 is built from the current car's TweakDB wheel presets (readWheelPresets):
+        -- find where the engine keeps its copy of them. Read only. It searches a few thousand
+        -- blocks once, so park first; expect a short hitch.
+        if state.wheelFindLines and #state.wheelFindLines > 0 then
+            if ImGui.Button("Apply set 5: find this car's TweakDB tire values (read only, park first)") then
+                local lines = table.concat(state.wheelFindLines, "\n")
+                state.pokeText = lines
+                state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("clear\n" .. lines) end)
+            end
+        elseif state.inVehicle then
+            ImGui.Text("set 5 (TweakDB tire values): no wheel presets read for this car; see the Drive model section")
+        end
         for _, preset in ipairs(POKE_PRESETS) do
             if ImGui.Button("Apply set " .. preset.name) then
                 state.pokeText = preset.lines

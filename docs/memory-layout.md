@@ -81,7 +81,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | --- | --- | --- | --- | --- |
 | `+0x00` | `+0x00` | Vector3 | Wheel world position; goes to infinity while the wheel is in the air | **Confirmed** (memory scans, two cars: wheelbase 3.20 m on car 1 and 3.37 m on car 3, track 1.80–1.84 m, steady; the heading they give matches the body's yaw rate) |
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
-| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text): in car 3's scan each wheel took 4–6 values and changed about 25 times in 46 s, the same set on all four wheels; `+0xA8` stayed 0 | Fits; names not yet seen in game |
+| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Names seen: `asphalt.physmat`, `concrete.physmat`, `dirt.physmat`, `grass.physmat`, `metal.physmat`, `metal_catwalk.physmat`, and `default_material.physmat` (a third of one drive) | **Confirmed** 2026-11-26 (names resolve through the engine's name pool) |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
 | `+0xE8` | | f32 | Brake torque? (`brakeTorque?`): proportional to the brake pedal, per car and axle (car 1 about 7,000 × pedal on all four; car 2 about 2,000 front, 2,300 rear). Off the brake it holds a smaller value on some wheels (car 1 about 1,500 on all four; car 2 1,370 rear, 40 front), likely engine braking on driven wheels | Fits, two cars |
 | `+0xEC`, `+0xF0` | | f32 | Drive torque? (`driveTorque?`; the two are equal): rises with throttle, up to 7,800 at full throttle | Fits |
@@ -102,6 +102,22 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 
 **Braking slip depends on the car** (and maybe the surface, which isn't read yet): cars 1 and 2 keep slip within ±0.1 under full braking, but the Delamain's front wheels slip (0.3–0.94) on a straight full stop from 18 m/s, and `IsSkidding` registers it. No car showed a wheel fully stopped. So braking slip is readable per wheel on cars that have it, and a lock-up cue (task 08.7) can use `slip?` there; on cars that don't slip, it would have to be synthesized.
 
+# Wheel setup
+
+`vehicle::Wheel` in the fork (`physicsVehiclePhysicsInsert1`, `0x130` bytes), the engine's copy of the car's TweakDB wheel presets: four structs inside the wheeled physics, at `[vehicle+0x2D0]+0x110 + i·0x130` (`0x110`, `0x240`, `0x370`, `0x4A0`). Structs 0 and 1 hold the front preset and 2 and 3 the back preset (left and right within each pair not yet known). Found 2026-11-26 with poke set 5 (`findset` of the Delamain's TweakDB values): every value of both driving presets matched in its struct.
+
+| Offset | Fork name | Delamain front / back | Status |
+| --- | --- | --- | --- |
+| `+0x68` | actualVisualSuspensionDroop | 0.15 / 0.15 | Value matches |
+| `+0x6C`…`+0x78` | tireRadius, rimRadius, tireWidth, wheelOffset | 0.38, 0.32, 0.33, 0.05 | **Confirmed** (TweakDB dimensions preset) |
+| `+0x80` | tireRollingResistanceCoef | 0.002 | Value matches |
+| `+0x84`, `+0x88` | springReboundDampingLowRate, springBoundDampingLowRate | 0.87 / 0.86 | Value matches |
+| `+0x94` | frictionMulLongitudinal? | 25 / 25 | Value matches; name to check |
+| `+0xA0` | maxBrakingTorque? | 580 / 380 | Value matches; name to check |
+| `+0xAC`…`+0xD8` | the fork's spring, swaybar and suspension-length fields | 0.14, 1.6 / 1.3, 3300 / 3200, 2800 / 2600, 1900 / 1800, 1800 / 1700, 0.26, 0.4, 0.7, 0.15, 0.11 | Values match; names to check |
+
+The TweakDB name of each value is written to `wheel-presets.txt` in the CET mod's folder when a car is entered, to name the remaining fields. Tire friction and grip (`tireFrictionCoef`, `tireGrip`; the set left out 0 and ±1, so a coefficient of 1 wasn't searched) are the ones the FFB grip limit needs.
+
 # Rigid body
 
 `vehicle::PhysicsData` at `[vehicle+0x2D8]`.
@@ -111,15 +127,16 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x00` | Vector3 | Force accumulator | Fork | Fork |
 | `+0x0C` | Vector3 | Torque accumulator | Fork | Fork |
 | `+0x18` | Vector3 | Velocity (world, m/s) | **Confirmed** 2026-11-26 (its length matches the car's speed, corr 1.000, two scans) | Fork |
-| `+0x24` | Vector3 | Angular velocity (rad/s); **z at `+0x2C` is the yaw rate**, counter-clockwise from above | z **confirmed** 2026-11-26 (against the heading from the wheel positions: corr 0.97 and 0.99, ratio 1.0, two cars); x and y not checked | Fork |
+| `+0x24` | Vector3 | Angular velocity (rad/s); **z at `+0x2C` is the yaw rate**, counter-clockwise from above | z **confirmed** 2026-11-26: against the heading from the wheel positions (corr 0.97 and 0.99, ratio 1.0, two cars), and in game against CET's heading-derived yaw rate (corr 0.991, ratio 1.004); x and y not checked | Fork |
 | `+0x30` | Quaternion | Orientation in the fork | **Wrong on 2.5** (not a unit quaternion: norm 0.0001–0.1) | Fork |
 | `+0x40` | f32 | Inverse mass | Fork | Fork |
-| `+0x170` | Vector3 | World position of the body: the center of mass | Fits (between the axles at 0.461 of the wheelbase from the rear on car 1, exactly its front load share; 0.568 on car 3) | Fork |
+| `+0x170` | Vector3 | World position of the body, on the car's center line; used as the center of mass | Fits: 0.461 of the wheelbase from the rear axle on car 1, its front load share (0.459). The Delamain reads 0.57 against a load share of 0.51 (open; it may have stood on a slope). Updated at a different moment than the wheel positions, so moving the two disagree by up to about 0.2 m along the car | Fork |
 | `+0x180` | ptr | Back-pointer to the vehicle | Confirmed 2026-11-26 (equals `vehicle`) | Fork, Kineticle |
 | `+0x1B4` | f32 | Alternative chassis mass; flag `+0x1B8` (u8) selects it | Confirmed by Kineticle | Fork, Kineticle |
 | `+0x1BC` | f32 | Total mass | Confirmed 2026-11-26 (1,750 kg) | Fork, Kineticle |
 | `+0x1C0` | f32 | Chassis mass | Confirmed by Kineticle | Fork, Kineticle |
-| `+0x1C8`, `+0x1D4` | Vector3 | Moment of inertia scale, center of mass | Fork | Fork |
+| `+0x1C8` | Vector3 | Moment of inertia scale | Fits (1, 1, 1 on two cars) | Fork |
+| `+0x1D4` | Vector3 | Center of mass offset, car frame (x right, y forward, z up?) | Fits: (0, −0.13, 0.08) on car 1, (0, 0.06, 0.22) on the Delamain; not used | Fork |
 
 Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*, void* chassis, PhysicsData*, float, float dt)`. Not used.
 

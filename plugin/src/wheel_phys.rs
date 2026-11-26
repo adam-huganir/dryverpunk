@@ -124,10 +124,17 @@ impl Chassis {
     }
 }
 
-/// This tick's chassis (`None` when not driving or unreadable), and the last good axle
-/// distances (wheel positions go to infinity while a wheel is in the air).
+/// This tick's chassis (`None` when not driving or unreadable), and the axle distances held
+/// for the current car. The wheel positions and the body position aren't updated at the same
+/// moment, so moving they disagree by up to about 0.2 m along the car (2026-11-26 drive:
+/// front 1.29-1.72 m on the Delamain); the distances are taken near standstill and held.
+/// Wheel positions also go to infinity while a wheel is in the air.
 static CHASSIS: Mutex<Option<Chassis>> = Mutex::new(None);
 static AXLES: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+/// Whether `AXLES` has been measured near standstill for this car.
+static AXLES_SETTLED: Mutex<bool> = Mutex::new(false);
+/// Speed (m/s) under which the axle distances are measured.
+const AXLE_SPEED: f32 = 0.5;
 
 /// This tick's chassis state from the engine, for the FFB.
 pub fn chassis() -> Option<Chassis> {
@@ -237,8 +244,23 @@ pub fn update(vehicle: usize) -> f32 {
                 && contact.iter().all(|c| *c == 0.0 || *c == 1.0)
             {
                 let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
+                let mut axles_settled = AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner());
+                let speed = vec3_at(data + DATA_VELOCITY)
+                    .iter()
+                    .map(|x| x * x)
+                    .sum::<f32>()
+                    .sqrt();
                 if let Some(found) = axle_distances(physics, vec3_at(data + DATA_POSITION)) {
-                    *axles = Some(found);
+                    // Moving: only a first guess until the car has stopped once. Near
+                    // standstill: take it, then average further readings in.
+                    *axles = match (*axles, speed < AXLE_SPEED, *axles_settled) {
+                        (None, _, _) | (Some(_), true, false) => Some(found),
+                        (Some((f, r)), true, true) => {
+                            Some((f + (found.0 - f) * 0.05, r + (found.1 - r) * 0.05))
+                        }
+                        (Some(held), false, _) => Some(held),
+                    };
+                    *axles_settled |= speed < AXLE_SPEED;
                 }
                 v[5] = yaw_rate;
                 if let Some((front, rear)) = *axles {
@@ -273,6 +295,7 @@ pub fn update(vehicle: usize) -> f32 {
     if vehicle == 0 {
         // A new car may have different axles.
         *AXLES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner()) = false;
     }
     v[0]
 }

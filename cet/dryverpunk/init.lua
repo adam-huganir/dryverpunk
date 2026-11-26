@@ -10,11 +10,19 @@
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
 --
 -- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/.
+-- version.lua is not in the repo: deploy and the release write it from the plugin DLL's
+-- version (scripts/stamp_cet_version.ps1), so the window shows which build these files are.
 
 local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
 local Gearbox = require("gearbox")
+
+local okVersion, modVersion = pcall(require, "version")
+if not okVersion or type(modVersion) ~= "string" then
+    modVersion = "unknown (no version.lua; not installed by task deploy or a release)"
+end
+local pluginVersion = nil -- Dryverpunk_Version(), read once the plugin answers
 
 local statusVisible = true
 local statusText = "Dryverpunk: waiting for the plugin"
@@ -50,6 +58,11 @@ registerForEvent("onInit", function()
 end)
 
 registerForEvent("onUpdate", function(deltaTime)
+    if pluginVersion == nil then
+        local okPlugin, v = pcall(function() return Game.Dryverpunk_Version() end)
+        if okPlugin and type(v) == "string" then pluginVersion = v end
+    end
+
     local ok, result = pcall(function() return Game.Dryverpunk_Status() end)
     if ok and result ~= nil then
         statusText = result
@@ -77,6 +90,10 @@ end)
 registerForEvent("onDraw", function()
     if statusVisible then
         if ImGui.Begin("Dryverpunk", ImGuiWindowFlags.AlwaysAutoResize) then
+            ImGui.Text("Dryverpunk " .. modVersion)
+            if pluginVersion and pluginVersion ~= modVersion then
+                ImGui.Text("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
+            end
             ImGui.Text(statusText)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
             ImGui.Separator()
