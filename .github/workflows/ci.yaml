@@ -17,7 +17,7 @@ jobs:
     # red4ext-rs builds the RED4ext SDK with MSVC, CMake and libclang; windows-latest ships all three.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Installs the toolchain pinned in rust-toolchain.toml (channel, target, clippy, rustfmt).
       - name: Install toolchain
