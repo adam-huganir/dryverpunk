@@ -29,6 +29,13 @@
 //! road-wheel angle; the game turns far less than commanded, so that estimate followed the
 //! wheel angle, not grip (task 08.1 result). The slip angle is still computed for the CSV.
 //!
+//! Impacts (docs/tasks/08-ffb/08.6): a hit shows up as a jump in the car's world velocity
+//! within one tick (over 1 m/s; normal driving stays under about 0.4). Its sideways part
+//! jolts the wheel toward the side that was hit (a front wheel hitting something is yanked
+//! that way), as a decaying pulse added after the slew limit like the soft lock, capped at
+//! [`IMPACT_GAIN`]. Any hit, and landing after a jump, also gives a short low thump on the
+//! vibration effect. In the air the aligning torque goes to zero and the spring drops.
+//!
 //! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
 //! - centering: the device spring, fading in with speed (sims cut spring force when parked
 //!   because it oscillates);
@@ -112,6 +119,23 @@ const REAR_VIB_HZ: f32 = 15.0;
 const MECH_TRAIL: f32 = 0.1;
 /// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
+/// Impacts: world-velocity change in one tick (m/s) that counts as a hit (normal driving
+/// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
+const IMPACT_DV_MIN: f32 = 1.0;
+const IMPACT_DV_FULL: f32 = 6.0;
+/// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
+/// its decay time constant, s.
+const IMPACT_GAIN: f32 = 0.6;
+const IMPACT_TAU: f32 = 0.08;
+/// Thump on the vibration effect: strength, frequency, decay time constant (s).
+const THUMP_GAIN: f32 = 0.4;
+const THUMP_HZ: f32 = 10.0;
+const THUMP_TAU: f32 = 0.12;
+/// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
+const AIR_TIME_MIN: f32 = 0.15;
+const LANDING_VZ_FULL: f32 = 6.0;
+/// Spring left while in the air (fraction).
+const AIR_SPRING: f32 = 0.3;
 /// Forward speeds (m/s) over which it fades in: slip angles are meaningless near a stop.
 const ALIGN_SPEEDS: (f32, f32) = (2.0, 6.0);
 /// Yaw-rate smoothing time constant, s (the heading difference per tick is noisy).
@@ -228,9 +252,15 @@ pub struct Output {
     pub rear_slip: f32,
     /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
     pub oversteer: f32,
-    /// Slip vibration strength (0..1, zero while the gate is closed) and frequency, Hz.
+    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz: slip, or
+    /// an impact thump when that's stronger.
     pub vibration: f32,
     pub vibration_hz: f32,
+    /// Impact jolt part of `force` (after the fade), and the thump strength.
+    pub impact: f32,
+    pub thump: f32,
+    /// The car is in the air.
+    pub in_air: bool,
     /// Smoothed yaw rate, deg/s, right positive.
     pub yaw_rate: f32,
     pub force: f32,
@@ -254,6 +284,11 @@ pub struct Ffb {
     shaped: f32,
     last_heading: Option<f32>,
     yaw_rate: f32,
+    /// Impacts: last world velocity, the decaying jolt and thump, time in the air (s).
+    last_velocity: Option<[f32; 3]>,
+    jolt: f32,
+    thump: f32,
+    air_time: f32,
     pub clipped_ticks: u64,
     pub ticks: u64,
 }
@@ -269,6 +304,10 @@ impl Ffb {
             shaped: 0.0,
             last_heading: None,
             yaw_rate: 0.0,
+            last_velocity: None,
+            jolt: 0.0,
+            thump: 0.0,
+            air_time: 0.0,
             clipped_ticks: 0,
             ticks: 0,
         }
@@ -302,6 +341,44 @@ impl Ffb {
         }
     }
 
+    /// Detect hits and landings from the car's world velocity and update the decaying jolt
+    /// and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
+    /// replay.
+    fn update_impacts(&mut self, motion: Option<Motion>, dt: f32) {
+        let Some(m) = motion else {
+            (self.last_velocity, self.jolt, self.thump, self.air_time) = (None, 0.0, 0.0, 0.0);
+            return;
+        };
+        self.jolt *= (-dt / IMPACT_TAU).exp();
+        self.thump *= (-dt / THUMP_TAU).exp();
+        let [vx, vy, vz] = m.world_velocity;
+        if let Some([lx, ly, lz]) = self.last_velocity {
+            let (dx, dy) = (vx - lx, vy - ly);
+            let [fx, fy] = m.forward;
+            let side = dx * fy - dy * fx; // change toward the car's right
+            let change = dx.hypot(dy);
+            if !m.in_air && change > IMPACT_DV_MIN {
+                let strength = ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
+                // Pushed left means hit on the right: jolt the wheel right (toward the hit).
+                let jolt = -side.signum() * IMPACT_GAIN * (side.abs() / IMPACT_DV_FULL).min(1.0);
+                if jolt.abs() > self.jolt.abs() {
+                    self.jolt = jolt;
+                }
+                self.thump = self.thump.max(THUMP_GAIN * strength);
+            }
+            if m.in_air {
+                self.air_time += dt;
+            } else {
+                if self.air_time > AIR_TIME_MIN {
+                    // Landing: the downward speed just before touching down.
+                    self.thump = self.thump.max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
+                }
+                self.air_time = 0.0;
+            }
+        }
+        self.last_velocity = Some([vx, vy, vz]);
+    }
+
     /// Gate and shape `requested` (full scale ±1, right positive) into the force to send.
     pub fn update(&mut self, requested: f32, c: &Conditions) -> Output {
         let now = Instant::now();
@@ -325,6 +402,8 @@ impl Ffb {
                 self.yaw_rate = 0.0;
             }
         }
+        self.update_impacts(c.motion, dt);
+        let in_air = c.motion.is_some_and(|m| m.in_air);
         // Front slip angle: where the front tires point minus where the front axle goes.
         let slip_angle = match (c.motion, c.road_wheel) {
             (Some(m), Some(delta)) if m.v_x > 0.5 => Some(delta - (m.v_y + FRONT_AXLE * self.yaw_rate).atan2(m.v_x)),
@@ -338,7 +417,8 @@ impl Ffb {
             let rear = (m.v_y - REAR_AXLE * self.yaw_rate).atan2(m.v_x);
             grip_use = (lat_accel.abs() / GRIP_LIMIT).min(1.0);
             let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
-            aligning = ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in;
+            // Nothing to align against in the air.
+            aligning = if m.in_air { 0.0 } else { ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in };
             oversteer = rear_slide(rear) * fade_in;
             rear_slip = rear.to_degrees();
         }
@@ -346,7 +426,10 @@ impl Ffb {
         // Slip vibration: whichever is stronger, the front buzz or the rear rumble.
         let front = FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
         let rear = REAR_VIB * oversteer.abs();
-        let (vibration, vibration_hz) = if rear >= front { (rear, REAR_VIB_HZ) } else { (front, FRONT_VIB_HZ) };
+        let (mut vibration, mut vibration_hz) = if rear >= front { (rear, REAR_VIB_HZ) } else { (front, FRONT_VIB_HZ) };
+        if self.thump > vibration {
+            (vibration, vibration_hz) = (self.thump, THUMP_HZ);
+        }
         let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
         let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
         let yaw_rate = self.yaw_rate.to_degrees();
@@ -366,6 +449,9 @@ impl Ffb {
                 oversteer,
                 vibration: 0.0,
                 vibration_hz,
+                impact: 0.0,
+                thump: self.thump,
+                in_air,
                 yaw_rate,
                 force: 0.0,
                 gate,
@@ -393,8 +479,10 @@ impl Ffb {
             (Some(position), Some(lock)) => soft_lock(position, lock) * fade,
             _ => 0.0,
         };
-        // The wall goes on top of the gained effects, which leave it headroom; one clip at the end.
-        let force = (self.shaped * GAIN * fade + lock).clamp(-1.0, 1.0);
+        // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
+        let impact = self.jolt * fade;
+        let force = (self.shaped * GAIN * fade + lock + impact).clamp(-1.0, 1.0);
+        let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS) - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
         Output {
             requested,
             slip_angle,
@@ -405,13 +493,16 @@ impl Ffb {
             oversteer,
             vibration: vibration * fade,
             vibration_hz,
+            impact,
+            thump: self.thump,
+            in_air,
             yaw_rate,
             force,
             gate,
             fade,
             clipped,
             soft_lock: lock,
-            spring: (by_speed(c.speed, SPRING, SPRING_SPEEDS) - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS)) * fade,
+            spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade,
             damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS) + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)) * fade,
             friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
         }

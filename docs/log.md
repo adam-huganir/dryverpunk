@@ -2,6 +2,12 @@
 
 ## 2026-11-25
 
+- **Result** Impacts pass (task 08.6): hits felt right and the small landing was noticed (user).
+
+- **Result** Impacts, two runs (`telemetry-20261125-213128.csv`, `-213231.csv`): hits fired on collisions with thumps 0.10–0.40 and jolts up to ±0.30, every sideways jolt toward the side the collision force came from; head-on hits mostly thumped. The only jump was small (0.21 s, 1.6 m/s down): wheel light in the air, landing thump 0.11.
+
+- **Update** Built impacts (task 08.6): a world-velocity jump over 1 m/s in one tick is a hit; its sideways part jolts the wheel toward the hit side (up to 0.6, 80 ms decay, added after the slew limit), and any hit gives a 10 Hz thump on the vibration effect. In the air (`IsInAir`) the aligning torque is off and the spring at 30%; landing gives a thump from the downward speed. Overlay and `ffb impact/thump/in air` CSV columns. Not yet checked in game.
+
 - **Result** Aligning torque passes (task 08.1): the lightening at the grip limit and the 40 Hz buzz / 15 Hz rumble were felt at the right times (user). Strengths and frequencies kept for now, to tune later. Task 08.7 partial (slip vibration done; wheelspin and lock-up not built).
 
 - **Result** Slip vibration and the bigger understeer drop, first run (`telemetry-20261125-211506.csv`): median aligning torque falls from 0.20 at 0.6–0.85 grip use to 0.05 at the limit; the 40 Hz buzz and 15 Hz rumble both played (24% of moving samples), each at the expected moments.

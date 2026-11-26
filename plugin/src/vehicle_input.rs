@@ -76,6 +76,13 @@ pub struct Motion {
     pub v_y: f32,
     /// Heading, radians, counter-clockwise from world +x (a right turn lowers it).
     pub heading: f32,
+    /// World-space velocity, m/s (z up), for impacts: its change between ticks doesn't
+    /// include the frame rotating with the car, unlike v_x/v_y.
+    pub world_velocity: [f32; 3],
+    /// Flat forward unit vector (x, y), world space.
+    pub forward: [f32; 2],
+    /// `IsInAir()`.
+    pub in_air: bool,
 }
 
 static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
@@ -143,6 +150,9 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
             v_x: velocity.x * fx + velocity.y * fy,
             v_y: velocity.x * fy - velocity.y * fx,
             heading: fy.atan2(fx),
+            world_velocity: [velocity.x, velocity.y, velocity.z],
+            forward: [fx, fy],
+            in_air: call!(vehicle, "IsInAir" () -> bool).unwrap_or(false),
         })
     })();
     let instance: &IScriptable = unsafe { vehicle.instance() }?;

@@ -19,7 +19,7 @@ local WHEELBASE = 2.8
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
-local PLOTS = { "wheel steer", "road wheel est", "ffb out", "ffb aligning", "ffb grip use", "ffb vibration", "ffb rear slip", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
+local PLOTS = { "wheel steer", "road wheel est", "ffb out", "ffb aligning", "ffb grip use", "ffb vibration", "ffb impact", "ffb rear slip", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
 
 local atan2 = math.atan2 or math.atan
 
@@ -387,6 +387,9 @@ function Telemetry.update(dt)
     put("ffb rear slide", ffb(15))
     put("ffb vibration", ffb(16))
     put("ffb vibration hz", ffb(17), "Hz")
+    put("ffb impact", ffb(18))
+    put("ffb thump", ffb(19))
+    put("ffb in air", ffb(20))
 
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then
