@@ -3,3 +3,5 @@
 .idea/
 .claude/worktrees/
 Cyberpunk2077.exe-*.txt
+__pycache__/
+cet/dryverpunk/version.lua

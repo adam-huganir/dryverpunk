@@ -1,8 +1,10 @@
 version: '3'
 
 vars:
-  # Override with: task deploy GAME_DIR="E:/Games/Cyberpunk 2077"
-  GAME_DIR: '{{.GAME_DIR | default "D:/steam/steamapps/common/Cyberpunk 2077"}}'
+  # Found through Steam (scripts/game_dir.ps1). Override with: task deploy GAME_DIR="E:/Games/Cyberpunk 2077"
+  STEAM_GAME_DIR:
+    sh: pwsh -NoProfile -File scripts/game_dir.ps1
+  GAME_DIR: '{{.GAME_DIR | default .STEAM_GAME_DIR}}'
   PLUGIN_DIR: '{{.GAME_DIR}}/red4ext/plugins/dryverpunk'
 
 tasks:
@@ -15,6 +17,11 @@ tasks:
       - target/docs-site/index.html
     cmds:
       - uv run scripts/okf_site.py {{.CLI_ARGS}}
+
+  memscan:
+    desc: "Rank memory scan offsets against a reference value (pass -- --ref gear; see docs/memory-scan.md)"
+    cmds:
+      - uv run --quiet scripts/memscan.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
   probe:
     desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
@@ -43,21 +50,35 @@ tasks:
     cmds:
       - cargo build --release -p dryverpunk-plugin
 
+  version:
+    desc: Show the version stamped into the last built DLL (see docs/development.md#versions)
+    cmds:
+      - pwsh -NoProfile -Command "(Get-Item 'target/release/dryverpunk_plugin.dll').VersionInfo.ProductVersion"
+
   deploy:
     desc: Build the plugin and copy it and the CET mod into the game
     deps: [plugin]
+    preconditions: &game_dir
+      - sh: test -n "{{.GAME_DIR}}"
+        msg: Cyberpunk 2077 not found through Steam; pass GAME_DIR=...
     vars:
-      GAME_DIR: '{{.GAME_DIR | default "D:/steam/steamapps/common/Cyberpunk 2077"}}'
-      PLUGIN_DIR: '{{.GAME_DIR}}/red4ext/plugins/dryverpunk'
       CET_MOD_DIR: '{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk'
     cmds:
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.PLUGIN_DIR}}' | Out-Null"
       - pwsh -NoProfile -Command "Copy-Item -Force 'target/release/dryverpunk_plugin.dll' '{{.PLUGIN_DIR}}/'"
       - pwsh -NoProfile -Command "if (Test-Path 'target/release/dryverpunk_plugin.pdb') { Copy-Item -Force 'target/release/dryverpunk_plugin.pdb' '{{.PLUGIN_DIR}}/' }"
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.CET_MOD_DIR}}' | Out-Null; Copy-Item -Force 'cet/dryverpunk/*.lua' '{{.CET_MOD_DIR}}/'"
+      - pwsh -NoProfile -File scripts/stamp_cet_version.ps1 -Dll target/release/dryverpunk_plugin.dll -CetDir '{{.CET_MOD_DIR}}'
       - echo "deployed to {{.PLUGIN_DIR}} and {{.CET_MOD_DIR}}"
+
+  start:
+    desc: Start Cyberpunk 2077 (extra game arguments after --)
+    preconditions: *game_dir
+    cmds:
+      - pwsh -NoProfile -Command "Start-Process -FilePath '{{.GAME_DIR}}/bin/x64/Cyberpunk2077.exe' -WorkingDirectory '{{.GAME_DIR}}/bin/x64' {{if .CLI_ARGS}}-ArgumentList '{{.CLI_ARGS}}'{{end}}"
 
   plugin:log:
     desc: Show the newest dryverpunk log from RED4ext
+    preconditions: *game_dir
     cmds:
       - pwsh -NoProfile -Command "Get-ChildItem '{{.GAME_DIR}}/red4ext/logs' -Filter 'dryverpunk_plugin-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 40"

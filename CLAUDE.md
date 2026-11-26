@@ -14,4 +14,4 @@ A RED4ext plugin (Rust, red4ext-rs) that drives Cyberpunk 2077 with a Logitech G
 
 - Repo conventions: `docs/development.md#conventions`. For example, YAML files use `.yaml`.
 - Attribution: whenever outside code, data, offsets or ideas are used, record them in `docs/references/credits.md` in the same change (what, where, license). The project is MIT; don't copy code from GPL sources without asking (the owner may relicense under the GPL if real GPL code is needed).
-- Commands: `task plugin`, `task deploy` (game closed), `task plugin:log`, `task probe`, `task docs`.
+- Commands: `task plugin`, `task deploy` (game closed), `task start`, `task plugin:log`, `task probe`, `task docs`.

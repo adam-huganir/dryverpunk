@@ -24,7 +24,7 @@ Note which fields need physics internals (tire load, slip) and park them.
 
 # Approach
 
-Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` draws a **dryverpunk telemetry** CET window. For each field it shows the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stays at age 0 while driving.
+Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` drew a **dryverpunk telemetry** CET window. For each field it showed the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stayed at age 0 while driving. Since 2026-11-25 the table is gone: the reads feed the CSV, the export telemetry window and a few plots in the Dryverpunk window.
 
 - **Direct:** the vehicle blackboard (`GetAllBlackboardDefs().Vehicle`: `SpeedValue`, `RPMValue`, `GearValue`), `GetCurrentSpeed()`, `GetLinearVelocity()`, `GetWorldForward()`, `GetAngularVelocity()` (unconfirmed), and the flags `IsSkidding`, `IsOnPavement`, `IsEngineTurnedOn`, `IsPlayerDriver` and `IsPerformingAWheelieOrEndo`. Installed mods (Authentic Shift GUI, Manual Transmission) already use the confirmed calls.
 - **Derived:** forward and lateral velocity (`v_x`, `v_y`, right positive), body slip angle, yaw rate (right turn positive, from the heading change), longitudinal and lateral g (from the velocity change), and the per-tick |Δv| for collision jolts.
@@ -32,7 +32,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** ran the dump (moved to the memory scan on 2026-11-25; the dump is button-only now). The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 

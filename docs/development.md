@@ -15,10 +15,15 @@ generated:
 | --- | --- |
 | `src/` | `dryverpunk` library. Code shared by the plugin and the tools, currently the DirectInput8 device layer `src/wheel.rs`. |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
-| `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2`; it produces `dryverpunk_plugin.dll`. |
-| `cet/dryverpunk/` | CET mod that draws the plugin's live status in an ImGui window. It calls the plugin's global native `Dryverpunk_Status()` each frame. To hide it, bind "Toggle Dryverpunk status" in CET's Bindings tab. It also has the telemetry explorer (`telemetry.lua`), the export telemetry window with dashboard values (`export_telemetry.lua`), and sets drive-model steering for every car at startup (`startup_tweaks.lua`). |
+| `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2` and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
+| `plugin/build.rs` | Stamps the build version into the DLL ([Versions](#versions)). |
+| `plugin/src/gearbox.rs`, `cet/dryverpunk/gearbox.lua` | Manual gearbox, first version: the H-shifter's gear written into the transmission, the automatic blocked while on ([task 9](tasks/09-manual-gearbox.md)). |
+| `plugin/src/wheel_phys.rs` | Car physics read from memory each tick (per-wheel runtime data, rigid body) for the CSV and the overlay's `phys:` check ([task 10](tasks/10-wheel-physics.md)). |
+| `plugin/src/memscan.rs`, `scripts/memscan.py` | Memory scan: record memory around the player's car with reference values, rank offsets, hold a test value ([Memory scan](memory-scan.md)). |
+| `plugin/src/wheel_keys.rs` | Testing aid: the wheel's accept button holds Space (the game's default handbrake) through `SendInput` scan codes, only while the game is focused and the player drives. |
+| `cet/dryverpunk/` | CET mod with two ImGui windows. **Dryverpunk** is the config and debug window: the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path), the input mode button, CSV recording (F6), the memory scan (F7), the vehicle method dump, the drive model and a few plots. **Dryverpunk export telemetry** (`export_telemetry.lua`) shows the dashboard values. `telemetry.lua` reads the vehicle every tick for both windows and the CSV, and `startup_tweaks.lua` sets drive-model steering for every car at startup. Bind "Toggle Dryverpunk window" and "Toggle Dryverpunk export telemetry" in CET's Bindings tab to hide them. |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
-| `scripts/` | Build helpers (the docs site) |
+| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`) and the CET version stamp (`stamp_cet_version.ps1`) |
 
 # Conventions
 
@@ -36,6 +41,8 @@ generated:
 
 # Dependency pin
 
+**red4ext-rs-bindings** is a second git dependency that has to move in lockstep with red4ext-rs: bump both on a game patch. red4ext-rs is referenced by `tag` (not `rev`) because the bindings reference it that way; with different spellings Cargo builds two copies and the types don't match. A full release build of the bindings adds about 7 s. The bindings' `Vector4` lacks `Default`, which `call!` needs for return values, so `vehicle_input.rs` keeps its own. Watch how much this dependency costs over time (user, 2026-11-26).
+
 `Cargo.lock` makes bindgen use `syn` 3.0.6, the same as red4ext-rs's own lockfile. Left alone, Cargo resolves bindgen to `syn` 2, because the `windows` crate already depends on it. bindgen's prettyplease formatter is built on `syn` 3, so the build then fails with `syn::File: ParseQuote is not satisfied`. If a `cargo update` brings the error back, set the `syn` entry under `bindgen` in `Cargo.lock` back to `syn 3.0.6`.
 
 # Commands
@@ -43,9 +50,12 @@ generated:
 | Command | What it does |
 | --- | --- |
 | `task plugin` | Build the plugin DLL (release) |
-| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/dryverpunk/`, and the CET mod to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`. The game folder defaults to `D:/steam/steamapps/common/Cyberpunk 2077`; override it with `GAME_DIR=...`. Close the game first, because the DLL is locked while the game runs. |
+| `task version` | Show the version stamped into the last built DLL |
+| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/dryverpunk/`, and the CET mod to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`. The game folder is found through Steam (`scripts/game_dir.ps1`: Steam's path from the registry, the library in `libraryfolders.vdf` that holds app 1091500, then the app manifest's `installdir`); override it with `GAME_DIR=...`. It also writes the DLL's version into the CET mod as `version.lua` ([Versions](#versions)). Close the game first, because the DLL is locked while the game runs. |
+| `task start` | Start the game (`bin/x64/Cyberpunk2077.exe` in the game folder) without waiting for it; game arguments go after `--` |
 | `task plugin:log` | Show the end of the newest dryverpunk log written by RED4ext |
 | `task probe` | Run the standalone wheel probe |
+| `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](memory-scan.md)) |
 | `task docs` | Build this wiki as a static site |
 | `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, and the tests |
 | `task fmt` | Format all Rust code |
@@ -57,4 +67,21 @@ The repo is on GitHub (private) at `adam-huganir/dryverpunk`. Work happens on fe
 
 - **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests, on `windows-latest`, which has MSVC, CMake and LLVM. It runs fmt, clippy (`-D warnings`), the tests and a release build of the plugin. The fmt step is advisory (`continue-on-error`) because the code has never been run through rustfmt. Formatting it on `main` would conflict with the open FFB branch. Once that branch is merged, run `task fmt` in one commit and make the step blocking.
 - **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
-- **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin and publishes a GitHub release with notes generated from the commits. It attaches `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. To cut a release, bump `version` in both `Cargo.toml` files, commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow doesn't check that the tag matches the crate version.
+- **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin and publishes a GitHub release with notes generated from the commits. It attaches `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. To cut a release, bump `version` under `[workspace.package]` in the root `Cargo.toml`, commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow fails if the tag isn't `v` + that version, or if the built DLL doesn't report exactly that version (a clean build at the tag; see [Versions](#versions)).
+
+# Versions
+
+Every DLL and every installed copy of the CET mod says which source it came from.
+
+- **One version number**, `[workspace.package] version` in the root `Cargo.toml`. Both crates inherit it.
+- **`plugin/build.rs` builds the version string** at compile time from that number and git:
+  - `0.2.0`: a clean checkout at the tag `v0.2.0` (release builds);
+  - `0.2.0+g1a2b3c4`: any other commit;
+  - `0.2.0+g1a2b3c4.dirty`: local changes under `src/`, `plugin/`, `cet/` or the Cargo and toolchain files (edits elsewhere, such as `docs/`, don't count);
+  - `0.2.0+nogit`: built without git. Setting the `DRYVERPUNK_VERSION` environment variable overrides the whole string.
+
+  The script reruns on a commit, checkout or tag and on edits to those paths, so the string stays current without a clean build.
+- **Where it shows up.** The plugin logs `loaded (version …)` and exports `Dryverpunk_Version()`. The DLL's Windows file properties carry it as `ProductVersion` and `FileVersion` (Explorer → Properties → Details, or `task version`). RED4ext's own log line shows the numeric part and the prerelease (alpha, beta or rc and its number), parsed from Cargo's prerelease at compile time; build metadata isn't shown there. Release PDBs are named after the tag.
+- **CET mod.** Lua files aren't compiled, so `task deploy` and the release write `version.lua` next to them, read from the DLL's `ProductVersion` (`scripts/stamp_cet_version.ps1`). The Dryverpunk window shows that version and warns if the loaded plugin reports a different one. Without `version.lua` (files copied by hand) it shows `unknown`.
+
+The version resource needs `rc.exe` from the Windows SDK, already a prerequisite. If it's missing, the build warns and the DLL has no file properties; the log and `Dryverpunk_Version()` still work.

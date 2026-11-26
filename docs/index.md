@@ -10,11 +10,13 @@ description: Design, hardware notes and task results for a RED4ext plugin that d
 - [Architecture](architecture.md) - The single in-process RED4ext plugin and its components.
 - [Risks](risks.md) - Known risks and their mitigations.
 - [Development](development.md) - Repository layout, build prerequisites and the task commands for building, deploying and testing the plugin.
+- [Memory layout](memory-layout.md) - Every game memory offset found, read or written, per struct, with its status and source.
+- [Memory scan](memory-scan.md) - How to find game state that scripts can't see by recording memory around the player's car and ranking offsets against known values.
 - [Wiki conventions](wiki-conventions.md) - How pages in this wiki are written and maintained (OKF v0.3).
 
 # Sections
 
 - [hardware/](hardware/index.md) - Notes on the G923 wheel, pedals and shifter.
 - [ffb/](ffb/index.md) - Force feedback model, tuning parameters and safety rules.
-- [tasks/](tasks/index.md) - Phase 0 tasks: questions, pass criteria and results.
+- [tasks/](tasks/index.md) - Tasks: questions, pass criteria and results (Phase 0, and force feedback).
 - [references/](references/index.md) - External mods, SDKs and tools.

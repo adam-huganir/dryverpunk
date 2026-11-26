@@ -12,6 +12,7 @@ generated:
 
 - [RED4ext](https://github.com/WopsS/RED4ext) and [RED4ext.SDK](https://github.com/WopsS/RED4ext.SDK): native plugin loader and C++ SDK
 - [red4ext-rs](https://github.com/jac3km4/red4ext-rs): Rust bindings the plugin is built on ([task 2](../tasks/02-plugin-language.md))
+- [red4ext-rs-bindings](https://github.com/jac3km4/red4ext-rs-bindings): generated Rust types for every RTTI class and enum (fields only, no methods), for the planned in-game UI. Engine-internal fields (the [memory layout](../memory-layout.md)) are padding there
 - [RED modding wiki](https://wiki.redmodding.org/cyberpunk-2077-modding): game types, tweak database, input files
 - [SDL3 haptic API](https://wiki.libsdl.org/SDL3/CategoryHaptic): cross-device FFB effects; considered, but task 3 chose raw DirectInput8
 - [SimHub external sim integration](https://manual.simhubdash.com/external-sim-integration): Phase 6 target

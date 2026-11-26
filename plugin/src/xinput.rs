@@ -12,9 +12,9 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use red4ext_rs::log::{error, info};
-use red4ext_rs::{SdkEnv, hooks};
+use red4ext_rs::{hooks, SdkEnv};
+use windows::core::{s, w, PCWSTR};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-use windows::core::{PCWSTR, s, w};
 
 /// `XINPUT_GAMEPAD`.
 #[repr(C)]
@@ -41,7 +41,11 @@ const ERROR_SUCCESS: u32 = 0;
 
 /// Modules that may provide the game's `XInputGetState`, most likely first. The game
 /// imports it from XINPUT9_1_0.dll (checked with dumpbin on game 2.5).
-const MODULES: [PCWSTR; 3] = [w!("XINPUT9_1_0.dll"), w!("xinput1_4.dll"), w!("xinput1_3.dll")];
+const MODULES: [PCWSTR; 3] = [
+    w!("XINPUT9_1_0.dll"),
+    w!("xinput1_4.dll"),
+    w!("xinput1_3.dll"),
+];
 
 hooks! {
     static XINPUT_GET_STATE: fn(index: u32, state: *mut XInputState) -> u32;
@@ -82,15 +86,23 @@ impl Injected {
 /// Attach the `XInputGetState` detour. Call once from `on_load`.
 pub fn install(env: &SdkEnv) {
     for module_name in MODULES {
-        let Ok(module) = (unsafe { GetModuleHandleW(module_name) }) else { continue };
-        let Some(proc) = (unsafe { GetProcAddress(module, s!("XInputGetState")) }) else { continue };
+        let Ok(module) = (unsafe { GetModuleHandleW(module_name) }) else {
+            continue;
+        };
+        let Some(proc) = (unsafe { GetProcAddress(module, s!("XInputGetState")) }) else {
+            continue;
+        };
         let name = unsafe { module_name.to_string() }.unwrap_or_default();
         // SAFETY: XInputGetState is `DWORD WINAPI (DWORD, XINPUT_STATE*)`; on x64 the
         // Windows and C calling conventions are the same.
-        let target: unsafe extern "C" fn(u32, *mut XInputState) -> u32 = unsafe { std::mem::transmute(proc) };
+        let target: unsafe extern "C" fn(u32, *mut XInputState) -> u32 =
+            unsafe { std::mem::transmute(proc) };
         if unsafe { env.attach_hook(XINPUT_GET_STATE, target, detour) } {
             INSTALLED.store(true, Ordering::Relaxed);
-            info!(env, "hooked XInputGetState in {name} at {:p}", proc as *const ());
+            info!(
+                env,
+                "hooked XInputGetState in {name} at {:p}", proc as *const ()
+            );
         } else {
             error!(env, "could not hook XInputGetState in {name}");
         }
@@ -122,18 +134,22 @@ pub fn deactivate() {
 /// One status line for the overlay.
 pub fn status() -> String {
     format!(
-        "xinput: hook={} active={} calls={} real pad={} stick={:+} rt={} lt={}",
-        if INSTALLED.load(Ordering::Relaxed) { "on" } else { "OFF" },
-        ACTIVE.load(Ordering::Relaxed),
+        "hook {}  calls {}  real pad {}",
+        if INSTALLED.load(Ordering::Relaxed) {
+            "on"
+        } else {
+            "OFF"
+        },
         CALLS.load(Ordering::Relaxed),
         REAL_PAD.load(Ordering::Relaxed),
-        STEER.load(Ordering::Relaxed),
-        THROTTLE.load(Ordering::Relaxed),
-        BRAKE.load(Ordering::Relaxed),
     )
 }
 
-unsafe extern "C" fn detour(index: u32, state: *mut XInputState, original: unsafe extern "C" fn(u32, *mut XInputState) -> u32) -> u32 {
+unsafe extern "C" fn detour(
+    index: u32,
+    state: *mut XInputState,
+    original: unsafe extern "C" fn(u32, *mut XInputState) -> u32,
+) -> u32 {
     let result = unsafe { original(index, state) };
     if index != 0 {
         return result;
@@ -149,9 +165,13 @@ unsafe extern "C" fn detour(index: u32, state: *mut XInputState, original: unsaf
     }
     let pad = &mut state.gamepad;
     pad.thumb_lx = STEER.load(Ordering::Relaxed) as i16;
-    pad.right_trigger = pad.right_trigger.max(THROTTLE.load(Ordering::Relaxed) as u8);
+    pad.right_trigger = pad
+        .right_trigger
+        .max(THROTTLE.load(Ordering::Relaxed) as u8);
     pad.left_trigger = pad.left_trigger.max(BRAKE.load(Ordering::Relaxed) as u8);
     // The game treats an unchanged packet number as unchanged input.
-    state.packet_number = state.packet_number.wrapping_add(PACKET.load(Ordering::Relaxed));
+    state.packet_number = state
+        .packet_number
+        .wrapping_add(PACKET.load(Ordering::Relaxed));
     ERROR_SUCCESS
 }

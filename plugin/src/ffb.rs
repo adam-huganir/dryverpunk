@@ -1,0 +1,606 @@
+//! Force feedback output: the safety gate and output shaping (docs/tasks/08-ffb/08.10 and
+//! 08.9). Every force request goes through [`Ffb::update`] before it reaches the wheel.
+//!
+//! Gate (docs/ffb/safety.md): the force is zero unless the wheel is open, the game window
+//! is focused, the player drives a car, the kill switch is off, the game isn't paused, in a
+//! menu, slowed down (radial menu, scanner) or in photo mode, and the game updated that car's driving inputs within
+//! [`WATCHDOG`]. The watchdog uses the `UpdateVehicleCameraInput` detour (vehicle_input.rs),
+//! which stops in the pause menu and while loading but not in photo mode or the hub menus
+//! (map, inventory...) or slowed time, hence the separate paused / menu / photo mode check. After any closed state the force fades back
+//! in over [`FADE_IN`].
+//!
+//! Shaping (docs/ffb/model-v1.md#output-shaping): clamp to ±1 (counted as clipping), lift
+//! forces above [`EPSILON`] past the G923's weak zone near zero ([`MIN_FORCE`]), limit the
+//! slew rate, then apply the master gain and the fade.
+//!
+//! Car state (task 10): when the engine's chassis is readable (`wheel_phys::Chassis`), the
+//! yaw rate, the front road-wheel angle, the wheels' ground contact and the axle distances
+//! come from it; otherwise from estimates (heading change, commanded angle, `IsInAir`,
+//! 1.4 m axles).
+//!
+//! Aligning torque (docs/tasks/08-ffb/08.1, brush model): torque = lateral force x trail. The
+//! lateral force comes from the car's measured lateral acceleration (v_x * yaw rate). The
+//! trail is the brush model's pneumatic trail at the grip in use: lateral acceleration over
+//! a fixed grip limit, so the wheel goes light as the car nears the limit (understeer),
+//! plus a small constant mechanical-trail share. A requested force (so it gets the shaping
+//! above).
+//!
+//! Slip vibration (docs/tasks/08-ffb/08.7): the device's sine effect, a fine buzz as the car
+//! nears its grip limit and a coarser rumble when the rear slides. A steady oversteer pull
+//! was tried first; at the limit it pushed the same way the aligning torque let go, so the
+//! two cancelled and neither was felt (task 08.1 result).
+//!
+//! Earlier versions took the trail from a front slip angle estimated from the commanded
+//! road-wheel angle; the game turns far less than commanded, so that estimate followed the
+//! wheel angle, not grip (task 08.1 result). The slip angle is still computed for the CSV.
+//!
+//! Impacts (docs/tasks/08-ffb/08.6): a hit shows up as a jump in the car's world velocity
+//! within one tick (over 1 m/s; normal driving stays under about 0.4; ticks over 50 ms,
+//! frame hitches, aren't checked). Its sideways part
+//! jolts the wheel toward the side that was hit (a front wheel hitting something is yanked
+//! that way), as a decaying pulse added after the slew limit like the soft lock, capped at
+//! [`IMPACT_GAIN`]. Any hit, and landing after a jump, also gives a short low thump on the
+//! vibration effect. In the air the aligning torque goes to zero and the spring drops.
+//!
+//! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
+//! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
+//! same signal reads 0 under hard braking (task 08.7 result).
+//!
+//! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
+//! - centering: the device spring, fading in with speed (sims cut spring force when parked
+//!   because it oscillates), then handing over to aligning torque above 10 m/s;
+//! - parking weight: the device friction, strongest at a standstill;
+//! - damping: the device damper, a little stronger at a standstill, and stronger again at
+//!   high speed (against the aligning torque's lag);
+//! - soft lock: a constant-force wall past the steering range, full force within
+//!   [`SOFT_LOCK_RAMP`], added after the gain (OpenFFBoard's endstop pattern) and not slewed.
+//!
+//! The device effects run in the wheel's firmware; we only set their strength each tick.
+//!
+//! Exploratory: constants, not config yet (Phase 1 TOML).
+
+use std::f32::consts::PI;
+use std::time::{Duration, Instant};
+
+use crate::vehicle_input::Motion;
+
+/// No player-vehicle input update for this long closes the gate.
+const WATCHDOG: Duration = Duration::from_millis(100);
+/// Time to fade from zero to full force after the gate opens.
+const FADE_IN: Duration = Duration::from_millis(500);
+/// Master gain on the shaped force (`gain` in the FFB model).
+const GAIN: f32 = 0.8;
+/// Output offset for any force above [`EPSILON`], so small forces get past the G923's
+/// weak zone near zero (`m` in the FFB model).
+const MIN_FORCE: f32 = 0.04;
+/// Requests smaller than this are zero, so nothing buzzes at center (`eps`).
+const EPSILON: f32 = 0.01;
+/// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
+const SLEW_PER_SECOND: f32 = 9.0;
+
+/// Half the G923's rotation (900° lock to lock), for degrees to wheel position (±1).
+const WHEEL_HALF_DEG: f32 = 450.0;
+/// Degrees past the steering range to reach full wall force (OpenFFBoard: about 10°).
+const SOFT_LOCK_RAMP: f32 = 10.0 / WHEEL_HALF_DEG;
+/// Wall force at the end of the ramp.
+const SOFT_LOCK_FORCE: f32 = 1.0;
+
+/// Device effect strengths (0..1 of the device maximum) parked → moving, and the speeds
+/// (m/s) over which they blend. First guesses, to tune by feel.
+const SPRING: (f32, f32) = (0.0, 0.35);
+const SPRING_SPEEDS: (f32, f32) = (1.0, 8.0);
+/// Spring taken away at speed, handing the weight over to aligning torque (which changes
+/// with grip): 0.35 at 10 m/s down to 0.15 at 20 m/s.
+const SPRING_HANDOVER: (f32, f32) = (0.0, 0.2);
+const SPRING_HANDOVER_SPEEDS: (f32, f32) = (10.0, 20.0);
+const FRICTION: (f32, f32) = (0.35, 0.05);
+const FRICTION_SPEEDS: (f32, f32) = (0.0, 5.0);
+const DAMPER: (f32, f32) = (0.25, 0.12);
+const DAMPER_SPEEDS: (f32, f32) = (0.0, 10.0);
+/// Extra damping added at high speed. The aligning torque follows the car's lateral
+/// acceleration, which lags the wheel by about 100 ms, so it acts as a late spring that
+/// feeds a 1.4 Hz wheel oscillation at 30+ m/s (task 08.1 result); damping on the wheel
+/// itself has no lag and cancels that.
+const DAMPER_HIGH_SPEED: (f32, f32) = (0.0, 0.2);
+const DAMPER_HIGH_SPEEDS: (f32, f32) = (15.0, 35.0);
+
+/// Lateral acceleration (m/s^2) for full aligning torque (1 g).
+const LAT_ACCEL_FULL: f32 = 9.81;
+/// Center of mass to front and rear axle, m: a fallback until the engine's wheel positions
+/// have been read (`wheel_phys::Chassis::axles`).
+const FRONT_AXLE: f32 = 1.4;
+const REAR_AXLE: f32 = 1.4;
+/// Grip limit, lateral acceleration in m/s^2: the 95th percentile of v_x * yaw rate in
+/// three recorded drives with the rear gripping (rear slip under 2 deg). Learning it per car
+/// from the max didn't work: both v_x * yaw rate and the velocity-derived lateral
+/// acceleration spike to 2-4 g in slaloms, slides and bumps. Per car later (Phase 1 config).
+const GRIP_LIMIT: f32 = 1.2 * LAT_ACCEL_FULL;
+/// Rear slide: rear slip angle where it starts and reaches full (normal corners stay under
+/// 2-3 deg, slides reach 8-40 deg).
+const OVERSTEER_START_DEG: f32 = 4.0;
+const OVERSTEER_FULL_DEG: f32 = 15.0;
+/// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
+/// frequency; the rear rumble's strength and frequency.
+const FRONT_VIB_START: f32 = 0.85;
+const FRONT_VIB: f32 = 0.15;
+const FRONT_VIB_HZ: f32 = 40.0;
+const REAR_VIB: f32 = 0.25;
+const REAR_VIB_HZ: f32 = 15.0;
+/// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
+/// Small, so the drop at the grip limit is large (0.25 hid it).
+const MECH_TRAIL: f32 = 0.1;
+/// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
+const ALIGN_GAIN: f32 = 0.5;
+/// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
+/// throttle reads 0.2-0.5, launches 0.75-1.0, real spin up to 5), the least throttle, and
+/// the vibration's strength and frequency.
+const SPIN_START: f32 = 1.5;
+const SPIN_FULL: f32 = 5.0;
+const SPIN_THROTTLE: f32 = 0.3;
+const SPIN_VIB: f32 = 0.2;
+const SPIN_HZ: f32 = 25.0;
+/// Impacts: world-velocity change in one tick (m/s) that counts as a hit (normal driving
+/// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
+const IMPACT_DV_MIN: f32 = 1.0;
+const IMPACT_DV_FULL: f32 = 6.0;
+/// Longest tick (s) checked for hits: the thresholds are per tick, so over a frame hitch
+/// ordinary cornering or braking would pass them (1 g over 120 ms is 1.2 m/s).
+const IMPACT_DT_MAX: f32 = 0.05;
+/// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
+/// its decay time constant, s.
+const IMPACT_GAIN: f32 = 0.6;
+const IMPACT_TAU: f32 = 0.08;
+/// Thump on the vibration effect: strength, frequency, decay time constant (s).
+const THUMP_GAIN: f32 = 0.4;
+const THUMP_HZ: f32 = 10.0;
+const THUMP_TAU: f32 = 0.12;
+/// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
+const AIR_TIME_MIN: f32 = 0.15;
+const LANDING_VZ_FULL: f32 = 6.0;
+/// Spring left while in the air (fraction).
+const AIR_SPRING: f32 = 0.3;
+/// Forward speeds (m/s) over which aligning torque and the slip cues fade in: lateral
+/// acceleration and slip angles mean little near a stop.
+const ALIGN_SPEEDS: (f32, f32) = (2.0, 6.0);
+/// Yaw-rate smoothing time constant, s (the heading difference per tick is noisy).
+const YAW_TAU: f32 = 0.05;
+
+/// Brush-model pneumatic trail, as a fraction of its zero-slip value, when the tire makes
+/// `grip_use` (0..1) of its peak force. Inverts F/F_max = 3x - 3x^2 + x^3 = 1 - (1-x)^3 to
+/// x = 1 - (1 - grip_use)^(1/3), then trail = (1-x)^3 / (1 - x + x^2/3).
+fn trail(grip_use: f32) -> f32 {
+    let x = 1.0 - (1.0 - grip_use.clamp(0.0, 1.0)).cbrt();
+    (1.0 - x).powi(3) / (1.0 - x + x * x / 3.0)
+}
+
+/// Steering torque for lateral acceleration `lat_accel` (m/s^2, right positive) with the car
+/// using `grip_use` of its grip: lateral force (clamped at 1 g) times trail, mechanical share
+/// constant. Pushes the wheel against the turn (positive = right), ±1 at 1 g.
+pub fn aligning_torque(lat_accel: f32, grip_use: f32) -> f32 {
+    let force = (lat_accel / LAT_ACCEL_FULL).clamp(-1.0, 1.0);
+    -force * ((1.0 - MECH_TRAIL) * trail(grip_use) + MECH_TRAIL)
+}
+
+/// How much the rear is sliding, from rear slip angle `rear_slip` (rad, positive when the rear
+/// axle moves right): 0..1, signed the way the rear slides (the counter-steer direction).
+pub fn rear_slide(rear_slip: f32) -> f32 {
+    let deg = rear_slip.abs().to_degrees();
+    let amount =
+        ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
+    rear_slip.signum() * amount
+}
+
+fn wrap_angle(a: f32) -> f32 {
+    (a + PI).rem_euclid(2.0 * PI) - PI
+}
+
+/// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
+fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
+    let t = ((speed.abs() - from) / (to - from)).clamp(0.0, 1.0);
+    parked + (moving - parked) * t
+}
+
+/// Soft-lock force at wheel `position` (±1, right positive) with the wall at ±`lock`:
+/// zero inside, pushing back toward center past it.
+fn soft_lock(position: f32, lock: f32) -> f32 {
+    let past = position.abs() - lock;
+    if past <= 0.0 {
+        return 0.0;
+    }
+    -position.signum() * SOFT_LOCK_FORCE * (past / SOFT_LOCK_RAMP).min(1.0)
+}
+
+/// Why the gate is closed, or [`Gate::Open`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Gate {
+    Open = 0,
+    NoWheel = 1,
+    Unfocused = 2,
+    NotDriving = 3,
+    /// The game stopped updating the car's inputs (pause, menu, photo mode, loading...).
+    Watchdog = 4,
+    Killed = 5,
+    /// The time system says paused or slowed, the UI says a menu is open, or photo mode is on.
+    Paused = 6,
+}
+
+impl Gate {
+    pub fn name(self) -> &'static str {
+        match self {
+            Gate::Open => "open",
+            Gate::NoWheel => "no wheel",
+            Gate::Unfocused => "unfocused",
+            Gate::NotDriving => "not driving",
+            Gate::Watchdog => "watchdog (car not updated)",
+            Gate::Killed => "killed (F8)",
+            Gate::Paused => "paused / menu / slowed / photo mode",
+        }
+    }
+}
+
+/// What the gate needs to know this tick.
+pub struct Conditions {
+    pub wheel: bool,
+    pub focused: bool,
+    pub driving: bool,
+    /// The game's paused state, a hub menu (via CET), slowed time or photo mode.
+    pub paused: bool,
+    /// `vehicle_input`'s player-vehicle update counter; the watchdog watches it change.
+    pub player_updates: u32,
+    /// Wheel position, ±1 (right positive), if read this tick.
+    pub position: Option<f32>,
+    /// The car's forward speed, m/s.
+    pub speed: f32,
+    /// Soft-lock wall position (±, same scale as `position`), or `None` for no wall.
+    pub lock: Option<f32>,
+    /// The car's motion this tick, for aligning torque.
+    pub motion: Option<Motion>,
+    /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
+    pub throttle: f32,
+    /// The front road-wheel angle, rad, right positive: the engine's when `chassis` is read,
+    /// else what the game is commanded to. `None` skips the front slip angle, a CSV
+    /// diagnostic (unknown car lock, or not in direct mode).
+    pub road_wheel: Option<f32>,
+    /// The engine's chassis state (wheel_phys.rs): yaw rate, steering angles, wheel contact
+    /// and axle distances. When `None`, the FFB falls back to estimates from `motion`.
+    pub chassis: Option<crate::wheel_phys::Chassis>,
+}
+
+/// One tick's result, for the wheel, the overlay and the telemetry CSV.
+#[derive(Clone, Copy, Debug)]
+pub struct Output {
+    /// Total requested force: the test push plus aligning torque.
+    pub requested: f32,
+    /// Front slip angle estimate, degrees (NaN when not computed).
+    pub slip_angle: f32,
+    /// Aligning torque part of `requested`.
+    pub aligning: f32,
+    /// Grip in use: lateral acceleration over the learned grip limit, 0..1.
+    pub grip_use: f32,
+    /// Grip limit used, g.
+    pub grip_limit: f32,
+    /// Rear slip angle, degrees (NaN when not computed).
+    pub rear_slip: f32,
+    /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
+    pub oversteer: f32,
+    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz: slip, or
+    /// an impact thump when that's stronger.
+    pub vibration: f32,
+    pub vibration_hz: f32,
+    /// Impact jolt part of `force` (after the fade), and the thump strength.
+    pub impact: f32,
+    pub thump: f32,
+    /// The car is in the air.
+    pub in_air: bool,
+    /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
+    pub wheel_slip: f32,
+    pub wheelspin: f32,
+    /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).
+    pub yaw_rate: f32,
+    /// The chassis values came from the engine this tick (else estimates).
+    pub engine: bool,
+    pub force: f32,
+    pub gate: Gate,
+    pub fade: f32,
+    pub clipped: bool,
+    /// The soft-lock part of `force` (after the fade).
+    pub soft_lock: f32,
+    /// Device effect strengths, 0..1 (zero while the gate is closed).
+    pub spring: f32,
+    pub damper: f32,
+    pub friction: f32,
+}
+
+pub struct Ffb {
+    killed: bool,
+    last_tick: Instant,
+    last_player_updates: u32,
+    last_update_seen: Option<Instant>,
+    opened_at: Option<Instant>,
+    shaped: f32,
+    last_heading: Option<f32>,
+    yaw_rate: f32,
+    /// Impacts: last world velocity, the decaying jolt and thump, time in the air (s).
+    last_velocity: Option<[f32; 3]>,
+    jolt: f32,
+    thump: f32,
+    air_time: f32,
+    pub clipped_ticks: u64,
+    pub ticks: u64,
+}
+
+impl Ffb {
+    pub fn new() -> Self {
+        Ffb {
+            killed: false,
+            last_tick: Instant::now(),
+            last_player_updates: 0,
+            last_update_seen: None,
+            opened_at: None,
+            shaped: 0.0,
+            last_heading: None,
+            yaw_rate: 0.0,
+            last_velocity: None,
+            jolt: 0.0,
+            thump: 0.0,
+            air_time: 0.0,
+            clipped_ticks: 0,
+            ticks: 0,
+        }
+    }
+
+    /// Kill switch: toggles; while killed the force stays zero.
+    pub fn toggle_kill(&mut self) {
+        self.killed = !self.killed;
+    }
+
+    fn gate(&mut self, c: &Conditions, now: Instant) -> Gate {
+        if c.player_updates != self.last_player_updates {
+            self.last_player_updates = c.player_updates;
+            self.last_update_seen = Some(now);
+        }
+        let updated = self
+            .last_update_seen
+            .is_some_and(|t| now.duration_since(t) <= WATCHDOG);
+        if self.killed {
+            Gate::Killed
+        } else if !c.wheel {
+            Gate::NoWheel
+        } else if !c.focused {
+            Gate::Unfocused
+        } else if !c.driving {
+            Gate::NotDriving
+        } else if c.paused {
+            Gate::Paused
+        } else if !updated {
+            Gate::Watchdog
+        } else {
+            Gate::Open
+        }
+    }
+
+    /// Detect hits and landings from the car's world velocity and update the decaying jolt
+    /// and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
+    /// replay.
+    fn update_impacts(&mut self, motion: Option<Motion>, in_air: bool, dt: f32) {
+        let Some(m) = motion else {
+            (self.last_velocity, self.jolt, self.thump, self.air_time) = (None, 0.0, 0.0, 0.0);
+            return;
+        };
+        self.jolt *= (-dt / IMPACT_TAU).exp();
+        self.thump *= (-dt / THUMP_TAU).exp();
+        let [vx, vy, vz] = m.world_velocity;
+        if let Some([lx, ly, lz]) = self.last_velocity {
+            let (dx, dy) = (vx - lx, vy - ly);
+            let [fx, fy] = m.forward;
+            let side = dx * fy - dy * fx; // change toward the car's right
+            let change = dx.hypot(dy);
+            if !in_air && dt <= IMPACT_DT_MAX && change > IMPACT_DV_MIN {
+                let strength =
+                    ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
+                // Pushed left means hit on the right: jolt the wheel right (toward the hit).
+                let jolt = -side.signum() * IMPACT_GAIN * (side.abs() / IMPACT_DV_FULL).min(1.0);
+                if jolt.abs() > self.jolt.abs() {
+                    self.jolt = jolt;
+                }
+                self.thump = self.thump.max(THUMP_GAIN * strength);
+            }
+            if in_air {
+                self.air_time += dt;
+            } else {
+                if self.air_time > AIR_TIME_MIN {
+                    // Landing: the downward speed just before touching down.
+                    self.thump = self
+                        .thump
+                        .max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
+                }
+                self.air_time = 0.0;
+            }
+        }
+        self.last_velocity = Some([vx, vy, vz]);
+    }
+
+    /// Gate and shape `requested` (full scale ±1, right positive) into the force to send.
+    pub fn update(&mut self, requested: f32, c: &Conditions) -> Output {
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_tick).as_secs_f32();
+        self.last_tick = now;
+        self.ticks += 1;
+
+        // Yaw rate: the engine's when read (task 10), else from the heading change, smoothed.
+        // Tracked whether or not the gate is open.
+        match c.motion {
+            Some(m) => {
+                if let Some(last) = self.last_heading
+                    && dt > 0.0
+                {
+                    let raw = -wrap_angle(m.heading - last) / dt;
+                    self.yaw_rate += (raw - self.yaw_rate) * (dt / (YAW_TAU + dt));
+                }
+                self.last_heading = Some(m.heading);
+            }
+            None => {
+                self.last_heading = None;
+                self.yaw_rate = 0.0;
+            }
+        }
+        if let (Some(ch), Some(_)) = (c.chassis, c.motion) {
+            self.yaw_rate = -ch.yaw_rate;
+        }
+        // In the air: no wheel touching (engine), else the game's IsInAir. Aligning torque
+        // also needs a front wheel on the ground.
+        let in_air = match c.chassis {
+            Some(ch) => ch.airborne(),
+            None => c.motion.is_some_and(|m| m.in_air),
+        };
+        let front_off = match c.chassis {
+            Some(ch) => !ch.contact[0] && !ch.contact[1],
+            None => in_air,
+        };
+        let (front_axle, rear_axle) = c
+            .chassis
+            .and_then(|ch| ch.axles)
+            .unwrap_or((FRONT_AXLE, REAR_AXLE));
+        self.update_impacts(c.motion, in_air, dt);
+        // Front slip angle: where the front tires point minus where the front axle goes.
+        let slip_angle = match (c.motion, c.road_wheel) {
+            (Some(m), Some(delta)) if m.v_x > 0.5 => {
+                Some(delta - (m.v_y + front_axle * self.yaw_rate).atan2(m.v_x))
+            }
+            _ => None,
+        };
+        // Forward only: lateral acceleration (steady-state part, v_x * yaw rate: smooth, and zero
+        // going straight), the grip in use, and the rear axle's slip angle.
+        let (mut aligning, mut oversteer, mut grip_use, mut rear_slip) = (0.0, 0.0, 0.0, f32::NAN);
+        if let Some(m) = c.motion.filter(|m| m.v_x > 0.5) {
+            let lat_accel = m.v_x * self.yaw_rate;
+            let rear = (m.v_y - rear_axle * self.yaw_rate).atan2(m.v_x);
+            grip_use = (lat_accel.abs() / GRIP_LIMIT).min(1.0);
+            let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
+            // Nothing to align against with the front wheels off the ground.
+            aligning = if front_off {
+                0.0
+            } else {
+                ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in
+            };
+            oversteer = rear_slide(rear) * fade_in;
+            rear_slip = rear.to_degrees();
+        }
+        let requested = requested + aligning;
+        // Slip vibration: whichever is stronger, the front buzz or the rear rumble.
+        let front =
+            FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
+        let rear = REAR_VIB * oversteer.abs();
+        let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
+        let wheelspin = if c.throttle > SPIN_THROTTLE && !in_air {
+            ((wheel_slip - SPIN_START) / (SPIN_FULL - SPIN_START)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        // One vibration at a time: the strongest of the slip cues and the impact thump.
+        let (vibration, vibration_hz) = [
+            (front, FRONT_VIB_HZ),
+            (rear, REAR_VIB_HZ),
+            (SPIN_VIB * wheelspin, SPIN_HZ),
+            (self.thump, THUMP_HZ),
+        ]
+        .into_iter()
+        .fold(
+            (0.0, FRONT_VIB_HZ),
+            |best, cue| if cue.0 > best.0 { cue } else { best },
+        );
+        let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
+        let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
+        let yaw_rate = self.yaw_rate.to_degrees();
+
+        let gate = self.gate(c, now);
+        if gate != Gate::Open {
+            // Closed: zero at once (no slew down), and restart the fade-in.
+            self.opened_at = None;
+            self.shaped = 0.0;
+            return Output {
+                requested,
+                slip_angle,
+                aligning,
+                grip_use,
+                grip_limit,
+                rear_slip,
+                oversteer,
+                vibration: 0.0,
+                vibration_hz,
+                impact: 0.0,
+                thump: self.thump,
+                in_air,
+                wheel_slip,
+                wheelspin,
+                yaw_rate,
+                engine: c.chassis.is_some(),
+                force: 0.0,
+                gate,
+                fade: 0.0,
+                clipped: false,
+                soft_lock: 0.0,
+                spring: 0.0,
+                damper: 0.0,
+                friction: 0.0,
+            };
+        }
+        let opened = *self.opened_at.get_or_insert(now);
+        let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
+
+        let clipped = requested.abs() > 1.0;
+        if clipped {
+            self.clipped_ticks += 1;
+        }
+        let t = if requested.is_finite() {
+            requested.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let target = if t.abs() > EPSILON {
+            t.signum() * (MIN_FORCE + (1.0 - MIN_FORCE) * t.abs())
+        } else {
+            0.0
+        };
+        let step = SLEW_PER_SECOND * dt.max(0.001);
+        self.shaped += (target - self.shaped).clamp(-step, step);
+
+        let lock = match (c.position, c.lock) {
+            (Some(position), Some(lock)) => soft_lock(position, lock) * fade,
+            _ => 0.0,
+        };
+        // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
+        let impact = self.jolt * fade;
+        let force = (self.shaped * GAIN * fade + lock + impact).clamp(-1.0, 1.0);
+        let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS)
+            - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
+        Output {
+            requested,
+            slip_angle,
+            aligning,
+            grip_use,
+            grip_limit,
+            rear_slip,
+            oversteer,
+            vibration: vibration * fade,
+            vibration_hz,
+            impact,
+            thump: self.thump,
+            in_air,
+            wheel_slip,
+            wheelspin,
+            yaw_rate,
+            engine: c.chassis.is_some(),
+            force,
+            gate,
+            fade,
+            clipped,
+            soft_lock: lock,
+            spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade,
+            damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS)
+                + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS))
+                * fade,
+            friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
+        }
+    }
+}

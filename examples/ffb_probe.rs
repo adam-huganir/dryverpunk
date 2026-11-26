@@ -15,13 +15,17 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dryverpunk::wheel::{self, AXIS_MAX, Wheel};
+use dryverpunk::wheel::{self, Wheel, AXIS_MAX};
+use windows::core::{w, Result, BOOL};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP};
-use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED};
-use windows::core::{BOOL, Result, w};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED,
+};
 
 const MAX_LEVEL: f32 = 0.5;
 const STEP: f32 = 0.05;
@@ -41,9 +45,27 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
 fn hidden_window() -> Result<HWND> {
     unsafe {
         let instance = GetModuleHandleW(None)?.into();
-        let class = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: instance, lpszClassName: w!("dryverpunk_probe"), ..Default::default() };
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(window_proc),
+            hInstance: instance,
+            lpszClassName: w!("dryverpunk_probe"),
+            ..Default::default()
+        };
         RegisterClassW(&class);
-        CreateWindowExW(WINDOW_EX_STYLE(0), w!("dryverpunk_probe"), w!("Dryverpunk probe"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance), None)
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("dryverpunk_probe"),
+            w!("Dryverpunk probe"),
+            WS_OVERLAPPED,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance),
+            None,
+        )
     }
 }
 
@@ -65,7 +87,10 @@ fn list() -> Result<()> {
         println!("no game controllers attached");
     }
     for d in devices {
-        println!("{:04X}:{:04X}  ffb={:<5}  {}", d.vid, d.pid, d.force_feedback, d.name);
+        println!(
+            "{:04X}:{:04X}  ffb={:<5}  {}",
+            d.vid, d.pid, d.force_feedback, d.name
+        );
     }
     Ok(())
 }
@@ -101,7 +126,11 @@ fn main() -> Result<()> {
 
         if last_print.elapsed() >= Duration::from_millis(50) {
             last_print = Instant::now();
-            let axes: Vec<String> = state.axes.iter().map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32)).collect();
+            let axes: Vec<String> = state
+                .axes
+                .iter()
+                .map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32))
+                .collect();
             let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
             print!(
                 "\rX Y Z Rx Ry Rz S0 S1 = [{}]  dpad={:<10}  gear={}  buttons=[{}]  level={:.0}%  force={:+.2}   \x1b[K",

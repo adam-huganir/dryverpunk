@@ -19,6 +19,7 @@ generated:
 - **Lifecycle:** `status: draft | stable | deprecated`. If it's missing, the page counts as `stable`. Open tasks and unmeasured tuning values stay `draft`. For a deprecated page, set `superseded_by` to the page that replaces it.
 - **Trust:** agent-written pages carry `generated: {by: <tool>/<model>, at: <date>}`. When a person checks a page, add `verified: [{by: "human:<id>", at: <date>}]`. Hardware facts aren't verified until they've been tested on the real device.
 - **Dates:** `YYYY-MM-DD` or an ISO 8601 date-time with an offset.
+- **Spelling:** American English (tire, curb, center, asphalt, color, -ize), in pages and code comments.
 - **Extension keys:** project-specific keys, such as `task_result` on task pages, are allowed. Consumers ignore keys they don't know.
 
 # Links
@@ -33,9 +34,18 @@ generated:
 - When you add, rename or remove a page, update its directory's `index.md`.
 - `log.md` at the root records changes under `## YYYY-MM-DD` headings, newest first. Bold leading words name the kind of change: **Creation**, **Update**, **Deprecation**, **Result**.
 
+# Math
+
+Write formulas in LaTeX with GitHub's math syntax, which also renders on GitHub:
+
+- **Display:** a fenced block with the `math` language.
+- **Inline:** a dollar sign and backticks around the formula, for example $`\alpha_f = \delta - \arctan\frac{v_y + a\,r}{v_x}`$ written as ``$`\alpha_f = ...`$``.
+
+Don't use bare `$...$`: Kiso would treat the LaTeX as Markdown. The site renders math with KaTeX ([Building the site](#building-the-site)); a formula KaTeX can't parse shows in red.
+
 # Building the site
 
-`task docs` (or `uv run scripts/okf_site.py`) renders this wiki with [Kiso](https://github.com/oak-invest/kiso) into `target/docs-site/` (open `index.html`). It needs Java 25 or later, found through `JAVA_HOME` or on PATH. The script builds from a temporary copy and adjusts it for Kiso 0.2.7: bare dates become datetimes, and heading anchors are fixed after the build. You don't need to write pages differently for it. Kiso warns that it doesn't know `okf_version` 0.3; the warning is harmless.
+`task docs` (or `uv run scripts/okf_site.py`) renders this wiki with [Kiso](https://github.com/oak-invest/kiso) into `target/docs-site/` (open `index.html`). It needs Java 25 or later, found through `JAVA_HOME` or on PATH. The script builds from a temporary copy and adjusts it for Kiso 0.2.7: bare dates become datetimes, and heading anchors are fixed after the build. It bundles Mermaid and KaTeX (both pinned by npm integrity) into pages that have diagrams or math. You don't need to write pages differently for it. Kiso warns that it doesn't know `okf_version` 0.3; the warning is harmless.
 
 # Tasks
 

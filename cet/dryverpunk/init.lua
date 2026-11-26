@@ -1,51 +1,55 @@
 -- Dryverpunk overlays for Cyber Engine Tweaks.
 --
--- 1. "Dryverpunk": the RED4ext plugin's live status, read through the global native
---    function Dryverpunk_Status.
--- 2. "Dryverpunk telemetry": the vehicle telemetry explorer (telemetry.lua). F6 starts
---    and stops CSV recording, F7 dumps the vehicle methods.
--- 3. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
+-- 1. "Dryverpunk": config and debug. The RED4ext plugin's status (Dryverpunk_Status: wheel,
+--    FFB, input path, gearbox), the manual gearbox switch (gearbox.lua), the input mode,
+--    CSV recording (F6), the memory scan (F7) and poke, the vehicle method dump, the drive
+--    model and gear table, and a few plots. Vehicle values are read by telemetry.lua.
+-- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
 --
 -- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/.
+-- version.lua is not in the repo: deploy and the release write it from the plugin DLL's
+-- version (scripts/stamp_cet_version.ps1), so the window shows which build these files are.
 
 local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
+local Gearbox = require("gearbox")
+
+local okVersion, modVersion = pcall(require, "version")
+if not okVersion or type(modVersion) ~= "string" then
+    modVersion = "unknown (no version.lua; not installed by task deploy or a release)"
+end
+local pluginVersion = nil -- Dryverpunk_Version(), read once the plugin answers
 
 local statusVisible = true
 local statusText = "Dryverpunk: waiting for the plugin"
 local telemetryError = nil
 
-registerHotkey("toggle_status", "Toggle Dryverpunk status", function()
+registerHotkey("toggle_status", "Toggle Dryverpunk window", function()
     statusVisible = not statusVisible
-end)
-
-registerHotkey("toggle_telemetry", "Toggle Dryverpunk telemetry", function()
-    Telemetry.toggle()
 end)
 
 registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", function()
     ExportTelemetry.toggle()
 end)
 
--- F6 (record CSV) and F7 (dump methods) are read by the plugin, because CET hotkeys can't
+-- F6 (record CSV) and F7 (memory scan) are read by the plugin, because CET hotkeys can't
 -- have default keys. There are deliberately no CET hotkeys for them: binding one to the
 -- same key fired the action twice per press, so F6 acted like hold-to-record.
 
 -- Last seen plugin press counters; nil until the first read, so presses made before
 -- this mod loaded don't fire.
-local seenRecordPresses, seenDumpPresses = nil, nil
+local seenRecordPresses = nil
 
 local function pollPluginKeys()
     local record = Game.Dryverpunk_RecordPresses()
-    local dump = Game.Dryverpunk_DumpPresses()
-    if type(record) ~= "number" or type(dump) ~= "number" then return end
+
+    if type(record) ~= "number" then return end
     if seenRecordPresses and record > seenRecordPresses then Telemetry.toggleCsv() end
-    if seenDumpPresses and dump > seenDumpPresses then Telemetry.dump() end
-    seenRecordPresses, seenDumpPresses = record, dump
+    seenRecordPresses = record
 end
 
 -- Before any save loads: drive-model steering for every car (task 4; flats are read at spawn).
@@ -54,6 +58,11 @@ registerForEvent("onInit", function()
 end)
 
 registerForEvent("onUpdate", function(deltaTime)
+    if pluginVersion == nil then
+        local okPlugin, v = pcall(function() return Game.Dryverpunk_Version() end)
+        if okPlugin and type(v) == "string" then pluginVersion = v end
+    end
+
     local ok, result = pcall(function() return Game.Dryverpunk_Status() end)
     if ok and result ~= nil then
         statusText = result
@@ -66,23 +75,40 @@ registerForEvent("onUpdate", function(deltaTime)
     if updated then
         local exported, exportErr = pcall(ExportTelemetry.update, Telemetry)
         if not exported then telemetryError = "export: " .. tostring(exportErr) end
+        local geared, gearErr = pcall(Gearbox.update, Telemetry)
+        if not geared then telemetryError = "gearbox: " .. tostring(gearErr) end
+    else
+        -- The gear table may be stale: no gear count, so the plugin gearbox writes nothing.
+        pcall(function() return Game.Dryverpunk_SetGearCount(0) end)
     end
     pcall(pollPluginKeys)
+    -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
+    -- script blackboards itself and ignores the flag if this stops arriving.
+    pcall(function()
+        local ui = GetAllBlackboardDefs().UI_System
+        Game.Dryverpunk_SetInMenu(Game.GetBlackboardSystem():Get(ui):GetBool(ui.IsInMenu))
+    end)
 end)
 
 registerForEvent("onDraw", function()
     if statusVisible then
         if ImGui.Begin("Dryverpunk", ImGuiWindowFlags.AlwaysAutoResize) then
+            ImGui.Text("Dryverpunk " .. modVersion)
+            if pluginVersion and pluginVersion ~= modVersion then
+                ImGui.Text("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
+            end
             ImGui.Text(statusText)
-            ImGui.Text(StartupTweaks.summary)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
+            ImGui.Separator()
+            Gearbox.draw()
+            Telemetry.drawControls()
         end
         ImGui.End()
     end
-    Telemetry.draw()
     ExportTelemetry.draw(Telemetry)
 end)
 
 registerForEvent("onShutdown", function()
+    Gearbox.shutdown()
     Telemetry.shutdown()
 end)

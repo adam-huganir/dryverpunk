@@ -111,18 +111,20 @@ checksum = "68d13f542d70e5b339bf46f6f74704ac052cfd526c58cd87996bd1ef4615b9a0"
 
 [[package]]
 name = "dryverpunk"
-version = "0.1.0"
+version = "0.1.0-alpha.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "dryverpunk-plugin"
-version = "0.1.0"
+version = "0.1.0-alpha.0"
 dependencies = [
  "dryverpunk",
  "red4ext-rs",
+ "red4ext-rs-bindings",
  "windows",
+ "winresource",
 ]
 
 [[package]]
@@ -218,7 +220,7 @@ dependencies = [
 [[package]]
 name = "red4ext-rs"
 version = "0.11.2"
-source = "git+https://github.com/jac3km4/red4ext-rs?rev=v0.11.2#1ea91e760c0626245449f21e184e9f860b943c48"
+source = "git+https://github.com/jac3km4/red4ext-rs?tag=v0.11.2#1ea91e760c0626245449f21e184e9f860b943c48"
 dependencies = [
  "bindgen",
  "cmake",
@@ -228,6 +230,14 @@ dependencies = [
  "sealed",
  "thiserror",
  "widestring",
+]
+
+[[package]]
+name = "red4ext-rs-bindings"
+version = "0.7.0"
+source = "git+https://github.com/jac3km4/red4ext-rs-bindings?rev=21500679a89326abfc3fe8ad27b5ef5bc407e2f8#21500679a89326abfc3fe8ad27b5ef5bc407e2f8"
+dependencies = [
+ "red4ext-rs",
 ]
 
 [[package]]
@@ -335,6 +345,12 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "version_check"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "widestring"
@@ -450,4 +466,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
 dependencies = [
  "windows-link",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
 ]

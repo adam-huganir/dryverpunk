@@ -1,66 +1,145 @@
-//! Dryverpunk RED4ext plugin.
+//! Dryverpunk RED4ext plugin. Each tick of the game's `Running` state (game thread):
 //!
-//! Current scope (docs/tasks/02-plugin-language.md, docs/tasks/03-device-ffb-in-game.md):
-//! - log on load and report the per-tick rate of the `Running` state once a second;
-//! - open the G923 with the game's window and log its inputs once a second;
-//! - push the wheel while F10 (left) or F11 (right) is held and the game has focus;
-//! - publish a live status text for the CET overlay (`cet/dryverpunk/init.lua`)
-//!   through the global native function `Dryverpunk_Status`;
-//! - feed the wheel and pedals to the game in one of three modes, chosen from the CET
-//!   telemetry window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
-//!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default).
+//! - reads the G923 (opened with the game's window) and the player car's state
+//!   (`vehicle_input.rs`);
+//! - feeds the wheel and pedals to the game in one of three modes, switched from the CET
+//!   mod's Dryverpunk window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
+//!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default);
+//! - computes force feedback (`ffb.rs`: safety gate, aligning torque, base effects, slip
+//!   vibration, impacts) and sends it to the wheel;
+//! - optionally drives a manual gearbox from the H-shifter (`gearbox.rs`);
+//! - the accept button holds the game's handbrake key (`wheel_keys.rs`);
+//! - records memory scans and holds or watches test values (`memscan.rs`);
+//! - reads the car's per-wheel physics from memory for the CSV (`wheel_phys.rs`);
+//! - publishes a status text and values for the CET mod through global native functions
+//!   (`Dryverpunk_*`).
 //!
-//! Force is zero unless a test key is held with the game focused, and every effect is
-//! released when `Running` exits or the plugin unloads.
+//! Keys (with the game focused): F6 CSV recording (counted here, toggled by CET), F7 memory
+//! scan, F8 FFB kill switch, F10/F11 test push. Every effect is released when `Running`
+//! exits or the plugin unloads.
 
+mod ffb;
+mod gearbox;
+mod memscan;
 mod vehicle_input;
+mod wheel_keys;
+mod wheel_phys;
 mod xinput;
 
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::wheel::{AXIS_MAX, State, Wheel};
+use dryverpunk_core::wheel::{Condition, Gear, State, Wheel, AXIS_MAX};
 use red4ext_rs::log::{error, info, warn};
+use red4ext_rs::types::RedString;
 use red4ext_rs::{
-    Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
-    StateListener, StateType, U16CStr, export_plugin_symbols, exports, global, wcstr,
-};
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F7, VK_F10, VK_F11};
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
-    IsWindowVisible,
+    export_plugin_symbols, exports, global, wcstr, Exportable, GameApp, GlobalExport, Plugin,
+    PluginOps, SdkEnv, SemVer, StateHandlerResult, StateListener, StateType, U16CStr,
 };
 use windows::core::BOOL;
+use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11, VK_F6, VK_F7, VK_F8,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
+    IsWindowVisible, GW_OWNER,
+};
 
 /// Test force while F10/F11 is held, as a fraction of full scale.
 const TEST_FORCE: f32 = 0.25;
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 
+/// The build's version, set by `build.rs`: `0.2.0` for a tagged release, `0.2.0+g1a2b3c4`
+/// (`.dirty` with local changes) otherwise. Also in the DLL's file properties.
+pub const BUILD_VERSION: &str = env!("DRYVERPUNK_VERSION");
+
+/// Parses a decimal Cargo version component at compile time.
+const fn parse_version_part(s: &str) -> u32 {
+    let bytes = s.as_bytes();
+    let mut n = 0u32;
+    let mut i = 0;
+    while i < bytes.len() {
+        n = n * 10 + (bytes[i] - b'0') as u32;
+        i += 1;
+    }
+    n
+}
+
+/// The SDK's prerelease type for Cargo's prerelease part (`CARGO_PKG_VERSION_PRE`, such as
+/// "alpha.0"): 0 none, 1 alpha, 2 beta, 3 rc; anything else counts as alpha.
+const fn prerelease_type(pre: &str) -> u32 {
+    let b = pre.as_bytes();
+    if b.is_empty() {
+        0
+    } else if b.len() >= 4 && b[0] == b'b' && b[1] == b'e' && b[2] == b't' && b[3] == b'a' {
+        2
+    } else if b.len() >= 2 && b[0] == b'r' && b[1] == b'c' {
+        3
+    } else {
+        1
+    }
+}
+
+/// The number after the last dot of the prerelease part ("alpha.0" -> 0), or 0.
+const fn prerelease_number(pre: &str) -> u32 {
+    let b = pre.as_bytes();
+    let mut i = b.len();
+    while i > 0 && b[i - 1].is_ascii_digit() {
+        i -= 1;
+    }
+    let mut n = 0u32;
+    while i < b.len() {
+        n = n * 10 + (b[i] - b'0') as u32;
+        i += 1;
+    }
+    n
+}
+
 pub struct Dryverpunk;
 
 impl Plugin for Dryverpunk {
     const NAME: &'static U16CStr = wcstr!("Dryverpunk");
     const AUTHOR: &'static U16CStr = wcstr!("Dryverpunk");
-    const VERSION: SemVer = SemVer::new(0, 1, 0);
+    // From the workspace version in Cargo.toml; RED4ext logs it at load.
+    const VERSION: SemVer = SemVer::exact(
+        parse_version_part(env!("CARGO_PKG_VERSION_MAJOR")) as u8,
+        parse_version_part(env!("CARGO_PKG_VERSION_MINOR")) as u16,
+        parse_version_part(env!("CARGO_PKG_VERSION_PATCH")),
+        prerelease_type(env!("CARGO_PKG_VERSION_PRE")),
+        prerelease_number(env!("CARGO_PKG_VERSION_PRE")),
+    );
 
     fn exports() -> impl Exportable {
         exports![
+            GlobalExport(global!(c"Dryverpunk_Version", version)),
             GlobalExport(global!(c"Dryverpunk_Status", status)),
             GlobalExport(global!(c"Dryverpunk_Steer", steer)),
             GlobalExport(global!(c"Dryverpunk_Pedal", pedal)),
+            GlobalExport(global!(c"Dryverpunk_Ffb", ffb_value)),
             GlobalExport(global!(c"Dryverpunk_RecordPresses", record_presses)),
-            GlobalExport(global!(c"Dryverpunk_DumpPresses", dump_presses)),
             GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
             GlobalExport(global!(c"Dryverpunk_SetInputMode", set_input_mode)),
+            GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
+            GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
+            GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
+            GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
+            GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
+            GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
+            GlobalExport(global!(c"Dryverpunk_MemscanPoke", memscan_poke)),
+            GlobalExport(global!(c"Dryverpunk_MemscanStatus", memscan_status)),
+            GlobalExport(global!(c"Dryverpunk_MemscanPokeText", memscan_poke_text)),
+            GlobalExport(global!(c"Dryverpunk_PhysNames", phys_names)),
+            GlobalExport(global!(c"Dryverpunk_Phys", phys_value)),
+            GlobalExport(global!(c"Dryverpunk_PhysSurface", phys_surface)),
         ]
     }
 
     fn on_load(env: &SdkEnv) {
-        info!(env, "loaded (version {})", env!("CARGO_PKG_VERSION"));
+        info!(env, "loaded (version {BUILD_VERSION})");
         set_status("loaded; waiting for the game loop".into());
         xinput::install(env);
         vehicle_input::install(env);
@@ -88,13 +167,18 @@ fn set_status(text: String) {
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
 }
 
+/// `Dryverpunk_Version() -> String`: the build version, checked by the CET mod against its own.
+fn version() -> String {
+    BUILD_VERSION.to_string()
+}
+
 /// `Dryverpunk_Status() -> String`, called from the CET overlay.
 fn status() -> String {
     STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The wheel position (-1 left .. 1 right) as f32 bits, NaN without a wheel. Read by the
-/// CET telemetry window so recordings line up wheel input with vehicle response.
+/// CET mod so recordings line up wheel input with vehicle response.
 static STEER: AtomicU32 = AtomicU32::new(NO_STEER);
 const NO_STEER: u32 = 0x7FC0_0000; // f32::NAN
 
@@ -102,20 +186,14 @@ fn set_steer(value: f32) {
     STEER.store(value.to_bits(), Ordering::Relaxed);
 }
 
-/// F6 / F7 presses (with the game focused) since load. The CET telemetry window polls
-/// these counters and toggles CSV recording / dumps the vehicle methods when they grow.
-/// CET can't give its own hotkeys default keys, so the plugin reads the keys instead.
+/// F6 presses (with the game focused) since load. The CET mod polls this
+/// counter and toggles CSV recording when it grows. CET can't give its own hotkeys default
+/// keys, so the plugin reads the key instead. (F7 toggles the memory scan, in the plugin.)
 static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
-static DUMP_PRESSES: AtomicI32 = AtomicI32::new(0);
 
 /// `Dryverpunk_RecordPresses() -> Int32`: F6 presses so far.
 fn record_presses() -> i32 {
     RECORD_PRESSES.load(Ordering::Relaxed)
-}
-
-/// `Dryverpunk_DumpPresses() -> Int32`: F7 presses so far.
-fn dump_presses() -> i32 {
-    DUMP_PRESSES.load(Ordering::Relaxed)
 }
 
 /// How wheel input reaches the game (docs/tasks/04-xinput-steering-linearity.md).
@@ -163,6 +241,28 @@ fn set_input_mode(mode: i32) {
     INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
 }
 
+/// The `UI_System` blackboard's `IsInMenu` (map, inventory, progress and the other hub
+/// menus), pushed by CET every frame because script blackboards are awkward to read from
+/// here, with when it was pushed.
+static IN_MENU: Mutex<Option<(bool, Instant)>> = Mutex::new(None);
+/// Time dilation below this (radial menu, scanner, slow-mo) closes the FFB gate.
+const SLOWED_TIME: f32 = 0.95;
+/// A pushed menu flag older than this is ignored (CET not running or not updating).
+const IN_MENU_STALE: Duration = Duration::from_millis(500);
+
+/// `Dryverpunk_SetInMenu(inMenu: Bool)`, called by the CET mod every frame.
+fn set_in_menu(in_menu: bool) {
+    *IN_MENU.lock().unwrap_or_else(|e| e.into_inner()) = Some((in_menu, Instant::now()));
+}
+
+/// The last pushed menu flag, or `None` if CET hasn't pushed one recently.
+fn in_menu() -> Option<bool> {
+    let pushed = *IN_MENU.lock().unwrap_or_else(|e| e.into_inner());
+    pushed
+        .filter(|(_, at)| at.elapsed() < IN_MENU_STALE)
+        .map(|(value, _)| value)
+}
+
 /// Response curve: direct mode sends wheel^(1/exp); 1.0 is linear. With steering.yaml the
 /// game responds linearly; 1.65 felt twitchy, linear felt slow near center (task 4).
 const STEER_CURVE_EXP: f32 = 1.4;
@@ -182,7 +282,7 @@ fn direct_steer(wheel: f32) -> f32 {
     }
 }
 
-/// `Dryverpunk_Steer() -> Float`, called from the CET telemetry window.
+/// `Dryverpunk_Steer() -> Float`, called from the CET mod (telemetry.lua).
 fn steer() -> f32 {
     f32::from_bits(STEER.load(Ordering::Relaxed))
 }
@@ -199,7 +299,165 @@ fn set_pedals(values: [f32; 3]) {
 
 /// `Dryverpunk_Pedal(index: Int32) -> Float`: 0 throttle, 1 brake, 2 clutch.
 fn pedal(index: i32) -> f32 {
-    usize::try_from(index).ok().and_then(|i| PEDALS.get(i)).map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| PEDALS.get(i))
+        .map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
+}
+
+/// Memory scan (memscan.rs) requests from CET, handled on the next plugin tick: a toggle,
+/// and parsed poke commands.
+static MEMSCAN_TOGGLE: AtomicBool = AtomicBool::new(false);
+static MEMSCAN_POKE: Mutex<Vec<memscan::PokeCommand>> = Mutex::new(Vec::new());
+/// The memscan status line, and the current pokes as pasteable text, for CET.
+static MEMSCAN_STATUS: Mutex<String> = Mutex::new(String::new());
+static MEMSCAN_POKE_TEXT: Mutex<String> = Mutex::new(String::new());
+/// Reference values only CET reads (the blackboard gear and RPM), f32 bits.
+static REF_GEAR: AtomicU32 = AtomicU32::new(0x7FC0_0000);
+static REF_RPM: AtomicU32 = AtomicU32::new(0x7FC0_0000);
+
+/// Manual gearbox (gearbox.rs) switch, set by the CET mod (which also blocks the game's
+/// automatic), and the current car's forward gear count (0 = unknown), pushed each tick.
+static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
+static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
+
+/// `Dryverpunk_SetManualGearbox(on: Bool)`.
+fn set_manual_gearbox(on: bool) {
+    MANUAL_GEARBOX.store(on, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_SetGearCount(forwardGears: Int32)`, from the car's TweakDB gear table.
+fn set_gear_count(forward_gears: i32) {
+    GEAR_COUNT.store(forward_gears, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_SetRefs(gear: Int32, rpm: Float)`, called by the CET mod each tick.
+fn set_refs(gear: i32, rpm: f32) {
+    REF_GEAR.store((gear as f32).to_bits(), Ordering::Relaxed);
+    REF_RPM.store(rpm.to_bits(), Ordering::Relaxed);
+}
+
+/// `Dryverpunk_MemscanToggle()`: start or stop a memory scan recording (next tick).
+fn memscan_toggle() {
+    MEMSCAN_TOGGLE.store(true, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_MemscanPoke(text: String) -> String`: pasted poke lines, `path;kind[;value]`
+/// (memscan::parse_pokes), for example "0x5f8 0x3a4;i32;1". A line with a value holds it,
+/// one without watches it, `clear` drops all; the same path replaces. Returns an error text
+/// (nothing applied), or "" when accepted.
+fn memscan_poke(text: RedString) -> RedString {
+    match memscan::parse_pokes(&text.to_string()) {
+        Ok(commands) => {
+            MEMSCAN_POKE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .extend(commands);
+            RedString::from("")
+        }
+        Err(e) => RedString::from(e.as_str()),
+    }
+}
+
+/// `Dryverpunk_MemscanPokeText() -> String`: the current pokes as pasteable lines.
+fn memscan_poke_text() -> RedString {
+    RedString::from(
+        MEMSCAN_POKE_TEXT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_str(),
+    )
+}
+
+/// `Dryverpunk_PhysNames() -> String`: the CSV column names of the physics readout
+/// (wheel_phys.rs), comma-separated, in `Dryverpunk_Phys` index order.
+fn phys_names() -> RedString {
+    RedString::from(wheel_phys::names().as_str())
+}
+
+/// `Dryverpunk_Phys(index: Int32) -> Float`: one physics readout value (NaN if unreadable).
+fn phys_value(index: i32) -> f32 {
+    usize::try_from(index).map_or(f32::NAN, wheel_phys::value)
+}
+
+/// `Dryverpunk_PhysSurface(wheel: Int32) -> String`: the surface under a wheel (its
+/// physics material name), or "" when unknown.
+fn phys_surface(wheel: i32) -> RedString {
+    let name = usize::try_from(wheel).map_or_else(|_| String::new(), wheel_phys::surface_name);
+    RedString::from(name.as_str())
+}
+
+/// `Dryverpunk_MemscanStatus() -> String`.
+fn memscan_status() -> RedString {
+    RedString::from(
+        MEMSCAN_STATUS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_str(),
+    )
+}
+
+/// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
+/// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
+/// road-wheel angle for aligning torque.
+static MAX_WHEEL_TURN: AtomicU32 = AtomicU32::new(0x7FC0_0000); // f32 NaN
+
+/// `Dryverpunk_SetMaxWheelTurn(degrees: Float)`, called by the CET mod while driving.
+fn set_max_wheel_turn(degrees: f32) {
+    MAX_WHEEL_TURN.store(degrees.to_bits(), Ordering::Relaxed);
+}
+
+fn max_wheel_turn() -> Option<f32> {
+    let degrees = f32::from_bits(MAX_WHEEL_TURN.load(Ordering::Relaxed));
+    (degrees.is_finite() && degrees > 0.0).then_some(degrees)
+}
+
+/// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
+/// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
+/// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
+/// impact jolt, thump, in air (0/1), wheel slip, wheelspin. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 23] = [const { AtomicU32::new(0) }; 23];
+
+fn set_ffb_values(out: &ffb::Output) {
+    let values = [
+        out.requested,
+        out.force,
+        out.gate as i32 as f32,
+        out.fade,
+        out.clipped as i32 as f32,
+        out.soft_lock,
+        out.spring,
+        out.damper,
+        out.friction,
+        out.slip_angle,
+        out.aligning,
+        out.yaw_rate,
+        out.grip_use,
+        out.grip_limit,
+        out.rear_slip,
+        out.oversteer,
+        out.vibration,
+        out.vibration_hz,
+        out.impact,
+        out.thump,
+        out.in_air as i32 as f32,
+        out.wheel_slip,
+        out.wheelspin,
+    ];
+    for (slot, value) in FFB_VALUES.iter().zip(values) {
+        slot.store(value.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
+/// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
+/// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
+/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin.
+fn ffb_value(index: i32) -> f32 {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| FFB_VALUES.get(i))
+        .map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
 
 /// Plugin state, touched from the game's state callbacks.
@@ -214,6 +472,14 @@ struct Probe {
     rate: f32,
     f6_down: bool,
     f7_down: bool,
+    f8_down: bool,
+    ffb: ffb::Ffb,
+    /// The handbrake button as the game's handbrake key.
+    keys: wheel_keys::WheelKeys,
+    /// Memory scan recorder and poke (memscan.rs).
+    memscan: memscan::Memscan,
+    /// Manual gearbox (gearbox.rs).
+    gearbox: gearbox::Gearbox,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
 }
@@ -227,7 +493,10 @@ static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
 fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
-    // Dropping the wheel stops and unloads every effect.
+    // Let go of any key we hold, then drop the wheel (which stops and unloads every effect).
+    if let Some(probe) = probe.as_mut() {
+        probe.keys.release();
+    }
     *probe = None;
     xinput::deactivate();
     vehicle_input::deactivate();
@@ -243,7 +512,10 @@ fn game_window() -> Option<HWND> {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
         let owned = unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|o| !o.is_invalid());
-        if pid == unsafe { GetCurrentProcessId() } && unsafe { IsWindowVisible(hwnd) }.as_bool() && !owned {
+        if pid == unsafe { GetCurrentProcessId() }
+            && unsafe { IsWindowVisible(hwnd) }.as_bool()
+            && !owned
+        {
             *found = Some(hwnd);
             return BOOL(0); // stop enumerating
         }
@@ -299,7 +571,11 @@ fn down(key: VIRTUAL_KEY) -> bool {
 }
 
 fn axes_text(state: &State) -> String {
-    let axes: Vec<String> = state.axes.iter().map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32)).collect();
+    let axes: Vec<String> = state
+        .axes
+        .iter()
+        .map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32))
+        .collect();
     axes.join(" ")
 }
 
@@ -321,6 +597,11 @@ impl Probe {
             rate: 0.0,
             f6_down: false,
             f7_down: false,
+            f8_down: false,
+            ffb: ffb::Ffb::new(),
+            keys: wheel_keys::WheelKeys::default(),
+            memscan: memscan::Memscan::default(),
+            gearbox: gearbox::Gearbox::default(),
             pedal_seen: [false; 3],
         }
     }
@@ -331,7 +612,10 @@ impl Probe {
     }
 
     fn try_open(&mut self, env: &SdkEnv) {
-        if self.last_open_attempt.is_some_and(|t| t.elapsed() < RETRY_OPEN_EVERY) {
+        if self
+            .last_open_attempt
+            .is_some_and(|t| t.elapsed() < RETRY_OPEN_EVERY)
+        {
             return;
         }
         self.last_open_attempt = Some(Instant::now());
@@ -339,7 +623,12 @@ impl Probe {
             warn!(env, "game window not found yet");
             return;
         };
-        info!(env, "game window {:?} class \"{}\"", window.0, class_name(window));
+        info!(
+            env,
+            "game window {:?} class \"{}\"",
+            window.0,
+            class_name(window)
+        );
         self.window = Some(window);
         match Wheel::open(window) {
             Ok(wheel) => {
@@ -348,7 +637,13 @@ impl Probe {
                 self.wheel = Some(wheel);
                 self.last_error = None;
             }
-            Err(e) => self.fail(env, format!("could not open the wheel: {e} (retrying every {}s)", RETRY_OPEN_EVERY.as_secs())),
+            Err(e) => self.fail(
+                env,
+                format!(
+                    "could not open the wheel: {e} (retrying every {}s)",
+                    RETRY_OPEN_EVERY.as_secs()
+                ),
+            ),
         }
     }
 
@@ -359,13 +654,21 @@ impl Probe {
         let mut pedal = |slot: usize, axis: usize| {
             let raw = state.axes[axis];
             self.pedal_seen[slot] |= raw != 0;
-            if self.pedal_seen[slot] { pedal_value(raw) } else { 0.0 }
+            if self.pedal_seen[slot] {
+                pedal_value(raw)
+            } else {
+                0.0
+            }
         };
         let throttle = pedal(0, THROTTLE_AXIS);
         let brake = pedal(1, BRAKE_AXIS);
         let clutch = pedal(2, CLUTCH_AXIS);
         set_pedals([throttle, brake, clutch]);
-        xinput::Injected { steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32), throttle, brake }
+        xinput::Injected {
+            steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            throttle,
+            brake,
+        }
     }
 
     fn update(&mut self, env: &SdkEnv) {
@@ -375,45 +678,167 @@ impl Probe {
             self.try_open(env);
         }
 
-        let focused = self.window.is_some_and(|w| unsafe { GetForegroundWindow() } == w);
-        // Count F6 / F7 presses (rising edges) for the CET telemetry window.
+        let focused = self
+            .window
+            .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
+        // F6: count presses (rising edges) for the CET mod's CSV recording. F7: start or stop the
+        // memory scan (handled below with the other memscan requests).
         let (f6, f7) = (focused && down(VK_F6), focused && down(VK_F7));
         if f6 && !self.f6_down {
             RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
         }
         if f7 && !self.f7_down {
-            DUMP_PRESSES.fetch_add(1, Ordering::Relaxed);
+            MEMSCAN_TOGGLE.store(true, Ordering::Relaxed);
         }
-        (self.f6_down, self.f7_down) = (f6, f7);
-        let force = match (focused, down(VK_F10), down(VK_F11)) {
-            (true, true, false) => -TEST_FORCE,
-            (true, false, true) => TEST_FORCE,
+        // F8 toggles the FFB kill switch.
+        let f8 = focused && down(VK_F8);
+        if f8 && !self.f8_down {
+            self.ffb.toggle_kill();
+        }
+        (self.f6_down, self.f7_down, self.f8_down) = (f6, f7, f8);
+
+        // The F10/F11 test push; ffb.rs adds the effects, then the safety gate
+        // and output shaping (ffb.rs).
+        vehicle_input::track_player_vehicle();
+        let requested = match (down(VK_F10), down(VK_F11)) {
+            (true, false) => -TEST_FORCE,
+            (false, true) => TEST_FORCE,
             _ => 0.0,
         };
-
+        // Read the wheel first: the soft lock needs its position this tick.
         let mut input = None;
         let mut failure = None;
         if let Some(wheel) = &mut self.wheel {
-            if let Err(e) = wheel.set_force(force) {
-                failure = Some(format!("set_force failed: {e}"));
-            }
             match wheel.poll() {
                 Ok(state) => input = Some(state),
                 Err(e) => failure = Some(format!("poll failed: {e}")),
             }
         }
+
+        let (paused, photo_mode, menu) = (
+            vehicle_input::paused(),
+            vehicle_input::photo_mode(),
+            in_menu(),
+        );
+        let dilation = vehicle_input::time_dilation();
+        let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
+        let mode = input_mode();
+        // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
+        // state the FFB uses this tick.
+        wheel_phys::update(vehicle_input::player_vehicle_ptr());
+        let chassis = wheel_phys::chassis();
+        let conditions = ffb::Conditions {
+            wheel: self.wheel.is_some(),
+            focused,
+            driving: vehicle_input::driving(),
+            paused: paused == Some(true)
+                || photo_mode == Some(true)
+                || menu == Some(true)
+                || slowed,
+            player_updates: vehicle_input::player_updates(),
+            position: input
+                .as_ref()
+                .map(|s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            speed: vehicle_input::speed(),
+            // The wall sits where direct mode reaches the car's full lock.
+            lock: (mode == InputMode::Direct).then_some(DIRECT_STEER_RANGE),
+            motion: vehicle_input::motion(),
+            throttle: input
+                .as_ref()
+                .map_or(0.0, |state| self.injected(state).throttle),
+            // The engine's front wheel angles (task 10); else, in direct mode, the commanded
+            // angle: direct_steer(wheel) as TurnX, applied as that fraction of the car's full
+            // lock (steering pass-through, task 4).
+            road_wheel: match (chassis, mode, &input, max_wheel_turn()) {
+                (Some(ch), ..) => Some(ch.road_wheel()),
+                (None, InputMode::Direct, Some(state), Some(max)) => Some(
+                    direct_steer(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32)
+                        * max.to_radians(),
+                ),
+                _ => None,
+            },
+            chassis,
+        };
+        let ffb_out = self.ffb.update(requested, &conditions);
+        set_ffb_values(&ffb_out);
+        let force = ffb_out.force;
+
+        if let Some(wheel) = &mut self.wheel {
+            let mut send = || -> windows::core::Result<()> {
+                wheel.set_force(force)?;
+                wheel.set_condition(Condition::Spring, ffb_out.spring)?;
+                wheel.set_condition(Condition::Damper, ffb_out.damper)?;
+                wheel.set_condition(Condition::Friction, ffb_out.friction)?;
+                wheel.set_vibration(ffb_out.vibration, ffb_out.vibration_hz)
+            };
+            if let Err(e) = send() {
+                failure = Some(format!("force feedback failed: {e}"));
+            }
+        }
         if let Some(message) = failure {
             self.fail(env, message);
         }
-        set_steer(input.as_ref().map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32));
+        set_steer(
+            input
+                .as_ref()
+                .map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32),
+        );
         if input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
 
+        // The handbrake button, as the game's key, while focused and driving.
+        self.keys
+            .update(input.as_ref(), focused && vehicle_input::driving());
+
+        // Manual gearbox: the H-shifter's gear into the transmission, while focused.
+        let vehicle = vehicle_input::player_vehicle_ptr();
+        let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
+        self.gearbox.update(
+            MANUAL_GEARBOX.load(Ordering::Relaxed) && focused,
+            vehicle,
+            &gearbox::Inputs {
+                shifter: input.as_ref().map(|s| s.gear()),
+                clutch: pedal(2),
+                brake: pedal(1),
+                speed: vehicle_input::speed(),
+                forward_gears: (gear_count > 0).then_some(gear_count),
+            },
+        );
+
+        // Memory scan: requests from CET, the poke, then a frame if one is due.
+        if MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed) {
+            self.memscan.toggle(vehicle);
+        }
+        let commands = std::mem::take(&mut *MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()));
+        if !commands.is_empty() {
+            self.memscan.apply_commands(commands);
+            *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.poke_text();
+        }
+        self.memscan.apply_poke(vehicle);
+        let shifter = input.as_ref().map_or(f32::NAN, |s| match s.gear() {
+            Gear::Reverse => 0.0,
+            Gear::Neutral => -1.0,
+            Gear::Forward(n) => f32::from(n),
+        });
+        let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
+        let steer = input
+            .as_ref()
+            .map_or(f32::NAN, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
+        self.memscan.tick(&[
+            load(&REF_GEAR),
+            load(&REF_RPM),
+            vehicle_input::speed(),
+            pedal(0),
+            pedal(1),
+            steer,
+            if self.keys.handbrake() { 1.0 } else { 0.0 },
+            shifter,
+        ]);
+        *MEMSCAN_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.status();
+
         // Feed the game through the selected path while the wheel is readable.
-        vehicle_input::track_player_vehicle();
         let injected = input.as_ref().map(|state| self.injected(state));
-        let mode = input_mode();
         match (injected, mode) {
             (Some(values), InputMode::XInput) => {
                 xinput::publish(values);
@@ -422,7 +847,9 @@ impl Probe {
             // Direct writes bypass the game's input contexts, so only while the game has
             // focus (an alt-tabbed pedal press mustn't move the car).
             (Some(values), InputMode::Direct) if focused => {
-                let wheel = input.as_ref().map_or(0.0, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
+                let wheel = input
+                    .as_ref()
+                    .map_or(0.0, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
                 vehicle_input::publish(direct_steer(wheel), values.throttle, values.brake);
                 xinput::deactivate();
             }
@@ -440,29 +867,82 @@ impl Probe {
         }
 
         let device = match &self.wheel {
-            Some(wheel) => format!("{} ({:04X}:{:04X})", wheel.info().name, wheel.info().vid, wheel.info().pid),
+            Some(wheel) => format!(
+                "{} ({:04X}:{:04X})",
+                wheel.info().name,
+                wheel.info().vid,
+                wheel.info().pid
+            ),
             None => "no wheel".into(),
         };
-        let mut text = format!("{device}\ntick {}  {:.0}/s  focused={focused}\nforce {force:+.2}  (F10 left, F11 right)", self.ticks, self.rate);
-        text += &format!("\ninput mode: {}  (switch in the telemetry window)", mode.name());
-        if let Some(values) = injected {
-            text += &format!("\ninject: stick {:+.3}  throttle {:.2}  brake {:.2}", values.steer, values.throttle, values.brake);
+        // Only what we watch; the wheel, pedals and car values are in the export telemetry
+        // window, and the raw axes and buttons in the log.
+        let mut text = format!("{device}  {:.0} ticks/s  focused {focused}", self.rate);
+        text += &format!(
+            "\nffb: gate {}  out {force:+.2}  clipped {}  (F10/F11 test push, F8 kill)",
+            ffb_out.gate.name(),
+            self.ffb.clipped_ticks
+        );
+        // Device effects: strength sent, or "-" if the wheel didn't create that effect.
+        let device = |kind, value: f32| match &self.wheel {
+            Some(wheel) if wheel.has_condition(kind) => format!("{value:.2}"),
+            _ => "-".into(),
+        };
+        text += &format!(
+            "\neffects: spring {}  damper {}  friction {}  soft lock {:+.2}  impact {:+.2}  thump {:.2}{}  speed {:.1} m/s",
+            device(Condition::Spring, ffb_out.spring),
+            device(Condition::Damper, ffb_out.damper),
+            device(Condition::Friction, ffb_out.friction),
+            ffb_out.soft_lock,
+            ffb_out.impact,
+            ffb_out.thump,
+            if ffb_out.in_air { "  IN AIR" } else { "" },
+            vehicle_input::speed()
+        );
+        text += &format!(
+            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  wheelspin {:.2} (slip {:.2})  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s  chassis {}",
+            ffb_out.aligning,
+            ffb_out.grip_use,
+            ffb_out.grip_limit,
+            ffb_out.oversteer,
+            ffb_out.wheelspin,
+            ffb_out.wheel_slip,
+            match &self.wheel {
+                Some(wheel) if wheel.has_vibration() => format!("{:.2}", ffb_out.vibration),
+                _ => "-".into(),
+            },
+            ffb_out.vibration_hz,
+            if ffb_out.rear_slip.is_nan() { "-".into() } else { format!("{:+.1} deg", ffb_out.rear_slip) },
+            ffb_out.yaw_rate,
+            match (ffb_out.engine, wheel_phys::chassis().and_then(|ch| ch.axles)) {
+                (true, Some((front, rear))) => format!("engine (axles {front:.2}/{rear:.2} m)"),
+                (true, None) => "engine (axles default)".into(),
+                (false, _) => "estimated".into(),
+            }
+        );
+        let path = match mode {
+            InputMode::Off => String::new(),
+            InputMode::XInput => format!(": {}", xinput::status()),
+            InputMode::Direct => format!(": {}", vehicle_input::status()),
+        };
+        text += &format!(
+            "\ninput {}{path}  |  handbrake {}",
+            mode.name(),
+            if self.keys.handbrake() { "ON" } else { "off" }
+        );
+        text += &format!("\ngearbox {}", self.gearbox.status);
+        if vehicle_input::driving() {
+            text += &format!("\n{}", wheel_phys::status(max_wheel_turn()));
         }
-        text += &format!("\n{}\n{}", xinput::status(), vehicle_input::status());
         if let Some(state) = &input {
-            text += &format!(
-                "\nsteer {:+.3}  gear {}  dpad {}\naxes [{}]\nbuttons [{}]",
-                state.axes[0] as f32 / AXIS_MAX as f32,
-                state.gear(),
-                state.dpad(),
-                axes_text(state),
-                buttons_text(state)
-            );
             if report {
-                info!(env, "tick {} ({:.0}/s) focused={focused} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, state.gear(), state.dpad(), axes_text(state), buttons_text(state));
+                info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));
             }
         } else if report {
-            info!(env, "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate);
+            info!(
+                env,
+                "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate
+            );
         }
         if let Some(message) = &self.last_error {
             text += &format!("\nlast error: {message}");
@@ -482,4 +962,26 @@ unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
     release();
     info!(Dryverpunk::env(), "Running state exited; force released");
     StateHandlerResult::Finished
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prerelease_parts() {
+        assert_eq!((prerelease_type(""), prerelease_number("")), (0, 0));
+        assert_eq!(
+            (prerelease_type("alpha.0"), prerelease_number("alpha.0")),
+            (1, 0)
+        );
+        assert_eq!(
+            (prerelease_type("beta.2"), prerelease_number("beta.2")),
+            (2, 2)
+        );
+        assert_eq!(
+            (prerelease_type("rc.11"), prerelease_number("rc.11")),
+            (3, 11)
+        );
+    }
 }
