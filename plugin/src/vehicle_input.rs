@@ -83,6 +83,29 @@ pub struct Motion {
     pub forward: [f32; 2],
     /// `IsInAir()`.
     pub in_air: bool,
+    /// The highest `IsSkidding(threshold)` threshold exceeded, from [`SLIP_THRESHOLDS`]
+    /// (0 if none): the game's own wheel slip, mostly driven-wheel spin (task 5).
+    pub wheel_slip: f32,
+}
+
+/// `IsSkidding` thresholds searched each tick, ascending (the telemetry sweep's upper part).
+const SLIP_THRESHOLDS: [f32; 8] = [0.2, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
+
+/// The highest threshold in [`SLIP_THRESHOLDS`] the car exceeds (binary search: the answer
+/// is monotonic in the threshold), 0 if none.
+fn wheel_slip(vehicle: &Ref<VehicleObject>) -> f32 {
+    let skidding = |threshold: f32| call!(vehicle, "IsSkidding" (threshold) -> bool).unwrap_or(false);
+    // First index whose threshold is not exceeded.
+    let (mut lo, mut hi) = (0, SLIP_THRESHOLDS.len());
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if skidding(SLIP_THRESHOLDS[mid]) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 { 0.0 } else { SLIP_THRESHOLDS[lo - 1] }
 }
 
 static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
@@ -153,6 +176,7 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
             world_velocity: [velocity.x, velocity.y, velocity.z],
             forward: [fx, fy],
             in_air: call!(vehicle, "IsInAir" () -> bool).unwrap_or(false),
+            wheel_slip: wheel_slip(&vehicle),
         })
     })();
     let instance: &IScriptable = unsafe { vehicle.instance() }?;

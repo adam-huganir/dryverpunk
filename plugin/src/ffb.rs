@@ -36,6 +36,10 @@
 //! [`IMPACT_GAIN`]. Any hit, and landing after a jump, also gives a short low thump on the
 //! vibration effect. In the air the aligning torque goes to zero and the spring drops.
 //!
+//! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
+//! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
+//! same signal reads 0 under hard braking (task 08.7 result).
+//!
 //! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
 //! - centering: the device spring, fading in with speed (sims cut spring force when parked
 //!   because it oscillates);
@@ -119,6 +123,14 @@ const REAR_VIB_HZ: f32 = 15.0;
 const MECH_TRAIL: f32 = 0.1;
 /// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
+/// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
+/// throttle reads 0.2-0.5, launches 0.75-1.0, real spin up to 5), the least throttle, and
+/// the vibration's strength and frequency.
+const SPIN_START: f32 = 1.5;
+const SPIN_FULL: f32 = 5.0;
+const SPIN_THROTTLE: f32 = 0.3;
+const SPIN_VIB: f32 = 0.2;
+const SPIN_HZ: f32 = 25.0;
 /// Impacts: world-velocity change in one tick (m/s) that counts as a hit (normal driving
 /// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
 const IMPACT_DV_MIN: f32 = 1.0;
@@ -230,6 +242,8 @@ pub struct Conditions {
     pub lock: Option<f32>,
     /// The car's motion this tick, for aligning torque.
     pub motion: Option<Motion>,
+    /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
+    pub throttle: f32,
     /// The front road-wheel angle the game is commanded to, rad, right positive; `None`
     /// turns aligning torque off (unknown car lock, or not in direct mode).
     pub road_wheel: Option<f32>,
@@ -261,6 +275,9 @@ pub struct Output {
     pub thump: f32,
     /// The car is in the air.
     pub in_air: bool,
+    /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
+    pub wheel_slip: f32,
+    pub wheelspin: f32,
     /// Smoothed yaw rate, deg/s, right positive.
     pub yaw_rate: f32,
     pub force: f32,
@@ -426,10 +443,16 @@ impl Ffb {
         // Slip vibration: whichever is stronger, the front buzz or the rear rumble.
         let front = FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
         let rear = REAR_VIB * oversteer.abs();
-        let (mut vibration, mut vibration_hz) = if rear >= front { (rear, REAR_VIB_HZ) } else { (front, FRONT_VIB_HZ) };
-        if self.thump > vibration {
-            (vibration, vibration_hz) = (self.thump, THUMP_HZ);
-        }
+        let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
+        let wheelspin = if c.throttle > SPIN_THROTTLE && !in_air {
+            ((wheel_slip - SPIN_START) / (SPIN_FULL - SPIN_START)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        // One vibration at a time: the strongest of the slip cues and the impact thump.
+        let (vibration, vibration_hz) = [(front, FRONT_VIB_HZ), (rear, REAR_VIB_HZ), (SPIN_VIB * wheelspin, SPIN_HZ), (self.thump, THUMP_HZ)]
+            .into_iter()
+            .fold((0.0, FRONT_VIB_HZ), |best, cue| if cue.0 > best.0 { cue } else { best });
         let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
         let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
         let yaw_rate = self.yaw_rate.to_degrees();
@@ -452,6 +475,8 @@ impl Ffb {
                 impact: 0.0,
                 thump: self.thump,
                 in_air,
+                wheel_slip,
+                wheelspin,
                 yaw_rate,
                 force: 0.0,
                 gate,
@@ -496,6 +521,8 @@ impl Ffb {
             impact,
             thump: self.thump,
             in_air,
+            wheel_slip,
+            wheelspin,
             yaw_rate,
             force,
             gate,

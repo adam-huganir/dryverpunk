@@ -390,6 +390,8 @@ function Telemetry.update(dt)
     put("ffb impact", ffb(18))
     put("ffb thump", ffb(19))
     put("ffb in air", ffb(20))
+    put("ffb wheel slip", ffb(21))
+    put("ffb wheelspin", ffb(22))
 
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then

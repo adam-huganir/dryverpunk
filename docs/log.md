@@ -2,6 +2,10 @@
 
 ## 2026-11-25
 
+- **Result** Wheelspin, first run (`telemetry-20261125-214332.csv`, asphalt): triggered and felt when flooring it while rolling backward (slip 5.0); standing launches in first read only 0.5–1.0, below the 1.5 start. To try off asphalt. Lock-up paused until a wider search of vehicle attributes and methods.
+
+- **Update** Wheelspin (task 08.7): the game's wheel slip (`IsSkidding`, binary-searched over 0.2–5.0 in the plugin) from 1.5 to 5.0 with throttle over 0.3 gives a 25 Hz vibration up to 0.2; the vibration plays the strongest of front buzz, rear rumble, wheelspin and impact thump. Lock-up not built: across 8 drives `IsSkidding` read 0 in 89% of hard-braking samples (1.3–2.7 g deceleration), so the game doesn't show brake lock. Not yet checked in game.
+
 - **Result** Impacts pass (task 08.6): hits felt right and the small landing was noticed (user).
 
 - **Result** Impacts, two runs (`telemetry-20261125-213128.csv`, `-213231.csv`): hits fired on collisions with thumps 0.10–0.40 and jolts up to ±0.30, every sideways jolt toward the side the collision force came from; head-on hits mostly thumped. The only jump was small (0.21 s, 1.6 m/s down): wheel light in the air, landing thump 0.11.

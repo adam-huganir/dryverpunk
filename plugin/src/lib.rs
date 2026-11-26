@@ -245,8 +245,8 @@ fn max_wheel_turn() -> Option<f32> {
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
-/// impact jolt, thump, in air (0/1). Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 21] = [const { AtomicU32::new(0) }; 21];
+/// impact jolt, thump, in air (0/1), wheel slip, wheelspin. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 23] = [const { AtomicU32::new(0) }; 23];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -271,6 +271,8 @@ fn set_ffb_values(out: &ffb::Output) {
         out.impact,
         out.thump,
         out.in_air as i32 as f32,
+        out.wheel_slip,
+        out.wheelspin,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -280,7 +282,7 @@ fn set_ffb_values(out: &ffb::Output) {
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
-/// 18 impact, 19 thump, 20 in air.
+/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| FFB_VALUES.get(i)).map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
@@ -511,6 +513,7 @@ impl Probe {
             // The wall sits where direct mode reaches the car's full lock.
             lock: (mode == InputMode::Direct).then_some(DIRECT_STEER_RANGE),
             motion: vehicle_input::motion(),
+            throttle: input.as_ref().map_or(0.0, |state| self.injected(state).throttle),
             // Direct mode sends direct_steer(wheel) as TurnX, which the game applies as that
             // fraction of the car's full lock (steering pass-through, task 4).
             road_wheel: match (mode, &input, max_wheel_turn()) {
@@ -600,11 +603,13 @@ impl Probe {
             vehicle_input::speed()
         );
         text += &format!(
-            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s",
+            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  wheelspin {:.2} (slip {:.2})  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s",
             ffb_out.aligning,
             ffb_out.grip_use,
             ffb_out.grip_limit,
             ffb_out.oversteer,
+            ffb_out.wheelspin,
+            ffb_out.wheel_slip,
             match &self.wheel {
                 Some(wheel) if wheel.has_vibration() => format!("{:.2}", ffb_out.vibration),
                 _ => "-".into(),
