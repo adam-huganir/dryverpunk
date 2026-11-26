@@ -2,6 +2,8 @@
 
 ## 2026-11-25
 
+- **Update** The repo is on GitHub (private, `adam-huganir/dryverpunk`) with feature branches. Added GitHub Actions: CI (fmt, clippy, tests and a plugin build on pushes to `main` and on PRs; fmt is advisory for now) and a release workflow that runs only on `v*` tags and publishes the plugin and CET mod as a zip in game-folder layout, plus the PDB. Added the `task check`, `task fmt` and `task test` commands, and pre-commit hooks (hygiene, rustfmt on staged files, clippy). See [Development](development.md#ci-and-releases).
+
 - **Update** Docs review for stale facts: risks, architecture, task index, tools, G923, NativeDB, FFB model and tasks 2–5 now reflect the task 4 outcome. Task 4 marks the CET override results as void (`SetFlat` inside `pcall` never wrote) and drops leftover toggle notes. The throttle and brake axes are confirmed; the clutch is still assumed. Tasks 3–5 set to `status: stable` per the conventions. The export window's `collision` channel now uses `GetCollisionForce()` (the blackboard flag is stuck true), and `damage_state` is dropped.
 
 - **Update** Renamed the project from cyber-dryver to **Dryverpunk**: crates `dryverpunk` and `dryverpunk-plugin` (`dryverpunk_plugin.dll`), the game folders `red4ext/plugins/dryverpunk/` and CET `mods/dryverpunk/`, natives `Dryverpunk_*`, and the CET window and binding names. Earlier log entries keep the old names. CET key bindings must be set again under the new mod.

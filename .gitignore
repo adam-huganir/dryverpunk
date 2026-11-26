@@ -1,3 +1,5 @@
 /target
 .task/
 .idea/
+.claude/worktrees/
+Cyberpunk2077.exe-*.txt
