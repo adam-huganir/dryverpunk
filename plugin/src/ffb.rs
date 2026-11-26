@@ -43,9 +43,9 @@
 //! vibration effect. In the air the aligning torque goes to zero and the spring drops.
 //!
 //! Road texture (docs/tasks/08-ffb/08.5): the front wheels' damper force, from the engine's
-//! wheel data, minus its 0.3 s average is the bumps. Over about 2,000 N a 30 Hz vibration starts
-//! (full at 8,000 N, strength 0.12), faded in with speed; it's the weakest cue, so slip,
-//! wheelspin and impacts replace it. Off in the air (only wheels on the ground count).
+//! wheel data, minus its 0.05 s average is the bumps. Over about 2,000 N a 30 Hz vibration starts
+//! (full at 8,000 N, strength 0.12), faded in with speed; it only plays when no slip cue is
+//! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
 //!
 //! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
 //! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
@@ -144,17 +144,20 @@ const SPIN_FULL: f32 = 5.0;
 const SPIN_THROTTLE: f32 = 0.3;
 const SPIN_VIB: f32 = 0.2;
 const SPIN_HZ: f32 = 25.0;
-/// Road texture (task 08.5): the front wheels' damper force minus its slow average (time
-/// constant `ROAD_TAU`, s) is the bumps. Its size (N) where the buzz starts and is full
+/// Road texture (task 08.5): the front wheels' damper force minus its short average (time
+/// constant `ROAD_TAU`, s; 0.3 let weight transfer under braking through) is the bumps. Its size (N) where the buzz starts and is full
 /// (its mean is about 430 on asphalt and 1,060 on concrete and dirt, p99 on rough ground
 /// 7,000; replayed on a recording, 2,000 to 8,000 left asphalt nearly silent), the
-/// strongest buzz (kept the weakest cue so slip and impacts win) and its frequency, and the
+/// strongest buzz (it only plays when no slip cue is active) and its frequency, and the
 /// speed (m/s) over which it fades in (nothing to feel when parked).
-const ROAD_TAU: f32 = 0.3;
+const ROAD_TAU: f32 = 0.05;
 const ROAD_MIN: f32 = 2000.0;
 const ROAD_FULL: f32 = 8000.0;
 const ROAD_VIB: f32 = 0.12;
 const ROAD_HZ: f32 = 30.0;
+/// The strength holds its peaks and decays with this time constant (s), so the 30 Hz tone's
+/// amplitude doesn't change faster than its period.
+const ROAD_HOLD: f32 = 0.1;
 const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
 /// Impacts: world-velocity change in one tick (m/s) that counts as a hit (normal driving
 /// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
@@ -304,7 +307,8 @@ pub struct Output {
     /// an impact thump when that's stronger.
     pub vibration: f32,
     pub vibration_hz: f32,
-    /// Road texture cue strength, 0..1 of its own full scale (before the fade).
+    /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
+    /// before the gate's fade.
     pub road: f32,
     /// Impact jolt part of `force` (after the fade), and the thump strength.
     pub impact: f32,
@@ -346,6 +350,9 @@ pub struct Ffb {
     air_time: f32,
     /// Road texture: slow average of each front wheel's damper force (None until seen).
     road_average: Option<[f32; 2]>,
+    /// Wheels whose average was seeded since touching the ground, and the held strength.
+    road_seeded: [bool; 2],
+    road_level: f32,
     pub clipped_ticks: u64,
     pub ticks: u64,
 }
@@ -366,6 +373,8 @@ impl Ffb {
             thump: 0.0,
             air_time: 0.0,
             road_average: None,
+            road_seeded: [false; 2],
+            road_level: 0.0,
             clipped_ticks: 0,
             ticks: 0,
         }
@@ -442,29 +451,39 @@ impl Ffb {
         self.last_velocity = Some([vx, vy, vz]);
     }
 
-    /// Road texture, 0..1: how far the front wheels' damper force is from its slow average,
-    /// over the wheels on the ground. Tracked whether or not the gate is open.
+    /// Road texture, 0..1: how far the front wheels' damper force is from its short average,
+    /// over the wheels on the ground, with peaks held for `ROAD_HOLD`. A wheel's average is
+    /// reseeded on touchdown, so landing or a wheel dropping off a curb isn't read as a bump
+    /// (the force jumps from about 0 to the static load; the landing thump covers that).
+    /// Tracked whether or not the gate is open.
     fn update_road(&mut self, chassis: Option<crate::wheel_phys::Chassis>, dt: f32) -> f32 {
-        let Some(ch) = chassis else {
+        let force = chassis.map(|ch| [ch.damper_force[0], ch.damper_force[1]]);
+        let (Some(ch), Some(force)) = (chassis, force.filter(|f| f.iter().all(|x| x.is_finite())))
+        else {
             self.road_average = None;
+            self.road_seeded = [false; 2];
+            self.road_level = 0.0;
             return 0.0;
         };
-        let force = [ch.damper_force[0], ch.damper_force[1]];
-        if !force.iter().all(|f| f.is_finite()) {
-            self.road_average = None;
-            return 0.0;
-        }
         let average = self.road_average.get_or_insert(force);
         let alpha = dt / (ROAD_TAU + dt);
         let mut bump = 0.0_f32;
         for w in 0..2 {
+            if !ch.contact[w] {
+                self.road_seeded[w] = false;
+                continue;
+            }
+            if !self.road_seeded[w] {
+                average[w] = force[w];
+                self.road_seeded[w] = true;
+            }
             let fast = force[w] - average[w];
             average[w] += fast * alpha;
-            if ch.contact[w] {
-                bump = bump.max(fast.abs());
-            }
+            bump = bump.max(fast.abs());
         }
-        ((bump - ROAD_MIN) / (ROAD_FULL - ROAD_MIN)).clamp(0.0, 1.0)
+        let raw = ((bump - ROAD_MIN) / (ROAD_FULL - ROAD_MIN)).clamp(0.0, 1.0);
+        self.road_level = raw.max(self.road_level * (-dt / ROAD_HOLD).exp());
+        self.road_level
     }
 
     /// Gate and shape `requested` (full scale ±1, right positive) into the force to send.
@@ -546,13 +565,21 @@ impl Ffb {
             0.0
         };
         // One vibration at a time: the strongest of the slip cues, the impact thump and the
-        // road texture (the weakest).
+        // road texture (which only plays when no slip cue is active).
         let (vibration, vibration_hz) = [
             (front, FRONT_VIB_HZ),
             (rear, REAR_VIB_HZ),
             (SPIN_VIB * wheelspin, SPIN_HZ),
             (self.thump, THUMP_HZ),
-            (ROAD_VIB * road, ROAD_HZ),
+            // Only when no slip cue is active, so it can't hide their onsets.
+            (
+                if front > 0.0 || rear > 0.0 || wheelspin > 0.0 {
+                    0.0
+                } else {
+                    ROAD_VIB * road
+                },
+                ROAD_HZ,
+            ),
         ]
         .into_iter()
         .fold(
@@ -691,6 +718,32 @@ mod tests {
             last = ffb.update_road(Some(chassis([30_000.0, 20_000.0], true)), 0.016);
         }
         assert!(last < 0.01, "{last}");
+    }
+
+    #[test]
+    fn road_texture_ignores_touchdown() {
+        let mut ffb = Ffb::new();
+        for _ in 0..50 {
+            ffb.update_road(Some(chassis([0.0; 2], false)), 0.016);
+        }
+        // Back on the ground at the static load: no bump.
+        assert_eq!(
+            ffb.update_road(Some(chassis([15_000.0; 2], true)), 0.016),
+            0.0
+        );
+        assert_eq!(
+            ffb.update_road(Some(chassis([15_000.0; 2], true)), 0.016),
+            0.0
+        );
+    }
+
+    #[test]
+    fn road_texture_holds_its_peak_briefly() {
+        let mut ffb = Ffb::new();
+        ffb.update_road(Some(chassis([10_000.0; 2], true)), 0.016);
+        let peak = ffb.update_road(Some(chassis([20_000.0; 2], true)), 0.016);
+        let next = ffb.update_road(Some(chassis([20_000.0; 2], true)), 0.016);
+        assert!(peak > 0.9 && next > 0.5 && next < peak, "{peak} {next}");
     }
 
     #[test]
