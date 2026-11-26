@@ -1,0 +1,29 @@
+# Install once per clone: `pre-commit install`. Run by hand: `pre-commit run` (staged) or `--all-files`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      # Formats the staged Rust files. rustfmt also formats the modules a file declares, so
+      # touching lib.rs can reformat its modules too; stage those and commit again.
+      - id: rustfmt
+        name: rustfmt
+        entry: rustfmt --edition 2024
+        language: system
+        types: [rust]
+
+      - id: clippy
+        name: clippy
+        entry: cargo clippy --workspace --all-targets --locked -- -D warnings
+        language: system
+        types_or: [rust, toml]
+        pass_filenames: false
