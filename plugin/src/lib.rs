@@ -16,6 +16,7 @@
 
 mod ffb;
 mod vehicle_input;
+mod wheel_keys;
 mod xinput;
 
 use std::sync::Mutex;
@@ -301,6 +302,8 @@ struct Probe {
     f7_down: bool,
     f8_down: bool,
     ffb: ffb::Ffb,
+    /// The handbrake button as the game's handbrake key.
+    keys: wheel_keys::WheelKeys,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
 }
@@ -314,7 +317,10 @@ static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
 fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
-    // Dropping the wheel stops and unloads every effect.
+    // Let go of any key we hold, then drop the wheel (which stops and unloads every effect).
+    if let Some(probe) = probe.as_mut() {
+        probe.keys.release();
+    }
     *probe = None;
     xinput::deactivate();
     vehicle_input::deactivate();
@@ -410,6 +416,7 @@ impl Probe {
             f7_down: false,
             f8_down: false,
             ffb: ffb::Ffb::new(),
+            keys: wheel_keys::WheelKeys::default(),
             pedal_seen: [false; 3],
         }
     }
@@ -547,6 +554,9 @@ impl Probe {
             set_pedals([f32::NAN; 3]);
         }
 
+        // The handbrake button, as the game's key, while focused and driving.
+        self.keys.update(input.as_ref(), focused && vehicle_input::driving());
+
         // Feed the game through the selected path while the wheel is readable.
         let injected = input.as_ref().map(|state| self.injected(state));
         match (injected, mode) {
@@ -623,7 +633,7 @@ impl Probe {
             InputMode::XInput => format!(": {}", xinput::status()),
             InputMode::Direct => format!(": {}", vehicle_input::status()),
         };
-        text += &format!("\ninput {}{path}", mode.name());
+        text += &format!("\ninput {}{path}  |  handbrake {}", mode.name(), if self.keys.handbrake() { "ON" } else { "off" });
         if let Some(state) = &input {
             if report {
                 info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));
