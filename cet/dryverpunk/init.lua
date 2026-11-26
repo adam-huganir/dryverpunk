@@ -75,7 +75,6 @@ registerForEvent("onDraw", function()
     if statusVisible then
         if ImGui.Begin("Dryverpunk", ImGuiWindowFlags.AlwaysAutoResize) then
             ImGui.Text(statusText)
-            ImGui.Text(StartupTweaks.summary)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
             ImGui.Separator()
             Telemetry.drawControls()

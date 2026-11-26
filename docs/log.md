@@ -2,6 +2,18 @@
 
 ## 2026-11-25
 
+- **Result** Aligning torque with more damping at speed (`telemetry-20261125-205118.csv`): releases at 23–28 m/s now decay in 1.2–2 s (two or three swings) instead of oscillating indefinitely. Near center, the 4% minimum force turns ±0.01 aligning noise into ±0.04–0.05 output steps.
+
+- **Update** Shorter status: the Dryverpunk window no longer shows the startup-tweaks summary (still printed to the CET console), and the `ffb:` line no longer lists the separate paused, menu, photo mode and time readouts; the gate state names the reason.
+
+- **Result** Aligning torque version 2, run (`telemetry-20261125-203556.csv`): torque follows cornering and is zero going straight, but the wheel oscillated at 1.4 Hz at 28–33 m/s: lateral acceleration lags the wheel by about 100 ms, so the torque acts as a late spring. Damper now rises at speed (+0.2 over 15–35 m/s) and the aligning gain drops 0.5 → 0.35. Not yet checked in game.
+
+- **Result** Aligning torque, first run (`telemetry-20261125-202713.csv`): the slip estimate was mostly the commanded angle (9–14° commanded vs 0.4–3° implied by yaw above 8 m/s), so the brush torque curve put its whole peak within about ±7° of wheel at center and the wheel oscillated at 1.7 Hz indefinitely after a release at speed. Version 2: torque = measured lateral acceleration ($`v_x r`$, full at 1 g) × brush pneumatic trail at the slip angle ($`\alpha_{sl}`$ widened to 40°) plus 25% mechanical; zero going straight. Not yet checked in game.
+
+- **Update** Built aligning torque (task 08.1): front slip angle from the car's velocity, heading-derived yaw rate and the road-wheel angle (TurnX times the car's `maxWheelTurnDeg`, pushed by CET with `Dryverpunk_SetMaxWheelTurn`), through the brush curve $`x(1-x)^3`$ with $`\alpha_{sl}`$ = 10° plus a 25% mechanical-trail share, gain 0.5, faded in over 2–6 m/s, direct mode only. Goes through the output shaping and safety gate; the centering spring stays on. Overlay `aligning:` line, `ffb slip angle/aligning/yaw rate` CSV columns. Not yet checked in game.
+
+- **Result** Base effects, third run (`telemetry-20261125-201805.csv`), hands-off releases at 14–21 m/s: the wheel returns to center in 0.3–0.5 s with one overshoot of about 15–25% and no sustained oscillation; it comes to rest 7–8° off center, where friction outweighs the spring.
+
 - **Result** Base effects, second run (`telemetry-20261125-201356.csv`): with the speed fix the wheel recenters while driving, and the spring, damper and friction follow the speed schedule. The soft-lock wall was held at the G923's physical stop against full output. Oscillation when let go at speed still to judge.
 
 - **Result** Base effects, first run (`telemetry-20261125-200837.csv`): parked weight, the soft-lock wall and the gate behaved and all effects pushed the right way, but there was no centering while driving. The plugin's speed was always 0: `GetCurrentSpeed` is a script method registered as `GetCurrentSpeed;`, so the short-name call failed. Fixed. The wall reaches full output but can still be pushed through, likely the G923's motor limit.

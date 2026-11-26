@@ -13,6 +13,14 @@
 //! forces above [`EPSILON`] past the G923's weak zone near zero ([`MIN_FORCE`]), limit the
 //! slew rate, then apply the master gain and the fade.
 //!
+//! Aligning torque (docs/tasks/08-ffb/08.1, brush model): torque = lateral force x trail. The
+//! lateral force comes from the car's measured lateral acceleration (v_x * yaw rate), the
+//! trail from the brush model's pneumatic trail at the estimated front slip angle, plus a
+//! constant mechanical-trail share. Added as a requested force (so it gets the shaping
+//! above). A first version used the brush torque curve on the slip angle alone; since the
+//! game turns far less than the commanded wheel angle, that put all the torque within a few
+//! degrees of center and oscillated (task 08.1 result).
+//!
 //! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
 //! - centering: the device spring, fading in with speed (sims cut spring force when parked
 //!   because it oscillates);
@@ -25,7 +33,10 @@
 //!
 //! Exploratory: constants, not config yet (Phase 1 TOML).
 
+use std::f32::consts::PI;
 use std::time::{Duration, Instant};
+
+use crate::vehicle_input::Motion;
 
 /// No player-vehicle input update for this long closes the gate.
 const WATCHDOG: Duration = Duration::from_millis(100);
@@ -56,6 +67,49 @@ const FRICTION: (f32, f32) = (0.35, 0.05);
 const FRICTION_SPEEDS: (f32, f32) = (0.0, 5.0);
 const DAMPER: (f32, f32) = (0.25, 0.12);
 const DAMPER_SPEEDS: (f32, f32) = (0.0, 10.0);
+/// Extra damping added at high speed. The aligning torque follows the car's lateral
+/// acceleration, which lags the wheel by about 100 ms, so it acts as a late spring that
+/// feeds a 1.4 Hz wheel oscillation at 30+ m/s (task 08.1 result); damping on the wheel
+/// itself has no lag and cancels that.
+const DAMPER_HIGH_SPEED: (f32, f32) = (0.0, 0.2);
+const DAMPER_HIGH_SPEEDS: (f32, f32) = (15.0, 35.0);
+
+/// Aligning torque. Slip angle at which the whole front contact patch slides (brush model
+/// `alpha_sl`), so the pneumatic trail is gone. Large because our slip estimate is mostly the
+/// commanded angle (the game turns 0.4-3 deg for a commanded 9-14 deg at speed), so normal
+/// corners read 8-14 deg and slides 20-50 deg.
+const ALPHA_SLIDE_DEG: f32 = 40.0;
+/// Lateral acceleration (m/s^2) for full aligning torque (1 g).
+const LAT_ACCEL_FULL: f32 = 9.81;
+/// Center of mass to front axle, m (a guess for every car; the game's isn't read).
+const FRONT_AXLE: f32 = 1.4;
+/// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
+const MECH_TRAIL: f32 = 0.25;
+/// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
+const ALIGN_GAIN: f32 = 0.35;
+/// Forward speeds (m/s) over which it fades in: slip angles are meaningless near a stop.
+const ALIGN_SPEEDS: (f32, f32) = (2.0, 6.0);
+/// Yaw-rate smoothing time constant, s (the heading difference per tick is noisy).
+const YAW_TAU: f32 = 0.05;
+
+/// Brush-model pneumatic trail at slip angle `alpha` (rad), as a fraction of its value at
+/// zero slip: (1-x)^3 / (1 - x + x^2/3), zero once the patch slides (x >= 1).
+fn trail(alpha: f32) -> f32 {
+    let x = (alpha.tan().abs() / ALPHA_SLIDE_DEG.to_radians().tan()).min(1.0);
+    (1.0 - x).powi(3) / (1.0 - x + x * x / 3.0)
+}
+
+/// Steering torque for lateral acceleration `lat_accel` (m/s^2, right positive) and front
+/// slip angle `alpha` (rad): lateral force (clamped at 1 g) times trail, mechanical share
+/// constant. Pushes the wheel against the turn (positive = right), ±1 at 1 g.
+pub fn aligning_torque(lat_accel: f32, alpha: f32) -> f32 {
+    let force = (lat_accel / LAT_ACCEL_FULL).clamp(-1.0, 1.0);
+    -force * ((1.0 - MECH_TRAIL) * trail(alpha) + MECH_TRAIL)
+}
+
+fn wrap_angle(a: f32) -> f32 {
+    (a + PI).rem_euclid(2.0 * PI) - PI
+}
 
 /// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
 fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
@@ -116,12 +170,24 @@ pub struct Conditions {
     pub speed: f32,
     /// Soft-lock wall position (±, same scale as `position`), or `None` for no wall.
     pub lock: Option<f32>,
+    /// The car's motion this tick, for aligning torque.
+    pub motion: Option<Motion>,
+    /// The front road-wheel angle the game is commanded to, rad, right positive; `None`
+    /// turns aligning torque off (unknown car lock, or not in direct mode).
+    pub road_wheel: Option<f32>,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
+    /// Total requested force: the test push plus aligning torque.
     pub requested: f32,
+    /// Front slip angle estimate, degrees (NaN when not computed).
+    pub slip_angle: f32,
+    /// Aligning torque part of `requested`.
+    pub aligning: f32,
+    /// Smoothed yaw rate, deg/s, right positive.
+    pub yaw_rate: f32,
     pub force: f32,
     pub gate: Gate,
     pub fade: f32,
@@ -141,6 +207,8 @@ pub struct Ffb {
     last_update_seen: Option<Instant>,
     opened_at: Option<Instant>,
     shaped: f32,
+    last_heading: Option<f32>,
+    yaw_rate: f32,
     pub clipped_ticks: u64,
     pub ticks: u64,
 }
@@ -154,6 +222,8 @@ impl Ffb {
             last_update_seen: None,
             opened_at: None,
             shaped: 0.0,
+            last_heading: None,
+            yaw_rate: 0.0,
             clipped_ticks: 0,
             ticks: 0,
         }
@@ -194,12 +264,57 @@ impl Ffb {
         self.last_tick = now;
         self.ticks += 1;
 
+        // Yaw rate from the heading change, smoothed; tracked whether or not the gate is open.
+        match c.motion {
+            Some(m) => {
+                if let Some(last) = self.last_heading
+                    && dt > 0.0
+                {
+                    let raw = -wrap_angle(m.heading - last) / dt;
+                    self.yaw_rate += (raw - self.yaw_rate) * (dt / (YAW_TAU + dt));
+                }
+                self.last_heading = Some(m.heading);
+            }
+            None => {
+                self.last_heading = None;
+                self.yaw_rate = 0.0;
+            }
+        }
+        // Front slip angle: where the front tires point minus where the front axle goes.
+        let slip_angle = match (c.motion, c.road_wheel) {
+            (Some(m), Some(delta)) if m.v_x > 0.5 => Some(delta - (m.v_y + FRONT_AXLE * self.yaw_rate).atan2(m.v_x)),
+            _ => None,
+        };
+        // Lateral acceleration, steady-state part (v_x * yaw rate): smooth, and zero going straight.
+        let aligning = match (slip_angle, c.motion) {
+            (Some(alpha), Some(m)) => {
+                ALIGN_GAIN * aligning_torque(m.v_x * self.yaw_rate, alpha) * by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS)
+            }
+            _ => 0.0,
+        };
+        let requested = requested + aligning;
+        let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
+        let yaw_rate = self.yaw_rate.to_degrees();
+
         let gate = self.gate(c, now);
         if gate != Gate::Open {
             // Closed: zero at once (no slew down), and restart the fade-in.
             self.opened_at = None;
             self.shaped = 0.0;
-            return Output { requested, force: 0.0, gate, fade: 0.0, clipped: false, soft_lock: 0.0, spring: 0.0, damper: 0.0, friction: 0.0 };
+            return Output {
+                requested,
+                slip_angle,
+                aligning,
+                yaw_rate,
+                force: 0.0,
+                gate,
+                fade: 0.0,
+                clipped: false,
+                soft_lock: 0.0,
+                spring: 0.0,
+                damper: 0.0,
+                friction: 0.0,
+            };
         }
         let opened = *self.opened_at.get_or_insert(now);
         let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
@@ -221,13 +336,16 @@ impl Ffb {
         let force = (self.shaped * GAIN * fade + lock).clamp(-1.0, 1.0);
         Output {
             requested,
+            slip_angle,
+            aligning,
+            yaw_rate,
             force,
             gate,
             fade,
             clipped,
             soft_lock: lock,
             spring: by_speed(c.speed, SPRING, SPRING_SPEEDS) * fade,
-            damper: by_speed(c.speed, DAMPER, DAMPER_SPEEDS) * fade,
+            damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS) + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)) * fade,
             friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
         }
     }

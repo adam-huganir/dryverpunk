@@ -60,6 +60,7 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
             GlobalExport(global!(c"Dryverpunk_SetInputMode", set_input_mode)),
             GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
+            GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
         ]
     }
 
@@ -226,9 +227,25 @@ fn pedal(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| PEDALS.get(i)).map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
+/// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
+/// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
+/// road-wheel angle for aligning torque.
+static MAX_WHEEL_TURN: AtomicU32 = AtomicU32::new(0x7FC0_0000); // f32 NaN
+
+/// `Dryverpunk_SetMaxWheelTurn(degrees: Float)`, called by the CET mod while driving.
+fn set_max_wheel_turn(degrees: f32) {
+    MAX_WHEEL_TURN.store(degrees.to_bits(), Ordering::Relaxed);
+}
+
+fn max_wheel_turn() -> Option<f32> {
+    let degrees = f32::from_bits(MAX_WHEEL_TURN.load(Ordering::Relaxed));
+    (degrees.is_finite() && degrees > 0.0).then_some(degrees)
+}
+
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
-/// clipped (0/1), soft lock, spring, damper, friction. Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 9] = [const { AtomicU32::new(0) }; 9];
+/// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
+/// (deg/s). Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 12] = [const { AtomicU32::new(0) }; 12];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -241,6 +258,9 @@ fn set_ffb_values(out: &ffb::Output) {
         out.spring,
         out.damper,
         out.friction,
+        out.slip_angle,
+        out.aligning,
+        out.yaw_rate,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -248,18 +268,9 @@ fn set_ffb_values(out: &ffb::Output) {
 }
 
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
-/// 5 soft lock, 6 spring, 7 damper, 8 friction.
+/// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| FFB_VALUES.get(i)).map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
-}
-
-/// A yes/no game query for the overlay: `?` when it couldn't be asked.
-fn flag(value: Option<bool>) -> &'static str {
-    match value {
-        Some(true) => "yes",
-        Some(false) => "no",
-        None => "?",
-    }
 }
 
 /// Plugin state, touched from the game's state callbacks.
@@ -487,6 +498,15 @@ impl Probe {
             speed: vehicle_input::speed(),
             // The wall sits where direct mode reaches the car's full lock.
             lock: (mode == InputMode::Direct).then_some(DIRECT_STEER_RANGE),
+            motion: vehicle_input::motion(),
+            // Direct mode sends direct_steer(wheel) as TurnX, which the game applies as that
+            // fraction of the car's full lock (steering pass-through, task 4).
+            road_wheel: match (mode, &input, max_wheel_turn()) {
+                (InputMode::Direct, Some(state), Some(max)) => {
+                    Some(direct_steer(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32) * max.to_radians())
+                }
+                _ => None,
+            },
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -546,13 +566,9 @@ impl Probe {
         // window, and the raw axes and buttons in the log.
         let mut text = format!("{device}  {:.0} ticks/s  focused {focused}", self.rate);
         text += &format!(
-            "\nffb: gate {}  out {force:+.2}  clipped {}  paused {}  menu {}  photo mode {}  time {}  (F10/F11 test push, F8 kill)",
+            "\nffb: gate {}  out {force:+.2}  clipped {}  (F10/F11 test push, F8 kill)",
             ffb_out.gate.name(),
-            self.ffb.clipped_ticks,
-            flag(paused),
-            flag(menu),
-            flag(photo_mode),
-            dilation.map_or("?".into(), |d| format!("{d:.2}"))
+            self.ffb.clipped_ticks
         );
         // Device effects: strength sent, or "-" if the wheel didn't create that effect.
         let device = |kind, value: f32| match &self.wheel {
@@ -560,13 +576,19 @@ impl Probe {
             _ => "-".into(),
         };
         text += &format!(
-            "
-effects: spring {}  damper {}  friction {}  soft lock {:+.2}  speed {:.1} m/s",
+            "\neffects: spring {}  damper {}  friction {}  soft lock {:+.2}  speed {:.1} m/s",
             device(Condition::Spring, ffb_out.spring),
             device(Condition::Damper, ffb_out.damper),
             device(Condition::Friction, ffb_out.friction),
             ffb_out.soft_lock,
             vehicle_input::speed()
+        );
+        text += &format!(
+            "\naligning: {:+.2}  slip angle {}  yaw rate {:+.0} deg/s  car lock {}",
+            ffb_out.aligning,
+            if ffb_out.slip_angle.is_nan() { "-".into() } else { format!("{:+.1} deg", ffb_out.slip_angle) },
+            ffb_out.yaw_rate,
+            max_wheel_turn().map_or("?".into(), |d| format!("{d:.0} deg"))
         );
         let path = match mode {
             InputMode::Off => String::new(),

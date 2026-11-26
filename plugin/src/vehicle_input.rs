@@ -17,11 +17,12 @@
 //! - the detour reads only atomics.
 
 use std::ffi::c_void;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use red4ext_rs::log::{error, info};
 use red4ext_rs::types::{CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef};
-use red4ext_rs::{RttiSystem, ScriptClass, SdkEnv, addr_hashes, call, class_kind, hooks};
+use red4ext_rs::{NativeRepr, RttiSystem, ScriptClass, SdkEnv, addr_hashes, call, class_kind, hooks};
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
@@ -51,6 +52,33 @@ unsafe impl ScriptClass for VehicleObject {
     type Kind = class_kind::Scripted;
     const NAME: &'static str = "vehicleBaseObject";
 }
+
+/// The engine's `Vector4` (world space, z up).
+#[derive(Clone, Copy, Default, Debug)]
+#[repr(C)]
+struct Vector4 {
+    x: f32,
+    y: f32,
+    z: f32,
+    w: f32,
+}
+
+unsafe impl NativeRepr for Vector4 {
+    const NAME: &'static str = "Vector4";
+}
+
+/// The player car's motion in its own frame, for the FFB (aligning torque).
+#[derive(Clone, Copy, Debug)]
+pub struct Motion {
+    /// Forward speed, m/s.
+    pub v_x: f32,
+    /// Lateral speed, m/s, right positive.
+    pub v_y: f32,
+    /// Heading, radians, counter-clockwise from world +x (a right turn lowers it).
+    pub heading: f32,
+}
+
+static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -88,9 +116,9 @@ pub fn install(env: &SdkEnv) {
     }
 }
 
-/// The vehicle the player is driving, as the object pointer the detour receives, and its
-/// speed. Call from the game thread.
-fn player_vehicle() -> Option<(usize, f32)> {
+/// The vehicle the player is driving, as the object pointer the detour receives, its
+/// speed and its motion. Call from the game thread.
+fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
     let player: Ref<GameObject> = call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
     if player.is_null() {
         return None;
@@ -102,15 +130,37 @@ fn player_vehicle() -> Option<(usize, f32)> {
     }
     // A script method: its RTTI name carries the signature suffix (NativeDB "GetCurrentSpeed;").
     let speed = call!(vehicle, "GetCurrentSpeed;" () -> f32).unwrap_or(0.0);
+    let motion = (|| {
+        let velocity = call!(vehicle, "GetLinearVelocity" () -> Vector4).ok()?;
+        let forward = call!(vehicle, "GetWorldForward" () -> Vector4).ok()?;
+        // Right of forward, flat (as in telemetry.lua).
+        let length = forward.x.hypot(forward.y);
+        if length < 1e-3 {
+            return None;
+        }
+        let (fx, fy) = (forward.x / length, forward.y / length);
+        Some(Motion {
+            v_x: velocity.x * fx + velocity.y * fy,
+            v_y: velocity.x * fy - velocity.y * fx,
+            heading: fy.atan2(fx),
+        })
+    })();
     let instance: &IScriptable = unsafe { vehicle.instance() }?;
-    Some((instance as *const IScriptable as usize, speed))
+    Some((instance as *const IScriptable as usize, speed, motion))
 }
 
 /// Refresh which vehicle the player drives. Call every tick from the game thread.
 pub fn track_player_vehicle() {
-    let (vehicle, speed) = player_vehicle().unwrap_or((0, 0.0));
+    let (vehicle, speed, motion) = player_vehicle().unwrap_or((0, 0.0, None));
     PLAYER_VEHICLE.store(vehicle, Ordering::Release);
     store(&SPEED, speed);
+    *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = motion;
+}
+
+/// The player car's motion (`None` when not driving or unreadable), as of the last
+/// `track_player_vehicle`.
+pub fn motion() -> Option<Motion> {
+    *MOTION.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The player car's forward speed in m/s (0 when not driving), as of the last

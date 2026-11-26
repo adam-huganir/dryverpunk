@@ -19,7 +19,7 @@ local WHEELBASE = 2.8
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
-local PLOTS = { "wheel steer", "road wheel est", "ffb out", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
+local PLOTS = { "wheel steer", "road wheel est", "ffb out", "ffb aligning", "ffb slip angle", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
 
 local atan2 = math.atan2 or math.atan
 
@@ -295,6 +295,11 @@ function Telemetry.update(dt)
     -- Steering values are set at CET onInit (startup_tweaks.lua).
     -- The CSV keeps numbers only, so the car is identified by its full lock.
     put("max wheel turn deg", state.maxWheelTurnDeg, "deg")
+    -- The plugin needs the car's full lock to turn the wheel into a road-wheel angle
+    -- (aligning torque, task 08.1).
+    if type(state.maxWheelTurnDeg) == "number" then
+        try(function() return Game.Dryverpunk_SetMaxWheelTurn(state.maxWheelTurnDeg) end)
+    end
     put("input mode", try(function() return Game.Dryverpunk_InputMode() end))
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))
@@ -373,6 +378,9 @@ function Telemetry.update(dt)
     put("ffb spring", ffb(6))
     put("ffb damper", ffb(7))
     put("ffb friction", ffb(8))
+    put("ffb slip angle", ffb(9), "deg")
+    put("ffb aligning", ffb(10))
+    put("ffb yaw rate", ffb(11), "deg/s")
 
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then
