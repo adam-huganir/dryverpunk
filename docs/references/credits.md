@@ -20,6 +20,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | Project | License | Used for | Where |
 | --- | --- | --- | --- |
 | [red4ext-rs](https://github.com/jac3km4/red4ext-rs) (jac3km4) | MIT | Plugin shell: lifecycle, state listeners, logging, global exports, `hooks!` / `attach_hook`, `addr_hashes::resolve` | `plugin/` (git dependency, tag `v0.11.2`) |
+| [red4ext-rs-bindings](https://github.com/jac3km4/red4ext-rs-bindings) (jac3km4) | MIT | Generated RTTI types; used for the `GameObject` and `VehicleObject` handle types | `plugin/` (git dependency, pinned to commit `2150067`, the patch 2.5 update) |
 | [RED4ext.SDK](https://github.com/wopss/RED4ext.SDK) (WopsS) | MIT | C++ SDK that red4ext-rs builds and binds | Via red4ext-rs (submodule) |
 | [windows-rs](https://github.com/microsoft/windows-rs) (Microsoft) | MIT or Apache-2.0 (dual; the repo reports Apache-2.0) | DirectInput8, Win32 windows and keyboard, module lookup | `src/wheel.rs`, `plugin/src/*.rs`, `examples/ffb_probe.rs` |
 | Other crates | Various | Transitive dependencies | Generate the full list with `cargo tree` / `cargo about` before release |

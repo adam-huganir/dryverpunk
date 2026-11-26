@@ -12,5 +12,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 dryverpunk-core = { package = "dryverpunk", path = ".." }
-red4ext-rs = { git = "https://github.com/jac3km4/red4ext-rs", rev = "v0.11.2" }
+# `tag`, not `rev`: red4ext-rs-bindings depends on it by tag, and Cargo only unifies the two
+# when the git reference is spelled the same way.
+red4ext-rs = { git = "https://github.com/jac3km4/red4ext-rs", tag = "v0.11.2" }
+# Generated RTTI types (game 2.5, red4ext-rs v0.11.2): the "feat: patch 2.5" update, which has
+# no tag yet. Bump together with red4ext-rs on a game patch.
+red4ext-rs-bindings = { git = "https://github.com/jac3km4/red4ext-rs-bindings", rev = "21500679a89326abfc3fe8ad27b5ef5bc407e2f8" }
 windows = { workspace = true }

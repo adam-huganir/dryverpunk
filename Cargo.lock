@@ -122,6 +122,7 @@ version = "0.1.0"
 dependencies = [
  "dryverpunk",
  "red4ext-rs",
+ "red4ext-rs-bindings",
  "windows",
 ]
 
@@ -218,7 +219,7 @@ dependencies = [
 [[package]]
 name = "red4ext-rs"
 version = "0.11.2"
-source = "git+https://github.com/jac3km4/red4ext-rs?rev=v0.11.2#1ea91e760c0626245449f21e184e9f860b943c48"
+source = "git+https://github.com/jac3km4/red4ext-rs?tag=v0.11.2#1ea91e760c0626245449f21e184e9f860b943c48"
 dependencies = [
  "bindgen",
  "cmake",
@@ -228,6 +229,14 @@ dependencies = [
  "sealed",
  "thiserror",
  "widestring",
+]
+
+[[package]]
+name = "red4ext-rs-bindings"
+version = "0.7.0"
+source = "git+https://github.com/jac3km4/red4ext-rs-bindings?rev=21500679a89326abfc3fe8ad27b5ef5bc407e2f8#21500679a89326abfc3fe8ad27b5ef5bc407e2f8"
+dependencies = [
+ "red4ext-rs",
 ]
 
 [[package]]

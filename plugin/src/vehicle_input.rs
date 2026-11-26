@@ -29,9 +29,24 @@ use red4ext_rs::log::{error, info};
 use red4ext_rs::types::{
     CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef,
 };
-use red4ext_rs::{
-    addr_hashes, call, class_kind, hooks, NativeRepr, RttiSystem, ScriptClass, SdkEnv,
-};
+use red4ext_rs::{addr_hashes, call, hooks, NativeRepr, RttiSystem, SdkEnv};
+use red4ext_rs_bindings::{GameObject, VehicleObject};
+
+/// The engine's `Vector4` (world space, z up), for script call results. Ours, not
+/// red4ext-rs-bindings': `call!` needs `Default` on return types, which the generated one
+/// doesn't derive (and can't be added to a foreign type).
+#[derive(Clone, Copy, Default, Debug)]
+#[repr(C, align(16))]
+struct Vector4 {
+    x: f32,
+    y: f32,
+    z: f32,
+    w: f32,
+}
+
+unsafe impl NativeRepr for Vector4 {
+    const NAME: &'static str = "Vector4";
+}
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
@@ -47,33 +62,6 @@ const CENTER_EPSILON: f32 = 0.002;
 
 hooks! {
     static UPDATE_HOOK: fn(vehicle: *mut c_void) -> ();
-}
-
-/// Opaque RTTI class markers, used only to pass and compare handles (fields are never read).
-pub struct GameObject;
-unsafe impl ScriptClass for GameObject {
-    type Kind = class_kind::Scripted;
-    const NAME: &'static str = "gameObject";
-}
-
-pub struct VehicleObject;
-unsafe impl ScriptClass for VehicleObject {
-    type Kind = class_kind::Scripted;
-    const NAME: &'static str = "vehicleBaseObject";
-}
-
-/// The engine's `Vector4` (world space, z up).
-#[derive(Clone, Copy, Default, Debug)]
-#[repr(C)]
-struct Vector4 {
-    x: f32,
-    y: f32,
-    z: f32,
-    w: f32,
-}
-
-unsafe impl NativeRepr for Vector4 {
-    const NAME: &'static str = "Vector4";
 }
 
 /// The player car's motion in its own frame, for the FFB (aligning torque).
@@ -195,7 +183,7 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
             wheel_slip: wheel_slip(&vehicle),
         })
     })();
-    let instance: &IScriptable = unsafe { vehicle.instance() }?;
+    let instance: &IScriptable = unsafe { vehicle.instance() }?.as_ref();
     Some((instance as *const IScriptable as usize, speed, motion))
 }
 
