@@ -14,12 +14,20 @@
 //! slew rate, then apply the master gain and the fade.
 //!
 //! Aligning torque (docs/tasks/08-ffb/08.1, brush model): torque = lateral force x trail. The
-//! lateral force comes from the car's measured lateral acceleration (v_x * yaw rate), the
-//! trail from the brush model's pneumatic trail at the estimated front slip angle, plus a
-//! constant mechanical-trail share. Added as a requested force (so it gets the shaping
-//! above). A first version used the brush torque curve on the slip angle alone; since the
-//! game turns far less than the commanded wheel angle, that put all the torque within a few
-//! degrees of center and oscillated (task 08.1 result).
+//! lateral force comes from the car's measured lateral acceleration (v_x * yaw rate). The
+//! trail is the brush model's pneumatic trail at the grip in use: lateral acceleration over
+//! a fixed grip limit, so the wheel goes light as the car nears the limit (understeer),
+//! plus a small constant mechanical-trail share. A requested force (so it gets the shaping
+//! above).
+//!
+//! Slip vibration (docs/tasks/08-ffb/08.7): the device's sine effect, a fine buzz as the car
+//! nears its grip limit and a coarser rumble when the rear slides. A steady oversteer pull
+//! was tried first; at the limit it pushed the same way the aligning torque let go, so the
+//! two cancelled and neither was felt (task 08.1 result).
+//!
+//! Earlier versions took the trail from a front slip angle estimated from the commanded
+//! road-wheel angle; the game turns far less than commanded, so that estimate followed the
+//! wheel angle, not grip (task 08.1 result). The slip angle is still computed for the CSV.
 //!
 //! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
 //! - centering: the device spring, fading in with speed (sims cut spring force when parked
@@ -63,6 +71,10 @@ const SOFT_LOCK_FORCE: f32 = 1.0;
 /// (m/s) over which they blend. First guesses, to tune by feel.
 const SPRING: (f32, f32) = (0.0, 0.35);
 const SPRING_SPEEDS: (f32, f32) = (1.0, 8.0);
+/// Spring taken away at speed, handing the weight over to aligning torque (which changes
+/// with grip): 0.35 at 10 m/s down to 0.15 at 20 m/s.
+const SPRING_HANDOVER: (f32, f32) = (0.0, 0.2);
+const SPRING_HANDOVER_SPEEDS: (f32, f32) = (10.0, 20.0);
 const FRICTION: (f32, f32) = (0.35, 0.05);
 const FRICTION_SPEEDS: (f32, f32) = (0.0, 5.0);
 const DAMPER: (f32, f32) = (0.25, 0.12);
@@ -74,37 +86,59 @@ const DAMPER_SPEEDS: (f32, f32) = (0.0, 10.0);
 const DAMPER_HIGH_SPEED: (f32, f32) = (0.0, 0.2);
 const DAMPER_HIGH_SPEEDS: (f32, f32) = (15.0, 35.0);
 
-/// Aligning torque. Slip angle at which the whole front contact patch slides (brush model
-/// `alpha_sl`), so the pneumatic trail is gone. Large because our slip estimate is mostly the
-/// commanded angle (the game turns 0.4-3 deg for a commanded 9-14 deg at speed), so normal
-/// corners read 8-14 deg and slides 20-50 deg.
-const ALPHA_SLIDE_DEG: f32 = 40.0;
 /// Lateral acceleration (m/s^2) for full aligning torque (1 g).
 const LAT_ACCEL_FULL: f32 = 9.81;
-/// Center of mass to front axle, m (a guess for every car; the game's isn't read).
+/// Center of mass to front and rear axle, m (a guess for every car; the game's isn't read).
 const FRONT_AXLE: f32 = 1.4;
+const REAR_AXLE: f32 = 1.4;
+/// Grip limit, lateral acceleration in m/s^2: the 95th percentile of v_x * yaw rate in
+/// three recorded drives with the rear gripping (rear slip under 2 deg). Learning it per car
+/// from the max didn't work: both v_x * yaw rate and the velocity-derived lateral
+/// acceleration spike to 2-4 g in slaloms, slides and bumps. Per car later (Phase 1 config).
+const GRIP_LIMIT: f32 = 1.2 * LAT_ACCEL_FULL;
+/// Rear slide: rear slip angle where it starts and reaches full (normal corners stay under
+/// 2-3 deg, slides reach 8-40 deg).
+const OVERSTEER_START_DEG: f32 = 4.0;
+const OVERSTEER_FULL_DEG: f32 = 15.0;
+/// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
+/// frequency; the rear rumble's strength and frequency.
+const FRONT_VIB_START: f32 = 0.85;
+const FRONT_VIB: f32 = 0.15;
+const FRONT_VIB_HZ: f32 = 40.0;
+const REAR_VIB: f32 = 0.25;
+const REAR_VIB_HZ: f32 = 15.0;
 /// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
-const MECH_TRAIL: f32 = 0.25;
+/// Small, so the drop at the grip limit is large (0.25 hid it).
+const MECH_TRAIL: f32 = 0.1;
 /// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
-const ALIGN_GAIN: f32 = 0.35;
+const ALIGN_GAIN: f32 = 0.5;
 /// Forward speeds (m/s) over which it fades in: slip angles are meaningless near a stop.
 const ALIGN_SPEEDS: (f32, f32) = (2.0, 6.0);
 /// Yaw-rate smoothing time constant, s (the heading difference per tick is noisy).
 const YAW_TAU: f32 = 0.05;
 
-/// Brush-model pneumatic trail at slip angle `alpha` (rad), as a fraction of its value at
-/// zero slip: (1-x)^3 / (1 - x + x^2/3), zero once the patch slides (x >= 1).
-fn trail(alpha: f32) -> f32 {
-    let x = (alpha.tan().abs() / ALPHA_SLIDE_DEG.to_radians().tan()).min(1.0);
+/// Brush-model pneumatic trail, as a fraction of its zero-slip value, when the tire makes
+/// `grip_use` (0..1) of its peak force. Inverts F/F_max = 3x - 3x^2 + x^3 = 1 - (1-x)^3 to
+/// x = 1 - (1 - grip_use)^(1/3), then trail = (1-x)^3 / (1 - x + x^2/3).
+fn trail(grip_use: f32) -> f32 {
+    let x = 1.0 - (1.0 - grip_use.clamp(0.0, 1.0)).cbrt();
     (1.0 - x).powi(3) / (1.0 - x + x * x / 3.0)
 }
 
-/// Steering torque for lateral acceleration `lat_accel` (m/s^2, right positive) and front
-/// slip angle `alpha` (rad): lateral force (clamped at 1 g) times trail, mechanical share
+/// Steering torque for lateral acceleration `lat_accel` (m/s^2, right positive) with the car
+/// using `grip_use` of its grip: lateral force (clamped at 1 g) times trail, mechanical share
 /// constant. Pushes the wheel against the turn (positive = right), ±1 at 1 g.
-pub fn aligning_torque(lat_accel: f32, alpha: f32) -> f32 {
+pub fn aligning_torque(lat_accel: f32, grip_use: f32) -> f32 {
     let force = (lat_accel / LAT_ACCEL_FULL).clamp(-1.0, 1.0);
-    -force * ((1.0 - MECH_TRAIL) * trail(alpha) + MECH_TRAIL)
+    -force * ((1.0 - MECH_TRAIL) * trail(grip_use) + MECH_TRAIL)
+}
+
+/// How much the rear is sliding, from rear slip angle `rear_slip` (rad, positive when the rear
+/// axle moves right): 0..1, signed the way the rear slides (the counter-steer direction).
+pub fn rear_slide(rear_slip: f32) -> f32 {
+    let deg = rear_slip.abs().to_degrees();
+    let amount = ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
+    rear_slip.signum() * amount
 }
 
 fn wrap_angle(a: f32) -> f32 {
@@ -186,6 +220,17 @@ pub struct Output {
     pub slip_angle: f32,
     /// Aligning torque part of `requested`.
     pub aligning: f32,
+    /// Grip in use: lateral acceleration over the learned grip limit, 0..1.
+    pub grip_use: f32,
+    /// Grip limit used, g.
+    pub grip_limit: f32,
+    /// Rear slip angle, degrees (NaN when not computed).
+    pub rear_slip: f32,
+    /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
+    pub oversteer: f32,
+    /// Slip vibration strength (0..1, zero while the gate is closed) and frequency, Hz.
+    pub vibration: f32,
+    pub vibration_hz: f32,
     /// Smoothed yaw rate, deg/s, right positive.
     pub yaw_rate: f32,
     pub force: f32,
@@ -285,14 +330,24 @@ impl Ffb {
             (Some(m), Some(delta)) if m.v_x > 0.5 => Some(delta - (m.v_y + FRONT_AXLE * self.yaw_rate).atan2(m.v_x)),
             _ => None,
         };
-        // Lateral acceleration, steady-state part (v_x * yaw rate): smooth, and zero going straight.
-        let aligning = match (slip_angle, c.motion) {
-            (Some(alpha), Some(m)) => {
-                ALIGN_GAIN * aligning_torque(m.v_x * self.yaw_rate, alpha) * by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS)
-            }
-            _ => 0.0,
-        };
+        // Forward only: lateral acceleration (steady-state part, v_x * yaw rate: smooth, and zero
+        // going straight), the grip in use, and the rear axle's slip angle.
+        let (mut aligning, mut oversteer, mut grip_use, mut rear_slip) = (0.0, 0.0, 0.0, f32::NAN);
+        if let Some(m) = c.motion.filter(|m| m.v_x > 0.5) {
+            let lat_accel = m.v_x * self.yaw_rate;
+            let rear = (m.v_y - REAR_AXLE * self.yaw_rate).atan2(m.v_x);
+            grip_use = (lat_accel.abs() / GRIP_LIMIT).min(1.0);
+            let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
+            aligning = ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in;
+            oversteer = rear_slide(rear) * fade_in;
+            rear_slip = rear.to_degrees();
+        }
         let requested = requested + aligning;
+        // Slip vibration: whichever is stronger, the front buzz or the rear rumble.
+        let front = FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
+        let rear = REAR_VIB * oversteer.abs();
+        let (vibration, vibration_hz) = if rear >= front { (rear, REAR_VIB_HZ) } else { (front, FRONT_VIB_HZ) };
+        let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
         let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
         let yaw_rate = self.yaw_rate.to_degrees();
 
@@ -305,6 +360,12 @@ impl Ffb {
                 requested,
                 slip_angle,
                 aligning,
+                grip_use,
+                grip_limit,
+                rear_slip,
+                oversteer,
+                vibration: 0.0,
+                vibration_hz,
                 yaw_rate,
                 force: 0.0,
                 gate,
@@ -338,13 +399,19 @@ impl Ffb {
             requested,
             slip_angle,
             aligning,
+            grip_use,
+            grip_limit,
+            rear_slip,
+            oversteer,
+            vibration: vibration * fade,
+            vibration_hz,
             yaw_rate,
             force,
             gate,
             fade,
             clipped,
             soft_lock: lock,
-            spring: by_speed(c.speed, SPRING, SPRING_SPEEDS) * fade,
+            spring: (by_speed(c.speed, SPRING, SPRING_SPEEDS) - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS)) * fade,
             damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS) + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)) * fade,
             friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
         }

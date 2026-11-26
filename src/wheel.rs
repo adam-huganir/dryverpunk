@@ -2,7 +2,8 @@
 //!
 //! Opens the wheel by VID/PID, reads its axes and buttons, and owns one constant-force
 //! effect plus the device's own spring, damper and friction condition effects (docs/tasks/
-//! 08-ffb/08.2 and 08.3), which run in the wheel's firmware at its own rate. The same code runs in a standalone probe now and inside the game later; the
+//! 08-ffb/08.2 and 08.3) and a sine vibration (08.7, slip), which run in the wheel's
+//! firmware at its own rate. The same code runs in a standalone probe now and inside the game later; the
 //! only difference is the window handle passed to [`Wheel::open`].
 
 use std::ffi::c_void;
@@ -146,6 +147,8 @@ pub struct Wheel {
     /// Spring, damper, friction (in [`Condition::ALL`] order); `None` if the device refused
     /// to create one. With the coefficient last sent, to skip unchanged updates.
     conditions: [Option<(IDirectInputEffect, i32)>; 3],
+    /// Sine vibration, with the magnitude and period last sent; `None` if not created.
+    vibration: Option<(IDirectInputEffect, (u32, u32))>,
     // Keeps DirectInput alive as long as the device.
     _di: IDirectInput8W,
 }
@@ -242,9 +245,19 @@ fn condition_params(coefficient: i32) -> DICONDITION {
 
 /// Create and start one condition effect on the X axis, at zero strength.
 fn create_condition(device: &IDirectInputDevice8W, kind: Condition) -> Result<IDirectInputEffect> {
+    let mut condition = condition_params(0);
+    create_effect(device, &kind.guid(), &mut condition)
+}
+
+/// A sine on the X axis with `magnitude` (0..`DI_FFNOMINALMAX`) and `period` (microseconds).
+fn periodic_params(magnitude: u32, period: u32) -> DIPERIODIC {
+    DIPERIODIC { dwMagnitude: magnitude, lOffset: 0, dwPhase: 0, dwPeriod: period }
+}
+
+/// Create and start an infinite effect on the X axis with type-specific parameters `T`.
+fn create_effect<T>(device: &IDirectInputDevice8W, guid: &GUID, type_params: &mut T) -> Result<IDirectInputEffect> {
     let mut axes = [0u32];
     let mut directions = [0i32];
-    let mut condition = condition_params(0);
     let mut params = DIEFFECT {
         dwSize: size_of::<DIEFFECT>() as u32,
         dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
@@ -257,13 +270,13 @@ fn create_condition(device: &IDirectInputDevice8W, kind: Condition) -> Result<ID
         rgdwAxes: axes.as_mut_ptr(),
         rglDirection: directions.as_mut_ptr(),
         lpEnvelope: null_mut(),
-        cbTypeSpecificParams: size_of::<DICONDITION>() as u32,
-        lpvTypeSpecificParams: &mut condition as *mut _ as *mut c_void,
+        cbTypeSpecificParams: size_of::<T>() as u32,
+        lpvTypeSpecificParams: type_params as *mut T as *mut c_void,
         dwStartDelay: 0,
     };
     let mut effect = None;
     unsafe {
-        device.CreateEffect(&kind.guid(), &mut params, &mut effect, None)?;
+        device.CreateEffect(guid, &mut params, &mut effect, None)?;
         let effect = effect.expect("CreateEffect succeeded without an effect");
         effect.Start(1, 0)?;
         Ok(effect)
@@ -303,12 +316,14 @@ impl Wheel {
             device.Acquire()?;
         }
 
-        let mut wheel = Wheel { info, device, effect: None, conditions: [None, None, None], _di: di };
+        let mut wheel = Wheel { info, device, effect: None, conditions: [None, None, None], vibration: None, _di: di };
         wheel.effect = Some(wheel.create_constant_force()?);
         // Optional: the wheel still works for constant force without them.
         for (slot, kind) in wheel.conditions.iter_mut().zip(Condition::ALL) {
             *slot = create_condition(&wheel.device, kind).ok().map(|effect| (effect, 0));
         }
+        let mut sine = periodic_params(0, 50_000);
+        wheel.vibration = create_effect(&wheel.device, &GUID_Sine, &mut sine).ok().map(|effect| (effect, (0, 50_000)));
         Ok(wheel)
     }
 
@@ -370,6 +385,33 @@ impl Wheel {
         Ok(())
     }
 
+    /// Whether the device created the vibration effect.
+    pub fn has_vibration(&self) -> bool {
+        self.vibration.is_some()
+    }
+
+    /// Set the sine vibration: `magnitude` 0..1 of the device maximum (clamped) at
+    /// `frequency` Hz. Only sent to the device when it changes.
+    pub fn set_vibration(&mut self, magnitude: f32, frequency: f32) -> Result<()> {
+        let Some((effect, last)) = &mut self.vibration else { return Ok(()) };
+        let magnitude = (magnitude.clamp(0.0, 1.0) * DI_FFNOMINALMAX as f32) as u32;
+        let period = (1_000_000.0 / frequency.clamp(1.0, 500.0)) as u32;
+        // Unchanged, or both zero (the period doesn't matter then).
+        if (magnitude, period) == *last || (magnitude == 0 && last.0 == 0) {
+            return Ok(());
+        }
+        let mut sine = periodic_params(magnitude, period);
+        let mut params = DIEFFECT {
+            dwSize: size_of::<DIEFFECT>() as u32,
+            cbTypeSpecificParams: size_of::<DIPERIODIC>() as u32,
+            lpvTypeSpecificParams: &mut sine as *mut _ as *mut c_void,
+            ..Default::default()
+        };
+        unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS)? };
+        *last = (magnitude, period);
+        Ok(())
+    }
+
     /// Read the current state, re-acquiring once if the device was lost.
     pub fn poll(&mut self) -> Result<State> {
         let mut raw = RawState { axes: [0; 6], sliders: [0; 2], pov: [0; 4], buttons: [0; 128] };
@@ -408,7 +450,8 @@ impl Drop for Wheel {
     fn drop(&mut self) {
         unsafe {
             let conditions = self.conditions.iter_mut().filter_map(|c| c.take().map(|(effect, _)| effect));
-            for effect in self.effect.take().into_iter().chain(conditions) {
+            let vibration = self.vibration.take().map(|(effect, _)| effect);
+            for effect in self.effect.take().into_iter().chain(conditions).chain(vibration) {
                 let _ = effect.Stop();
                 let _ = effect.Unload();
             }

@@ -244,8 +244,9 @@ fn max_wheel_turn() -> Option<f32> {
 
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
-/// (deg/s). Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 12] = [const { AtomicU32::new(0) }; 12];
+/// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz.
+/// Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 18] = [const { AtomicU32::new(0) }; 18];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -261,6 +262,12 @@ fn set_ffb_values(out: &ffb::Output) {
         out.slip_angle,
         out.aligning,
         out.yaw_rate,
+        out.grip_use,
+        out.grip_limit,
+        out.rear_slip,
+        out.oversteer,
+        out.vibration,
+        out.vibration_hz,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -268,7 +275,8 @@ fn set_ffb_values(out: &ffb::Output) {
 }
 
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
-/// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate.
+/// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
+/// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| FFB_VALUES.get(i)).map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
@@ -517,7 +525,8 @@ impl Probe {
                 wheel.set_force(force)?;
                 wheel.set_condition(Condition::Spring, ffb_out.spring)?;
                 wheel.set_condition(Condition::Damper, ffb_out.damper)?;
-                wheel.set_condition(Condition::Friction, ffb_out.friction)
+                wheel.set_condition(Condition::Friction, ffb_out.friction)?;
+                wheel.set_vibration(ffb_out.vibration, ffb_out.vibration_hz)
             };
             if let Err(e) = send() {
                 failure = Some(format!("force feedback failed: {e}"));
@@ -584,11 +593,18 @@ impl Probe {
             vehicle_input::speed()
         );
         text += &format!(
-            "\naligning: {:+.2}  slip angle {}  yaw rate {:+.0} deg/s  car lock {}",
+            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s",
             ffb_out.aligning,
-            if ffb_out.slip_angle.is_nan() { "-".into() } else { format!("{:+.1} deg", ffb_out.slip_angle) },
-            ffb_out.yaw_rate,
-            max_wheel_turn().map_or("?".into(), |d| format!("{d:.0} deg"))
+            ffb_out.grip_use,
+            ffb_out.grip_limit,
+            ffb_out.oversteer,
+            match &self.wheel {
+                Some(wheel) if wheel.has_vibration() => format!("{:.2}", ffb_out.vibration),
+                _ => "-".into(),
+            },
+            ffb_out.vibration_hz,
+            if ffb_out.rear_slip.is_nan() { "-".into() } else { format!("{:+.1} deg", ffb_out.rear_slip) },
+            ffb_out.yaw_rate
         );
         let path = match mode {
             InputMode::Off => String::new(),

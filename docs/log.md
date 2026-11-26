@@ -2,6 +2,16 @@
 
 ## 2026-11-25
 
+- **Result** Aligning torque passes (task 08.1): the lightening at the grip limit and the 40 Hz buzz / 15 Hz rumble were felt at the right times (user). Strengths and frequencies kept for now, to tune later. Task 08.7 partial (slip vibration done; wheelspin and lock-up not built).
+
+- **Result** Slip vibration and the bigger understeer drop, first run (`telemetry-20261125-211506.csv`): median aligning torque falls from 0.20 at 0.6–0.85 grip use to 0.05 at the limit; the 40 Hz buzz and 15 Hz rumble both played (24% of moving samples), each at the expected moments.
+
+- **Update** Slip vibration and a bigger understeer drop (tasks 08.1, 08.7): the G923's sine effect gives a fine 40 Hz buzz (up to 0.15) as grip use goes 0.85 → 1.0 and a 15 Hz rumble (up to 0.25) as rear slip goes 4° → 15°, stronger one only; the steady oversteer pull is removed from the force; mechanical trail share 0.25 → 0.1. Not yet checked in game.
+
+- **Result** Aligning torque version 3, first run (`telemetry-20261125-210319.csv`): understeer and oversteer cues both fire (18 episodes each) but always together, since the car reaches the limit by sliding the rear; the aligning torque's drop and the oversteer pull's rise are in the same direction and cancel, so the force through the limit stays about like a normal corner. Not felt (user).
+
+- **Update** Aligning torque version 3 (tasks 08.1, 08.2, 08.7): trail from the grip in use ($`\lvert v_x r \rvert`$ over a fixed 1.2 g limit, through the inverted brush force curve), so the wheel lightens near the limit whatever the wheel angle; an oversteer cue from rear slip (4–15°, up to 0.3 toward counter-steer); the centering spring falls from 0.35 to 0.15 over 10–20 m/s and the aligning gain goes back to 0.5. Learning the grip limit per car was tried on the recordings and dropped (lateral acceleration spikes to 2–4 g). Not yet checked in game.
+
 - **Result** Aligning torque with more damping at speed (`telemetry-20261125-205118.csv`): releases at 23–28 m/s now decay in 1.2–2 s (two or three swings) instead of oscillating indefinitely. Near center, the 4% minimum force turns ±0.01 aligning noise into ±0.04–0.05 output steps.
 
 - **Update** Shorter status: the Dryverpunk window no longer shows the startup-tweaks summary (still printed to the CET console), and the `ffb:` line no longer lists the separate paused, menu, photo mode and time readouts; the gate state names the reason.
