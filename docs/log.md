@@ -2,6 +2,12 @@
 
 ## 2026-11-25
 
+- **Result** Base effects, second run (`telemetry-20261125-201356.csv`): with the speed fix the wheel recenters while driving, and the spring, damper and friction follow the speed schedule. The soft-lock wall was held at the G923's physical stop against full output. Oscillation when let go at speed still to judge.
+
+- **Result** Base effects, first run (`telemetry-20261125-200837.csv`): parked weight, the soft-lock wall and the gate behaved and all effects pushed the right way, but there was no centering while driving. The plugin's speed was always 0: `GetCurrentSpeed` is a script method registered as `GetCurrentSpeed;`, so the short-name call failed. Fixed. The wall reaches full output but can still be pushed through, likely the G923's motor limit.
+
+- **Update** Built centering, damping, friction and soft lock (tasks 08.2–08.4). The G923's own spring, damper and friction condition effects (`src/wheel.rs`), with strengths set each tick from the car's speed (`GetCurrentSpeed`, new in `vehicle_input.rs`): spring 0 parked rising to 0.35 by 8 m/s, friction 0.35 parked to 0.05, damper 0.25 to 0.12. Soft lock in the constant force past ±270° in direct mode, full force 10° past the edge, added after the gain. All behind the safety gate. Overlay `effects:` line and `ffb spring/damper/friction/soft lock` CSV columns. Not yet checked in game.
+
 - **Update** Brush-model formulas for aligning torque (task 08.1), from the Lund report TFRT-7606 and arXiv 2006.16319 (the user's text extracts): one normalized slip $`x = \tan\alpha / \tan\alpha_{sl}`$, $`F_y \propto 3x - 3x^2 + x^3`$, $`M_z \propto x(1-x)^3`$ (our simplification, cross-checked against both papers), so the torque peaks at $`x = 1/4`$ with 58% of peak grip and is zero at the grip peak. Proposed to replace model v1's sine curve, one parameter $`\alpha_{sl}`$ per car.
 
 - **Result** FFB safety gate passes (task 08.10, fourth check): the radial menu and the scanner close it while they slow time; a scanner that doesn't slow time leaves it open, as wanted. Every case on the checklist works except the untested passenger seat.

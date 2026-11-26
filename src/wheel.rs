@@ -1,7 +1,8 @@
 //! DirectInput8 device layer for the Logitech G923 (docs/tasks/03-device-ffb-in-game.md).
 //!
 //! Opens the wheel by VID/PID, reads its axes and buttons, and owns one constant-force
-//! effect. The same code runs in a standalone probe now and inside the game later; the
+//! effect plus the device's own spring, damper and friction condition effects (docs/tasks/
+//! 08-ffb/08.2 and 08.3), which run in the wheel's firmware at its own rate. The same code runs in a standalone probe now and inside the game later; the
 //! only difference is the window handle passed to [`Wheel::open`].
 
 use std::ffi::c_void;
@@ -117,10 +118,34 @@ struct RawState {
     buttons: [u8; 128],
 }
 
+/// The device's condition effects (`DICONDITION`), computed by the wheel itself from its
+/// own position (spring), velocity (damper) or motion (friction).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Condition {
+    Spring,
+    Damper,
+    Friction,
+}
+
+impl Condition {
+    pub const ALL: [Condition; 3] = [Condition::Spring, Condition::Damper, Condition::Friction];
+
+    fn guid(self) -> GUID {
+        match self {
+            Condition::Spring => GUID_Spring,
+            Condition::Damper => GUID_Damper,
+            Condition::Friction => GUID_Friction,
+        }
+    }
+}
+
 pub struct Wheel {
     info: DeviceInfo,
     device: IDirectInputDevice8W,
     effect: Option<IDirectInputEffect>,
+    /// Spring, damper, friction (in [`Condition::ALL`] order); `None` if the device refused
+    /// to create one. With the coefficient last sent, to skip unchanged updates.
+    conditions: [Option<(IDirectInputEffect, i32)>; 3],
     // Keeps DirectInput alive as long as the device.
     _di: IDirectInput8W,
 }
@@ -200,6 +225,51 @@ fn set_data_format(device: &IDirectInputDevice8W) -> Result<()> {
     unsafe { device.SetDataFormat(&mut format) }
 }
 
+/// A centered, symmetric condition with no deadband; `coefficient` and saturation in
+/// DirectInput units (0..`DI_FFNOMINALMAX`). Coefficients are the same sign for both
+/// directions, so they resist (spring toward center, damper and friction against motion)
+/// whatever the device's force sign.
+fn condition_params(coefficient: i32) -> DICONDITION {
+    DICONDITION {
+        lOffset: 0,
+        lPositiveCoefficient: coefficient,
+        lNegativeCoefficient: coefficient,
+        dwPositiveSaturation: DI_FFNOMINALMAX,
+        dwNegativeSaturation: DI_FFNOMINALMAX,
+        lDeadBand: 0,
+    }
+}
+
+/// Create and start one condition effect on the X axis, at zero strength.
+fn create_condition(device: &IDirectInputDevice8W, kind: Condition) -> Result<IDirectInputEffect> {
+    let mut axes = [0u32];
+    let mut directions = [0i32];
+    let mut condition = condition_params(0);
+    let mut params = DIEFFECT {
+        dwSize: size_of::<DIEFFECT>() as u32,
+        dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
+        dwDuration: INFINITE,
+        dwSamplePeriod: 0,
+        dwGain: DI_FFNOMINALMAX,
+        dwTriggerButton: DIEB_NOTRIGGER,
+        dwTriggerRepeatInterval: 0,
+        cAxes: 1,
+        rgdwAxes: axes.as_mut_ptr(),
+        rglDirection: directions.as_mut_ptr(),
+        lpEnvelope: null_mut(),
+        cbTypeSpecificParams: size_of::<DICONDITION>() as u32,
+        lpvTypeSpecificParams: &mut condition as *mut _ as *mut c_void,
+        dwStartDelay: 0,
+    };
+    let mut effect = None;
+    unsafe {
+        device.CreateEffect(&kind.guid(), &mut params, &mut effect, None)?;
+        let effect = effect.expect("CreateEffect succeeded without an effect");
+        effect.Start(1, 0)?;
+        Ok(effect)
+    }
+}
+
 fn header<T>(how: u32) -> DIPROPHEADER {
     DIPROPHEADER { dwSize: size_of::<T>() as u32, dwHeaderSize: size_of::<DIPROPHEADER>() as u32, dwObj: 0, dwHow: how }
 }
@@ -233,8 +303,12 @@ impl Wheel {
             device.Acquire()?;
         }
 
-        let mut wheel = Wheel { info, device, effect: None, _di: di };
+        let mut wheel = Wheel { info, device, effect: None, conditions: [None, None, None], _di: di };
         wheel.effect = Some(wheel.create_constant_force()?);
+        // Optional: the wheel still works for constant force without them.
+        for (slot, kind) in wheel.conditions.iter_mut().zip(Condition::ALL) {
+            *slot = create_condition(&wheel.device, kind).ok().map(|effect| (effect, 0));
+        }
         Ok(wheel)
     }
 
@@ -269,6 +343,31 @@ impl Wheel {
             effect.Start(1, 0)?;
             Ok(effect)
         }
+    }
+
+    /// Whether the device created this condition effect.
+    pub fn has_condition(&self, kind: Condition) -> bool {
+        self.conditions[kind as usize].is_some()
+    }
+
+    /// Set a condition effect's strength, 0..1 of the device maximum (clamped), centered,
+    /// symmetric, no deadband. Only sent to the device when it changes.
+    pub fn set_condition(&mut self, kind: Condition, coefficient: f32) -> Result<()> {
+        let Some((effect, last)) = &mut self.conditions[kind as usize] else { return Ok(()) };
+        let value = (coefficient.clamp(0.0, 1.0) * DI_FFNOMINALMAX as f32) as i32;
+        if value == *last {
+            return Ok(());
+        }
+        let mut condition = condition_params(value);
+        let mut params = DIEFFECT {
+            dwSize: size_of::<DIEFFECT>() as u32,
+            cbTypeSpecificParams: size_of::<DICONDITION>() as u32,
+            lpvTypeSpecificParams: &mut condition as *mut _ as *mut c_void,
+            ..Default::default()
+        };
+        unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS)? };
+        *last = value;
+        Ok(())
     }
 
     /// Read the current state, re-acquiring once if the device was lost.
@@ -308,7 +407,8 @@ impl Drop for Wheel {
     /// Stop and release every effect so the wheel never keeps pulling after we're gone.
     fn drop(&mut self) {
         unsafe {
-            if let Some(effect) = self.effect.take() {
+            let conditions = self.conditions.iter_mut().filter_map(|c| c.take().map(|(effect, _)| effect));
+            for effect in self.effect.take().into_iter().chain(conditions) {
                 let _ = effect.Stop();
                 let _ = effect.Unload();
             }

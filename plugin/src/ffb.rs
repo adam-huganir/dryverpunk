@@ -13,6 +13,16 @@
 //! forces above [`EPSILON`] past the G923's weak zone near zero ([`MIN_FORCE`]), limit the
 //! slew rate, then apply the master gain and the fade.
 //!
+//! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
+//! - centering: the device spring, fading in with speed (sims cut spring force when parked
+//!   because it oscillates);
+//! - parking weight: the device friction, strongest at a standstill;
+//! - damping: the device damper, a little stronger at a standstill;
+//! - soft lock: a constant-force wall past the steering range, full force within
+//!   [`SOFT_LOCK_RAMP`], added after the gain (OpenFFBoard's endstop pattern) and not slewed.
+//!
+//! The device effects run in the wheel's firmware; we only set their strength each tick.
+//!
 //! Exploratory: constants, not config yet (Phase 1 TOML).
 
 use std::time::{Duration, Instant};
@@ -30,6 +40,38 @@ const MIN_FORCE: f32 = 0.04;
 const EPSILON: f32 = 0.01;
 /// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
 const SLEW_PER_SECOND: f32 = 9.0;
+
+/// Half the G923's rotation (900° lock to lock), for degrees to wheel position (±1).
+const WHEEL_HALF_DEG: f32 = 450.0;
+/// Degrees past the steering range to reach full wall force (OpenFFBoard: about 10°).
+const SOFT_LOCK_RAMP: f32 = 10.0 / WHEEL_HALF_DEG;
+/// Wall force at the end of the ramp.
+const SOFT_LOCK_FORCE: f32 = 1.0;
+
+/// Device effect strengths (0..1 of the device maximum) parked → moving, and the speeds
+/// (m/s) over which they blend. First guesses, to tune by feel.
+const SPRING: (f32, f32) = (0.0, 0.35);
+const SPRING_SPEEDS: (f32, f32) = (1.0, 8.0);
+const FRICTION: (f32, f32) = (0.35, 0.05);
+const FRICTION_SPEEDS: (f32, f32) = (0.0, 5.0);
+const DAMPER: (f32, f32) = (0.25, 0.12);
+const DAMPER_SPEEDS: (f32, f32) = (0.0, 10.0);
+
+/// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
+fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
+    let t = ((speed.abs() - from) / (to - from)).clamp(0.0, 1.0);
+    parked + (moving - parked) * t
+}
+
+/// Soft-lock force at wheel `position` (±1, right positive) with the wall at ±`lock`:
+/// zero inside, pushing back toward center past it.
+fn soft_lock(position: f32, lock: f32) -> f32 {
+    let past = position.abs() - lock;
+    if past <= 0.0 {
+        return 0.0;
+    }
+    -position.signum() * SOFT_LOCK_FORCE * (past / SOFT_LOCK_RAMP).min(1.0)
+}
 
 /// Why the gate is closed, or [`Gate::Open`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -68,6 +110,12 @@ pub struct Conditions {
     pub paused: bool,
     /// `vehicle_input`'s player-vehicle update counter; the watchdog watches it change.
     pub player_updates: u32,
+    /// Wheel position, ±1 (right positive), if read this tick.
+    pub position: Option<f32>,
+    /// The car's forward speed, m/s.
+    pub speed: f32,
+    /// Soft-lock wall position (±, same scale as `position`), or `None` for no wall.
+    pub lock: Option<f32>,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -78,6 +126,12 @@ pub struct Output {
     pub gate: Gate,
     pub fade: f32,
     pub clipped: bool,
+    /// The soft-lock part of `force` (after the fade).
+    pub soft_lock: f32,
+    /// Device effect strengths, 0..1 (zero while the gate is closed).
+    pub spring: f32,
+    pub damper: f32,
+    pub friction: f32,
 }
 
 pub struct Ffb {
@@ -145,7 +199,7 @@ impl Ffb {
             // Closed: zero at once (no slew down), and restart the fade-in.
             self.opened_at = None;
             self.shaped = 0.0;
-            return Output { requested, force: 0.0, gate, fade: 0.0, clipped: false };
+            return Output { requested, force: 0.0, gate, fade: 0.0, clipped: false, soft_lock: 0.0, spring: 0.0, damper: 0.0, friction: 0.0 };
         }
         let opened = *self.opened_at.get_or_insert(now);
         let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
@@ -159,7 +213,22 @@ impl Ffb {
         let step = SLEW_PER_SECOND * dt.max(0.001);
         self.shaped += (target - self.shaped).clamp(-step, step);
 
-        let force = self.shaped * GAIN * fade;
-        Output { requested, force, gate, fade, clipped }
+        let lock = match (c.position, c.lock) {
+            (Some(position), Some(lock)) => soft_lock(position, lock) * fade,
+            _ => 0.0,
+        };
+        // The wall goes on top of the gained effects, which leave it headroom; one clip at the end.
+        let force = (self.shaped * GAIN * fade + lock).clamp(-1.0, 1.0);
+        Output {
+            requested,
+            force,
+            gate,
+            fade,
+            clipped,
+            soft_lock: lock,
+            spring: by_speed(c.speed, SPRING, SPRING_SPEEDS) * fade,
+            damper: by_speed(c.speed, DAMPER, DAMPER_SPEEDS) * fade,
+            friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
+        }
     }
 }

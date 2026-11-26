@@ -55,6 +55,8 @@ unsafe impl ScriptClass for VehicleObject {
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
+/// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse), f32 bits.
+static SPEED: AtomicU32 = AtomicU32::new(0);
 static STEER: AtomicU32 = AtomicU32::new(0);
 static THROTTLE: AtomicU32 = AtomicU32::new(0);
 static BRAKE: AtomicU32 = AtomicU32::new(0);
@@ -86,9 +88,9 @@ pub fn install(env: &SdkEnv) {
     }
 }
 
-/// The vehicle the player is driving, as the object pointer the detour receives. Call
-/// from the game thread.
-fn player_vehicle() -> Option<usize> {
+/// The vehicle the player is driving, as the object pointer the detour receives, and its
+/// speed. Call from the game thread.
+fn player_vehicle() -> Option<(usize, f32)> {
     let player: Ref<GameObject> = call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
     if player.is_null() {
         return None;
@@ -98,13 +100,23 @@ fn player_vehicle() -> Option<usize> {
     if !call!(vehicle, "IsPlayerDriver" () -> bool).ok()? {
         return None;
     }
+    // A script method: its RTTI name carries the signature suffix (NativeDB "GetCurrentSpeed;").
+    let speed = call!(vehicle, "GetCurrentSpeed;" () -> f32).unwrap_or(0.0);
     let instance: &IScriptable = unsafe { vehicle.instance() }?;
-    Some(instance as *const IScriptable as usize)
+    Some((instance as *const IScriptable as usize, speed))
 }
 
 /// Refresh which vehicle the player drives. Call every tick from the game thread.
 pub fn track_player_vehicle() {
-    PLAYER_VEHICLE.store(player_vehicle().unwrap_or(0), Ordering::Release);
+    let (vehicle, speed) = player_vehicle().unwrap_or((0, 0.0));
+    PLAYER_VEHICLE.store(vehicle, Ordering::Release);
+    store(&SPEED, speed);
+}
+
+/// The player car's forward speed in m/s (0 when not driving), as of the last
+/// `track_player_vehicle`.
+pub fn speed() -> f32 {
+    load(&SPEED)
 }
 
 /// Publish the wheel (-1..1, already scaled to the steering range) and pedals (0..1),

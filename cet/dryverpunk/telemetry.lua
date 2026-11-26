@@ -369,6 +369,10 @@ function Telemetry.update(dt)
     put("ffb gate", ffb(2))
     put("ffb fade", ffb(3))
     put("ffb clipped", ffb(4))
+    put("ffb soft lock", ffb(5))
+    put("ffb spring", ffb(6))
+    put("ffb damper", ffb(7))
+    put("ffb friction", ffb(8))
 
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then

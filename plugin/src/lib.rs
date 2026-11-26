@@ -22,7 +22,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::wheel::{AXIS_MAX, State, Wheel};
+use dryverpunk_core::wheel::{AXIS_MAX, Condition, State, Wheel};
 use red4ext_rs::log::{error, info, warn};
 use red4ext_rs::{
     Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
@@ -227,17 +227,28 @@ fn pedal(index: i32) -> f32 {
 }
 
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
-/// clipped (0/1). Read by the CET telemetry window for the CSV.
-static FFB_VALUES: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+/// clipped (0/1), soft lock, spring, damper, friction. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 9] = [const { AtomicU32::new(0) }; 9];
 
 fn set_ffb_values(out: &ffb::Output) {
-    let values = [out.requested, out.force, out.gate as i32 as f32, out.fade, out.clipped as i32 as f32];
+    let values = [
+        out.requested,
+        out.force,
+        out.gate as i32 as f32,
+        out.fade,
+        out.clipped as i32 as f32,
+        out.soft_lock,
+        out.spring,
+        out.damper,
+        out.friction,
+    ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
     }
 }
 
-/// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped.
+/// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
+/// 5 soft lock, 6 spring, 7 damper, 8 friction.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| FFB_VALUES.get(i)).map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
@@ -452,29 +463,44 @@ impl Probe {
             (false, true) => TEST_FORCE,
             _ => 0.0,
         };
+        // Read the wheel first: the soft lock needs its position this tick.
+        let mut input = None;
+        let mut failure = None;
+        if let Some(wheel) = &mut self.wheel {
+            match wheel.poll() {
+                Ok(state) => input = Some(state),
+                Err(e) => failure = Some(format!("poll failed: {e}")),
+            }
+        }
+
         let (paused, photo_mode, menu) = (vehicle_input::paused(), vehicle_input::photo_mode(), in_menu());
         let dilation = vehicle_input::time_dilation();
         let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
+        let mode = input_mode();
         let conditions = ffb::Conditions {
             wheel: self.wheel.is_some(),
             focused,
             driving: vehicle_input::driving(),
             paused: paused == Some(true) || photo_mode == Some(true) || menu == Some(true) || slowed,
             player_updates: vehicle_input::player_updates(),
+            position: input.as_ref().map(|s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            speed: vehicle_input::speed(),
+            // The wall sits where direct mode reaches the car's full lock.
+            lock: (mode == InputMode::Direct).then_some(DIRECT_STEER_RANGE),
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
         let force = ffb_out.force;
 
-        let mut input = None;
-        let mut failure = None;
         if let Some(wheel) = &mut self.wheel {
-            if let Err(e) = wheel.set_force(force) {
-                failure = Some(format!("set_force failed: {e}"));
-            }
-            match wheel.poll() {
-                Ok(state) => input = Some(state),
-                Err(e) => failure = Some(format!("poll failed: {e}")),
+            let mut send = || -> windows::core::Result<()> {
+                wheel.set_force(force)?;
+                wheel.set_condition(Condition::Spring, ffb_out.spring)?;
+                wheel.set_condition(Condition::Damper, ffb_out.damper)?;
+                wheel.set_condition(Condition::Friction, ffb_out.friction)
+            };
+            if let Err(e) = send() {
+                failure = Some(format!("force feedback failed: {e}"));
             }
         }
         if let Some(message) = failure {
@@ -487,7 +513,6 @@ impl Probe {
 
         // Feed the game through the selected path while the wheel is readable.
         let injected = input.as_ref().map(|state| self.injected(state));
-        let mode = input_mode();
         match (injected, mode) {
             (Some(values), InputMode::XInput) => {
                 xinput::publish(values);
@@ -528,6 +553,20 @@ impl Probe {
             flag(menu),
             flag(photo_mode),
             dilation.map_or("?".into(), |d| format!("{d:.2}"))
+        );
+        // Device effects: strength sent, or "-" if the wheel didn't create that effect.
+        let device = |kind, value: f32| match &self.wheel {
+            Some(wheel) if wheel.has_condition(kind) => format!("{value:.2}"),
+            _ => "-".into(),
+        };
+        text += &format!(
+            "
+effects: spring {}  damper {}  friction {}  soft lock {:+.2}  speed {:.1} m/s",
+            device(Condition::Spring, ffb_out.spring),
+            device(Condition::Damper, ffb_out.damper),
+            device(Condition::Friction, ffb_out.friction),
+            ffb_out.soft_lock,
+            vehicle_input::speed()
         );
         let path = match mode {
             InputMode::Off => String::new(),
