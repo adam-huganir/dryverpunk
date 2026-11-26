@@ -80,6 +80,7 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_MemscanPokeText", memscan_poke_text)),
             GlobalExport(global!(c"Dryverpunk_PhysNames", phys_names)),
             GlobalExport(global!(c"Dryverpunk_Phys", phys_value)),
+            GlobalExport(global!(c"Dryverpunk_PhysSurface", phys_surface)),
         ]
     }
 
@@ -321,6 +322,13 @@ fn phys_names() -> RedString {
 /// `Dryverpunk_Phys(index: Int32) -> Float`: one physics readout value (NaN if unreadable).
 fn phys_value(index: i32) -> f32 {
     usize::try_from(index).map_or(f32::NAN, wheel_phys::value)
+}
+
+/// `Dryverpunk_PhysSurface(wheel: Int32) -> String`: the surface under a wheel (its
+/// physics material name), or "" when unknown.
+fn phys_surface(wheel: i32) -> RedString {
+    let name = usize::try_from(wheel).map_or_else(|_| String::new(), wheel_phys::surface_name);
+    RedString::from(name.as_str())
 }
 
 /// `Dryverpunk_MemscanStatus() -> String`.

@@ -231,7 +231,7 @@ local function startCsv()
     state.csvColumns = { "time" }
     for _, name in ipairs(state.order) do
         local v = state.values[name]
-        if type(v) == "number" or type(v) == "boolean" then table.insert(state.csvColumns, name) end
+        if type(v) == "number" or type(v) == "boolean" or type(v) == "string" then table.insert(state.csvColumns, name) end
     end
     state.csv:write(table.concat(state.csvColumns, ",") .. "\n")
     state.csvRows = 0
@@ -249,8 +249,12 @@ local function writeCsvRow()
     for i = 2, #state.csvColumns do
         local v = state.values[state.csvColumns[i]]
         if type(v) == "boolean" then v = v and 1 or 0 end
-        -- NaN (an unreadable plugin value) is written empty.
-        row[i] = (type(v) == "number" and v == v) and string.format("%.6g", v) or ""
+        -- NaN (an unreadable plugin value) is written empty; text is quoted.
+        if type(v) == "string" then
+            row[i] = '"' .. v:gsub('"', '""') .. '"'
+        else
+            row[i] = (type(v) == "number" and v == v) and string.format("%.6g", v) or ""
+        end
     end
     state.csv:write(table.concat(row, ",") .. "\n")
     state.csvRows = state.csvRows + 1
@@ -487,6 +491,10 @@ function Telemetry.update(dt)
     end
     for i, name in ipairs(state.physNames or {}) do
         put(name, try(function() return Game.Dryverpunk_Phys(i - 1) end))
+    end
+    -- The surface under each wheel (its physics material name; text in the CSV).
+    for w = 0, 3 do
+        put("phys w" .. w .. " surface", try(function() return Game.Dryverpunk_PhysSurface(w) end) or "")
     end
 
     -- Every blackboard entry, when asked for.

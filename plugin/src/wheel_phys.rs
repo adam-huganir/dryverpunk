@@ -12,7 +12,8 @@
 //!   front wheel angles at `+0xE38`/`+0xE3C`.
 //! - Four wheel blocks (`physicsVehiclePhysicsInsert2`) from `+0x5E0` as in the fork, but
 //!   `0x190` bytes each (fork `0x188`): each holds the rigid body pointer at `+0x40`, found
-//!   at `0x620`, `0x7B0`, `0x940`, `0xAD0`. Fields after it sit 8 bytes later than the fork's.
+//!   at `0x620`, `0x7B0`, `0x940`, `0xAD0`, and the surface at `+0xA0`, both as in the fork;
+//!   fields from somewhere after `+0xA8` sit 8 bytes later than the fork's.
 //!   The steering angle (+0x104, degrees, left positive) is confirmed; w0 is front left, w1
 //!   front right (the inside wheel turns more). The rest are the fork's names moved by 8,
 //!   checked only by their ranges.
@@ -23,6 +24,9 @@
 //! value can be a step old or torn.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
+
+use red4ext_rs::types::CName;
 
 use crate::memscan::{looks_like_pointer, read};
 
@@ -80,6 +84,15 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("u18C", 0x18C),
 ];
 
+/// The wheel's surface (`physMaterial`, a CName hash) in the wheel block, at the fork's
+/// offset (the 2.5 shift starts after it): in the Delamain's scan it took 4-6 values per
+/// wheel and changed about 25 times in 46 s, while `+0xA8` stayed 0. An unknown hash looks
+/// up as "" (the SDK's `CNamePool::Get` never returns null).
+const SURFACE: usize = 0xA0;
+
+/// Per wheel: the surface name and its hash ("" and 0 when none).
+static SURFACES: Mutex<[(String, u64); 4]> = Mutex::new([const { (String::new(), 0) }; 4]);
+
 /// Car-level values before the wheels.
 const CAR_FIELDS: [&str; 5] = [
     "maxWheelTurnDeg",
@@ -130,6 +143,7 @@ pub fn value(index: usize) -> f32 {
 /// overlay.
 pub fn update(vehicle: usize) -> f32 {
     let mut v = [f32::NAN; COUNT];
+    let mut surfaces: [(String, u64); 4] = Default::default();
     if vehicle != 0 {
         if let Some(physics) = ptr_at(vehicle + PHYSICS) {
             v[0] = f32_at(physics + MAX_WHEEL_TURN);
@@ -141,6 +155,7 @@ pub fn update(vehicle: usize) -> f32 {
                 for (i, (_, off)) in WHEEL_FIELDS.iter().enumerate() {
                     v[WHEEL_START + w * WHEEL_FIELDS.len() + i] = f32_at(base + off);
                 }
+                surfaces[w] = surface(base);
             }
         }
         if let Some(data) = ptr_at(vehicle + PHYSICS_DATA) {
@@ -159,7 +174,38 @@ pub fn update(vehicle: usize) -> f32 {
     for (slot, x) in VALUES.iter().zip(v) {
         slot.store(x.to_bits(), Ordering::Relaxed);
     }
+    *SURFACES.lock().unwrap_or_else(|e| e.into_inner()) = surfaces;
     v[0]
+}
+
+/// The surface under a wheel block: its name (or the hash in hex if the name pool doesn't
+/// know it) and its hash.
+fn surface(block: usize) -> (String, u64) {
+    let mut b = [0u8; 8];
+    if !read(block + SURFACE, &mut b) {
+        return (String::new(), 0);
+    }
+    let hash = u64::from_le_bytes(b);
+    if hash == 0 {
+        return (String::new(), 0);
+    }
+    let name = CName::from(hash).as_str();
+    let name = if name.is_empty() || name == "None" {
+        format!("{hash:#x}")
+    } else {
+        name.to_string()
+    };
+    (name, hash)
+}
+
+/// Wheel `w`'s surface name ("" if unknown), for the CSV.
+pub fn surface_name(w: usize) -> String {
+    SURFACES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(w)
+        .map(|(name, _)| name.clone())
+        .unwrap_or_default()
 }
 
 /// Overlay line: the `maxWheelTurnDeg` check against TweakDB and the rigid body check.
@@ -172,7 +218,7 @@ pub fn status(tweakdb_max_turn: Option<f32>) -> String {
         Some(_) => "MISMATCH",
     };
     format!(
-        "phys: maxWheelTurnDeg {mem:.2} vs TweakDB {} {check}  |  body back-pointer {}  mass {:.0} kg  |v| {:.1}  |  front wheels {:+.1} {:+.1} deg  springs {:.3} {:.3}",
+        "phys: maxWheelTurnDeg {mem:.2} vs TweakDB {} {check}  |  body back-pointer {}  mass {:.0} kg  |v| {:.1}  |  front wheels {:+.1} {:+.1} deg  springs {:.3} {:.3}  |  surfaces {}",
         tweakdb_max_turn.map_or("-".into(), |t| format!("{t:.2}")),
         if value(1).is_nan() {
             "-"
@@ -187,5 +233,12 @@ pub fn status(tweakdb_max_turn: Option<f32>) -> String {
         value(WHEEL_START + WHEEL_FIELDS.len()),
         value(WHEEL_START + 8),
         value(WHEEL_START + WHEEL_FIELDS.len() + 8),
+        {
+            let s = SURFACES.lock().unwrap_or_else(|e| e.into_inner());
+            s.iter()
+                .map(|(name, _)| if name.is_empty() { "-".to_string() } else { name.clone() })
+                .collect::<Vec<_>>()
+                .join(", ")
+        },
     )
 }

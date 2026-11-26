@@ -74,7 +74,7 @@ The fork itself records +0x40 on later fields (`driveHelpers` `D68 → DA8`). St
 - **Load per wheel** (`+0xFC`, N): the four sum to the car's weight (17,568 against 17,168 N), front 4,100–4,150 each, rear 4,880–4,900, 0 in the air. **Contact** (`+0x100`, 0/1) and **time in the air** (`+0x134`) also behave as named.
 - **Brake torque?** (`+0xE8`): about 7,000 × the brake pedal on each wheel. **Drive torque?** (`+0xEC`): rises with throttle.
 - **Slip?** (`+0x118`): 0 rolling, 0.6–2 in wheelspin. **Ground speed?** (`+0xF4`): tracks the car's forward speed, not the wheel's spin.
-- **No lock-up:** under full braking the slip stays 0 on all four wheels and the wheels keep turning with the ground. Lock-up isn't simulated, so 08.7's lock-up cue would have to be synthesized.
+- **No lock-up on this car:** under full braking the slip stays 0 on all four wheels and the wheels keep turning with the ground (but see the third car).
 - The fork's "related to in air" (`+0xBC`) is always 0.
 - Tire radius from the rotation angle: 0.365 m front, 0.385 m rear.
 
@@ -82,9 +82,16 @@ The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brak
 
 **Second car** (2026-11-26, `telemetry-20261126-124722.csv`, 960 kg, 102 s: full lock, full braking, wheelspin, two jumps), to check the first wasn't special:
 - Loads sum to m·g exactly when stopped (9,418 N); contact, steering order and Ackermann (62.4/34.1° at 45° lock) hold; time in the air matched both jumps (0.75 and 0.52 s for 0.70 and 0.48 s).
-- **Still no lock-up:** slip within ±0.1 under full braking on all four wheels, wheels turning with the ground.
+- **No braking slip on this car either:** slip within ±0.1 under full braking on all four wheels, wheels turning with the ground (the third car differs).
 - Brake torque differs per car (about 2,000 × pedal front and 2,300 rear here, against 7,000 all round on car 1), so the first car did have stronger brakes, but neither locks.
 - Load moves forward under braking but stays within about 1.2–1.6× static, even on landings; the landing impact shows in the damper force (up to 25,000).
 - Tire size: radius 0.21–0.25 m from rotation; the `+0x178` pair scales with it.
+
+**Third car** (2026-11-26, `telemetry-20261126-130038.csv`, the Delamain on a fresh character, 1,930 kg, 46 s of braking and rough surfaces):
+- Loads sum to m·g exactly (18,933 N); steering order and Ackermann hold (62.8/43.6° at its 52° lock, reached at 61% wheel input while stopped).
+- **Braking slip exists on this car:** in a straight full stop from 18 m/s the front `slip?` rose from 0.34 to 0.94 (rears 0.05–0.13) and `IsSkidding` read 0.2–0.5, where cars 1 and 2 stayed within ±0.1 and the 08.7 car read 0. The fronts still turned at about 87% of road speed at a reading of 0.89, so `slip?` isn't a plain slip ratio. In one bumpy stretch of medium braking with a downshift, all four went negative (−1.1 to −1.8). Scale and sign are open.
+- **Single wheels lift on rough ground:** 21 lifts of 0.1–0.4 s, and two diagonal wheels off for 1.6 s while crossed up on an obstacle, all while `IsInAir` stayed false. Per-wheel `contact` and `airTime` catch what `IsInAir` misses.
+- `groundSpeed?` and `brakeTorque?` spike briefly at hard contacts (for example −92 m/s).
+- The surface wasn't read in this run. Its scan shows the wheel's `physMaterial` CName at block `+0xA0` (the fork's offset, so the +8 shift starts after it): 4–6 values per wheel, changing about 25 times. It's now in the CSV as `phys w0 surface` … `w3`, as text, and on the overlay, to tell whether braking slip comes from the car or the ground.
 
 **For the FFB:** the front wheels' real steering angle and load (aligning torque, weight transfer), per-wheel slip (wheelspin, instead of the `IsSkidding` sweep), contact and time in the air (landings, curb drops), and spring compression and damper force (road feel, 08.5).
