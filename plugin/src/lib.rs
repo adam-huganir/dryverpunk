@@ -415,8 +415,8 @@ fn max_wheel_turn() -> Option<f32> {
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
-/// impact jolt, thump, in air (0/1), wheel slip, wheelspin. Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 23] = [const { AtomicU32::new(0) }; 23];
+/// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 24] = [const { AtomicU32::new(0) }; 24];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -443,6 +443,7 @@ fn set_ffb_values(out: &ffb::Output) {
         out.in_air as i32 as f32,
         out.wheel_slip,
         out.wheelspin,
+        out.road,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -452,7 +453,7 @@ fn set_ffb_values(out: &ffb::Output) {
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
-/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin.
+/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()
@@ -889,13 +890,14 @@ impl Probe {
             _ => "-".into(),
         };
         text += &format!(
-            "\neffects: spring {}  damper {}  friction {}  soft lock {:+.2}  impact {:+.2}  thump {:.2}{}  speed {:.1} m/s",
+            "\neffects: spring {}  damper {}  friction {}  soft lock {:+.2}  impact {:+.2}  thump {:.2}  road {:.2}{}  speed {:.1} m/s",
             device(Condition::Spring, ffb_out.spring),
             device(Condition::Damper, ffb_out.damper),
             device(Condition::Friction, ffb_out.friction),
             ffb_out.soft_lock,
             ffb_out.impact,
             ffb_out.thump,
+            ffb_out.road,
             if ffb_out.in_air { "  IN AIR" } else { "" },
             vehicle_input::speed()
         );

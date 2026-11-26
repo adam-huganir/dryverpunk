@@ -91,6 +91,9 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("u18C", 0x18C),
 ];
 
+/// Index of `dampedSpringForce` in `WHEEL_FIELDS`.
+const DAMPER_FORCE_FIELD: usize = 9;
+
 /// The wheel's surface (`physMaterial`, a CName hash) in the wheel block, at the fork's
 /// offset (the 2.5 shift starts after it): in the Delamain's scan it took 4-6 values per
 /// wheel and changed about 25 times in 46 s, while `+0xA8` stayed 0. An unknown hash looks
@@ -107,6 +110,9 @@ pub struct Chassis {
     pub steer_deg: [f32; 2],
     /// Each wheel touching the ground.
     pub contact: [bool; 4],
+    /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
+    /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
+    pub damper_force: [f32; 4],
     /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
     /// been readable).
     pub axles: Option<(f32, f32)>,
@@ -239,6 +245,7 @@ pub fn update(vehicle: usize) -> f32 {
             let yaw_rate = f32_at(data + DATA_YAW_RATE);
             let steer_deg = [wheel(0, 0), wheel(1, 0)];
             let contact = [0, 1, 2, 3].map(|w| wheel(w, 3));
+            let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
             if yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
                 && contact.iter().all(|c| *c == 0.0 || *c == 1.0)
@@ -270,6 +277,7 @@ pub fn update(vehicle: usize) -> f32 {
                     yaw_rate,
                     steer_deg,
                     contact: contact.map(|c| c == 1.0),
+                    damper_force,
                     axles: *axles,
                 });
             }

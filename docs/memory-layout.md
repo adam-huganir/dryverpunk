@@ -94,7 +94,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x11C` | `+0x114` | f32 | Visual displacement (0.36–0.57) | Fits |
 | `+0x120` | `+0x118` | f32 | Logical spring compression (0–0.62); fronts compress under braking | Fits |
 | `+0x124` | `+0x11C` | f32 | Swaybar displacement (mirrored between left and right) | Fits well |
-| `+0x128` | `+0x120` | f32 | Damped spring force (−13,000 to 40,000) | Fits |
+| `+0x128` | `+0x120` | f32 | Damped spring force (−13,000 to 40,000; −44,000 to 52,000 across four drives). Not load (correlation 0.2–0.4 with `+0xFC`) but spring compression (0.7–0.85); its fast part is about 2.5 times larger on concrete and dirt than on asphalt. Drives the road texture ([08.5](tasks/08-ffb/08.5-road-suspension.md)) | Fits; used |
 | `+0x134` | `+0x12C` | f32 | **Time in the air** (s; `airTime`), per wheel: 0 on the ground, counts up off it; car 2's jumps of 0.70 and 0.48 s read 0.75 and 0.52 | **Confirmed**, three cars |
 | `+0x170`, `+0x180` | | f32 | 0.1 and 0.025 on both cars | Constant |
 | `+0x178`, `+0x17C` | | f32 | Equal pair, scales with the tire (0.37–0.45 on car 1, about 0.27 on car 2); slightly larger than the radius from rotation | Tire size related |
