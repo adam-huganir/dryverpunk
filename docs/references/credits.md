@@ -59,6 +59,8 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) spec | Apache-2.0 | Format of this wiki ([Wiki conventions](../wiki-conventions.md)) |
 | [Kiso](https://github.com/oak-invest/kiso) (oak-invest) | Apache-2.0 | Builds the docs site (`scripts/okf_site.py`, jar pinned by SHA-256) |
 | [Mermaid](https://github.com/mermaid-js/mermaid) | MIT | Diagram rendering in the docs site (pinned 11.4.1), only when a page has a diagram |
+| [Gäfvert & Svendenius 2003](https://lup.lub.lu.se/search/files/4729887/8627779.pdf), *Construction of Novel Semi-Empirical Tire Models for Combined Braking and Cornering* (Lund, TFRT-7606), section 2 | Copyrighted (Lund University; authors keep the rights) | Brush-model formulas, as facts: lateral force, pneumatic trail and aligning torque at pure and combined slip; no text copied | [Task 08.1](../tasks/08-ffb/08.1-aligning-torque.md#brush-model) |
+| [Bhardwaj et al. 2020](https://arxiv.org/pdf/2006.16319), *Estimation and Decomposition of Rack Force for Driving on Uneven Roads* (arXiv 2006.16319), section 3.2 | arXiv preprint (authors' rights) | Brush-model lateral force and pneumatic trail in compact form, $`M_z = -(t_p + t_m) F_y`$, rack force from aligning moment; as facts | [Task 08.1](../tasks/08-ffb/08.1-aligning-torque.md#brush-model) |
 | [KaTeX](https://github.com/KaTeX/KaTeX) | MIT | Math rendering in the docs site (pinned 0.16.11), only when a page has math |
 | `scripts/okf_site.py` | The user's own, from another repo | Docs site build script, adapted here |
 | [LLVM / libclang](https://llvm.org/) | Apache-2.0 with LLVM exception | Build-time bindgen for red4ext-rs |

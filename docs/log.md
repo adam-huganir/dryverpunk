@@ -2,6 +2,8 @@
 
 ## 2026-11-25
 
+- **Update** Brush-model formulas for aligning torque (task 08.1), from the Lund report TFRT-7606 and arXiv 2006.16319 (the user's text extracts): one normalized slip $`x = \tan\alpha / \tan\alpha_{sl}`$, $`F_y \propto 3x - 3x^2 + x^3`$, $`M_z \propto x(1-x)^3`$ (our simplification, cross-checked against both papers), so the torque peaks at $`x = 1/4`$ with 58% of peak grip and is zero at the grip peak. Proposed to replace model v1's sine curve, one parameter $`\alpha_{sl}`$ per car.
+
 - **Result** FFB safety gate passes (task 08.10, fourth check): the radial menu and the scanner close it while they slow time; a scanner that doesn't slow time leaves it open, as wanted. Every case on the checklist works except the untested passenger seat.
 
 - **Result** FFB gate, third check: the hub menus now close it (`IsInMenu` from CET). The radial menu (hold Alt) and the scanner (Tab) slow time without pausing and left it open. Added a time dilation check (`GetActiveTimeDilation` below 0.95 closes the gate; `time` on the overlay). Not yet checked in game.
