@@ -3,7 +3,7 @@
 //! Opens the wheel by VID/PID, reads its axes and buttons, and owns one constant-force
 //! effect plus the device's own spring, damper and friction condition effects (docs/tasks/
 //! 08-ffb/08.2 and 08.3) and a sine vibration (08.7, slip), which run in the wheel's
-//! firmware at its own rate. The same code runs in a standalone probe now and inside the game later; the
+//! firmware at its own rate. The same code runs in the standalone probe (`task probe`) and in the game; the
 //! only difference is the window handle passed to [`Wheel::open`].
 
 use std::ffi::c_void;

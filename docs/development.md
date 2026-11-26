@@ -16,11 +16,13 @@ generated:
 | `src/` | `dryverpunk` library. Code shared by the plugin and the tools, currently the DirectInput8 device layer `src/wheel.rs`. |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
 | `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2`; it produces `dryverpunk_plugin.dll`. |
+| `plugin/src/gearbox.rs`, `cet/dryverpunk/gearbox.lua` | Manual gearbox, first version: the H-shifter's gear written into the transmission, the automatic blocked while on ([task 9](tasks/09-manual-gearbox.md)). |
+| `plugin/src/wheel_phys.rs` | Car physics read from memory each tick (per-wheel runtime data, rigid body) for the CSV and the overlay's `phys:` check ([task 10](tasks/10-wheel-physics.md)). |
 | `plugin/src/memscan.rs`, `scripts/memscan.py` | Memory scan: record memory around the player's car with reference values, rank offsets, hold a test value ([Memory scan](memory-scan.md)). |
 | `plugin/src/wheel_keys.rs` | Testing aid: the wheel's accept button holds Space (the game's default handbrake) through `SendInput` scan codes, only while the game is focused and the player drives. |
 | `cet/dryverpunk/` | CET mod with two ImGui windows. **Dryverpunk** is the config and debug window: the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path), the input mode button, CSV recording (F6), the memory scan (F7), the vehicle method dump, the drive model and a few plots. **Dryverpunk export telemetry** (`export_telemetry.lua`) shows the dashboard values. `telemetry.lua` reads the vehicle every tick for both windows and the CSV, and `startup_tweaks.lua` sets drive-model steering for every car at startup. Bind "Toggle Dryverpunk window" and "Toggle Dryverpunk export telemetry" in CET's Bindings tab to hide them. |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
-| `scripts/` | Build helpers (the docs site) |
+| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`) and the memory scan analysis (`memscan.py`) |
 
 # Conventions
 
@@ -48,6 +50,7 @@ generated:
 | `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/dryverpunk/`, and the CET mod to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`. The game folder defaults to `D:/steam/steamapps/common/Cyberpunk 2077`; override it with `GAME_DIR=...`. Close the game first, because the DLL is locked while the game runs. |
 | `task plugin:log` | Show the end of the newest dryverpunk log written by RED4ext |
 | `task probe` | Run the standalone wheel probe |
+| `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](memory-scan.md)) |
 | `task docs` | Build this wiki as a static site |
 | `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, and the tests |
 | `task fmt` | Format all Rust code |

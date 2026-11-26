@@ -10,13 +10,13 @@ RECORDING is the path of a memscan-<time>.json (its .bin sits next to it); by de
 newest one in the CET mod's folder. --ref is one of the recorded reference values (see the
 JSON header: gear, rpm, speed, throttle, brake, steer, handbrake, shifter).
 
-Three tests per offset and type (docs/tools/memscan.md):
+Three tests per offset and type (docs/memory-scan.md):
 - code: within each value of the reference the offset holds one value, and different
   reference values give different offset values (catches a gear stored as 0-based, or
   reverse as 7). For discrete references.
 - changes: the offset changes in the same frames (+-1) as the reference.
 - corr: |Pearson r| with the reference. For continuous references.
-Each result prints the poke path to test it in game (Dryverpunk window -> Memory scan).
+Each result prints a poke line (path;kind) to paste in game (Dryverpunk window -> Memory scan).
 """
 
 import argparse
@@ -154,7 +154,8 @@ def main():
             unique.append(res)
     results = unique
     for score, kind, region, offset, parts, values, r in results[: args.top]:
-        poke = ", ".join(f"{o:#x}" for o in region["path"] + [int(offset)])
+        # A watch line to paste into the poke box (add ";value" to hold a value).
+        poke = " ".join(f"{o:#x}" for o in region["path"] + [int(offset)]) + f";{kind}"
         detail = "  ".join(f"{k} {v:.2f}" for k, v in parts.items())
         if discrete:
             sample = {f"{lv:g}": f"{np.median(values[r == lv]):g}" for lv in np.unique(r)}

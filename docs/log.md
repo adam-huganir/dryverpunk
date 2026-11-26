@@ -1,6 +1,21 @@
 # cyber-dryver wiki log
 
+## 2026-11-26
+
+- **Creation** [Task 10: Wheel physics from memory](tasks/10-wheel-physics.md), from the Let There Be Flight SDK fork's physics structs (found through Kineticle, MIT): `plugin/src/wheel_phys.rs` reads `maxWheelTurnDeg` (checked against TweakDB on the overlay), the rigid body and 23 floats per wheel into `phys …` CSV columns. Not yet run in game.
+- **Update** Memory scan poke takes pasted lines `path;kind[;value]` (a line without a value is a watch, `clear`, comments), prints the active set back for reuse, adds `i16` and `u64`; planned sets get **Apply set** buttons (`POKE_PRESETS` in `telemetry.lua`); the analysis prints ready poke lines. Bare path offsets are now hex.
+- **Update** Docs and code comment audit: module headers brought up to date (plugin overview, memory scan path, device layer, vehicle state reads, base effects, CET headers); architecture components (device effects, plugin-side telemetry, FFB as built vs model v1, gearbox, memory scan, config as planned); risks (memory writes, the blocked automatic left on after a crash, aligning torque basis); development (gearbox files, scripts, `task memscan`); tasks 08.2 and 08.3 marked pass per the user's earlier feel report, and a per-effect status table on task 8.
+
 ## 2026-11-25
+
+- **Result** Transmission write test 4 (`BlockChangeGear` on): no more shift attempts, and the HUD gear follows the target gear; but each gear holds a minimum speed (1st about 1.4 m/s, 2nd about 7.8 m/s with no throttle, RPM 800), so a forced high gear at low speed launches the car.
+- **Creation** [Task 9: Manual gearbox](tasks/09-manual-gearbox.md), first version built (not yet checked in game): `plugin/src/gearbox.rs` writes the H-shifter's gear into the transmission (target gear never −1; engaged −1 for neutral and clutch), with the clutch pedal and an automatic clutch for braking and stops, and a read-back sanity check before writing; `cet/dryverpunk/gearbox.lua` adds the Manual gearbox checkbox, blocks the automatic while on, and passes the forward gear count. The Drive model section now lists the car's TweakDB gear table.
+
+- **Result** Transmission write test 3 (no pedals, with a memory scan): neutral via engaged gear `+0x3a8` = −1 works (coasted from 14.4 m/s, no crash); the engaged gear, not the target, decides the drive. The automatic keeps attempting shifts against the held values (timer `+0x38c` restarting, HUD gear flickering), and its downshift attempts set the post-shift RPM `+0x3b0`, which surged the car from 2.9 to 14.8 m/s with no throttle in forced 2nd. Next: the same with `Vehicle/BlockChangeGear` on.
+
+- **Result** Transmission write test 2 (`telemetry-20261125-232608.csv`): holding target gear `+0x3a4` and engaged gear `+0x3a8` together engages the gear. 1st pulled to the limiter (15.1 m/s) without the automatic shifting; 2nd engaged while moving (rpm matching). Open: no acceleration in 2nd at full throttle (slope, or other shift state unset), the HUD gear stayed at 1, neutral untested.
+
+- **Result** Transmission write test 1: holding `[vehicle+0x5f8]+0x3a4` at 1 from a stop changed the shown gear but didn't engage it (9,000 rpm at 0.1 m/s), so it's the target gear and the drive follows the engaged gear `+0x3a8`; holding `+0x3a4` at −1 while moving crashed the game (it indexes a gear table with it). **Update** The poke holds several values at once (Clear all), to set target and engaged gear together. Not yet run.
 
 - **Result** First memory scan (`memscan-1795666375`, 97.5 s on the automatic, gears N, R, 1–6): the transmission's gear is an i32 at `[vehicle+0x5f8]+0x3a4`, matching the blackboard gear in every frame and changing one frame earlier (score 1.00). Its neighbors: `+0x3a8` engaged gear (−1 while a shift runs), `+0x3ac` previous gear, `+0x3b0` a per-shift RPM, `+0x38c` a shift timer (−inf when idle). See [Memory scan](memory-scan.md#transmission-state-2026-11-25). Not yet written to.
 

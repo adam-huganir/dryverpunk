@@ -1,9 +1,9 @@
 -- Dryverpunk overlays for Cyber Engine Tweaks.
 --
 -- 1. "Dryverpunk": config and debug. The RED4ext plugin's status (Dryverpunk_Status: wheel,
---    FFB gate, input path), the input mode, CSV recording (F6), the memory scan (F7),
---    the vehicle method dump,
---    the drive model and a few plots. Vehicle values are read by telemetry.lua.
+--    FFB, input path, gearbox), the manual gearbox switch (gearbox.lua), the input mode,
+--    CSV recording (F6), the memory scan (F7) and poke, the vehicle method dump, the drive
+--    model and gear table, and a few plots. Vehicle values are read by telemetry.lua.
 -- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
@@ -14,6 +14,7 @@
 local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
+local Gearbox = require("gearbox")
 
 local statusVisible = true
 local statusText = "Dryverpunk: waiting for the plugin"
@@ -61,6 +62,8 @@ registerForEvent("onUpdate", function(deltaTime)
     if updated then
         local exported, exportErr = pcall(ExportTelemetry.update, Telemetry)
         if not exported then telemetryError = "export: " .. tostring(exportErr) end
+        local geared, gearErr = pcall(Gearbox.update, Telemetry)
+        if not geared then telemetryError = "gearbox: " .. tostring(gearErr) end
     end
     pcall(pollPluginKeys)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
@@ -77,6 +80,7 @@ registerForEvent("onDraw", function()
             ImGui.Text(statusText)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
             ImGui.Separator()
+            Gearbox.draw()
             Telemetry.drawControls()
         end
         ImGui.End()
@@ -85,5 +89,6 @@ registerForEvent("onDraw", function()
 end)
 
 registerForEvent("onShutdown", function()
+    Gearbox.shutdown()
     Telemetry.shutdown()
 end)

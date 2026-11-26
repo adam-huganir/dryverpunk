@@ -42,9 +42,10 @@
 //!
 //! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
 //! - centering: the device spring, fading in with speed (sims cut spring force when parked
-//!   because it oscillates);
+//!   because it oscillates), then handing over to aligning torque above 10 m/s;
 //! - parking weight: the device friction, strongest at a standstill;
-//! - damping: the device damper, a little stronger at a standstill;
+//! - damping: the device damper, a little stronger at a standstill, and stronger again at
+//!   high speed (against the aligning torque's lag);
 //! - soft lock: a constant-force wall past the steering range, full force within
 //!   [`SOFT_LOCK_RAMP`], added after the gain (OpenFFBoard's endstop pattern) and not slewed.
 //!
@@ -148,7 +149,8 @@ const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
 /// Spring left while in the air (fraction).
 const AIR_SPRING: f32 = 0.3;
-/// Forward speeds (m/s) over which it fades in: slip angles are meaningless near a stop.
+/// Forward speeds (m/s) over which aligning torque and the slip cues fade in: lateral
+/// acceleration and slip angles mean little near a stop.
 const ALIGN_SPEEDS: (f32, f32) = (2.0, 6.0);
 /// Yaw-rate smoothing time constant, s (the heading difference per tick is noisy).
 const YAW_TAU: f32 = 0.05;
@@ -246,7 +248,7 @@ pub struct Conditions {
     /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
     pub throttle: f32,
     /// The front road-wheel angle the game is commanded to, rad, right positive; `None`
-    /// turns aligning torque off (unknown car lock, or not in direct mode).
+    /// skips the front slip angle, a CSV diagnostic (unknown car lock, or not in direct mode).
     pub road_wheel: Option<f32>,
 }
 

@@ -50,4 +50,19 @@ Order: the safety gate (08.10) and output shaping (08.9) first, so every other e
 
 # Result
 
-Pending.
+In progress (2026-11-25). Built in `plugin/src/ffb.rs` and `src/wheel.rs`; per effect:
+
+| # | State |
+| --- | --- |
+| 08.1 Aligning torque | Pass: lateral acceleration × brush trail at the grip in use; lightens at the limit |
+| 08.2 Centering | Pass: device spring by speed, handing over to aligning torque at speed |
+| 08.3 Damping and friction | Pass: device damper and friction by speed; no inertia effect |
+| 08.4 Soft lock | Partial: the wall works but can be overpowered at the G923's strength |
+| 08.5 Road and suspension | Not started |
+| 08.6 Impacts | Pass: jolts toward the hit side, thumps, landings |
+| 08.7 Slip effects | Partial: understeer buzz, rear-slide rumble and wheelspin; lock-up isn't visible to scripts |
+| 08.8 Engine and drivetrain | Not started |
+| 08.9 Output shaping | Built and in use; not judged on its own |
+| 08.10 Safety gate | Pass |
+
+Strengths and frequencies are first values, to tune with the Phase 1 config.

@@ -1,23 +1,29 @@
-//! Dryverpunk RED4ext plugin.
+//! Dryverpunk RED4ext plugin. Each tick of the game's `Running` state (game thread):
 //!
-//! Current scope (docs/tasks/02-plugin-language.md, docs/tasks/03-device-ffb-in-game.md):
-//! - log on load and report the per-tick rate of the `Running` state once a second;
-//! - open the G923 with the game's window and log its inputs once a second;
-//! - push the wheel while F10 (left) or F11 (right) is held and the game has focus;
-//! - publish a live status text for the CET overlay (`cet/dryverpunk/init.lua`)
-//!   through the global native function `Dryverpunk_Status`;
-//! - feed the wheel and pedals to the game in one of three modes, chosen from the CET
-//!   telemetry window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
-//!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default).
+//! - reads the G923 (opened with the game's window) and the player car's state
+//!   (`vehicle_input.rs`);
+//! - feeds the wheel and pedals to the game in one of three modes, switched from the CET
+//!   mod's Dryverpunk window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
+//!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default);
+//! - computes force feedback (`ffb.rs`: safety gate, aligning torque, base effects, slip
+//!   vibration, impacts) and sends it to the wheel;
+//! - optionally drives a manual gearbox from the H-shifter (`gearbox.rs`);
+//! - the accept button holds the game's handbrake key (`wheel_keys.rs`);
+//! - records memory scans and holds or watches test values (`memscan.rs`);
+//! - reads the car's per-wheel physics from memory for the CSV (`wheel_phys.rs`);
+//! - publishes a status text and values for the CET mod through global native functions
+//!   (`Dryverpunk_*`).
 //!
-//! Every force goes through the safety gate and output shaping in `ffb.rs`. The only force
-//! so far is the F10/F11 test push; F8 toggles the FFB kill switch. Every effect is
-//! released when `Running` exits or the plugin unloads.
+//! Keys (with the game focused): F6 CSV recording (counted here, toggled by CET), F7 memory
+//! scan, F8 FFB kill switch, F10/F11 test push. Every effect is released when `Running`
+//! exits or the plugin unloads.
 
 mod ffb;
+mod gearbox;
 mod memscan;
 mod vehicle_input;
 mod wheel_keys;
+mod wheel_phys;
 mod xinput;
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
@@ -66,9 +72,14 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
             GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
             GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
+            GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
+            GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
             GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
             GlobalExport(global!(c"Dryverpunk_MemscanPoke", memscan_poke)),
             GlobalExport(global!(c"Dryverpunk_MemscanStatus", memscan_status)),
+            GlobalExport(global!(c"Dryverpunk_MemscanPokeText", memscan_poke_text)),
+            GlobalExport(global!(c"Dryverpunk_PhysNames", phys_names)),
+            GlobalExport(global!(c"Dryverpunk_Phys", phys_value)),
         ]
     }
 
@@ -107,7 +118,7 @@ fn status() -> String {
 }
 
 /// The wheel position (-1 left .. 1 right) as f32 bits, NaN without a wheel. Read by the
-/// CET telemetry window so recordings line up wheel input with vehicle response.
+/// CET mod so recordings line up wheel input with vehicle response.
 static STEER: AtomicU32 = AtomicU32::new(NO_STEER);
 const NO_STEER: u32 = 0x7FC0_0000; // f32::NAN
 
@@ -115,7 +126,7 @@ fn set_steer(value: f32) {
     STEER.store(value.to_bits(), Ordering::Relaxed);
 }
 
-/// F6 presses (with the game focused) since load. The CET telemetry window polls this
+/// F6 presses (with the game focused) since load. The CET mod polls this
 /// counter and toggles CSV recording when it grows. CET can't give its own hotkeys default
 /// keys, so the plugin reads the key instead. (F7 toggles the memory scan, in the plugin.)
 static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
@@ -211,7 +222,7 @@ fn direct_steer(wheel: f32) -> f32 {
     }
 }
 
-/// `Dryverpunk_Steer() -> Float`, called from the CET telemetry window.
+/// `Dryverpunk_Steer() -> Float`, called from the CET mod (telemetry.lua).
 fn steer() -> f32 {
     f32::from_bits(STEER.load(Ordering::Relaxed))
 }
@@ -238,14 +249,30 @@ fn pedal(index: i32) -> f32 {
 /// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
 /// road-wheel angle for aligning torque.
 /// Memory scan (memscan.rs) requests from CET, handled on the next plugin tick: a toggle,
-/// and a poke (offset path, bytes; empty to clear).
+/// and parsed poke commands.
 static MEMSCAN_TOGGLE: AtomicBool = AtomicBool::new(false);
-static MEMSCAN_POKE: Mutex<Option<(Vec<usize>, Vec<u8>)>> = Mutex::new(None);
-/// The memscan status line, for CET.
+static MEMSCAN_POKE: Mutex<Vec<memscan::PokeCommand>> = Mutex::new(Vec::new());
+/// The memscan status line, and the current pokes as pasteable text, for CET.
 static MEMSCAN_STATUS: Mutex<String> = Mutex::new(String::new());
+static MEMSCAN_POKE_TEXT: Mutex<String> = Mutex::new(String::new());
 /// Reference values only CET reads (the blackboard gear and RPM), f32 bits.
 static REF_GEAR: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 static REF_RPM: AtomicU32 = AtomicU32::new(0x7FC0_0000);
+
+/// Manual gearbox (gearbox.rs) switch, set by the CET mod (which also blocks the game's
+/// automatic), and the current car's forward gear count (0 = unknown), pushed each tick.
+static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
+static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
+
+/// `Dryverpunk_SetManualGearbox(on: Bool)`.
+fn set_manual_gearbox(on: bool) {
+    MANUAL_GEARBOX.store(on, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_SetGearCount(forwardGears: Int32)`, from the car's TweakDB gear table.
+fn set_gear_count(forward_gears: i32) {
+    GEAR_COUNT.store(forward_gears, Ordering::Relaxed);
+}
 
 /// `Dryverpunk_SetRefs(gear: Int32, rpm: Float)`, called by the CET mod each tick.
 fn set_refs(gear: i32, rpm: f32) {
@@ -258,36 +285,42 @@ fn memscan_toggle() {
     MEMSCAN_TOGGLE.store(true, Ordering::Relaxed);
 }
 
-/// `Dryverpunk_MemscanPoke(path: String, kind: String, value: Float) -> String`: hold a value
-/// at a path of offsets from the vehicle, written as the analysis prints them (for example
-/// "0x2a0, 0x58" or "+0x2a0 -> +0x58"), as kind i32, u32, i8, u8 or f32. An empty path
-/// clears it. Returns an error text, or "" when accepted.
-fn memscan_poke(path: RedString, kind: RedString, value: f32) -> RedString {
-    let (path, kind) = (path.to_string(), kind.to_string());
-    let offsets: Result<Vec<usize>, _> = path
-        .split(|c: char| c == ',' || c == '>' || c.is_whitespace())
-        .map(|s| s.trim().trim_start_matches('+').trim_end_matches('-'))
-        .filter(|s| !s.is_empty() && *s != "vehicle")
-        .map(|s| {
-            usize::from_str_radix(
-                s.trim_start_matches("0x"),
-                if s.starts_with("0x") { 16 } else { 10 },
-            )
-        })
-        .collect();
-    let Ok(offsets) = offsets else {
-        return RedString::from("bad path");
-    };
-    let bytes = match &*kind.to_lowercase() {
-        "i32" => (value as i32).to_le_bytes().to_vec(),
-        "u32" => (value as u32).to_le_bytes().to_vec(),
-        "i8" => (value as i8).to_le_bytes().to_vec(),
-        "u8" => (value as u8).to_le_bytes().to_vec(),
-        "f32" => value.to_le_bytes().to_vec(),
-        _ => return RedString::from("kind must be i32, u32, i8, u8 or f32"),
-    };
-    *MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()) = Some((offsets, bytes));
-    RedString::from("")
+/// `Dryverpunk_MemscanPoke(text: String) -> String`: pasted poke lines, `path;kind[;value]`
+/// (memscan::parse_pokes), for example "0x5f8 0x3a4;i32;1". A line with a value holds it,
+/// one without watches it, `clear` drops all; the same path replaces. Returns an error text
+/// (nothing applied), or "" when accepted.
+fn memscan_poke(text: RedString) -> RedString {
+    match memscan::parse_pokes(&text.to_string()) {
+        Ok(commands) => {
+            MEMSCAN_POKE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .extend(commands);
+            RedString::from("")
+        }
+        Err(e) => RedString::from(e.as_str()),
+    }
+}
+
+/// `Dryverpunk_MemscanPokeText() -> String`: the current pokes as pasteable lines.
+fn memscan_poke_text() -> RedString {
+    RedString::from(
+        MEMSCAN_POKE_TEXT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_str(),
+    )
+}
+
+/// `Dryverpunk_PhysNames() -> String`: the CSV column names of the physics readout
+/// (wheel_phys.rs), comma-separated, in `Dryverpunk_Phys` index order.
+fn phys_names() -> RedString {
+    RedString::from(wheel_phys::names().as_str())
+}
+
+/// `Dryverpunk_Phys(index: Int32) -> Float`: one physics readout value (NaN if unreadable).
+fn phys_value(index: i32) -> f32 {
+    usize::try_from(index).map_or(f32::NAN, wheel_phys::value)
 }
 
 /// `Dryverpunk_MemscanStatus() -> String`.
@@ -378,6 +411,8 @@ struct Probe {
     keys: wheel_keys::WheelKeys,
     /// Memory scan recorder and poke (memscan.rs).
     memscan: memscan::Memscan,
+    /// Manual gearbox (gearbox.rs).
+    gearbox: gearbox::Gearbox,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
 }
@@ -499,6 +534,7 @@ impl Probe {
             ffb: ffb::Ffb::new(),
             keys: wheel_keys::WheelKeys::default(),
             memscan: memscan::Memscan::default(),
+            gearbox: gearbox::Gearbox::default(),
             pedal_seen: [false; 3],
         }
     }
@@ -578,7 +614,7 @@ impl Probe {
         let focused = self
             .window
             .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
-        // F6: count presses (rising edges) for the CET telemetry window. F7: start or stop the
+        // F6: count presses (rising edges) for the CET mod's CSV recording. F7: start or stop the
         // memory scan (handled below with the other memscan requests).
         let (f6, f7) = (focused && down(VK_F6), focused && down(VK_F7));
         if f6 && !self.f6_down {
@@ -594,7 +630,7 @@ impl Probe {
         }
         (self.f6_down, self.f7_down, self.f8_down) = (f6, f7, f8);
 
-        // The forces wanted this tick (only the test push so far), through the safety gate
+        // The F10/F11 test push; ffb.rs adds the effects, then the safety gate
         // and output shaping (ffb.rs).
         vehicle_input::track_player_vehicle();
         let requested = match (down(VK_F10), down(VK_F11)) {
@@ -681,19 +717,33 @@ impl Probe {
         self.keys
             .update(input.as_ref(), focused && vehicle_input::driving());
 
-        // Memory scan: requests from CET, the poke, then a frame if one is due.
+        // Manual gearbox: the H-shifter's gear into the transmission, while focused.
         let vehicle = vehicle_input::player_vehicle_ptr();
+        let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
+        self.gearbox.update(
+            MANUAL_GEARBOX.load(Ordering::Relaxed) && focused,
+            vehicle,
+            &gearbox::Inputs {
+                shifter: input.as_ref().map(|s| s.gear()),
+                clutch: pedal(2),
+                brake: pedal(1),
+                speed: vehicle_input::speed(),
+                forward_gears: (gear_count > 0).then_some(gear_count),
+            },
+        );
+
+        // Memory scan: requests from CET, the poke, then a frame if one is due.
         if MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed) {
             self.memscan.toggle(vehicle);
         }
-        if let Some((path, bytes)) = MEMSCAN_POKE
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-        {
-            self.memscan.set_poke(path, bytes);
+        let commands = std::mem::take(&mut *MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()));
+        if !commands.is_empty() {
+            self.memscan.apply_commands(commands);
+            *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.poke_text();
         }
         self.memscan.apply_poke(vehicle);
+        // The car's physics, read from memory for the CSV (wheel_phys.rs).
+        wheel_phys::update(vehicle);
         let shifter = input.as_ref().map_or(f32::NAN, |s| match s.gear() {
             Gear::Reverse => 0.0,
             Gear::Neutral => -1.0,
@@ -803,6 +853,10 @@ impl Probe {
             mode.name(),
             if self.keys.handbrake() { "ON" } else { "off" }
         );
+        text += &format!("\ngearbox {}", self.gearbox.status);
+        if vehicle_input::driving() {
+            text += &format!("\n{}", wheel_phys::status(max_wheel_turn()));
+        }
         if let Some(state) = &input {
             if report {
                 info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));

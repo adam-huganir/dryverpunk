@@ -11,6 +11,8 @@ generated:
 
 # Summary
 
+> **As built (2026-11-25), this plan was changed:** aligning torque comes from the measured lateral acceleration and the grip in use (a fixed grip limit), not the slip-angle estimate, which followed the commanded wheel angle instead of grip; centering, damping and friction use the device's own condition effects, not terms in the constant force; slip, wheelspin and impacts add a sine vibration. Per-effect details and constants are in [task 8](../tasks/08-ffb.md) and `plugin/src/ffb.rs`.
+
 The wheel's force is a sum of terms computed from vehicle state every tick, then shaped for the G923 and sent as one constant-force effect. Without tire data, aligning torque comes from an estimated front slip angle. The inputs come from [task 5](../tasks/05-vehicle-telemetry.md); the output passes through the [safety gate](safety.md).
 
 # Inputs

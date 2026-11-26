@@ -15,6 +15,11 @@
 //! - a tick whose game values at the offsets don't look like inputs is skipped and
 //!   counted as `invalid`;
 //! - the detour reads only atomics.
+//!
+//! The same game-thread lookup also reads the player car's state for the FFB and gearbox:
+//! speed, velocity and heading, in the air, the game's wheel slip (`IsSkidding`), the time
+//! system's paused state and time dilation, and photo mode; and exposes the car's address
+//! (`player_vehicle_ptr`) for the memory scan and gearbox.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};

@@ -5,9 +5,14 @@
 --   * direct values: vehicle blackboard (speed, RPM, gear), script getters, flags
 --   * derived values: forward/lateral velocity, body slip, yaw rate, g-forces and the
 --     per-tick velocity change, from GetLinearVelocity and GetWorldForward
+-- Also reads the car's drive model and gear table (TweakDB), and passes values to the plugin:
+-- the car's full lock (Dryverpunk_SetMaxWheelTurn) and the blackboard gear and RPM for memory
+-- scans (Dryverpunk_SetRefs).
 -- Tools: list every VehicleDef blackboard entry (Codeware reflection), dump the vehicle
--- class's methods to vehicle-methods.txt, and record all numeric fields to a CSV file.
--- Files are written to this mod's folder.
+-- class's methods to vehicle-methods.txt, record all numeric fields to a CSV file (F6), and
+-- the memory scan controls (F7, pasted poke lines). The plugin's physics readout
+-- (Dryverpunk_Phys: per-wheel runtime data from memory) is added to the CSV as "phys ..."
+-- columns. Files are written to this mod's folder.
 
 local Telemetry = {}
 
@@ -17,6 +22,32 @@ local GRAVITY = 9.81
 local WHEELBASE = 2.8
 -- Plugin input modes (Dryverpunk_InputMode).
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
+
+-- Poke sets planned before a test run, one button each in the Memory scan section, so
+-- nothing has to be typed in game. Temporary: replace them per test (docs/memory-scan.md).
+-- Lines are path;kind[;value]: with a value it is held every tick (a WRITE, can crash the
+-- game if wrong), without one it is only watched.
+local POKE_PRESETS = {
+    {
+        name = "1: physics check (watch only)",
+        lines = table.concat({
+            "0x2d0 0xc10;f32   # maxWheelTurnDeg, should equal TweakDB",
+            "0x2d8 0x180;u64   # rigid body's vehicle back-pointer",
+            "0x2d8 0x1bc;f32   # total mass (kg)",
+            "0x2d0 0x6d8;f32   # wheel 0 turnAngle",
+            "0x2d0 0x6f8;f32   # wheel 0 spring compression",
+        }, "\n"),
+    },
+    {
+        name = "2: hold 1st gear (WRITES)",
+        lines = "0x5f8 0x3a4;i32;1\n0x5f8 0x3a8;i32;1",
+    },
+    {
+        name = "3: neutral, target 1st (WRITES)",
+        lines = "0x5f8 0x3a4;i32;1\n0x5f8 0x3a8;i32;-1",
+    },
+}
+
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
 local PLOTS = { "wheel steer", "road wheel est", "ffb out", "ffb aligning", "ffb grip use", "ffb vibration", "ffb impact", "ffb rear slip", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
@@ -206,7 +237,8 @@ local function writeCsvRow()
     for i = 2, #state.csvColumns do
         local v = state.values[state.csvColumns[i]]
         if type(v) == "boolean" then v = v and 1 or 0 end
-        row[i] = type(v) == "number" and string.format("%.6g", v) or ""
+        -- NaN (an unreadable plugin value) is written empty.
+        row[i] = (type(v) == "number" and v == v) and string.format("%.6g", v) or ""
     end
     state.csv:write(table.concat(row, ",") .. "\n")
     state.csvRows = state.csvRows + 1
@@ -235,6 +267,37 @@ local DRIVE_MODEL_FLATS = {
 }
 
 -- Read the drive model's steering parameters once per vehicle record.
+-- The engine's gear table (TweakDB vehicleEngineData.gears, gamedataVehicleGear_Record): each
+-- gear's speed band, RPM band and torque multiplier. Below a gear's minSpeed the game pushes
+-- the car up to it (seen with a forced gear, memory-scan.md). Kept in state.gears for the
+-- gearbox (the plugin gets the count) and listed under the drive model.
+local GEAR_FLATS = { "minSpeed", "maxSpeed", "minEngineRPM", "maxEngineRPM", "torqueMultiplier" }
+
+local function readGearTable(recordId, name)
+    state.gears = {}
+    local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
+    local gears = engine and try(function() return TweakDB:GetFlat(TweakDBID.new(engine, ".gears")) end)
+    if type(gears) ~= "table" then
+        table.insert(state.driveModel, "gear table: not found")
+        return
+    end
+    table.insert(state.driveModel, "engine record                      " .. name(engine))
+    table.insert(state.driveModel, "gear  record                                    minSpeed maxSpeed minRPM maxRPM torque")
+    for i, id in ipairs(gears) do
+        local g = { record = name(id) }
+        for _, flat in ipairs(GEAR_FLATS) do
+            g[flat] = try(function() return TweakDB:GetFlat(TweakDBID.new(id, "." .. flat)) end)
+        end
+        table.insert(state.gears, g)
+        local f = function(v) return type(v) == "number" and string.format("%8.2f", v) or "     n/a" end
+        table.insert(state.driveModel, string.format("%-4d  %-44s %s %s %s %s %s", i - 1, g.record, f(g.minSpeed), f(g.maxSpeed), f(g.minEngineRPM), f(g.maxEngineRPM), f(g.torqueMultiplier)))
+    end
+end
+
+-- The current car's gear table (nil until read): { record, minSpeed, maxSpeed, ... } per gear,
+-- in TweakDB order (the first is reverse, per the modding wiki).
+function Telemetry.gears() return state.gears end
+
 local function readDriveModel(vehicle)
     local recordId = try(function() return vehicle:GetRecordID() end)
     local key = recordId and tostring(try(function() return recordId.hash end) or recordId)
@@ -257,6 +320,7 @@ local function readDriveModel(vehicle)
         local value = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
+    readGearTable(recordId, name)
 end
 
 function Telemetry.update(dt)
@@ -399,6 +463,20 @@ function Telemetry.update(dt)
     put("ffb wheel slip", ffb(21))
     put("ffb wheelspin", ffb(22))
 
+    -- The car's physics read from memory by the plugin (wheel_phys.rs, task 10): the drive
+    -- model's maxWheelTurnDeg (should equal "max wheel turn deg" above), the rigid body, and
+    -- each wheel's runtime data. Column names come from the plugin, once.
+    if state.physNames == nil then
+        local names = try(function() return Game.Dryverpunk_PhysNames() end)
+        if type(names) == "string" and names ~= "" then
+            state.physNames = {}
+            for name in string.gmatch(names, "[^,]+") do table.insert(state.physNames, name) end
+        end
+    end
+    for i, name in ipairs(state.physNames or {}) do
+        put(name, try(function() return Game.Dryverpunk_Phys(i - 1) end))
+    end
+
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then
         state.blackboard = state.blackboard or discoverBlackboard()
@@ -455,18 +533,32 @@ function Telemetry.drawControls()
     ImGui.SameLine()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
-    if ImGui.CollapsingHeader("Memory scan (docs/tools/memscan.md)") then
+    if ImGui.CollapsingHeader("Memory scan (docs/memory-scan.md)") then
         if ImGui.Button("Start / stop memory scan (F7)") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
         ImGui.Text(try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable")
-        state.pokePath = ImGui.InputText("poke path", state.pokePath or "", 200)
-        state.pokeKind = ImGui.InputText("kind (i32 u32 i8 u8 f32)", state.pokeKind or "i32", 8)
-        state.pokeValue = ImGui.InputFloat("value", state.pokeValue or 0)
-        if ImGui.Button("Hold value") then
-            state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke(state.pokePath, state.pokeKind, state.pokeValue) end)
+        -- Poke lines, one per line: path;kind[;value]. With a value it is held every tick,
+        -- without one it is watched (read only); "clear" drops all. Example:
+        --   0x5f8 0x3a4;i32;1
+        --   0x2d0 0xc10;f32
+        ImGui.Text("poke lines: path;kind[;value]  (kinds i32 u32 i8 u8 i16 f32 u64; no value = watch; clear)")
+        state.pokeText = ImGui.InputTextMultiline("##poke", state.pokeText or "", 4000, -1, 90)
+        if ImGui.Button("Apply") then
+            state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke(state.pokeText) end)
         end
         ImGui.SameLine()
-        if ImGui.Button("Clear") then
-            state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("", "i32", 0) end)
+        if ImGui.Button("Clear all") then
+            state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("clear") end)
+        end
+        ImGui.SameLine()
+        if ImGui.Button("Copy current to box") then
+            state.pokeText = try(function() return Game.Dryverpunk_MemscanPokeText() end) or state.pokeText
+        end
+        -- Planned sets: replace whatever is held with the preset.
+        for _, preset in ipairs(POKE_PRESETS) do
+            if ImGui.Button("Apply set " .. preset.name) then
+                state.pokeText = preset.lines
+                state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("clear\n" .. preset.lines) end)
+            end
         end
         if state.pokeError and state.pokeError ~= "" then ImGui.Text(state.pokeError) end
     end
