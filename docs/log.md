@@ -2,6 +2,7 @@
 
 ## 2026-11-26
 
+- **Update** FFB uses engine values where confirmed (task 10): yaw rate (`[vehicle+0x2D8]+0x2C`, checked against the wheel positions' heading), front wheel angles, per-wheel contact for in the air, and axle distances from the wheel positions and center of mass (`+0x170`); falls back to the old estimates when unreadable. Also confirmed: body velocity, wheel world positions, rear order w2 rear right and w3 rear left; the fork's orientation (`+0x30`) is wrong on 2.5. Not yet driven.
 - **Update** Task 10: the surface under each wheel (`physMaterial` CName at block `+0xA0`, the fork's offset; found in the Delamain's memory scan) is read, resolved to its name, and written to the CSV as text (`phys w0 surface` … `w3`) and shown on the overlay. The CSV now keeps text columns, quoted.
 - **Result** Task 10 third car (Delamain, 1,930 kg, `telemetry-20261126-130038.csv`): braking slip does exist on some cars: the Delamain's fronts read `slip?` 0.3–0.94 in a straight full stop (`IsSkidding` 0.2–0.5), where the other two stayed within ±0.1. So the "no lock-up" conclusion is revised to per car; `slip?` scale and sign are open. Per-wheel contact catches single-wheel lifts on rough ground that `IsInAir` misses. Load, steering and contact hold on all three cars.
 - **Update** Spelling switched to American English (tire, curb, center, asphalt) in memory layout, tasks 08, 08.5 and 10; the rule is added to [Wiki conventions](wiki-conventions.md).

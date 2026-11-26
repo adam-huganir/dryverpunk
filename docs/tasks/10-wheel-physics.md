@@ -94,4 +94,21 @@ The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brak
 - `groundSpeed?` and `brakeTorque?` spike briefly at hard contacts (for example −92 m/s).
 - The surface wasn't read in this run. Its scan shows the wheel's `physMaterial` CName at block `+0xA0` (the fork's offset, so the +8 shift starts after it): 4–6 values per wheel, changing about 25 times. It's now in the CSV as `phys w0 surface` … `w3`, as text, and on the overlay, to tell whether braking slip comes from the car or the ground.
 
+**FFB switched to engine values** (2026-11-26, not yet driven): first checked offline in the memory scans:
+- Body velocity (`[vehicle+0x2D8]+0x18`): matches speed, corr 1.000.
+- Yaw rate: the fork's angular velocity z at `+0x2C` matches the heading from the wheel positions (corr 0.97 and 0.99, ratio 1.0). The fork's orientation at `+0x30` is wrong on 2.5.
+- Wheel world positions (block `+0x00`) give the wheelbase (3.20 m car 1, 3.37 m car 3, against the 2.8 m we assumed) and the rear order: **w2 rear right, w3 rear left**.
+- The body's world position (`+0x170`) is the center of mass: 0.461 of the wheelbase from the rear axle on car 1, its front load share exactly.
+
+Now used by `ffb.rs` through `wheel_phys::Chassis`, falling back to the old estimates when unreadable:
+
+| Was | Now |
+| --- | --- |
+| Yaw rate from the heading change, smoothed over 50 ms | Engine yaw rate, unsmoothed |
+| Road-wheel angle = wheel input × TweakDB lock | Mean of the two front wheels' steering angles (front slip angle, CSV) |
+| `IsInAir` | No wheel in contact; aligning torque off when both fronts are off the ground |
+| Axles 1.4 m each side of the center of mass | From the wheel positions and the center of mass (kept from the last tick all four were readable) |
+
+The overlay's aligning line shows `chassis engine (axles front/rear m)` or `estimated`. The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.
+
 **For the FFB:** the front wheels' real steering angle and load (aligning torque, weight transfer), per-wheel slip (wheelspin, instead of the `IsSkidding` sweep), contact and time in the air (landings, curb drops), and spring compression and damper force (road feel, 08.5).

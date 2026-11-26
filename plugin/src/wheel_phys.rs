@@ -38,6 +38,13 @@ const WHEELS: usize = 0x5E0;
 const WHEEL_SIZE: usize = 0x190;
 /// In `PhysicsData`.
 const DATA_VELOCITY: usize = 0x18;
+/// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate. The fork's angular
+/// velocity is at `+0x24`; z checked on 2.5 against the heading of the wheel positions (corr
+/// 0.97 and 0.99, ratio 1.0, two cars).
+const DATA_YAW_RATE: usize = 0x2C;
+/// The body's world position (the center of mass): between the axles at car 1's front load
+/// share (0.461) in its memory scan.
+const DATA_POSITION: usize = 0x170;
 const DATA_VEHICLE: usize = 0x180;
 const DATA_TOTAL_MASS: usize = 0x1BC;
 const DATA_CHASSIS_MASS: usize = 0x1C0;
@@ -90,16 +97,75 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
 /// up as "" (the SDK's `CNamePool::Get` never returns null).
 const SURFACE: usize = 0xA0;
 
+/// The car state the FFB uses, read straight from the engine (task 10). Wheels: 0 front
+/// left, 1 front right, 2 rear right, 3 rear left.
+#[derive(Clone, Copy, Debug)]
+pub struct Chassis {
+    /// Yaw rate, rad/s, counter-clockwise from above (left turn positive).
+    pub yaw_rate: f32,
+    /// Front wheels' steering angles, degrees, left positive.
+    pub steer_deg: [f32; 2],
+    /// Each wheel touching the ground.
+    pub contact: [bool; 4],
+    /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
+    /// been readable).
+    pub axles: Option<(f32, f32)>,
+}
+
+impl Chassis {
+    /// No wheel on the ground.
+    pub fn airborne(&self) -> bool {
+        self.contact.iter().all(|c| !c)
+    }
+
+    /// Mean front road-wheel angle, rad, right positive (the FFB's convention).
+    pub fn road_wheel(&self) -> f32 {
+        -(self.steer_deg[0] + self.steer_deg[1]).to_radians() / 2.0
+    }
+}
+
+/// This tick's chassis (`None` when not driving or unreadable), and the last good axle
+/// distances (wheel positions go to infinity while a wheel is in the air).
+static CHASSIS: Mutex<Option<Chassis>> = Mutex::new(None);
+static AXLES: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+
+/// This tick's chassis state from the engine, for the FFB.
+pub fn chassis() -> Option<Chassis> {
+    *CHASSIS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn vec3_at(addr: usize) -> [f32; 3] {
+    [0, 4, 8].map(|o| f32_at(addr + o))
+}
+
+/// Center of mass to the front and rear axle, from the four wheel positions and the body's
+/// position, if they make sense.
+fn axle_distances(physics: usize, com: [f32; 3]) -> Option<(f32, f32)> {
+    let p: Vec<[f32; 3]> = (0..4)
+        .map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE))
+        .collect();
+    let mid = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
+    let (front, rear) = (mid(p[0], p[1]), mid(p[2], p[3]));
+    let axis = [0, 1, 2].map(|i| front[i] - rear[i]);
+    let length = axis.iter().map(|x| x * x).sum::<f32>().sqrt();
+    let to_com: f32 = (0..3).map(|i| (com[i] - rear[i]) * axis[i]).sum::<f32>() / length;
+    let ok = length.is_finite() && (1.5..6.0).contains(&length) && (0.0..length).contains(&to_com);
+    ok.then_some((length - to_com, to_com))
+}
+
 /// Per wheel: the surface name and its hash ("" and 0 when none).
 static SURFACES: Mutex<[(String, u64); 4]> = Mutex::new([const { (String::new(), 0) }; 4]);
 
 /// Car-level values before the wheels.
-const CAR_FIELDS: [&str; 5] = [
+const CAR_FIELDS: [&str; 8] = [
     "maxWheelTurnDeg",
     "data backptr ok",
     "total mass",
     "chassis mass",
     "data |v|",
+    "yaw rate left+",
+    "front axle m",
+    "rear axle m",
 ];
 /// Index of the first steering value, then of the first wheel value.
 const PHYS_START: usize = CAR_FIELDS.len();
@@ -143,6 +209,7 @@ pub fn value(index: usize) -> f32 {
 /// overlay.
 pub fn update(vehicle: usize) -> f32 {
     let mut v = [f32::NAN; COUNT];
+    let mut chassis = None;
     let mut surfaces: [(String, u64); 4] = Default::default();
     if vehicle != 0 {
         if let Some(physics) = ptr_at(vehicle + PHYSICS) {
@@ -156,6 +223,33 @@ pub fn update(vehicle: usize) -> f32 {
                     v[WHEEL_START + w * WHEEL_FIELDS.len() + i] = f32_at(base + off);
                 }
                 surfaces[w] = surface(base);
+            }
+        }
+        if let (Some(physics), Some(data)) =
+            (ptr_at(vehicle + PHYSICS), ptr_at(vehicle + PHYSICS_DATA))
+        {
+            let wheel = |w: usize, i: usize| v[WHEEL_START + w * WHEEL_FIELDS.len() + i];
+            let yaw_rate = f32_at(data + DATA_YAW_RATE);
+            let steer_deg = [wheel(0, 0), wheel(1, 0)];
+            let contact = [0, 1, 2, 3].map(|w| wheel(w, 3));
+            if yaw_rate.is_finite()
+                && steer_deg.iter().all(|s| s.is_finite())
+                && contact.iter().all(|c| *c == 0.0 || *c == 1.0)
+            {
+                let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(found) = axle_distances(physics, vec3_at(data + DATA_POSITION)) {
+                    *axles = Some(found);
+                }
+                v[5] = yaw_rate;
+                if let Some((front, rear)) = *axles {
+                    (v[6], v[7]) = (front, rear);
+                }
+                chassis = Some(Chassis {
+                    yaw_rate,
+                    steer_deg,
+                    contact: contact.map(|c| c == 1.0),
+                    axles: *axles,
+                });
             }
         }
         if let Some(data) = ptr_at(vehicle + PHYSICS_DATA) {
@@ -175,6 +269,11 @@ pub fn update(vehicle: usize) -> f32 {
         slot.store(x.to_bits(), Ordering::Relaxed);
     }
     *SURFACES.lock().unwrap_or_else(|e| e.into_inner()) = surfaces;
+    *CHASSIS.lock().unwrap_or_else(|e| e.into_inner()) = chassis;
+    if vehicle == 0 {
+        // A new car may have different axles.
+        *AXLES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
     v[0]
 }
 

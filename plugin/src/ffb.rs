@@ -13,6 +13,11 @@
 //! forces above [`EPSILON`] past the G923's weak zone near zero ([`MIN_FORCE`]), limit the
 //! slew rate, then apply the master gain and the fade.
 //!
+//! Car state (task 10): when the engine's chassis is readable (`wheel_phys::Chassis`), the
+//! yaw rate, the front road-wheel angle, the wheels' ground contact and the axle distances
+//! come from it; otherwise from estimates (heading change, commanded angle, `IsInAir`,
+//! 1.4 m axles).
+//!
 //! Aligning torque (docs/tasks/08-ffb/08.1, brush model): torque = lateral force x trail. The
 //! lateral force comes from the car's measured lateral acceleration (v_x * yaw rate). The
 //! trail is the brush model's pneumatic trail at the grip in use: lateral acceleration over
@@ -100,7 +105,8 @@ const DAMPER_HIGH_SPEEDS: (f32, f32) = (15.0, 35.0);
 
 /// Lateral acceleration (m/s^2) for full aligning torque (1 g).
 const LAT_ACCEL_FULL: f32 = 9.81;
-/// Center of mass to front and rear axle, m (a guess for every car; the game's isn't read).
+/// Center of mass to front and rear axle, m: a fallback until the engine's wheel positions
+/// have been read (`wheel_phys::Chassis::axles`).
 const FRONT_AXLE: f32 = 1.4;
 const REAR_AXLE: f32 = 1.4;
 /// Grip limit, lateral acceleration in m/s^2: the 95th percentile of v_x * yaw rate in
@@ -247,9 +253,13 @@ pub struct Conditions {
     pub motion: Option<Motion>,
     /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
     pub throttle: f32,
-    /// The front road-wheel angle the game is commanded to, rad, right positive; `None`
-    /// skips the front slip angle, a CSV diagnostic (unknown car lock, or not in direct mode).
+    /// The front road-wheel angle, rad, right positive: the engine's when `chassis` is read,
+    /// else what the game is commanded to. `None` skips the front slip angle, a CSV
+    /// diagnostic (unknown car lock, or not in direct mode).
     pub road_wheel: Option<f32>,
+    /// The engine's chassis state (wheel_phys.rs): yaw rate, steering angles, wheel contact
+    /// and axle distances. When `None`, the FFB falls back to estimates from `motion`.
+    pub chassis: Option<crate::wheel_phys::Chassis>,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -281,8 +291,10 @@ pub struct Output {
     /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
     pub wheel_slip: f32,
     pub wheelspin: f32,
-    /// Smoothed yaw rate, deg/s, right positive.
+    /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).
     pub yaw_rate: f32,
+    /// The chassis values came from the engine this tick (else estimates).
+    pub engine: bool,
     pub force: f32,
     pub gate: Gate,
     pub fade: f32,
@@ -366,7 +378,7 @@ impl Ffb {
     /// Detect hits and landings from the car's world velocity and update the decaying jolt
     /// and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
     /// replay.
-    fn update_impacts(&mut self, motion: Option<Motion>, dt: f32) {
+    fn update_impacts(&mut self, motion: Option<Motion>, in_air: bool, dt: f32) {
         let Some(m) = motion else {
             (self.last_velocity, self.jolt, self.thump, self.air_time) = (None, 0.0, 0.0, 0.0);
             return;
@@ -379,7 +391,7 @@ impl Ffb {
             let [fx, fy] = m.forward;
             let side = dx * fy - dy * fx; // change toward the car's right
             let change = dx.hypot(dy);
-            if !m.in_air && change > IMPACT_DV_MIN {
+            if !in_air && change > IMPACT_DV_MIN {
                 let strength =
                     ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
                 // Pushed left means hit on the right: jolt the wheel right (toward the hit).
@@ -389,7 +401,7 @@ impl Ffb {
                 }
                 self.thump = self.thump.max(THUMP_GAIN * strength);
             }
-            if m.in_air {
+            if in_air {
                 self.air_time += dt;
             } else {
                 if self.air_time > AIR_TIME_MIN {
@@ -411,7 +423,8 @@ impl Ffb {
         self.last_tick = now;
         self.ticks += 1;
 
-        // Yaw rate from the heading change, smoothed; tracked whether or not the gate is open.
+        // Yaw rate: the engine's when read (task 10), else from the heading change, smoothed.
+        // Tracked whether or not the gate is open.
         match c.motion {
             Some(m) => {
                 if let Some(last) = self.last_heading
@@ -427,12 +440,28 @@ impl Ffb {
                 self.yaw_rate = 0.0;
             }
         }
-        self.update_impacts(c.motion, dt);
-        let in_air = c.motion.is_some_and(|m| m.in_air);
+        if let (Some(ch), Some(_)) = (c.chassis, c.motion) {
+            self.yaw_rate = -ch.yaw_rate;
+        }
+        // In the air: no wheel touching (engine), else the game's IsInAir. Aligning torque
+        // also needs a front wheel on the ground.
+        let in_air = match c.chassis {
+            Some(ch) => ch.airborne(),
+            None => c.motion.is_some_and(|m| m.in_air),
+        };
+        let front_off = match c.chassis {
+            Some(ch) => !ch.contact[0] && !ch.contact[1],
+            None => in_air,
+        };
+        let (front_axle, rear_axle) = c
+            .chassis
+            .and_then(|ch| ch.axles)
+            .unwrap_or((FRONT_AXLE, REAR_AXLE));
+        self.update_impacts(c.motion, in_air, dt);
         // Front slip angle: where the front tires point minus where the front axle goes.
         let slip_angle = match (c.motion, c.road_wheel) {
             (Some(m), Some(delta)) if m.v_x > 0.5 => {
-                Some(delta - (m.v_y + FRONT_AXLE * self.yaw_rate).atan2(m.v_x))
+                Some(delta - (m.v_y + front_axle * self.yaw_rate).atan2(m.v_x))
             }
             _ => None,
         };
@@ -441,11 +470,11 @@ impl Ffb {
         let (mut aligning, mut oversteer, mut grip_use, mut rear_slip) = (0.0, 0.0, 0.0, f32::NAN);
         if let Some(m) = c.motion.filter(|m| m.v_x > 0.5) {
             let lat_accel = m.v_x * self.yaw_rate;
-            let rear = (m.v_y - REAR_AXLE * self.yaw_rate).atan2(m.v_x);
+            let rear = (m.v_y - rear_axle * self.yaw_rate).atan2(m.v_x);
             grip_use = (lat_accel.abs() / GRIP_LIMIT).min(1.0);
             let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
-            // Nothing to align against in the air.
-            aligning = if m.in_air {
+            // Nothing to align against with the front wheels off the ground.
+            aligning = if front_off {
                 0.0
             } else {
                 ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in
@@ -501,6 +530,7 @@ impl Ffb {
                 wheel_slip,
                 wheelspin,
                 yaw_rate,
+                engine: c.chassis.is_some(),
                 force: 0.0,
                 gate,
                 fade: 0.0,
@@ -556,6 +586,7 @@ impl Ffb {
             wheel_slip,
             wheelspin,
             yaw_rate,
+            engine: c.chassis.is_some(),
             force,
             gate,
             fade,

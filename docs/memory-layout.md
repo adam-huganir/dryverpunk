@@ -73,13 +73,13 @@ At `[vehicle+0x5F8]`.
 
 # Wheel runtime data
 
-`physicsVehiclePhysicsInsert2` in the fork. On 2.5 each block is `0x190` bytes (fork `0x188`), starting at `[vehicle+0x2D0]+0x5E0`. Up to the surface (`+0xA0`) the fork's offsets hold; from somewhere between `+0xA8` and `+0xE8` on, fields sit **8 bytes later** than the fork's. Offsets below are inside the block, on 2.5. Wheels: w0 front left, w1 front right (from the steering angles), w2 and w3 rear (steer 0), order of the rear pair not yet known.
+`physicsVehiclePhysicsInsert2` in the fork. On 2.5 each block is `0x190` bytes (fork `0x188`), starting at `[vehicle+0x2D0]+0x5E0`. Up to the surface (`+0xA0`) the fork's offsets hold; from somewhere between `+0xA8` and `+0xE8` on, fields sit **8 bytes later** than the fork's. Offsets below are inside the block, on 2.5. Wheels: **w0 front left, w1 front right, w2 rear right, w3 rear left** (fronts from the steering angles; rears from the wheel positions: w0 to w3 is the wheelbase, w0 to w2 the diagonal).
 
 Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431` (steering lock to lock, slow driving), `telemetry-20261126-124021.csv` (car 1, 1,750 kg, 47 s: up to 40 m/s, reverse, a jump, wheelspin, full braking) and `telemetry-20261126-124722.csv` (car 2, 960 kg, 102 s: full lock, full braking, wheelspin, two jumps) and `telemetry-20261126-130038.csv` (car 3, the Delamain, 1,930 kg, 46 s on a fresh character: braking and rough surfaces). CSV column names in brackets.
 
 | Offset (2.5) | Fork | Type | Meaning | Status |
 | --- | --- | --- | --- | --- |
-| `+0x00` | `+0x00` | Vector3 | Wheel world position | Fits (car position) |
+| `+0x00` | `+0x00` | Vector3 | Wheel world position; goes to infinity while the wheel is in the air | **Confirmed** (memory scans, two cars: wheelbase 3.20 m on car 1 and 3.37 m on car 3, track 1.80–1.84 m, steady; the heading they give matches the body's yaw rate) |
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
 | `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text): in car 3's scan each wheel took 4–6 values and changed about 25 times in 46 s, the same set on all four wheels; `+0xA8` stayed 0 | Fits; names not yet seen in game |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
@@ -110,10 +110,11 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | --- | --- | --- | --- | --- |
 | `+0x00` | Vector3 | Force accumulator | Fork | Fork |
 | `+0x0C` | Vector3 | Torque accumulator | Fork | Fork |
-| `+0x18` | Vector3 | Velocity (world) | Plausible (0.0 at a standstill) | Fork |
-| `+0x24` | Vector3 | Angular velocity | Fork | Fork |
-| `+0x30` | Quaternion | Orientation | Fork | Fork |
+| `+0x18` | Vector3 | Velocity (world, m/s) | **Confirmed** 2026-11-26 (its length matches the car's speed, corr 1.000, two scans) | Fork |
+| `+0x24` | Vector3 | Angular velocity (rad/s); **z at `+0x2C` is the yaw rate**, counter-clockwise from above | z **confirmed** 2026-11-26 (against the heading from the wheel positions: corr 0.97 and 0.99, ratio 1.0, two cars); x and y not checked | Fork |
+| `+0x30` | Quaternion | Orientation in the fork | **Wrong on 2.5** (not a unit quaternion: norm 0.0001–0.1) | Fork |
 | `+0x40` | f32 | Inverse mass | Fork | Fork |
+| `+0x170` | Vector3 | World position of the body: the center of mass | Fits (between the axles at 0.461 of the wheelbase from the rear on car 1, exactly its front load share; 0.568 on car 3) | Fork |
 | `+0x180` | ptr | Back-pointer to the vehicle | Confirmed 2026-11-26 (equals `vehicle`) | Fork, Kineticle |
 | `+0x1B4` | f32 | Alternative chassis mass; flag `+0x1B8` (u8) selects it | Confirmed by Kineticle | Fork, Kineticle |
 | `+0x1BC` | f32 | Total mass | Confirmed 2026-11-26 (1,750 kg) | Fork, Kineticle |

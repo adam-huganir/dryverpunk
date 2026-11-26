@@ -664,6 +664,10 @@ impl Probe {
         let dilation = vehicle_input::time_dilation();
         let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
         let mode = input_mode();
+        // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
+        // state the FFB uses this tick.
+        wheel_phys::update(vehicle_input::player_vehicle_ptr());
+        let chassis = wheel_phys::chassis();
         let conditions = ffb::Conditions {
             wheel: self.wheel.is_some(),
             focused,
@@ -683,15 +687,18 @@ impl Probe {
             throttle: input
                 .as_ref()
                 .map_or(0.0, |state| self.injected(state).throttle),
-            // Direct mode sends direct_steer(wheel) as TurnX, which the game applies as that
-            // fraction of the car's full lock (steering pass-through, task 4).
-            road_wheel: match (mode, &input, max_wheel_turn()) {
-                (InputMode::Direct, Some(state), Some(max)) => Some(
+            // The engine's front wheel angles (task 10); else, in direct mode, the commanded
+            // angle: direct_steer(wheel) as TurnX, applied as that fraction of the car's full
+            // lock (steering pass-through, task 4).
+            road_wheel: match (chassis, mode, &input, max_wheel_turn()) {
+                (Some(ch), ..) => Some(ch.road_wheel()),
+                (None, InputMode::Direct, Some(state), Some(max)) => Some(
                     direct_steer(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32)
                         * max.to_radians(),
                 ),
                 _ => None,
             },
+            chassis,
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -750,8 +757,6 @@ impl Probe {
             *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.poke_text();
         }
         self.memscan.apply_poke(vehicle);
-        // The car's physics, read from memory for the CSV (wheel_phys.rs).
-        wheel_phys::update(vehicle);
         let shifter = input.as_ref().map_or(f32::NAN, |s| match s.gear() {
             Gear::Reverse => 0.0,
             Gear::Neutral => -1.0,
@@ -836,7 +841,7 @@ impl Probe {
             vehicle_input::speed()
         );
         text += &format!(
-            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  wheelspin {:.2} (slip {:.2})  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s",
+            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  wheelspin {:.2} (slip {:.2})  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s  chassis {}",
             ffb_out.aligning,
             ffb_out.grip_use,
             ffb_out.grip_limit,
@@ -849,7 +854,12 @@ impl Probe {
             },
             ffb_out.vibration_hz,
             if ffb_out.rear_slip.is_nan() { "-".into() } else { format!("{:+.1} deg", ffb_out.rear_slip) },
-            ffb_out.yaw_rate
+            ffb_out.yaw_rate,
+            match (ffb_out.engine, wheel_phys::chassis().and_then(|ch| ch.axles)) {
+                (true, Some((front, rear))) => format!("engine (axles {front:.2}/{rear:.2} m)"),
+                (true, None) => "engine (axles default)".into(),
+                (false, _) => "estimated".into(),
+            }
         );
         let path = match mode {
             InputMode::Off => String::new(),
