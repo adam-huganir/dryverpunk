@@ -11,6 +11,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # windows-latest has LLVM 20, but its VS 18 STL insists on Clang 22+ (STL1000) when bindgen
+  # parses the RED4ext SDK headers. The define skips that version check.
+  BINDGEN_EXTRA_CLANG_ARGS: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
 
 jobs:
   check:
