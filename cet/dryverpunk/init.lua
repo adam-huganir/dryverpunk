@@ -1,7 +1,8 @@
 -- Dryverpunk overlays for Cyber Engine Tweaks.
 --
 -- 1. "Dryverpunk": config and debug. The RED4ext plugin's status (Dryverpunk_Status: wheel,
---    FFB gate, input path), the input mode, CSV recording (F6), the vehicle method dump (F7),
+--    FFB gate, input path), the input mode, CSV recording (F6), the memory scan (F7),
+--    the vehicle method dump,
 --    the drive model and a few plots. Vehicle values are read by telemetry.lua.
 -- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
 --
@@ -26,21 +27,20 @@ registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", 
     ExportTelemetry.toggle()
 end)
 
--- F6 (record CSV) and F7 (dump methods) are read by the plugin, because CET hotkeys can't
+-- F6 (record CSV) and F7 (memory scan) are read by the plugin, because CET hotkeys can't
 -- have default keys. There are deliberately no CET hotkeys for them: binding one to the
 -- same key fired the action twice per press, so F6 acted like hold-to-record.
 
 -- Last seen plugin press counters; nil until the first read, so presses made before
 -- this mod loaded don't fire.
-local seenRecordPresses, seenDumpPresses = nil, nil
+local seenRecordPresses = nil
 
 local function pollPluginKeys()
     local record = Game.Dryverpunk_RecordPresses()
-    local dump = Game.Dryverpunk_DumpPresses()
-    if type(record) ~= "number" or type(dump) ~= "number" then return end
+
+    if type(record) ~= "number" then return end
     if seenRecordPresses and record > seenRecordPresses then Telemetry.toggleCsv() end
-    if seenDumpPresses and dump > seenDumpPresses then Telemetry.dump() end
-    seenRecordPresses, seenDumpPresses = record, dump
+    seenRecordPresses = record
 end
 
 -- Before any save loads: drive-model steering for every car (task 4; flats are read at spawn).

@@ -250,6 +250,12 @@ pub fn time_dilation() -> Option<f32> {
     call!(system, "GetActiveTimeDilation" (CName::default(), false) -> f32).ok()
 }
 
+/// The player car's object address (0 when not driving), as of the last
+/// `track_player_vehicle`. For the memory scan (memscan.rs).
+pub fn player_vehicle_ptr() -> usize {
+    PLAYER_VEHICLE.load(Ordering::Relaxed)
+}
+
 /// Whether the player is driving a car (as of the last `track_player_vehicle`).
 pub fn driving() -> bool {
     PLAYER_VEHICLE.load(Ordering::Relaxed) != 0

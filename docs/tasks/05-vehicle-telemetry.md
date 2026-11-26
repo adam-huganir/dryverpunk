@@ -32,7 +32,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** runs the dump. The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** ran the dump (moved to the memory scan on 2026-11-25; the dump is button-only now). The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record.
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 

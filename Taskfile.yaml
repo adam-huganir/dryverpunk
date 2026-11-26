@@ -16,6 +16,11 @@ tasks:
     cmds:
       - uv run scripts/okf_site.py {{.CLI_ARGS}}
 
+  memscan:
+    desc: "Rank memory scan offsets against a reference value (pass -- --ref gear; see docs/memory-scan.md)"
+    cmds:
+      - uv run --quiet scripts/memscan.py {{.CLI_ARGS}}
+
   probe:
     desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
     cmds:

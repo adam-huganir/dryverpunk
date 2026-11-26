@@ -10,6 +10,7 @@ description: Design, hardware notes and task results for a RED4ext plugin that d
 - [Architecture](architecture.md) - The single in-process RED4ext plugin and its components.
 - [Risks](risks.md) - Known risks and their mitigations.
 - [Development](development.md) - Repository layout, build prerequisites and the task commands for building, deploying and testing the plugin.
+- [Memory scan](memory-scan.md) - How to find game state that scripts can't see by recording memory around the player's car and ranking offsets against known values.
 - [Wiki conventions](wiki-conventions.md) - How pages in this wiki are written and maintained (OKF v0.3).
 
 # Sections

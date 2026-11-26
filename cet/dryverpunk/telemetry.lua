@@ -278,8 +278,14 @@ function Telemetry.update(dt)
     local defs = try(function() return GetAllBlackboardDefs().Vehicle end)
     if bb and defs then
         put("bb SpeedValue", try(function() return bb:GetFloat(defs.SpeedValue) end))
-        put("bb RPMValue", try(function() return bb:GetFloat(defs.RPMValue) end), "rpm")
-        put("bb GearValue", try(function() return bb:GetInt(defs.GearValue) end))
+        local gear = try(function() return bb:GetInt(defs.GearValue) end)
+        local rpm = try(function() return bb:GetFloat(defs.RPMValue) end)
+        put("bb RPMValue", rpm, "rpm")
+        put("bb GearValue", gear)
+        -- Reference values for the plugin's memory scan (memscan.rs).
+        if type(gear) == "number" and type(rpm) == "number" then
+            try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
+        end
         -- Physics outputs on the vehicle blackboard (found in NativeDB, VehicleDef).
         for _, name in ipairs(BB_FLOATS) do
             put("bb " .. name, try(function() return bb:GetFloat(defs[name]) end))
@@ -428,7 +434,7 @@ function Telemetry.toggleCsv()
     end
 end
 
--- Write vehicle-methods.txt (Dump vehicle methods button, F7).
+-- Write vehicle-methods.txt (Dump vehicle methods button).
 function Telemetry.dump()
     local vehicle = mountedVehicle()
     if vehicle then dumpMethods(vehicle) else state.message = "get in a vehicle to dump its methods" end
@@ -440,7 +446,7 @@ end
 function Telemetry.drawControls()
     if ImGui.Button(state.csv and "Stop CSV (F6)" or "Record CSV (F6)") then Telemetry.toggleCsv() end
     ImGui.SameLine()
-    if ImGui.Button("Dump vehicle methods (F7)") then Telemetry.dump() end
+    if ImGui.Button("Dump vehicle methods") then Telemetry.dump() end
     local mode = try(function() return Game.Dryverpunk_InputMode() end)
     if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
         -- off (0) -> xinput (1) -> direct (2) -> off
@@ -449,6 +455,21 @@ function Telemetry.drawControls()
     ImGui.SameLine()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
+    if ImGui.CollapsingHeader("Memory scan (docs/tools/memscan.md)") then
+        if ImGui.Button("Start / stop memory scan (F7)") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
+        ImGui.Text(try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable")
+        state.pokePath = ImGui.InputText("poke path", state.pokePath or "", 200)
+        state.pokeKind = ImGui.InputText("kind (i32 u32 i8 u8 f32)", state.pokeKind or "i32", 8)
+        state.pokeValue = ImGui.InputFloat("value", state.pokeValue or 0)
+        if ImGui.Button("Hold value") then
+            state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke(state.pokePath, state.pokeKind, state.pokeValue) end)
+        end
+        ImGui.SameLine()
+        if ImGui.Button("Clear") then
+            state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("", "i32", 0) end)
+        end
+        if state.pokeError and state.pokeError ~= "" then ImGui.Text(state.pokeError) end
+    end
     if state.message then ImGui.Text(state.message) end
     if not state.inVehicle then return end
     if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
