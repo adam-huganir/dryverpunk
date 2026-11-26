@@ -26,24 +26,36 @@ local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- Poke sets planned before a test run, one button each in the Memory scan section, so
 -- nothing has to be typed in game. Temporary: replace them per test (docs/memory-scan.md).
 -- Lines are path;kind[;value]: with a value it is held every tick (a WRITE, can crash the
--- game if wrong), without one it is only watched.
+-- game if wrong), without one it is only watched. `find path;kind;value[;size]` searches
+-- once (path * = every block the vehicle points to).
 local POKE_PRESETS = {
     {
         name = "1: physics check (watch only)",
         lines = table.concat({
-            "0x2d0 0xc10;f32   # maxWheelTurnDeg, should equal TweakDB",
-            "0x2d8 0x180;u64   # rigid body's vehicle back-pointer",
+            "0x2d0 0xc50;f32   # maxWheelTurnDeg on 2.5 (0xc10 in the fork), = TweakDB",
             "0x2d8 0x1bc;f32   # total mass (kg)",
-            "0x2d0 0x6d8;f32   # wheel 0 turnAngle",
-            "0x2d0 0x6f8;f32   # wheel 0 spring compression",
+            -- Wheel blocks on 2.5: 0x5e0 + i*0x190; steering angle at +0x104 (docs/memory-layout.md).
+            "0x2d0 0x6e4;f32   # front left steering angle",
+            "0x2d0 0x874;f32   # front right steering angle",
+            "0x2d0 0x700;f32   # front left spring compression",
+            "0x2d0 0x620;u64   # front left block's rigid body pointer",
+            "0x2d8;u64         # = the rigid body (compare with the line above)",
         }, "\n"),
     },
     {
-        name = "2: hold 1st gear (WRITES)",
+        -- maxWheelTurnDeg read 0.03 at [vehicle+0x2d0]+0xc10 on 2.5: search for the car's
+        -- TweakDB value (45 for the user's car) in that block, the vehicle, and every block
+        -- the vehicle points to. Each hit shows the next two floats (the fork has
+        -- wheelTurnMaxAddPerSecond and wheelTurnMaxSubPerSecond right after it).
+        name = "2: find maxWheelTurnDeg 45 (read only)",
+        lines = "find 0x2d0;f32;45;4000\nfind vehicle;f32;45;1000\nfind *;f32;45",
+    },
+    {
+        name = "3: hold 1st gear (WRITES)",
         lines = "0x5f8 0x3a4;i32;1\n0x5f8 0x3a8;i32;1",
     },
     {
-        name = "3: neutral, target 1st (WRITES)",
+        name = "4: neutral, target 1st (WRITES)",
         lines = "0x5f8 0x3a4;i32;1\n0x5f8 0x3a8;i32;-1",
     },
 }
@@ -535,11 +547,13 @@ function Telemetry.drawControls()
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
     if ImGui.CollapsingHeader("Memory scan (docs/memory-scan.md)") then
         if ImGui.Button("Start / stop memory scan (F7)") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
-        ImGui.Text(try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable")
+        -- Read-only text box, so find results and values can be selected and copied.
+        local memStatus = try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable"
+        ImGui.InputTextMultiline("##memscanstatus", memStatus, #memStatus + 1, -1, 160, ImGuiInputTextFlags and ImGuiInputTextFlags.ReadOnly or 0)
         -- Poke lines, one per line: path;kind[;value]. With a value it is held every tick,
         -- without one it is watched (read only); "clear" drops all. Example:
         --   0x5f8 0x3a4;i32;1
-        --   0x2d0 0xc10;f32
+        --   0x2d0 0xc50;f32
         ImGui.Text("poke lines: path;kind[;value]  (kinds i32 u32 i8 u8 i16 f32 u64; no value = watch; clear)")
         state.pokeText = ImGui.InputTextMultiline("##poke", state.pokeText or "", 4000, -1, 90)
         if ImGui.Button("Apply") then

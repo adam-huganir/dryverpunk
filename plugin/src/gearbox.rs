@@ -19,6 +19,7 @@ use dryverpunk_core::wheel::Gear;
 
 use crate::memscan::{looks_like_pointer, read, write};
 
+// Offsets and what not to write: docs/memory-layout.md#transmission.
 const TRANSMISSION: usize = 0x5f8;
 const TARGET_GEAR: usize = 0x3a4;
 const ENGAGED_GEAR: usize = 0x3a8;

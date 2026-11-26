@@ -1,18 +1,26 @@
-//! Car physics readout (docs/tasks/10-wheel-physics.md): the game's per-wheel runtime data
+//! Car physics readout (docs/tasks/10-wheel-physics.md; offsets in docs/memory-layout.md): the game's per-wheel runtime data
 //! and the rigid body, read from memory each tick for the CET CSV.
 //!
 //! Layout from the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT, commit
 //! 21efd42, said to match game 2.5): `vehicle::BaseObject` holds `physics` at `+0x2D0` (a
 //! `vehicle::WheeledPhysics` for cars) and `physicsData` at `+0x2D8` (`vehicle::PhysicsData`,
-//! the rigid body). `WheeledPhysics` holds the drive model's parameters (`maxWheelTurnDeg` at
-//! `+0xC10`) and four wheel blocks (`physicsVehiclePhysicsInsert2`, the wheel's runtime data)
-//! at `+0x5E0`, `0x188` bytes each. Only the rigid body's back-pointer and masses are
-//! confirmed on 2.5 (by Kineticle); the rest is checked here: `maxWheelTurnDeg` must match
-//! the TweakDB value CET reads.
+//! the rigid body). Checked on 2.5 (2026-11-26, find and memory scan
+//! `memscan-1795714431`; docs/memory-layout.md):
+//!
+//! - `WheeledPhysics`: `maxWheelTurnDeg` at `+0xC50` (fork `+0xC10`); the commanded steering
+//!   angle and input at `+0xF4`/`+0xF8` and again at `+0xE40`/`+0xE44`, with the inner and outer
+//!   front wheel angles at `+0xE38`/`+0xE3C`.
+//! - Four wheel blocks (`physicsVehiclePhysicsInsert2`) from `+0x5E0` as in the fork, but
+//!   `0x190` bytes each (fork `0x188`): each holds the rigid body pointer at `+0x40`, found
+//!   at `0x620`, `0x7B0`, `0x940`, `0xAD0`. Fields after it sit 8 bytes later than the fork's.
+//!   The steering angle (+0x104, degrees, left positive) is confirmed; w0 is front left, w1
+//!   front right (the inside wheel turns more). The rest are the fork's names moved by 8,
+//!   checked only by their ranges.
+//! - The rigid body's back-pointer and masses (Kineticle, and here).
 //!
 //! Reads go through `ReadProcessMemory` (memscan.rs), so a wrong pointer fails the read
 //! instead of crashing; the values are then NaN. The physics runs on its own threads, so a
-//! value can be a step old or torn. Wheel order (front left first?) is unconfirmed.
+//! value can be a step old or torn.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -20,34 +28,49 @@ use crate::memscan::{looks_like_pointer, read};
 
 const PHYSICS: usize = 0x2D0;
 const PHYSICS_DATA: usize = 0x2D8;
-/// In `WheeledPhysics`.
-const MAX_WHEEL_TURN: usize = 0xC10;
+/// In `WheeledPhysics` (2.5).
+const MAX_WHEEL_TURN: usize = 0xC50;
 const WHEELS: usize = 0x5E0;
-const WHEEL_SIZE: usize = 0x188;
+const WHEEL_SIZE: usize = 0x190;
 /// In `PhysicsData`.
 const DATA_VELOCITY: usize = 0x18;
 const DATA_VEHICLE: usize = 0x180;
 const DATA_TOTAL_MASS: usize = 0x1BC;
 const DATA_CHASSIS_MASS: usize = 0x1C0;
 
-/// Per-wheel floats: (name, offset in the wheel block). Named ones are the SDK's names; the
-/// `u..` ones are unnamed floats the SDK marks "related to torque?" or leaves blank, kept to
-/// look for wheel spin speed or slip (wheelspin and lock-up, task 08.7).
-const WHEEL_FIELDS: [(&str, usize); 23] = [
-    ("turnAngle", 0xF8),
-    ("visualDisplacement", 0x114),
-    ("springCompression", 0x118),
-    ("swaybarDisplacement", 0x11C),
-    ("dampedSpringForce", 0x120),
-    ("relatedToInAir", 0xB4),
-    ("groundTime", 0x12C),
+/// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
+const PHYS_FIELDS: [(&str, usize); 6] = [
+    ("steer target deg", 0xF4),
+    ("steer input", 0xF8),
+    ("steer deg", 0xE40),
+    ("steer input 2", 0xE44),
+    ("inner wheel deg", 0xE38),
+    ("outer wheel deg", 0xE3C),
+];
+
+/// Per-wheel floats: (name, offset in the 2.5 wheel block). `steerAngle` is confirmed; the
+/// others are the fork's names at the fork's offset + 8, from their ranges in one recording.
+/// The `u..` ones are unnamed in the fork (some "related to torque?"), kept to look for wheel
+/// spin speed or slip (wheelspin and lock-up, task 08.7).
+const WHEEL_FIELDS: [(&str, usize); 27] = [
+    ("steerAngle", 0x104),
+    ("rotation", 0x108),
+    ("visualDisplacement", 0x11C),
+    ("springCompression", 0x120),
+    ("swaybarDisplacement", 0x124),
+    ("dampedSpringForce", 0x128),
+    ("relatedToInAir", 0xBC),
+    ("groundTime", 0x134),
+    ("uE8", 0xE8),
+    ("uEC", 0xEC),
     ("uF0", 0xF0),
     ("uF4", 0xF4),
+    ("uF8", 0xF8),
     ("uFC", 0xFC),
-    ("u124", 0x124),
-    ("u128", 0x128),
-    ("u15C", 0x15C),
-    ("u160", 0x160),
+    ("u100", 0x100),
+    ("u118", 0x118),
+    ("u12C", 0x12C),
+    ("u130", 0x130),
     ("u164", 0x164),
     ("u168", 0x168),
     ("u16C", 0x16C),
@@ -56,7 +79,7 @@ const WHEEL_FIELDS: [(&str, usize); 23] = [
     ("u178", 0x178),
     ("u17C", 0x17C),
     ("u180", 0x180),
-    ("u184", 0x184),
+    ("u18C", 0x18C),
 ];
 
 /// Car-level values before the wheels.
@@ -67,7 +90,10 @@ const CAR_FIELDS: [&str; 5] = [
     "chassis mass",
     "data |v|",
 ];
-const COUNT: usize = CAR_FIELDS.len() + 4 * WHEEL_FIELDS.len();
+/// Index of the first steering value, then of the first wheel value.
+const PHYS_START: usize = CAR_FIELDS.len();
+const WHEEL_START: usize = PHYS_START + PHYS_FIELDS.len();
+const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
 static VALUES: [AtomicU32; COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; COUNT];
 
@@ -89,6 +115,7 @@ fn ptr_at(addr: usize) -> Option<usize> {
 /// The column names, comma-separated, each prefixed "phys ", in `value` index order.
 pub fn names() -> String {
     let mut out: Vec<String> = CAR_FIELDS.iter().map(|n| format!("phys {n}")).collect();
+    out.extend(PHYS_FIELDS.iter().map(|(n, _)| format!("phys {n}")));
     for w in 0..4 {
         out.extend(WHEEL_FIELDS.iter().map(|(n, _)| format!("phys w{w} {n}")));
     }
@@ -108,10 +135,13 @@ pub fn update(vehicle: usize) -> f32 {
     if vehicle != 0 {
         if let Some(physics) = ptr_at(vehicle + PHYSICS) {
             v[0] = f32_at(physics + MAX_WHEEL_TURN);
+            for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
+                v[PHYS_START + i] = f32_at(physics + off);
+            }
             for w in 0..4 {
                 let base = physics + WHEELS + w * WHEEL_SIZE;
                 for (i, (_, off)) in WHEEL_FIELDS.iter().enumerate() {
-                    v[CAR_FIELDS.len() + w * WHEEL_FIELDS.len() + i] = f32_at(base + off);
+                    v[WHEEL_START + w * WHEEL_FIELDS.len() + i] = f32_at(base + off);
                 }
             }
         }
@@ -144,7 +174,7 @@ pub fn status(tweakdb_max_turn: Option<f32>) -> String {
         Some(_) => "MISMATCH",
     };
     format!(
-        "phys: maxWheelTurnDeg {mem:.2} vs TweakDB {} {check}  |  body back-pointer {}  mass {:.0} kg  |v| {:.1}  |  w0 turn {:.3} spring {:.3}",
+        "phys: maxWheelTurnDeg {mem:.2} vs TweakDB {} {check}  |  body back-pointer {}  mass {:.0} kg  |v| {:.1}  |  front wheels {:+.1} {:+.1} deg  springs {:.3} {:.3}",
         tweakdb_max_turn.map_or("-".into(), |t| format!("{t:.2}")),
         if value(1).is_nan() {
             "-"
@@ -155,7 +185,9 @@ pub fn status(tweakdb_max_turn: Option<f32>) -> String {
         },
         value(2),
         value(4),
-        value(5),
-        value(5 + 2),
+        value(WHEEL_START),
+        value(WHEEL_START + WHEEL_FIELDS.len()),
+        value(WHEEL_START + 3),
+        value(WHEEL_START + WHEEL_FIELDS.len() + 3),
     )
 }

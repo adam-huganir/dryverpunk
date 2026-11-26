@@ -33,6 +33,11 @@ const ROOT_SIZE: usize = 0x1000;
 const CHILD_SIZE: usize = 0x400;
 /// Pointer levels followed below the root.
 const MAX_DEPTH: usize = 2;
+
+/// Children copied larger than `CHILD_SIZE`, by path from the vehicle: known big objects
+/// whose interesting fields lie further in. `[vehicle+0x2D0]` is the wheeled physics (task
+/// 10: drive model parameters near `0xC50`, wheel runtime data from about `0x5E0`).
+const LARGE_CHILDREN: [(&[usize], usize); 1] = [(&[0x2D0], 0x1000)];
 /// Cap on regions, to bound the frame size.
 const MAX_REGIONS: usize = 400;
 /// Time between frames.
@@ -143,10 +148,14 @@ fn discover(root: usize) -> Vec<Region> {
                 seen.insert(v);
                 let mut child = path.clone();
                 child.push(offset);
+                let size = LARGE_CHILDREN
+                    .iter()
+                    .find(|(p, _)| *p == child.as_slice())
+                    .map_or(CHILD_SIZE, |&(_, s)| s);
                 regions.push(Region {
                     path: child,
                     addr: v,
-                    size: CHILD_SIZE,
+                    size,
                 });
                 next.push(regions.len() - 1);
             }
@@ -275,6 +284,15 @@ impl Kind {
 pub enum PokeCommand {
     /// Drop every hold and watch.
     Clear,
+    /// Search a block once for a value: the block `path` points to (every offset followed
+    /// as a pointer; empty = the vehicle object), or with `None` every block the vehicle
+    /// object points to. `size` bytes from the block's start.
+    Find {
+        path: Option<Vec<usize>>,
+        kind: Kind,
+        value: String,
+        size: usize,
+    },
     /// Hold `value` (with `Some`) or watch (with `None`) at `path`.
     Set {
         path: Vec<usize>,
@@ -305,6 +323,79 @@ fn parse_path(text: &str) -> Result<Vec<usize>, String> {
     Ok(path)
 }
 
+/// `find path;kind;value[;size]`: path `*` for every block the vehicle points to, `vehicle`
+/// for the vehicle object itself; size in hex, default 0x2000.
+fn parse_find(rest: &str) -> Result<PokeCommand, String> {
+    let parts: Vec<&str> = rest.split(';').map(str::trim).collect();
+    if !(3..=4).contains(&parts.len()) {
+        return Err("expected find path;kind;value[;size]".into());
+    }
+    let path = match parts[0] {
+        "*" => None,
+        "vehicle" | "" => Some(Vec::new()),
+        p => Some(parse_path(p)?),
+    };
+    let kind = Kind::parse(parts[1]).ok_or("bad kind")?;
+    kind.encode(parts[2])
+        .ok_or_else(|| format!("bad {} value", kind.name()))?;
+    let size = match parts.get(3) {
+        Some(t) => usize::from_str_radix(t.trim_start_matches("0x"), 16)
+            .map_err(|_| format!("bad size {t:?}"))?,
+        None => 0x2000,
+    };
+    Ok(PokeCommand::Find {
+        path,
+        kind,
+        value: parts[2].to_string(),
+        size: size.min(0x10000),
+    })
+}
+
+/// Follow every offset in `path` from `root` as a pointer: the block it ends at.
+fn block(root: usize, path: &[usize]) -> Option<usize> {
+    let mut addr = root;
+    for &offset in path {
+        let mut p = [0u8; 8];
+        if !read(addr + offset, &mut p) {
+            return None;
+        }
+        addr = usize::from_le_bytes(p);
+        if !looks_like_pointer(addr) {
+            return None;
+        }
+    }
+    Some(addr)
+}
+
+/// Offsets in `size` bytes at `addr` (aligned to the kind's size) holding `value`; floats
+/// match within 1e-4 relative. Unreadable pages are skipped.
+fn find_in(addr: usize, size: usize, kind: Kind, value: &str) -> Vec<usize> {
+    let Some(want) = kind.encode(value) else {
+        return Vec::new();
+    };
+    let target = value.trim().parse::<f32>().unwrap_or(f32::NAN);
+    let step = kind.size();
+    let mut hits = Vec::new();
+    for page in (0..size).step_by(0x1000) {
+        let mut buf = vec![0u8; 0x1000.min(size - page)];
+        if !read(addr + page, &mut buf) {
+            continue;
+        }
+        for (i, chunk) in buf.chunks_exact(step).enumerate() {
+            let matched = if kind == Kind::F32 {
+                let v = f32::from_le_bytes(chunk.try_into().unwrap_or_default());
+                (v - target).abs() <= 1e-4 * target.abs().max(1.0)
+            } else {
+                chunk == want.as_slice()
+            };
+            if matched {
+                hits.push(page + i * step);
+            }
+        }
+    }
+    hits
+}
+
 /// Parse pasted poke text: one command per line (or separated by `|`), each
 /// `path;kind[;value]`, for example `0x5f8 0x3a4;i32;1`. Without a value it is a watch.
 /// `clear` drops everything; blank lines and `#` comments are skipped. Kinds: i32, u32, i8,
@@ -321,6 +412,10 @@ pub fn parse_pokes(text: &str) -> Result<Vec<PokeCommand>, String> {
             continue;
         }
         let err = |e: String| format!("line {}: {e} in {line:?}", n + 1);
+        if let Some(rest) = line.strip_prefix("find ") {
+            out.push(parse_find(rest).map_err(err)?);
+            continue;
+        }
         let parts: Vec<&str> = line.split(';').map(str::trim).collect();
         if !(2..=3).contains(&parts.len()) {
             return Err(err("expected path;kind[;value]".into()));
@@ -345,6 +440,9 @@ pub fn parse_pokes(text: &str) -> Result<Vec<PokeCommand>, String> {
 pub struct Memscan {
     recording: Option<Recording>,
     pokes: Vec<Poke>,
+    /// Find commands waiting for a vehicle, and the last results.
+    finds: Vec<PokeCommand>,
+    found: String,
     pub message: String,
 }
 
@@ -457,7 +555,11 @@ impl Memscan {
     pub fn apply_commands(&mut self, commands: Vec<PokeCommand>) {
         for c in commands {
             match c {
-                PokeCommand::Clear => self.pokes.clear(),
+                PokeCommand::Clear => {
+                    self.pokes.clear();
+                    self.found.clear();
+                }
+                find @ PokeCommand::Find { .. } => self.finds.push(find),
                 PokeCommand::Set { path, kind, value } => {
                     self.pokes.retain(|p| p.path != path);
                     self.pokes.push(Poke {
@@ -480,6 +582,9 @@ impl Memscan {
         if vehicle == 0 {
             return;
         }
+        for find in std::mem::take(&mut self.finds) {
+            self.run_find(vehicle, &find);
+        }
         for poke in &mut self.pokes {
             let Some(addr) = resolve(vehicle, &poke.path) else {
                 poke.failures += 1;
@@ -496,6 +601,84 @@ impl Memscan {
             let mut b = [0u8; 8];
             poke.current = read(addr, &mut b[..poke.kind.size()]).then(|| poke.kind.decode(&b));
         }
+    }
+
+    /// Run one find and add its results (as pasteable watch lines, with the two floats after
+    /// each hit for context) to `found`.
+    fn run_find(&mut self, vehicle: usize, find: &PokeCommand) {
+        let PokeCommand::Find {
+            path,
+            kind,
+            value,
+            size,
+        } = find
+        else {
+            return;
+        };
+        let blocks: Vec<Vec<usize>> = match path {
+            Some(p) => vec![p.clone()],
+            None => {
+                // Every pointer in the vehicle object's first 0x1000 bytes, once per target.
+                let mut seen = Vec::new();
+                let mut out = Vec::new();
+                for o in (0..0x1000).step_by(8) {
+                    let mut b = [0u8; 8];
+                    let v =
+                        usize::from_le_bytes(if read(vehicle + o, &mut b) { b } else { [0; 8] });
+                    if !seen.contains(&v) && looks_like_pointer(v) {
+                        seen.push(v);
+                        out.push(vec![o]);
+                    }
+                }
+                out
+            }
+        };
+        let mut lines = Vec::new();
+        for p in &blocks {
+            let Some(addr) = block(vehicle, p) else {
+                continue;
+            };
+            for off in find_in(addr, *size, *kind, value) {
+                let next = [4, 8].map(|d| {
+                    let mut b = [0u8; 4];
+                    if read(addr + off + d, &mut b) {
+                        format!("{}", f32::from_le_bytes(b))
+                    } else {
+                        "?".into()
+                    }
+                });
+                let mut full = p.clone();
+                full.push(off);
+                let path: Vec<String> = full.iter().map(|o| format!("{o:#x}")).collect();
+                lines.push(format!(
+                    "{};{}   # then {}, {}",
+                    path.join(" "),
+                    kind.name(),
+                    next[0],
+                    next[1]
+                ));
+            }
+        }
+        let shown = lines.len().min(30);
+        self.found = format!(
+            "\n  find {} = {value} in {} block(s): {} hit(s){}\n{}",
+            match path {
+                None => "*".to_string(),
+                Some(p) => path_text(p),
+            },
+            blocks.len(),
+            lines.len(),
+            if lines.len() > shown {
+                ", first 30"
+            } else {
+                ""
+            },
+            lines[..shown]
+                .iter()
+                .map(|l| format!("    {l}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
     }
 
     /// The pokes as pasteable lines (`path;kind[;value]`), to repeat a test.
@@ -538,7 +721,7 @@ impl Memscan {
                 }
             })
             .collect();
-        format!("memscan {rec}{poke}  {}", self.message)
+        format!("memscan {rec}{poke}{}  {}", self.found, self.message)
     }
 }
 
@@ -570,6 +753,39 @@ mod tests {
                 PokeCommand::Clear,
             ]
         );
+    }
+
+    #[test]
+    fn parses_find() {
+        assert_eq!(
+            parse_pokes("find 0x2d0;f32;45").unwrap(),
+            vec![PokeCommand::Find {
+                path: Some(vec![0x2d0]),
+                kind: Kind::F32,
+                value: "45".into(),
+                size: 0x2000
+            }]
+        );
+        assert_eq!(
+            parse_pokes("find *;f32;45;1000").unwrap(),
+            vec![PokeCommand::Find {
+                path: None,
+                kind: Kind::F32,
+                value: "45".into(),
+                size: 0x1000
+            }]
+        );
+        assert!(parse_pokes("find 0x2d0;f32").is_err());
+    }
+
+    #[test]
+    fn finds_values_in_memory() {
+        let mut buf = [0f32; 64];
+        buf[10] = 45.0;
+        buf[11] = 120.0;
+        buf[40] = 45.000_002;
+        let hits = find_in(buf.as_ptr() as usize, 256, Kind::F32, "45");
+        assert_eq!(hits, vec![40, 160]);
     }
 
     #[test]

@@ -45,9 +45,10 @@ Paste lines into the poke box and press **Apply**. Each line is `path;kind[;valu
 - **path**: hex offsets from the vehicle object, each but the last read as a pointer. `0x5f8 0x3a4`, `0x5f8, 0x3a4` and the analysis's `vehicle -> +0x5f8 -> +0x3a4` all work; `0x` is optional.
 - **kind**: `i32`, `u32`, `i8`, `u8`, `i16`, `f32` or `u64` (`ptr`).
 - **value** (decimal, or `0x` hex for integers): held, written every tick. Without a value, the line is a **watch**: the status line shows the current value and nothing is written.
-- `clear` drops everything, `#` starts a comment, and `|` can separate lines on one line. If any line is wrong, nothing is applied and the error names the line.
+- `find path;kind;value[;size]` searches once for a value, in the block `path` points to (every offset followed as a pointer), `vehicle` for the vehicle object, or `*` for every block the vehicle object points to; size in hex, default `0x2000`. Hits are listed in the status box as watch lines, each with the next two floats for context.
+- `clear` drops everything (and the find results), `#` starts a comment, and `|` can separate lines on one line. If any line is wrong, nothing is applied and the error names the line.
 
-Example: `0x5f8 0x3a4;i32;1` holds target gear 1; `0x2d0 0xc10;f32` watches `maxWheelTurnDeg`. A new path adds a poke and the same path replaces it; they're applied in order, since some state needs fields set together. The status line shows each one's current value, write count and failed resolves. **Copy current to box** prints the active set back as lines, ready to save or paste again. The analysis prints a ready watch line for each candidate.
+Example: `0x5f8 0x3a4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `maxWheelTurnDeg`. A new path adds a poke and the same path replaces it; they're applied in order, since some state needs fields set together. The status box (selectable, to copy from) shows each one's current value, write count and failed resolves. **Copy current to box** prints the active set back as lines, ready to save or paste again. The analysis prints a ready watch line for each candidate.
 
 **Planned sets:** when a test's pokes are known beforehand, they go in `POKE_PRESETS` at the top of `cet/dryverpunk/telemetry.lua`, one **Apply set** button each (it clears first). They're temporary and replaced per test.
 
@@ -65,6 +66,8 @@ Example: `0x5f8 0x3a4;i32;1` holds target gear 1; `0x2d0 0xc10;f32` watches `max
 
 ## Transmission state (2026-11-25)
 
+The offsets are kept in [Memory layout](memory-layout.md#transmission); this section is how they were found.
+
 First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user's car on the automatic, gears N, R, 1–6, 18 gear changes). Struct reached through the vehicle pointer at `+0x5f8` (also through `+0xbc8`, whose target is the same object `+0x1e0`). Game 2.5 only.
 
 | Offset (from `[vehicle+0x5f8]`) | Type | What it does in the recording | Reading |
@@ -77,7 +80,7 @@ First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user
 
 **Write test 1** (2026-11-25, `telemetry-20261125-232038.csv`): holding `+0x3a4` at 1 from a stop made the blackboard gear read 1, but nothing drove the car: throttle revved the engine to 9,000 rpm at 0.1 m/s. So `+0x3a4` is the target gear; the drive follows the engaged gear (`+0x3a8`), which the shift sequence sets after its delay and our write never triggered. Then **holding `+0x3a4` at −1 while moving crashed the game** (access violation in the game, `Cyberpunk2077.exe+0x6e038c`, `rax = 0xffffffff` with the bad address far past a table): the game indexes a gear table with `+0x3a4`, so −1 there is out of bounds. In normal neutral it reads −1 too, so the game must not use the table in that state; don't write −1 to `+0x3a4`.
 
-**Write test 2** (2026-11-25, `telemetry-20261125-232608.csv`): holding `+0x3a4` and `+0x3a8` together at a gear **engages it** (user: "it worked well"). In 1st from a stop the car crawled at 1.4 m/s off the throttle, then pulled to 15.1 m/s at 8,600 rpm and stayed in 1st at the limiter (the automatic shifts near 14 m/s). Switched to 2nd while moving, the revs dropped to about 5,100 at 13–14 m/s, matching 2nd in the scan. Open: at full throttle in 2nd the car lost speed (14.7 → 12.8 m/s over 4.6 s), either a slope or state a real shift also sets (`+0x3b0`, the `+0x38c` timer); and the blackboard `GearValue` (HUD) stayed at 1, since only the game's own shifts update it. 
+**Write test 2** (2026-11-25, `telemetry-20261125-232608.csv`): holding `+0x3a4` and `+0x3a8` together at a gear **engages it** (user: "it worked well"). In 1st from a stop the car crawled at 1.4 m/s off the throttle, then pulled to 15.1 m/s at 8,600 rpm and stayed in 1st at the limiter (the automatic shifts near 14 m/s). Switched to 2nd while moving, the revs dropped to about 5,100 at 13–14 m/s, matching 2nd in the scan. Open: at full throttle in 2nd the car lost speed (14.7 → 12.8 m/s over 4.6 s), either a slope or state a real shift also sets (`+0x3b0`, the `+0x38c` timer); and the blackboard `GearValue` (HUD) stayed at 1, since only the game's own shifts update it.
 
 **Write test 3** (2026-11-25, `telemetry-20261125-233013.csv` with memory scan `memscan-1795667413`; no pedals, flat ground):
 

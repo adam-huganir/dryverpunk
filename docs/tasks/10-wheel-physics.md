@@ -17,12 +17,12 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 # Background
 
 - [Kineticle](https://github.com/m1nsook/CP2077/tree/main/Kineticle) (m1nsook, MIT) changes a car's collision mass on game 2.5. It builds against the [SDK fork](https://github.com/jackhumbert/RED4ext.SDK) at commit `21efd42`, which it calls "the exact SDK layout used by LTBF for patch 2.50". Its testing confirms `vehicle::PhysicsData`'s mass fields and the back-pointer to the vehicle on 2.5.
-- The layout, all from the fork and unconfirmed on 2.5 unless marked:
+- The layout, all from the fork and unconfirmed on 2.5 unless marked (kept current in [Memory layout](../memory-layout.md); this table is the plan as of the start of the task):
 
 | Path | Field | Use |
 | --- | --- | --- |
 | `[vehicle+0x2D0]` | `vehicle::WheeledPhysics` (cars) | Drive model and wheels |
-| `… +0xC10` | `maxWheelTurnDeg` (f32) | **Anchor:** must equal the TweakDB value |
+| `… +0xC10` (fork), **`+0xC50` on 2.5** | `maxWheelTurnDeg` (f32) | **Anchor:** must equal the TweakDB value. Confirmed 2026-11-26 |
 | `… +0x5E0 + i·0x188` | Wheel `i` runtime data (`physicsVehiclePhysicsInsert2`) | Per wheel, below |
 | wheel `+0xF8` | `turnAngle` | Road-wheel angle (we estimate it from yaw rate today) |
 | wheel `+0x114`, `+0x118`, `+0x11C`, `+0x120` | visual displacement, spring compression, swaybar displacement, damped spring force | Suspension, 08.5 |
@@ -37,8 +37,8 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 - `plugin/src/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
 - The overlay's `phys:` line shows the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression.
-- The CET CSV gains `phys …` columns: the car values and 23 floats per wheel (`phys w0 turnAngle` … `phys w3 u184`). Column names come from the plugin (`Dryverpunk_PhysNames`).
-- Memory scan poke preset **1: physics check** watches the same anchors without writing.
+- The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 27 floats per wheel (`phys w0 steerAngle` … `phys w3 u18C`; the 2.5 layout since the wheel blocks were placed). Column names come from the plugin (`Dryverpunk_PhysNames`).
+- Memory scan poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
 
 # Test
 
@@ -52,4 +52,20 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 # Result
 
-Pending.
+In progress.
+
+**First load** (2026-11-26, user's car, standstill):
+- `PhysicsData` holds on 2.5: back-pointer ok, mass 1,750 kg, speed 0.0.
+- `maxWheelTurnDeg` at `[vehicle+0x2D0]+0xC10` read **0.03 against TweakDB 45: MISMATCH**. Either the physics object's layout moved in 2.5 or `+0x2D0` isn't it, so the wheel offsets are suspect too (wheel 0 turn and spring both 0.005).
+
+**Find** (preset 2, 2026-11-26): 14 hits for 45.0 under the vehicle. `[vehicle+0x2D0]+0xC50` is followed by 2000 and 2000, `wheelTurnMaxAdd/SubPerSecond` as our steering override sets them, so **`maxWheelTurnDeg` is at `+0xC50` on 2.5**, 0x40 later than the fork. `+0xC68` (45, then 1.58 and 1) fits `turnUpdateMaxSpeedThreshold` and the two turn multipliers 0x40 later too. The same object appears again at `[vehicle+0x8]+0x1980` and `[vehicle+0xD20]+0x1990` (likely the containing component). Other hits are in the engine block (`[vehicle+0x5F8]+0x34C`: 45, then 4100 and 9000).
+
+The fork itself records +0x40 on later fields (`driveHelpers` `D68 → DA8`). Still open: whether the 0x40 bytes sit before the wheel blocks (all moved by 0x40), inside them (each 0x10 longer), or between them and the parameters (no change). Preset 1 now watches turnAngle at each candidate; the memory scan records `[vehicle+0x2D0]` as one 0x1000-byte block, so `task memscan -- --ref steer` can place it too.
+
+**Wheel blocks placed** (2026-11-26, memory scan `memscan-1795714431`, 7.5 s: steering lock to lock, then slow driving up to 6 m/s):
+- The rigid body pointer, at block `+0x40` in the fork, appears at `0x620`, `0x7B0`, `0x940` and `0xAD0`. So the blocks still start at `0x5E0`, but each is **`0x190` bytes**, not `0x188`.
+- **Steering angle at block `+0x104`** (the fork's offset + 8): corr 0.98 with the wheel. Front left runs from +54.4 to −37.9 and front right mirrors it, so the inside wheel turns more (Ackermann). Rear wheels read 0. The two values the user watched (`0x6D8`, `0x860`) are other fields.
+- The fork's later fields fit at their offset + 8 by range: wheel rotation 0–360°, spring compression 0–0.25, swaybar mirrored left and right, damped spring force up to 12,500.
+- `[vehicle+0x2D0]` also holds the commanded angle and input (`+0xF4`/`+0xF8`, again at `+0xE40`/`+0xE44`) and the inner and outer wheel angles (`+0xE38`/`+0xE3C`).
+
+`wheel_phys.rs` now uses this layout; the CSV columns are renamed to match (`steerAngle`, `rotation`, and so on). Full table in [Memory layout](../memory-layout.md#wheel-runtime-data). Next: a CSV drive with wheelspin, a hard stop and a jump, to name the unknowns and check the in-air and ground-time fields.

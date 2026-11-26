@@ -18,7 +18,7 @@ Can the G923's H-shifter and clutch pedal drive a real manual gearbox in game, w
 
 - The script API can't change gear: the blackboard `GearValue` is a display copy, and `Vehicle/BlockChangeGear` only freezes the game's automatic ([log, 2026-11-25](../log.md)).
 - MANUAL TRANSMISSION V10 (Nexus 28342) does it with a closed native plugin; working around its keyboard-oriented design was dropped in favor of owning the gearbox.
-- The [memory scan](../memory-scan.md#transmission-state-2026-11-25) found the transmission state at `[vehicle+0x5f8]`: target gear `+0x3a4`, engaged gear `+0x3a8`, previous gear `+0x3ac`, post-shift RPM `+0x3b0`, shift timer `+0x38c`.
+- The [memory scan](../memory-scan.md#transmission-state-2026-11-25) found the transmission state at `[vehicle+0x5f8]` (offsets in [Memory layout](../memory-layout.md#transmission)): target gear `+0x3a4`, engaged gear `+0x3a8`, previous gear `+0x3ac`, post-shift RPM `+0x3b0`, shift timer `+0x38c`.
 - Write tests 1–3 and the `BlockChangeGear` run ([memory scan findings](../memory-scan.md#transmission-state-2026-11-25)):
   - Target and engaged gear written together engage the gear; the engaged gear decides the drive.
   - Neutral as engaged −1 with a real target gear is safe; **target −1 while moving crashes** (gear table index).
