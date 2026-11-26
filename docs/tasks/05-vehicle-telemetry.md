@@ -24,7 +24,7 @@ Note which fields need physics internals (tire load, slip) and park them.
 
 # Approach
 
-Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` draws a **dryverpunk telemetry** CET window. For each field it shows the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stays at age 0 while driving.
+Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` drew a **dryverpunk telemetry** CET window. For each field it showed the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stayed at age 0 while driving. Since 2026-11-25 the table is gone: the reads feed the CSV, the export telemetry window and a few plots in the Dryverpunk window.
 
 - **Direct:** the vehicle blackboard (`GetAllBlackboardDefs().Vehicle`: `SpeedValue`, `RPMValue`, `GearValue`), `GetCurrentSpeed()`, `GetLinearVelocity()`, `GetWorldForward()`, `GetAngularVelocity()` (unconfirmed), and the flags `IsSkidding`, `IsOnPavement`, `IsEngineTurnedOn`, `IsPlayerDriver` and `IsPerformingAWheelieOrEndo`. Installed mods (Authentic Shift GUI, Manual Transmission) already use the confirmed calls.
 - **Derived:** forward and lateral velocity (`v_x`, `v_y`, right positive), body slip angle, yaw rate (right turn positive, from the heading change), longitudinal and lateral g (from the velocity change), and the per-tick |Δv| for collision jolts.

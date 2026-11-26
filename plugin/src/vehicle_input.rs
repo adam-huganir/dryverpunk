@@ -20,8 +20,8 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use red4ext_rs::log::{error, info};
-use red4ext_rs::types::{GameInstance, IScriptable, Ref, WeakRef};
-use red4ext_rs::{ScriptClass, SdkEnv, addr_hashes, call, class_kind, hooks};
+use red4ext_rs::types::{CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef};
+use red4ext_rs::{RttiSystem, ScriptClass, SdkEnv, addr_hashes, call, class_kind, hooks};
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
@@ -59,13 +59,9 @@ static STEER: AtomicU32 = AtomicU32::new(0);
 static THROTTLE: AtomicU32 = AtomicU32::new(0);
 static BRAKE: AtomicU32 = AtomicU32::new(0);
 
-static CALLS: AtomicU32 = AtomicU32::new(0);
 static PLAYER_CALLS: AtomicU32 = AtomicU32::new(0);
 static WRITES: AtomicU32 = AtomicU32::new(0);
 static INVALID: AtomicU32 = AtomicU32::new(0);
-static GAME_TURN: AtomicU32 = AtomicU32::new(0);
-static GAME_ACCEL: AtomicU32 = AtomicU32::new(0);
-static GAME_DECEL: AtomicU32 = AtomicU32::new(0);
 
 fn load(a: &AtomicU32) -> f32 {
     f32::from_bits(a.load(Ordering::Relaxed))
@@ -120,29 +116,68 @@ pub fn publish(steer: f32, throttle: f32, brake: f32) {
     ACTIVE.store(true, Ordering::Release);
 }
 
+/// A native game system, looked up by its interface type first (where the game registers
+/// systems), then its class. Null if absent. Call from the game thread.
+fn system(interface: &str, class: &str) -> Ref<ScriptableSystem> {
+    let rtti = RttiSystem::get();
+    let game = GameEngine::get().game_instance();
+    [interface, class]
+        .into_iter()
+        .filter_map(|name| rtti.get_class(CName::new(name)))
+        .map(|class| game.get_system(class.as_type()))
+        .find(|system| !system.is_null())
+        .unwrap_or_default()
+}
+
+/// Whether photo mode is on. Photo mode doesn't stop `UpdateVehicleCameraInput`, so the FFB
+/// watchdog misses it. `None` = couldn't ask.
+pub fn photo_mode() -> Option<bool> {
+    let system = system("gameIPhotoModeSystem", "gamePhotoModeSystem");
+    let system = unsafe { system.instance() }?;
+    call!(system, "IsPhotoModeActive" () -> bool).ok()
+}
+
+/// The time system's paused state (false in the hub menus: map, inventory...).
+/// `None` = couldn't ask.
+pub fn paused() -> Option<bool> {
+    let system = system("gameITimeSystem", "gameTimeSystem");
+    let system = unsafe { system.instance() }?;
+    call!(system, "IsPausedState" () -> bool).ok()
+}
+
+/// The world's active time dilation (1 = normal), for the radial menu and the scanner,
+/// which slow time without pausing. No reason given, so presumably the combined value.
+/// `None` = couldn't ask.
+pub fn time_dilation() -> Option<f32> {
+    let system = system("gameITimeSystem", "gameTimeSystem");
+    let system = unsafe { system.instance() }?;
+    call!(system, "GetActiveTimeDilation" (CName::default(), false) -> f32).ok()
+}
+
+/// Whether the player is driving a car (as of the last `track_player_vehicle`).
+pub fn driving() -> bool {
+    PLAYER_VEHICLE.load(Ordering::Relaxed) != 0
+}
+
+/// How many times the game has updated the player car's driving inputs. The FFB watchdog
+/// (ffb.rs) closes the gate when this stops changing.
+pub fn player_updates() -> u32 {
+    PLAYER_CALLS.load(Ordering::Relaxed)
+}
+
 /// Stop writing; the game's own inputs pass through.
 pub fn deactivate() {
     ACTIVE.store(false, Ordering::Release);
 }
 
-/// One status line for the overlay: hook state, counters, what we inject, and the
-/// game's own values before our write.
+/// One status line for the overlay: hook state and the counters that show it working.
 pub fn status() -> String {
     format!(
-        "direct: hook={} active={} player car={} calls={} player calls={} writes={} invalid={}\n  inject steer={:+.3} thr={:.2} brk={:.2} | game turn={:+.2} acc={:.2} dec={:.2}",
+        "hook {}  player car {}  writes {}  invalid {}",
         if INSTALLED.load(Ordering::Relaxed) { "on" } else { "OFF" },
-        ACTIVE.load(Ordering::Relaxed),
         PLAYER_VEHICLE.load(Ordering::Relaxed) != 0,
-        CALLS.load(Ordering::Relaxed),
-        PLAYER_CALLS.load(Ordering::Relaxed),
         WRITES.load(Ordering::Relaxed),
         INVALID.load(Ordering::Relaxed),
-        load(&STEER),
-        load(&THROTTLE),
-        load(&BRAKE),
-        load(&GAME_TURN),
-        load(&GAME_ACCEL),
-        load(&GAME_DECEL),
     )
 }
 
@@ -154,7 +189,6 @@ fn in_range(v: f32, lo: f32, hi: f32) -> bool {
 
 unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn(*mut c_void)) {
     unsafe { original(vehicle) };
-    CALLS.fetch_add(1, Ordering::Relaxed);
     if vehicle.is_null() || vehicle as usize != PLAYER_VEHICLE.load(Ordering::Acquire) {
         return;
     }
@@ -164,9 +198,6 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
     let field = |offset: usize| unsafe { base.add(offset).cast::<f32>() };
     let read = |offset: usize| unsafe { field(offset).read_unaligned() };
     let (accel, decel, forward, turn) = (read(ACCELERATE), read(DECELERATE), read(FORWARD_AXIS), read(TURN_X));
-    store(&GAME_TURN, turn);
-    store(&GAME_ACCEL, accel);
-    store(&GAME_DECEL, decel);
 
     // The game's own values must look like inputs, or the offsets are wrong for this build.
     if !(in_range(accel, 0.0, 1.0) && in_range(decel, 0.0, 1.0) && in_range(turn, -1.0, 1.0) && in_range(forward, -1.0, 1.0)) {

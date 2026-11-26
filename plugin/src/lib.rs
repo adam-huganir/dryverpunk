@@ -10,9 +10,11 @@
 //!   telemetry window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
 //!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default).
 //!
-//! Force is zero unless a test key is held with the game focused, and every effect is
+//! Every force goes through the safety gate and output shaping in `ffb.rs`. The only force
+//! so far is the F10/F11 test push; F8 toggles the FFB kill switch. Every effect is
 //! released when `Running` exits or the plugin unloads.
 
+mod ffb;
 mod vehicle_input;
 mod xinput;
 
@@ -28,7 +30,7 @@ use red4ext_rs::{
 };
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F7, VK_F10, VK_F11};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F7, VK_F8, VK_F10, VK_F11};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
     IsWindowVisible,
@@ -52,10 +54,12 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_Status", status)),
             GlobalExport(global!(c"Dryverpunk_Steer", steer)),
             GlobalExport(global!(c"Dryverpunk_Pedal", pedal)),
+            GlobalExport(global!(c"Dryverpunk_Ffb", ffb_value)),
             GlobalExport(global!(c"Dryverpunk_RecordPresses", record_presses)),
             GlobalExport(global!(c"Dryverpunk_DumpPresses", dump_presses)),
             GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
             GlobalExport(global!(c"Dryverpunk_SetInputMode", set_input_mode)),
+            GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
         ]
     }
 
@@ -163,6 +167,26 @@ fn set_input_mode(mode: i32) {
     INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
 }
 
+/// The `UI_System` blackboard's `IsInMenu` (map, inventory, progress and the other hub
+/// menus), pushed by CET every frame because script blackboards are awkward to read from
+/// here, with when it was pushed.
+static IN_MENU: Mutex<Option<(bool, Instant)>> = Mutex::new(None);
+/// Time dilation below this (radial menu, scanner, slow-mo) closes the FFB gate.
+const SLOWED_TIME: f32 = 0.95;
+/// A pushed menu flag older than this is ignored (CET not running or not updating).
+const IN_MENU_STALE: Duration = Duration::from_millis(500);
+
+/// `Dryverpunk_SetInMenu(inMenu: Bool)`, called by the CET mod every frame.
+fn set_in_menu(in_menu: bool) {
+    *IN_MENU.lock().unwrap_or_else(|e| e.into_inner()) = Some((in_menu, Instant::now()));
+}
+
+/// The last pushed menu flag, or `None` if CET hasn't pushed one recently.
+fn in_menu() -> Option<bool> {
+    let pushed = *IN_MENU.lock().unwrap_or_else(|e| e.into_inner());
+    pushed.filter(|(_, at)| at.elapsed() < IN_MENU_STALE).map(|(value, _)| value)
+}
+
 /// Response curve: direct mode sends wheel^(1/exp); 1.0 is linear. With steering.yaml the
 /// game responds linearly; 1.65 felt twitchy, linear felt slow near center (task 4).
 const STEER_CURVE_EXP: f32 = 1.4;
@@ -202,6 +226,31 @@ fn pedal(index: i32) -> f32 {
     usize::try_from(index).ok().and_then(|i| PEDALS.get(i)).map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
+/// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
+/// clipped (0/1). Read by the CET telemetry window for the CSV.
+static FFB_VALUES: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+
+fn set_ffb_values(out: &ffb::Output) {
+    let values = [out.requested, out.force, out.gate as i32 as f32, out.fade, out.clipped as i32 as f32];
+    for (slot, value) in FFB_VALUES.iter().zip(values) {
+        slot.store(value.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped.
+fn ffb_value(index: i32) -> f32 {
+    usize::try_from(index).ok().and_then(|i| FFB_VALUES.get(i)).map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
+}
+
+/// A yes/no game query for the overlay: `?` when it couldn't be asked.
+fn flag(value: Option<bool>) -> &'static str {
+    match value {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "?",
+    }
+}
+
 /// Plugin state, touched from the game's state callbacks.
 struct Probe {
     window: Option<HWND>,
@@ -214,6 +263,8 @@ struct Probe {
     rate: f32,
     f6_down: bool,
     f7_down: bool,
+    f8_down: bool,
+    ffb: ffb::Ffb,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
 }
@@ -321,6 +372,8 @@ impl Probe {
             rate: 0.0,
             f6_down: false,
             f7_down: false,
+            f8_down: false,
+            ffb: ffb::Ffb::new(),
             pedal_seen: [false; 3],
         }
     }
@@ -384,12 +437,34 @@ impl Probe {
         if f7 && !self.f7_down {
             DUMP_PRESSES.fetch_add(1, Ordering::Relaxed);
         }
-        (self.f6_down, self.f7_down) = (f6, f7);
-        let force = match (focused, down(VK_F10), down(VK_F11)) {
-            (true, true, false) => -TEST_FORCE,
-            (true, false, true) => TEST_FORCE,
+        // F8 toggles the FFB kill switch.
+        let f8 = focused && down(VK_F8);
+        if f8 && !self.f8_down {
+            self.ffb.toggle_kill();
+        }
+        (self.f6_down, self.f7_down, self.f8_down) = (f6, f7, f8);
+
+        // The forces wanted this tick (only the test push so far), through the safety gate
+        // and output shaping (ffb.rs).
+        vehicle_input::track_player_vehicle();
+        let requested = match (down(VK_F10), down(VK_F11)) {
+            (true, false) => -TEST_FORCE,
+            (false, true) => TEST_FORCE,
             _ => 0.0,
         };
+        let (paused, photo_mode, menu) = (vehicle_input::paused(), vehicle_input::photo_mode(), in_menu());
+        let dilation = vehicle_input::time_dilation();
+        let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
+        let conditions = ffb::Conditions {
+            wheel: self.wheel.is_some(),
+            focused,
+            driving: vehicle_input::driving(),
+            paused: paused == Some(true) || photo_mode == Some(true) || menu == Some(true) || slowed,
+            player_updates: vehicle_input::player_updates(),
+        };
+        let ffb_out = self.ffb.update(requested, &conditions);
+        set_ffb_values(&ffb_out);
+        let force = ffb_out.force;
 
         let mut input = None;
         let mut failure = None;
@@ -411,7 +486,6 @@ impl Probe {
         }
 
         // Feed the game through the selected path while the wheel is readable.
-        vehicle_input::track_player_vehicle();
         let injected = input.as_ref().map(|state| self.injected(state));
         let mode = input_mode();
         match (injected, mode) {
@@ -443,23 +517,27 @@ impl Probe {
             Some(wheel) => format!("{} ({:04X}:{:04X})", wheel.info().name, wheel.info().vid, wheel.info().pid),
             None => "no wheel".into(),
         };
-        let mut text = format!("{device}\ntick {}  {:.0}/s  focused={focused}\nforce {force:+.2}  (F10 left, F11 right)", self.ticks, self.rate);
-        text += &format!("\ninput mode: {}  (switch in the telemetry window)", mode.name());
-        if let Some(values) = injected {
-            text += &format!("\ninject: stick {:+.3}  throttle {:.2}  brake {:.2}", values.steer, values.throttle, values.brake);
-        }
-        text += &format!("\n{}\n{}", xinput::status(), vehicle_input::status());
+        // Only what we watch; the wheel, pedals and car values are in the export telemetry
+        // window, and the raw axes and buttons in the log.
+        let mut text = format!("{device}  {:.0} ticks/s  focused {focused}", self.rate);
+        text += &format!(
+            "\nffb: gate {}  out {force:+.2}  clipped {}  paused {}  menu {}  photo mode {}  time {}  (F10/F11 test push, F8 kill)",
+            ffb_out.gate.name(),
+            self.ffb.clipped_ticks,
+            flag(paused),
+            flag(menu),
+            flag(photo_mode),
+            dilation.map_or("?".into(), |d| format!("{d:.2}"))
+        );
+        let path = match mode {
+            InputMode::Off => String::new(),
+            InputMode::XInput => format!(": {}", xinput::status()),
+            InputMode::Direct => format!(": {}", vehicle_input::status()),
+        };
+        text += &format!("\ninput {}{path}", mode.name());
         if let Some(state) = &input {
-            text += &format!(
-                "\nsteer {:+.3}  gear {}  dpad {}\naxes [{}]\nbuttons [{}]",
-                state.axes[0] as f32 / AXIS_MAX as f32,
-                state.gear(),
-                state.dpad(),
-                axes_text(state),
-                buttons_text(state)
-            );
             if report {
-                info!(env, "tick {} ({:.0}/s) focused={focused} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, state.gear(), state.dpad(), axes_text(state), buttons_text(state));
+                info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));
             }
         } else if report {
             info!(env, "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate);

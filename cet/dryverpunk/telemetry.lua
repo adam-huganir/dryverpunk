@@ -1,10 +1,10 @@
 -- Dryverpunk telemetry explorer (docs/tasks/05-vehicle-telemetry.md).
 --
--- Reads what vehicle state is available every tick and shows it in a CET window:
+-- Reads what vehicle state is available every tick, for the CSV, the plots and the export
+-- telemetry window:
 --   * direct values: vehicle blackboard (speed, RPM, gear), script getters, flags
 --   * derived values: forward/lateral velocity, body slip, yaw rate, g-forces and the
 --     per-tick velocity change, from GetLinearVelocity and GetWorldForward
---   * "age": ticks since a value last changed, to see what really updates every tick
 -- Tools: list every VehicleDef blackboard entry (Codeware reflection), dump the vehicle
 -- class's methods to vehicle-methods.txt, and record all numeric fields to a CSV file.
 -- Files are written to this mod's folder.
@@ -19,15 +19,14 @@ local WHEELBASE = 2.8
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
-local PLOTS = { "v_x forward", "v_y right", "body slip", "yaw rate right+", "a_lat right+", "|dv| tick", "collision |F|", "wheel slip >=", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce", "bb MeanSlipRatio", "bb RPMValue", "prop acceleration", "prop deceleration", "wheel steer", "road wheel est" }
+local PLOTS = { "wheel steer", "road wheel est", "ffb out", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
 
 local atan2 = math.atan2 or math.atan
 
 local state = {
-    visible = true,
     inVehicle = false,
     name = "",
-    order = {}, seen = {}, values = {}, units = {}, ages = {}, last = {}, history = {},
+    order = {}, seen = {}, values = {}, units = {}, history = {},
     prev = nil,
     blackboard = nil, -- discovered VehicleDef entries { name, kind }
     showBlackboard = false,
@@ -61,7 +60,7 @@ local function wrapAngle(a)
     return a
 end
 
--- Record one field for this tick: value, unit, age and plot history.
+-- Record one field for this tick: value, unit and plot history.
 local function put(name, value, unit)
     if not state.seen[name] then
         state.seen[name] = true
@@ -69,12 +68,6 @@ local function put(name, value, unit)
     end
     state.values[name] = value
     state.units[name] = unit or ""
-    if value ~= nil and state.last[name] == value then
-        state.ages[name] = (state.ages[name] or 0) + 1
-    else
-        state.ages[name] = 0
-    end
-    state.last[name] = value
     if type(value) == "number" then
         local h = state.history[name] or {}
         table.insert(h, value)
@@ -368,6 +361,14 @@ function Telemetry.update(dt)
 
     -- The physical wheel, from the plugin (normalized -1..1, right positive).
     put("wheel steer", try(function() return Game.Dryverpunk_Steer() end))
+    -- Force feedback after the safety gate and output shaping (plugin ffb.rs). Gate: 0 open,
+    -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 paused / menu / slowed / photo mode.
+    local ffb = function(i) return try(function() return Game.Dryverpunk_Ffb(i) end) end
+    put("ffb requested", ffb(0))
+    put("ffb out", ffb(1))
+    put("ffb gate", ffb(2))
+    put("ffb fade", ffb(3))
+    put("ffb clipped", ffb(4))
 
     -- Every blackboard entry, when asked for.
     if state.showBlackboard and bb then
@@ -387,10 +388,6 @@ end
 function Telemetry.value(name) return state.values[name] end
 function Telemetry.inVehicle() return state.inVehicle end
 function Telemetry.vehicleName() return state.name end
-
-function Telemetry.toggle()
-    state.visible = not state.visible
-end
 
 local function mountedVehicle()
     local player = Game.GetPlayer()
@@ -414,60 +411,40 @@ function Telemetry.dump()
     if vehicle then dumpMethods(vehicle) else state.message = "get in a vehicle to dump its methods" end
 end
 
-function Telemetry.draw()
-    if not state.visible then return end
-    if ImGui.Begin("Dryverpunk telemetry") then
-        if not state.inVehicle then
-            ImGui.Text("Not in a vehicle. Get in and drive.")
-        else
-            ImGui.Text(state.name)
-            if ImGui.Button(state.csv and "Stop CSV (F6)" or "Record CSV (F6)") then Telemetry.toggleCsv() end
-            ImGui.SameLine()
-            if ImGui.Button("Dump vehicle methods (F7)") then Telemetry.dump() end
-            ImGui.SameLine()
-            state.showBlackboard = ImGui.Checkbox("All blackboard entries", state.showBlackboard)
-            local mode = try(function() return Game.Dryverpunk_InputMode() end)
-            if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
-                -- off (0) -> xinput (1) -> direct (2) -> off
-                try(function() return Game.Dryverpunk_SetInputMode(((mode or 0) + 1) % 3) end)
-            end
-            if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
-            if state.message then ImGui.Text(state.message) end
-            if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
-                for _, line in ipairs(state.driveModel) do ImGui.Text(line) end
-            end
-            ImGui.Separator()
-
-            ImGui.Columns(4)
-            ImGui.Text("field"); ImGui.NextColumn()
-            ImGui.Text("value"); ImGui.NextColumn()
-            ImGui.Text("unit"); ImGui.NextColumn()
-            ImGui.Text("age (ticks)"); ImGui.NextColumn()
-            ImGui.Separator()
-            for _, name in ipairs(state.order) do
-                ImGui.Text(name); ImGui.NextColumn()
-                ImGui.Text(format(state.values[name])); ImGui.NextColumn()
-                ImGui.Text(state.units[name] or ""); ImGui.NextColumn()
-                ImGui.Text(tostring(state.ages[name] or 0)); ImGui.NextColumn()
-            end
-            ImGui.Columns(1)
-            ImGui.Separator()
-
-            for _, name in ipairs(PLOTS) do
-                local h = state.history[name]
-                if h and #h > 1 then
-                    local lo, hi = math.huge, -math.huge
-                    for _, v in ipairs(h) do lo, hi = math.min(lo, v), math.max(hi, v) end
-                    if hi - lo < 1e-6 then lo, hi = lo - 1, hi + 1 end
-                    local overlay = string.format("%s %s", format(h[#h]), state.units[name] or "")
-                    if not pcall(ImGui.PlotLines, name, h, #h, 0, overlay, lo, hi, 0, 50) then
-                        pcall(ImGui.PlotLines, name, h, #h)
-                    end
+-- Controls and plots for the Dryverpunk window (init.lua draws the window around them).
+-- No value table: the dashboard values are in the export telemetry window, and everything
+-- else is in the CSV.
+function Telemetry.drawControls()
+    if ImGui.Button(state.csv and "Stop CSV (F6)" or "Record CSV (F6)") then Telemetry.toggleCsv() end
+    ImGui.SameLine()
+    if ImGui.Button("Dump vehicle methods (F7)") then Telemetry.dump() end
+    local mode = try(function() return Game.Dryverpunk_InputMode() end)
+    if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
+        -- off (0) -> xinput (1) -> direct (2) -> off
+        try(function() return Game.Dryverpunk_SetInputMode(((mode or 0) + 1) % 3) end)
+    end
+    ImGui.SameLine()
+    state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
+    if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
+    if state.message then ImGui.Text(state.message) end
+    if not state.inVehicle then return end
+    if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
+        for _, line in ipairs(state.driveModel) do ImGui.Text(line) end
+    end
+    if ImGui.CollapsingHeader("Plots") then
+        for _, name in ipairs(PLOTS) do
+            local h = state.history[name]
+            if h and #h > 1 then
+                local lo, hi = math.huge, -math.huge
+                for _, v in ipairs(h) do lo, hi = math.min(lo, v), math.max(hi, v) end
+                if hi - lo < 1e-6 then lo, hi = lo - 1, hi + 1 end
+                local overlay = string.format("%s %s", format(h[#h]), state.units[name] or "")
+                if not pcall(ImGui.PlotLines, name, h, #h, 0, overlay, lo, hi, 0, 50) then
+                    pcall(ImGui.PlotLines, name, h, #h)
                 end
             end
         end
     end
-    ImGui.End()
 end
 
 function Telemetry.shutdown()

@@ -1,10 +1,9 @@
 -- Dryverpunk overlays for Cyber Engine Tweaks.
 --
--- 1. "Dryverpunk": the RED4ext plugin's live status, read through the global native
---    function Dryverpunk_Status.
--- 2. "Dryverpunk telemetry": the vehicle telemetry explorer (telemetry.lua). F6 starts
---    and stops CSV recording, F7 dumps the vehicle methods.
--- 3. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
+-- 1. "Dryverpunk": config and debug. The RED4ext plugin's status (Dryverpunk_Status: wheel,
+--    FFB gate, input path), the input mode, CSV recording (F6), the vehicle method dump (F7),
+--    the drive model and a few plots. Vehicle values are read by telemetry.lua.
+-- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
@@ -19,12 +18,8 @@ local statusVisible = true
 local statusText = "Dryverpunk: waiting for the plugin"
 local telemetryError = nil
 
-registerHotkey("toggle_status", "Toggle Dryverpunk status", function()
+registerHotkey("toggle_status", "Toggle Dryverpunk window", function()
     statusVisible = not statusVisible
-end)
-
-registerHotkey("toggle_telemetry", "Toggle Dryverpunk telemetry", function()
-    Telemetry.toggle()
 end)
 
 registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", function()
@@ -68,6 +63,12 @@ registerForEvent("onUpdate", function(deltaTime)
         if not exported then telemetryError = "export: " .. tostring(exportErr) end
     end
     pcall(pollPluginKeys)
+    -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
+    -- script blackboards itself and ignores the flag if this stops arriving.
+    pcall(function()
+        local ui = GetAllBlackboardDefs().UI_System
+        Game.Dryverpunk_SetInMenu(Game.GetBlackboardSystem():Get(ui):GetBool(ui.IsInMenu))
+    end)
 end)
 
 registerForEvent("onDraw", function()
@@ -76,10 +77,11 @@ registerForEvent("onDraw", function()
             ImGui.Text(statusText)
             ImGui.Text(StartupTweaks.summary)
             if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
+            ImGui.Separator()
+            Telemetry.drawControls()
         end
         ImGui.End()
     end
-    Telemetry.draw()
     ExportTelemetry.draw(Telemetry)
 end)
 

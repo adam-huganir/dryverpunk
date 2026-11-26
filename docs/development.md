@@ -16,7 +16,7 @@ generated:
 | `src/` | `dryverpunk` library. Code shared by the plugin and the tools, currently the DirectInput8 device layer `src/wheel.rs`. |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
 | `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2`; it produces `dryverpunk_plugin.dll`. |
-| `cet/dryverpunk/` | CET mod that draws the plugin's live status in an ImGui window. It calls the plugin's global native `Dryverpunk_Status()` each frame. To hide it, bind "Toggle Dryverpunk status" in CET's Bindings tab. It also has the telemetry explorer (`telemetry.lua`), the export telemetry window with dashboard values (`export_telemetry.lua`), and sets drive-model steering for every car at startup (`startup_tweaks.lua`). |
+| `cet/dryverpunk/` | CET mod with two ImGui windows. **Dryverpunk** is the config and debug window: the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path), the input mode button, CSV recording (F6), the vehicle method dump (F7), the drive model and a few plots. **Dryverpunk export telemetry** (`export_telemetry.lua`) shows the dashboard values. `telemetry.lua` reads the vehicle every tick for both windows and the CSV, and `startup_tweaks.lua` sets drive-model steering for every car at startup. Bind "Toggle Dryverpunk window" and "Toggle Dryverpunk export telemetry" in CET's Bindings tab to hide them. |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
 | `scripts/` | Build helpers (the docs site) |
 

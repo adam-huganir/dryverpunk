@@ -122,14 +122,10 @@ pub fn deactivate() {
 /// One status line for the overlay.
 pub fn status() -> String {
     format!(
-        "xinput: hook={} active={} calls={} real pad={} stick={:+} rt={} lt={}",
+        "hook {}  calls {}  real pad {}",
         if INSTALLED.load(Ordering::Relaxed) { "on" } else { "OFF" },
-        ACTIVE.load(Ordering::Relaxed),
         CALLS.load(Ordering::Relaxed),
         REAL_PAD.load(Ordering::Relaxed),
-        STEER.load(Ordering::Relaxed),
-        THROTTLE.load(Ordering::Relaxed),
-        BRAKE.load(Ordering::Relaxed),
     )
 }
 

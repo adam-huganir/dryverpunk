@@ -2,6 +2,18 @@
 
 ## 2026-11-25
 
+- **Result** FFB safety gate passes (task 08.10, fourth check): the radial menu and the scanner close it while they slow time; a scanner that doesn't slow time leaves it open, as wanted. Every case on the checklist works except the untested passenger seat.
+
+- **Result** FFB gate, third check: the hub menus now close it (`IsInMenu` from CET). The radial menu (hold Alt) and the scanner (Tab) slow time without pausing and left it open. Added a time dilation check (`GetActiveTimeDilation` below 0.95 closes the gate; `time` on the overlay). Not yet checked in game.
+
+- **Result** FFB gate, second check: photo mode now closes it (`IsPhotoModeActive`), but the hub menus (map, progress, inventory) don't set `IsPausedState`, so they left it open; the pause menu still closes it through the watchdog. Added the `UI_System` blackboard's `IsInMenu`, read by CET and pushed to the plugin with `Dryverpunk_SetInMenu` (ignored after 500 ms without a push); the gate state is now `paused / menu / photo mode`. Not yet checked in game.
+
+- **Update** Trimmed the CET windows. The status and telemetry windows are merged into one **Dryverpunk** config and debug window (plugin status, input mode, CSV, method dump, drive model, plots); the per-field value table is gone (dashboard values are in the export telemetry window, everything in the CSV). The plugin status drops the raw axes and buttons (still logged), the injected values and the inactive input path, and shows only the active path's hook and counters. The "Toggle Dryverpunk telemetry" binding is gone; "Toggle Dryverpunk status" is now "Toggle Dryverpunk window".
+
+- **Result** FFB safety gate checked in game (task 08.10): driving, on foot, pause menu and loading (watchdog), alt-tab and the F8 kill switch work; photo mode and the hub menus (map, progress) don't stop the car's input update, so the push still applied there. Added a `paused / photo mode` gate state from `gameTimeSystem.IsPausedState` and `gamePhotoModeSystem.IsPhotoModeActive`, shown in the overlay; not yet checked in game.
+
+- **Update** Built the FFB safety gate and output shaping (`plugin/src/ffb.rs`, tasks 08.10 and 08.9): zero force without the wheel, focus, driving, a car input update within 100 ms (the watchdog for pause, menus and loading, to be confirmed), or with the F8 kill switch on; 0.5 s fade-in; clamp with clipping count, 4% min force, slew limit, gain 0.8. The F10/F11 test push now goes through it, so it only works while driving. New native `Dryverpunk_Ffb(index)` and `ffb *` CSV columns. Not yet checked in game.
+
 - **Update** Task 8 prior work for the core four (08.1–08.4): Wikipedia tire facts (aligning torque, pneumatic trail, slip angle, Magic Formula, relaxation length), OpenFFBoard (MIT) for endstop, spring, damper, friction and inertia, Microsoft's `DICONDITION`, and irFFB's wiki (no license, so docs only). LMUFFB is proprietary and excluded. Brush-model formulas are still missing. Credits updated.
 
 - **Update** Docs math: GitHub-style ```` ```math ```` blocks and inline `` $`...`$ ``, rendered on the site with a pinned KaTeX (see [Wiki conventions](wiki-conventions.md#math)). The FFB model's formulas now use it.
