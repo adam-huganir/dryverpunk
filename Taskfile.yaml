@@ -21,6 +21,23 @@ tasks:
     cmds:
       - cargo run --example ffb_probe -- {{.CLI_ARGS}}
 
+  check:
+    desc: Run the CI checks locally (format, clippy, tests)
+    cmds:
+      - cargo fmt --all --check
+      - cargo clippy --workspace --all-targets --locked -- -D warnings
+      - cargo test --workspace --locked
+
+  fmt:
+    desc: Format all Rust code
+    cmds:
+      - cargo fmt --all
+
+  test:
+    desc: Run the workspace tests
+    cmds:
+      - cargo test --workspace --locked
+
   plugin:
     desc: Build the RED4ext plugin DLL (release)
     cmds:

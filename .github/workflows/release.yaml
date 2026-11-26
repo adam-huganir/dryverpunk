@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build plugin
+        run: cargo build --release -p dryverpunk-plugin --locked
+
+      # The zip mirrors the game folder, so it unpacks straight into the Cyberpunk 2077 install.
+      - name: Package
+        shell: pwsh
+        run: |
+          $plugin = "stage/red4ext/plugins/dryverpunk"
+          $cet = "stage/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk"
+          New-Item -ItemType Directory -Force -Path $plugin, $cet | Out-Null
+          Copy-Item target/release/dryverpunk_plugin.dll $plugin/
+          Copy-Item cet/dryverpunk/*.lua $cet/
+          Copy-Item LICENSE stage/dryverpunk-LICENSE.txt
+          Compress-Archive -Path stage/* -DestinationPath "dryverpunk-$env:TAG.zip"
+          # Debug symbols ship as a separate asset to keep the mod zip small.
+          Copy-Item target/release/dryverpunk_plugin.pdb "dryverpunk_plugin-$env:TAG.pdb"
+
+      # Tags with a hyphen (v0.2.0-rc1) become prereleases.
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ghArgs = @("release", "create", $env:TAG,
+            "dryverpunk-$env:TAG.zip", "dryverpunk_plugin-$env:TAG.pdb",
+            "--title", "Dryverpunk $env:TAG", "--generate-notes")
+          if ($env:TAG -match '-') { $ghArgs += "--prerelease" }
+          gh @ghArgs
