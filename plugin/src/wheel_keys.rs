@@ -9,7 +9,10 @@
 use std::mem::size_of;
 
 use dryverpunk_core::wheel::State;
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, SendInput, VIRTUAL_KEY};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+    KEYEVENTF_SCANCODE, VIRTUAL_KEY,
+};
 
 /// G923 accept button (0-based, as `task probe` prints it; user-mapped 2026-11-25). The
 /// paddles are 4 (up) and 5 (down), unused for now.
@@ -25,7 +28,15 @@ fn send(scan: u16, down: bool) {
     }
     let input = INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: scan, dwFlags: KEYBD_EVENT_FLAGS(flags.0), time: 0, dwExtraInfo: 0 } },
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0),
+                wScan: scan,
+                dwFlags: KEYBD_EVENT_FLAGS(flags.0),
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
     };
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
 }

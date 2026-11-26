@@ -20,25 +20,27 @@ mod vehicle_input;
 mod wheel_keys;
 mod xinput;
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::wheel::{AXIS_MAX, Condition, Gear, State, Wheel};
+use dryverpunk_core::wheel::{Condition, Gear, State, Wheel, AXIS_MAX};
 use red4ext_rs::log::{error, info, warn};
-use red4ext_rs::{
-    Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
-    StateListener, StateType, U16CStr, export_plugin_symbols, exports, global, wcstr,
-};
 use red4ext_rs::types::RedString;
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F7, VK_F8, VK_F10, VK_F11};
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
-    IsWindowVisible,
+use red4ext_rs::{
+    export_plugin_symbols, exports, global, wcstr, Exportable, GameApp, GlobalExport, Plugin,
+    PluginOps, SdkEnv, SemVer, StateHandlerResult, StateListener, StateType, U16CStr,
 };
 use windows::core::BOOL;
+use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11, VK_F6, VK_F7, VK_F8,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
+    IsWindowVisible, GW_OWNER,
+};
 
 /// Test force while F10/F11 is held, as a fraction of full scale.
 const TEST_FORCE: f32 = 0.25;
@@ -185,7 +187,9 @@ fn set_in_menu(in_menu: bool) {
 /// The last pushed menu flag, or `None` if CET hasn't pushed one recently.
 fn in_menu() -> Option<bool> {
     let pushed = *IN_MENU.lock().unwrap_or_else(|e| e.into_inner());
-    pushed.filter(|(_, at)| at.elapsed() < IN_MENU_STALE).map(|(value, _)| value)
+    pushed
+        .filter(|(_, at)| at.elapsed() < IN_MENU_STALE)
+        .map(|(value, _)| value)
 }
 
 /// Response curve: direct mode sends wheel^(1/exp); 1.0 is linear. With steering.yaml the
@@ -224,7 +228,10 @@ fn set_pedals(values: [f32; 3]) {
 
 /// `Dryverpunk_Pedal(index: Int32) -> Float`: 0 throttle, 1 brake, 2 clutch.
 fn pedal(index: i32) -> f32 {
-    usize::try_from(index).ok().and_then(|i| PEDALS.get(i)).map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| PEDALS.get(i))
+        .map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
 /// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
@@ -261,9 +268,16 @@ fn memscan_poke(path: RedString, kind: RedString, value: f32) -> RedString {
         .split(|c: char| c == ',' || c == '>' || c.is_whitespace())
         .map(|s| s.trim().trim_start_matches('+').trim_end_matches('-'))
         .filter(|s| !s.is_empty() && *s != "vehicle")
-        .map(|s| usize::from_str_radix(s.trim_start_matches("0x"), if s.starts_with("0x") { 16 } else { 10 }))
+        .map(|s| {
+            usize::from_str_radix(
+                s.trim_start_matches("0x"),
+                if s.starts_with("0x") { 16 } else { 10 },
+            )
+        })
         .collect();
-    let Ok(offsets) = offsets else { return RedString::from("bad path") };
+    let Ok(offsets) = offsets else {
+        return RedString::from("bad path");
+    };
     let bytes = match &*kind.to_lowercase() {
         "i32" => (value as i32).to_le_bytes().to_vec(),
         "u32" => (value as u32).to_le_bytes().to_vec(),
@@ -278,7 +292,12 @@ fn memscan_poke(path: RedString, kind: RedString, value: f32) -> RedString {
 
 /// `Dryverpunk_MemscanStatus() -> String`.
 fn memscan_status() -> RedString {
-    RedString::from(MEMSCAN_STATUS.lock().unwrap_or_else(|e| e.into_inner()).as_str())
+    RedString::from(
+        MEMSCAN_STATUS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_str(),
+    )
 }
 
 static MAX_WHEEL_TURN: AtomicU32 = AtomicU32::new(0x7FC0_0000); // f32 NaN
@@ -335,7 +354,10 @@ fn set_ffb_values(out: &ffb::Output) {
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
 /// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin.
 fn ffb_value(index: i32) -> f32 {
-    usize::try_from(index).ok().and_then(|i| FFB_VALUES.get(i)).map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| FFB_VALUES.get(i))
+        .map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
 
 /// Plugin state, touched from the game's state callbacks.
@@ -388,7 +410,10 @@ fn game_window() -> Option<HWND> {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
         let owned = unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|o| !o.is_invalid());
-        if pid == unsafe { GetCurrentProcessId() } && unsafe { IsWindowVisible(hwnd) }.as_bool() && !owned {
+        if pid == unsafe { GetCurrentProcessId() }
+            && unsafe { IsWindowVisible(hwnd) }.as_bool()
+            && !owned
+        {
             *found = Some(hwnd);
             return BOOL(0); // stop enumerating
         }
@@ -444,7 +469,11 @@ fn down(key: VIRTUAL_KEY) -> bool {
 }
 
 fn axes_text(state: &State) -> String {
-    let axes: Vec<String> = state.axes.iter().map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32)).collect();
+    let axes: Vec<String> = state
+        .axes
+        .iter()
+        .map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32))
+        .collect();
     axes.join(" ")
 }
 
@@ -480,7 +509,10 @@ impl Probe {
     }
 
     fn try_open(&mut self, env: &SdkEnv) {
-        if self.last_open_attempt.is_some_and(|t| t.elapsed() < RETRY_OPEN_EVERY) {
+        if self
+            .last_open_attempt
+            .is_some_and(|t| t.elapsed() < RETRY_OPEN_EVERY)
+        {
             return;
         }
         self.last_open_attempt = Some(Instant::now());
@@ -488,7 +520,12 @@ impl Probe {
             warn!(env, "game window not found yet");
             return;
         };
-        info!(env, "game window {:?} class \"{}\"", window.0, class_name(window));
+        info!(
+            env,
+            "game window {:?} class \"{}\"",
+            window.0,
+            class_name(window)
+        );
         self.window = Some(window);
         match Wheel::open(window) {
             Ok(wheel) => {
@@ -497,7 +534,13 @@ impl Probe {
                 self.wheel = Some(wheel);
                 self.last_error = None;
             }
-            Err(e) => self.fail(env, format!("could not open the wheel: {e} (retrying every {}s)", RETRY_OPEN_EVERY.as_secs())),
+            Err(e) => self.fail(
+                env,
+                format!(
+                    "could not open the wheel: {e} (retrying every {}s)",
+                    RETRY_OPEN_EVERY.as_secs()
+                ),
+            ),
         }
     }
 
@@ -508,13 +551,21 @@ impl Probe {
         let mut pedal = |slot: usize, axis: usize| {
             let raw = state.axes[axis];
             self.pedal_seen[slot] |= raw != 0;
-            if self.pedal_seen[slot] { pedal_value(raw) } else { 0.0 }
+            if self.pedal_seen[slot] {
+                pedal_value(raw)
+            } else {
+                0.0
+            }
         };
         let throttle = pedal(0, THROTTLE_AXIS);
         let brake = pedal(1, BRAKE_AXIS);
         let clutch = pedal(2, CLUTCH_AXIS);
         set_pedals([throttle, brake, clutch]);
-        xinput::Injected { steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32), throttle, brake }
+        xinput::Injected {
+            steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            throttle,
+            brake,
+        }
     }
 
     fn update(&mut self, env: &SdkEnv) {
@@ -524,7 +575,9 @@ impl Probe {
             self.try_open(env);
         }
 
-        let focused = self.window.is_some_and(|w| unsafe { GetForegroundWindow() } == w);
+        let focused = self
+            .window
+            .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
         // F6: count presses (rising edges) for the CET telemetry window. F7: start or stop the
         // memory scan (handled below with the other memscan requests).
         let (f6, f7) = (focused && down(VK_F6), focused && down(VK_F7));
@@ -559,7 +612,11 @@ impl Probe {
             }
         }
 
-        let (paused, photo_mode, menu) = (vehicle_input::paused(), vehicle_input::photo_mode(), in_menu());
+        let (paused, photo_mode, menu) = (
+            vehicle_input::paused(),
+            vehicle_input::photo_mode(),
+            in_menu(),
+        );
         let dilation = vehicle_input::time_dilation();
         let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
         let mode = input_mode();
@@ -567,20 +624,28 @@ impl Probe {
             wheel: self.wheel.is_some(),
             focused,
             driving: vehicle_input::driving(),
-            paused: paused == Some(true) || photo_mode == Some(true) || menu == Some(true) || slowed,
+            paused: paused == Some(true)
+                || photo_mode == Some(true)
+                || menu == Some(true)
+                || slowed,
             player_updates: vehicle_input::player_updates(),
-            position: input.as_ref().map(|s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            position: input
+                .as_ref()
+                .map(|s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
             speed: vehicle_input::speed(),
             // The wall sits where direct mode reaches the car's full lock.
             lock: (mode == InputMode::Direct).then_some(DIRECT_STEER_RANGE),
             motion: vehicle_input::motion(),
-            throttle: input.as_ref().map_or(0.0, |state| self.injected(state).throttle),
+            throttle: input
+                .as_ref()
+                .map_or(0.0, |state| self.injected(state).throttle),
             // Direct mode sends direct_steer(wheel) as TurnX, which the game applies as that
             // fraction of the car's full lock (steering pass-through, task 4).
             road_wheel: match (mode, &input, max_wheel_turn()) {
-                (InputMode::Direct, Some(state), Some(max)) => {
-                    Some(direct_steer(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32) * max.to_radians())
-                }
+                (InputMode::Direct, Some(state), Some(max)) => Some(
+                    direct_steer(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32)
+                        * max.to_radians(),
+                ),
                 _ => None,
             },
         };
@@ -603,20 +668,29 @@ impl Probe {
         if let Some(message) = failure {
             self.fail(env, message);
         }
-        set_steer(input.as_ref().map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32));
+        set_steer(
+            input
+                .as_ref()
+                .map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32),
+        );
         if input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
 
         // The handbrake button, as the game's key, while focused and driving.
-        self.keys.update(input.as_ref(), focused && vehicle_input::driving());
+        self.keys
+            .update(input.as_ref(), focused && vehicle_input::driving());
 
         // Memory scan: requests from CET, the poke, then a frame if one is due.
         let vehicle = vehicle_input::player_vehicle_ptr();
         if MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed) {
             self.memscan.toggle(vehicle);
         }
-        if let Some((path, bytes)) = MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        if let Some((path, bytes)) = MEMSCAN_POKE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+        {
             self.memscan.set_poke(path, bytes);
         }
         self.memscan.apply_poke(vehicle);
@@ -626,7 +700,9 @@ impl Probe {
             Gear::Forward(n) => f32::from(n),
         });
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
-        let steer = input.as_ref().map_or(f32::NAN, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
+        let steer = input
+            .as_ref()
+            .map_or(f32::NAN, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
         self.memscan.tick(&[
             load(&REF_GEAR),
             load(&REF_RPM),
@@ -649,7 +725,9 @@ impl Probe {
             // Direct writes bypass the game's input contexts, so only while the game has
             // focus (an alt-tabbed pedal press mustn't move the car).
             (Some(values), InputMode::Direct) if focused => {
-                let wheel = input.as_ref().map_or(0.0, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
+                let wheel = input
+                    .as_ref()
+                    .map_or(0.0, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
                 vehicle_input::publish(direct_steer(wheel), values.throttle, values.brake);
                 xinput::deactivate();
             }
@@ -667,7 +745,12 @@ impl Probe {
         }
 
         let device = match &self.wheel {
-            Some(wheel) => format!("{} ({:04X}:{:04X})", wheel.info().name, wheel.info().vid, wheel.info().pid),
+            Some(wheel) => format!(
+                "{} ({:04X}:{:04X})",
+                wheel.info().name,
+                wheel.info().vid,
+                wheel.info().pid
+            ),
             None => "no wheel".into(),
         };
         // Only what we watch; the wheel, pedals and car values are in the export telemetry
@@ -715,13 +798,20 @@ impl Probe {
             InputMode::XInput => format!(": {}", xinput::status()),
             InputMode::Direct => format!(": {}", vehicle_input::status()),
         };
-        text += &format!("\ninput {}{path}  |  handbrake {}", mode.name(), if self.keys.handbrake() { "ON" } else { "off" });
+        text += &format!(
+            "\ninput {}{path}  |  handbrake {}",
+            mode.name(),
+            if self.keys.handbrake() { "ON" } else { "off" }
+        );
         if let Some(state) = &input {
             if report {
                 info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));
             }
         } else if report {
-            info!(env, "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate);
+            info!(
+                env,
+                "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate
+            );
         }
         if let Some(message) = &self.last_error {
             text += &format!("\nlast error: {message}");

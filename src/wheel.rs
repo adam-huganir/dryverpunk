@@ -10,10 +10,10 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
 
+use windows::core::{Interface, Result, BOOL, GUID};
 use windows::Win32::Devices::HumanInterfaceDevice::*;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::core::{BOOL, GUID, Interface, Result};
 
 pub const LOGITECH_VID: u16 = 0x046D;
 
@@ -81,7 +81,11 @@ impl std::fmt::Display for Gear {
 
 impl State {
     pub fn pressed(&self) -> impl Iterator<Item = usize> + '_ {
-        self.buttons.iter().enumerate().filter(|(_, b)| **b).map(|(i, _)| i)
+        self.buttons
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| **b)
+            .map(|(i, _)| i)
     }
 
     /// The D-pad (first POV hat) angle in whole degrees clockwise from up, or `None` when
@@ -92,7 +96,16 @@ impl State {
 
     /// The D-pad direction as text: "up", "up-right", …, or "-" when centered.
     pub fn dpad(&self) -> &'static str {
-        const NAMES: [&str; 8] = ["up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"];
+        const NAMES: [&str; 8] = [
+            "up",
+            "up-right",
+            "right",
+            "down-right",
+            "down",
+            "down-left",
+            "left",
+            "up-left",
+        ];
         match self.dpad_degrees() {
             Some(degrees) => NAMES[(((degrees + 22) / 45) % 8) as usize],
             None => "-",
@@ -157,7 +170,13 @@ fn direct_input() -> Result<IDirectInput8W> {
     unsafe {
         let module = GetModuleHandleW(None)?;
         let mut out: *mut c_void = null_mut();
-        DirectInput8Create(module.into(), DIRECTINPUT_VERSION, &IDirectInput8W::IID, &mut out, None)?;
+        DirectInput8Create(
+            module.into(),
+            DIRECTINPUT_VERSION,
+            &IDirectInput8W::IID,
+            &mut out,
+            None,
+        )?;
         Ok(IDirectInput8W::from_raw(out))
     }
 }
@@ -192,7 +211,12 @@ fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {
 fn enumerate_flags(di: &IDirectInput8W, flags: u32) -> Result<Vec<DIDEVICEINSTANCEW>> {
     let mut found: Vec<DIDEVICEINSTANCEW> = Vec::new();
     unsafe {
-        di.EnumDevices(DI8DEVCLASS_GAMECTRL, Some(collect), &mut found as *mut _ as *mut c_void, flags)?;
+        di.EnumDevices(
+            DI8DEVCLASS_GAMECTRL,
+            Some(collect),
+            &mut found as *mut _ as *mut c_void,
+            flags,
+        )?;
     }
     Ok(found)
 }
@@ -206,16 +230,40 @@ pub fn list_devices() -> Result<Vec<DeviceInfo>> {
 /// need to live for the call.
 fn set_data_format(device: &IDirectInputDevice8W) -> Result<()> {
     let flags = DIDFT_ANYINSTANCE | DIDFT_OPTIONAL;
-    let axis_guids = [GUID_XAxis, GUID_YAxis, GUID_ZAxis, GUID_RxAxis, GUID_RyAxis, GUID_RzAxis, GUID_Slider, GUID_Slider];
+    let axis_guids = [
+        GUID_XAxis,
+        GUID_YAxis,
+        GUID_ZAxis,
+        GUID_RxAxis,
+        GUID_RyAxis,
+        GUID_RzAxis,
+        GUID_Slider,
+        GUID_Slider,
+    ];
     let mut objects = Vec::with_capacity(8 + 4 + 128);
     for (i, guid) in axis_guids.iter().enumerate() {
-        objects.push(DIOBJECTDATAFORMAT { pguid: guid, dwOfs: (i * 4) as u32, dwType: DIDFT_AXIS | flags, dwFlags: DIDOI_ASPECTPOSITION });
+        objects.push(DIOBJECTDATAFORMAT {
+            pguid: guid,
+            dwOfs: (i * 4) as u32,
+            dwType: DIDFT_AXIS | flags,
+            dwFlags: DIDOI_ASPECTPOSITION,
+        });
     }
     for i in 0..4 {
-        objects.push(DIOBJECTDATAFORMAT { pguid: &GUID_POV, dwOfs: (32 + i * 4) as u32, dwType: DIDFT_POV | flags, dwFlags: 0 });
+        objects.push(DIOBJECTDATAFORMAT {
+            pguid: &GUID_POV,
+            dwOfs: (32 + i * 4) as u32,
+            dwType: DIDFT_POV | flags,
+            dwFlags: 0,
+        });
     }
     for i in 0..128 {
-        objects.push(DIOBJECTDATAFORMAT { pguid: null(), dwOfs: (48 + i) as u32, dwType: DIDFT_BUTTON | flags, dwFlags: 0 });
+        objects.push(DIOBJECTDATAFORMAT {
+            pguid: null(),
+            dwOfs: (48 + i) as u32,
+            dwType: DIDFT_BUTTON | flags,
+            dwFlags: 0,
+        });
     }
     let mut format = DIDATAFORMAT {
         dwSize: size_of::<DIDATAFORMAT>() as u32,
@@ -251,11 +299,20 @@ fn create_condition(device: &IDirectInputDevice8W, kind: Condition) -> Result<ID
 
 /// A sine on the X axis with `magnitude` (0..`DI_FFNOMINALMAX`) and `period` (microseconds).
 fn periodic_params(magnitude: u32, period: u32) -> DIPERIODIC {
-    DIPERIODIC { dwMagnitude: magnitude, lOffset: 0, dwPhase: 0, dwPeriod: period }
+    DIPERIODIC {
+        dwMagnitude: magnitude,
+        lOffset: 0,
+        dwPhase: 0,
+        dwPeriod: period,
+    }
 }
 
 /// Create and start an infinite effect on the X axis with type-specific parameters `T`.
-fn create_effect<T>(device: &IDirectInputDevice8W, guid: &GUID, type_params: &mut T) -> Result<IDirectInputEffect> {
+fn create_effect<T>(
+    device: &IDirectInputDevice8W,
+    guid: &GUID,
+    type_params: &mut T,
+) -> Result<IDirectInputEffect> {
     let mut axes = [0u32];
     let mut directions = [0i32];
     let mut params = DIEFFECT {
@@ -284,7 +341,12 @@ fn create_effect<T>(device: &IDirectInputDevice8W, guid: &GUID, type_params: &mu
 }
 
 fn header<T>(how: u32) -> DIPROPHEADER {
-    DIPROPHEADER { dwSize: size_of::<T>() as u32, dwHeaderSize: size_of::<DIPROPHEADER>() as u32, dwObj: 0, dwHow: how }
+    DIPROPHEADER {
+        dwSize: size_of::<T>() as u32,
+        dwHeaderSize: size_of::<DIPROPHEADER>() as u32,
+        dwObj: 0,
+        dwHow: how,
+    }
 }
 
 impl Wheel {
@@ -297,7 +359,12 @@ impl Wheel {
         let info = enumerate(&di)?
             .into_iter()
             .find(|d| d.vid == LOGITECH_VID && d.force_feedback)
-            .ok_or_else(|| windows::core::Error::new(windows::Win32::Foundation::E_FAIL, "no Logitech force-feedback wheel attached"))?;
+            .ok_or_else(|| {
+                windows::core::Error::new(
+                    windows::Win32::Foundation::E_FAIL,
+                    "no Logitech force-feedback wheel attached",
+                )
+            })?;
 
         let mut device = None;
         unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
@@ -307,23 +374,41 @@ impl Wheel {
         unsafe {
             device.SetCooperativeLevel(window, DISCL_EXCLUSIVE | DISCL_BACKGROUND)?;
 
-            let mut range = DIPROPRANGE { diph: header::<DIPROPRANGE>(DIPH_DEVICE), lMin: AXIS_MIN, lMax: AXIS_MAX };
+            let mut range = DIPROPRANGE {
+                diph: header::<DIPROPRANGE>(DIPH_DEVICE),
+                lMin: AXIS_MIN,
+                lMax: AXIS_MAX,
+            };
             device.SetProperty(make_diprop(DIPROP_RANGE_ID), &mut range.diph)?;
             // The plugin owns all force; turn off the device's own centering spring.
-            let mut autocenter = DIPROPDWORD { diph: header::<DIPROPDWORD>(DIPH_DEVICE), dwData: DIPROPAUTOCENTER_OFF };
+            let mut autocenter = DIPROPDWORD {
+                diph: header::<DIPROPDWORD>(DIPH_DEVICE),
+                dwData: DIPROPAUTOCENTER_OFF,
+            };
             device.SetProperty(make_diprop(DIPROP_AUTOCENTER_ID), &mut autocenter.diph)?;
 
             device.Acquire()?;
         }
 
-        let mut wheel = Wheel { info, device, effect: None, conditions: [None, None, None], vibration: None, _di: di };
+        let mut wheel = Wheel {
+            info,
+            device,
+            effect: None,
+            conditions: [None, None, None],
+            vibration: None,
+            _di: di,
+        };
         wheel.effect = Some(wheel.create_constant_force()?);
         // Optional: the wheel still works for constant force without them.
         for (slot, kind) in wheel.conditions.iter_mut().zip(Condition::ALL) {
-            *slot = create_condition(&wheel.device, kind).ok().map(|effect| (effect, 0));
+            *slot = create_condition(&wheel.device, kind)
+                .ok()
+                .map(|effect| (effect, 0));
         }
         let mut sine = periodic_params(0, 50_000);
-        wheel.vibration = create_effect(&wheel.device, &GUID_Sine, &mut sine).ok().map(|effect| (effect, (0, 50_000)));
+        wheel.vibration = create_effect(&wheel.device, &GUID_Sine, &mut sine)
+            .ok()
+            .map(|effect| (effect, (0, 50_000)));
         Ok(wheel)
     }
 
@@ -353,7 +438,8 @@ impl Wheel {
         };
         let mut effect = None;
         unsafe {
-            self.device.CreateEffect(&GUID_ConstantForce, &mut params, &mut effect, None)?;
+            self.device
+                .CreateEffect(&GUID_ConstantForce, &mut params, &mut effect, None)?;
             let effect = effect.expect("CreateEffect succeeded without an effect");
             effect.Start(1, 0)?;
             Ok(effect)
@@ -368,7 +454,9 @@ impl Wheel {
     /// Set a condition effect's strength, 0..1 of the device maximum (clamped), centered,
     /// symmetric, no deadband. Only sent to the device when it changes.
     pub fn set_condition(&mut self, kind: Condition, coefficient: f32) -> Result<()> {
-        let Some((effect, last)) = &mut self.conditions[kind as usize] else { return Ok(()) };
+        let Some((effect, last)) = &mut self.conditions[kind as usize] else {
+            return Ok(());
+        };
         let value = (coefficient.clamp(0.0, 1.0) * DI_FFNOMINALMAX as f32) as i32;
         if value == *last {
             return Ok(());
@@ -393,7 +481,9 @@ impl Wheel {
     /// Set the sine vibration: `magnitude` 0..1 of the device maximum (clamped) at
     /// `frequency` Hz. Only sent to the device when it changes.
     pub fn set_vibration(&mut self, magnitude: f32, frequency: f32) -> Result<()> {
-        let Some((effect, last)) = &mut self.vibration else { return Ok(()) };
+        let Some((effect, last)) = &mut self.vibration else {
+            return Ok(());
+        };
         let magnitude = (magnitude.clamp(0.0, 1.0) * DI_FFNOMINALMAX as f32) as u32;
         let period = (1_000_000.0 / frequency.clamp(1.0, 500.0)) as u32;
         // Unchanged, or both zero (the period doesn't matter then).
@@ -414,10 +504,16 @@ impl Wheel {
 
     /// Read the current state, re-acquiring once if the device was lost.
     pub fn poll(&mut self) -> Result<State> {
-        let mut raw = RawState { axes: [0; 6], sliders: [0; 2], pov: [0; 4], buttons: [0; 128] };
+        let mut raw = RawState {
+            axes: [0; 6],
+            sliders: [0; 2],
+            pov: [0; 4],
+            buttons: [0; 128],
+        };
         let read = |raw: &mut RawState| unsafe {
             let _ = self.device.Poll();
-            self.device.GetDeviceState(size_of::<RawState>() as u32, raw as *mut _ as *mut c_void)
+            self.device
+                .GetDeviceState(size_of::<RawState>() as u32, raw as *mut _ as *mut c_void)
         };
         if read(&mut raw).is_err() {
             unsafe { self.device.Acquire()? };
@@ -426,15 +522,23 @@ impl Wheel {
         let mut axes = [0; 8];
         axes[..6].copy_from_slice(&raw.axes);
         axes[6..].copy_from_slice(&raw.sliders);
-        Ok(State { axes, pov: raw.pov[0], buttons: raw.buttons.map(|b| b & 0x80 != 0) })
+        Ok(State {
+            axes,
+            pov: raw.pov[0],
+            buttons: raw.buttons.map(|b| b & 0x80 != 0),
+        })
     }
 
     /// Set the constant force: positive pushes the wheel right, negative left, full scale at
     /// ±1.0. Values are clamped. [`FORCE_SIGN`] maps this onto the device's DirectInput sign.
     pub fn set_force(&mut self, force: f32) -> Result<()> {
-        let Some(effect) = &self.effect else { return Ok(()) };
+        let Some(effect) = &self.effect else {
+            return Ok(());
+        };
         let magnitude = FORCE_SIGN * force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32;
-        let mut constant = DICONSTANTFORCE { lMagnitude: magnitude as i32 };
+        let mut constant = DICONSTANTFORCE {
+            lMagnitude: magnitude as i32,
+        };
         let mut params = DIEFFECT {
             dwSize: size_of::<DIEFFECT>() as u32,
             cbTypeSpecificParams: size_of::<DICONSTANTFORCE>() as u32,
@@ -449,9 +553,18 @@ impl Drop for Wheel {
     /// Stop and release every effect so the wheel never keeps pulling after we're gone.
     fn drop(&mut self) {
         unsafe {
-            let conditions = self.conditions.iter_mut().filter_map(|c| c.take().map(|(effect, _)| effect));
+            let conditions = self
+                .conditions
+                .iter_mut()
+                .filter_map(|c| c.take().map(|(effect, _)| effect));
             let vibration = self.vibration.take().map(|(effect, _)| effect);
-            for effect in self.effect.take().into_iter().chain(conditions).chain(vibration) {
+            for effect in self
+                .effect
+                .take()
+                .into_iter()
+                .chain(conditions)
+                .chain(vibration)
+            {
                 let _ = effect.Stop();
                 let _ = effect.Unload();
             }

@@ -173,7 +173,8 @@ pub fn aligning_torque(lat_accel: f32, grip_use: f32) -> f32 {
 /// axle moves right): 0..1, signed the way the rear slides (the counter-steer direction).
 pub fn rear_slide(rear_slip: f32) -> f32 {
     let deg = rear_slip.abs().to_degrees();
-    let amount = ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
+    let amount =
+        ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
     rear_slip.signum() * amount
 }
 
@@ -340,7 +341,9 @@ impl Ffb {
             self.last_player_updates = c.player_updates;
             self.last_update_seen = Some(now);
         }
-        let updated = self.last_update_seen.is_some_and(|t| now.duration_since(t) <= WATCHDOG);
+        let updated = self
+            .last_update_seen
+            .is_some_and(|t| now.duration_since(t) <= WATCHDOG);
         if self.killed {
             Gate::Killed
         } else if !c.wheel {
@@ -375,7 +378,8 @@ impl Ffb {
             let side = dx * fy - dy * fx; // change toward the car's right
             let change = dx.hypot(dy);
             if !m.in_air && change > IMPACT_DV_MIN {
-                let strength = ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
+                let strength =
+                    ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
                 // Pushed left means hit on the right: jolt the wheel right (toward the hit).
                 let jolt = -side.signum() * IMPACT_GAIN * (side.abs() / IMPACT_DV_FULL).min(1.0);
                 if jolt.abs() > self.jolt.abs() {
@@ -388,7 +392,9 @@ impl Ffb {
             } else {
                 if self.air_time > AIR_TIME_MIN {
                     // Landing: the downward speed just before touching down.
-                    self.thump = self.thump.max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
+                    self.thump = self
+                        .thump
+                        .max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
                 }
                 self.air_time = 0.0;
             }
@@ -423,7 +429,9 @@ impl Ffb {
         let in_air = c.motion.is_some_and(|m| m.in_air);
         // Front slip angle: where the front tires point minus where the front axle goes.
         let slip_angle = match (c.motion, c.road_wheel) {
-            (Some(m), Some(delta)) if m.v_x > 0.5 => Some(delta - (m.v_y + FRONT_AXLE * self.yaw_rate).atan2(m.v_x)),
+            (Some(m), Some(delta)) if m.v_x > 0.5 => {
+                Some(delta - (m.v_y + FRONT_AXLE * self.yaw_rate).atan2(m.v_x))
+            }
             _ => None,
         };
         // Forward only: lateral acceleration (steady-state part, v_x * yaw rate: smooth, and zero
@@ -435,13 +443,18 @@ impl Ffb {
             grip_use = (lat_accel.abs() / GRIP_LIMIT).min(1.0);
             let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
             // Nothing to align against in the air.
-            aligning = if m.in_air { 0.0 } else { ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in };
+            aligning = if m.in_air {
+                0.0
+            } else {
+                ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in
+            };
             oversteer = rear_slide(rear) * fade_in;
             rear_slip = rear.to_degrees();
         }
         let requested = requested + aligning;
         // Slip vibration: whichever is stronger, the front buzz or the rear rumble.
-        let front = FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
+        let front =
+            FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
         let rear = REAR_VIB * oversteer.abs();
         let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
         let wheelspin = if c.throttle > SPIN_THROTTLE && !in_air {
@@ -450,9 +463,17 @@ impl Ffb {
             0.0
         };
         // One vibration at a time: the strongest of the slip cues and the impact thump.
-        let (vibration, vibration_hz) = [(front, FRONT_VIB_HZ), (rear, REAR_VIB_HZ), (SPIN_VIB * wheelspin, SPIN_HZ), (self.thump, THUMP_HZ)]
-            .into_iter()
-            .fold((0.0, FRONT_VIB_HZ), |best, cue| if cue.0 > best.0 { cue } else { best });
+        let (vibration, vibration_hz) = [
+            (front, FRONT_VIB_HZ),
+            (rear, REAR_VIB_HZ),
+            (SPIN_VIB * wheelspin, SPIN_HZ),
+            (self.thump, THUMP_HZ),
+        ]
+        .into_iter()
+        .fold(
+            (0.0, FRONT_VIB_HZ),
+            |best, cue| if cue.0 > best.0 { cue } else { best },
+        );
         let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
         let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
         let yaw_rate = self.yaw_rate.to_degrees();
@@ -495,8 +516,16 @@ impl Ffb {
         if clipped {
             self.clipped_ticks += 1;
         }
-        let t = if requested.is_finite() { requested.clamp(-1.0, 1.0) } else { 0.0 };
-        let target = if t.abs() > EPSILON { t.signum() * (MIN_FORCE + (1.0 - MIN_FORCE) * t.abs()) } else { 0.0 };
+        let t = if requested.is_finite() {
+            requested.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let target = if t.abs() > EPSILON {
+            t.signum() * (MIN_FORCE + (1.0 - MIN_FORCE) * t.abs())
+        } else {
+            0.0
+        };
         let step = SLEW_PER_SECOND * dt.max(0.001);
         self.shaped += (target - self.shaped).clamp(-step, step);
 
@@ -507,7 +536,8 @@ impl Ffb {
         // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
         let impact = self.jolt * fade;
         let force = (self.shaped * GAIN * fade + lock + impact).clamp(-1.0, 1.0);
-        let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS) - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
+        let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS)
+            - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
         Output {
             requested,
             slip_angle,
@@ -530,7 +560,9 @@ impl Ffb {
             clipped,
             soft_lock: lock,
             spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade,
-            damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS) + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)) * fade,
+            damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS)
+                + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS))
+                * fade,
             friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
         }
     }

@@ -17,12 +17,16 @@
 //! - the detour reads only atomics.
 
 use std::ffi::c_void;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use red4ext_rs::log::{error, info};
-use red4ext_rs::types::{CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef};
-use red4ext_rs::{NativeRepr, RttiSystem, ScriptClass, SdkEnv, addr_hashes, call, class_kind, hooks};
+use red4ext_rs::types::{
+    CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef,
+};
+use red4ext_rs::{
+    addr_hashes, call, class_kind, hooks, NativeRepr, RttiSystem, ScriptClass, SdkEnv,
+};
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
@@ -94,7 +98,8 @@ const SLIP_THRESHOLDS: [f32; 8] = [0.2, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
 /// The highest threshold in [`SLIP_THRESHOLDS`] the car exceeds (binary search: the answer
 /// is monotonic in the threshold), 0 if none.
 fn wheel_slip(vehicle: &Ref<VehicleObject>) -> f32 {
-    let skidding = |threshold: f32| call!(vehicle, "IsSkidding" (threshold) -> bool).unwrap_or(false);
+    let skidding =
+        |threshold: f32| call!(vehicle, "IsSkidding" (threshold) -> bool).unwrap_or(false);
     // First index whose threshold is not exceeded.
     let (mut lo, mut hi) = (0, SLIP_THRESHOLDS.len());
     while lo < hi {
@@ -105,7 +110,11 @@ fn wheel_slip(vehicle: &Ref<VehicleObject>) -> f32 {
             hi = mid;
         }
     }
-    if lo == 0 { 0.0 } else { SLIP_THRESHOLDS[lo - 1] }
+    if lo == 0 {
+        0.0
+    } else {
+        SLIP_THRESHOLDS[lo - 1]
+    }
 }
 
 static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
@@ -149,11 +158,13 @@ pub fn install(env: &SdkEnv) {
 /// The vehicle the player is driving, as the object pointer the detour receives, its
 /// speed and its motion. Call from the game thread.
 fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
-    let player: Ref<GameObject> = call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
+    let player: Ref<GameObject> =
+        call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
     if player.is_null() {
         return None;
     }
-    let vehicle: WeakRef<VehicleObject> = call!("GetMountedVehicle;GameObject" (player) -> WeakRef<VehicleObject>).ok()?;
+    let vehicle: WeakRef<VehicleObject> =
+        call!("GetMountedVehicle;GameObject" (player) -> WeakRef<VehicleObject>).ok()?;
     let vehicle = vehicle.upgrade()?;
     if !call!(vehicle, "IsPlayerDriver" () -> bool).ok()? {
         return None;
@@ -276,7 +287,11 @@ pub fn deactivate() {
 pub fn status() -> String {
     format!(
         "hook {}  player car {}  writes {}  invalid {}",
-        if INSTALLED.load(Ordering::Relaxed) { "on" } else { "OFF" },
+        if INSTALLED.load(Ordering::Relaxed) {
+            "on"
+        } else {
+            "OFF"
+        },
         PLAYER_VEHICLE.load(Ordering::Relaxed) != 0,
         WRITES.load(Ordering::Relaxed),
         INVALID.load(Ordering::Relaxed),
@@ -299,10 +314,19 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
     let base = vehicle.cast::<u8>();
     let field = |offset: usize| unsafe { base.add(offset).cast::<f32>() };
     let read = |offset: usize| unsafe { field(offset).read_unaligned() };
-    let (accel, decel, forward, turn) = (read(ACCELERATE), read(DECELERATE), read(FORWARD_AXIS), read(TURN_X));
+    let (accel, decel, forward, turn) = (
+        read(ACCELERATE),
+        read(DECELERATE),
+        read(FORWARD_AXIS),
+        read(TURN_X),
+    );
 
     // The game's own values must look like inputs, or the offsets are wrong for this build.
-    if !(in_range(accel, 0.0, 1.0) && in_range(decel, 0.0, 1.0) && in_range(turn, -1.0, 1.0) && in_range(forward, -1.0, 1.0)) {
+    if !(in_range(accel, 0.0, 1.0)
+        && in_range(decel, 0.0, 1.0)
+        && in_range(turn, -1.0, 1.0)
+        && in_range(forward, -1.0, 1.0))
+    {
         INVALID.fetch_add(1, Ordering::Relaxed);
         return;
     }
@@ -311,7 +335,11 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
     }
 
     let wheel = load(&STEER);
-    let turn_out = if wheel.abs() > CENTER_EPSILON { wheel } else { turn };
+    let turn_out = if wheel.abs() > CENTER_EPSILON {
+        wheel
+    } else {
+        turn
+    };
     let accel_out = accel.max(load(&THROTTLE));
     let decel_out = decel.max(load(&BRAKE));
     // Keep the combined axis consistent with the pedals, preserving whatever else the game

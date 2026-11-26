@@ -36,7 +36,16 @@ const MAX_REGIONS: usize = 400;
 const INTERVAL: Duration = Duration::from_millis(100);
 
 /// Reference values recorded with each frame, in this order (see the JSON header).
-pub const REFS: [&str; 8] = ["gear", "rpm", "speed", "throttle", "brake", "steer", "handbrake", "shifter"];
+pub const REFS: [&str; 8] = [
+    "gear",
+    "rpm",
+    "speed",
+    "throttle",
+    "brake",
+    "steer",
+    "handbrake",
+    "shifter",
+];
 
 /// One copied block: where it came from (byte offsets from the root through each pointer)
 /// and its address when the recording started.
@@ -48,13 +57,29 @@ struct Region {
 
 fn read(addr: usize, buf: &mut [u8]) -> bool {
     let mut done = 0usize;
-    let ok = unsafe { ReadProcessMemory(GetCurrentProcess(), addr as *const c_void, buf.as_mut_ptr().cast(), buf.len(), Some(&mut done)) };
+    let ok = unsafe {
+        ReadProcessMemory(
+            GetCurrentProcess(),
+            addr as *const c_void,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            Some(&mut done),
+        )
+    };
     ok.is_ok() && done == buf.len()
 }
 
 fn write(addr: usize, bytes: &[u8]) -> bool {
     let mut done = 0usize;
-    let ok = unsafe { WriteProcessMemory(GetCurrentProcess(), addr as *const c_void, bytes.as_ptr().cast(), bytes.len(), Some(&mut done)) };
+    let ok = unsafe {
+        WriteProcessMemory(
+            GetCurrentProcess(),
+            addr as *const c_void,
+            bytes.as_ptr().cast(),
+            bytes.len(),
+            Some(&mut done),
+        )
+    };
     ok.is_ok() && done == bytes.len()
 }
 
@@ -85,13 +110,21 @@ fn resolve(root: usize, path: &[usize]) -> Option<usize> {
 
 /// Discover the regions under `root`, breadth first, without visiting an address twice.
 fn discover(root: usize) -> Vec<Region> {
-    let mut regions = vec![Region { path: vec![], addr: root, size: ROOT_SIZE }];
+    let mut regions = vec![Region {
+        path: vec![],
+        addr: root,
+        size: ROOT_SIZE,
+    }];
     let mut seen = std::collections::HashSet::from([root]);
     let mut level = vec![0usize];
     for _ in 0..MAX_DEPTH {
         let mut next = vec![];
         for &index in &level {
-            let (base, size, path) = (regions[index].addr, regions[index].size, regions[index].path.clone());
+            let (base, size, path) = (
+                regions[index].addr,
+                regions[index].size,
+                regions[index].path.clone(),
+            );
             let mut block = vec![0u8; size];
             if !read(base, &mut block) {
                 continue;
@@ -107,7 +140,11 @@ fn discover(root: usize) -> Vec<Region> {
                 seen.insert(v);
                 let mut child = path.clone();
                 child.push(offset);
-                regions.push(Region { path: child, addr: v, size: CHILD_SIZE });
+                regions.push(Region {
+                    path: child,
+                    addr: v,
+                    size: CHILD_SIZE,
+                });
                 next.push(regions.len() - 1);
             }
         }
@@ -151,14 +188,21 @@ pub struct Memscan {
 /// The CET mod's folder (where the telemetry CSVs go), from the game exe's folder.
 fn out_dir() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent().unwrap_or(std::path::Path::new(".")).join("plugins/cyber_engine_tweaks/mods/dryverpunk")
+    exe.parent()
+        .unwrap_or(std::path::Path::new("."))
+        .join("plugins/cyber_engine_tweaks/mods/dryverpunk")
 }
 
 impl Memscan {
     /// Start (scanning regions under `vehicle`) or stop a recording.
     pub fn toggle(&mut self, vehicle: usize) {
         if let Some(rec) = self.recording.take() {
-            self.message = format!("saved {} ({} frames, {} regions)", rec.name, rec.frames, rec.regions.len());
+            self.message = format!(
+                "saved {} ({} frames, {} regions)",
+                rec.name,
+                rec.frames,
+                rec.regions.len()
+            );
             return;
         }
         if vehicle == 0 {
@@ -166,7 +210,9 @@ impl Memscan {
             return;
         }
         let regions = discover(vehicle);
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
         let name = format!("memscan-{stamp}");
         let dir = out_dir();
         let frame_bytes = 8 + REFS.len() * 4 + regions.iter().map(|r| 1 + r.size).sum::<usize>();
@@ -187,11 +233,23 @@ impl Memscan {
                 .collect::<Vec<_>>()
                 .join(",")
         );
-        let opened = std::fs::write(dir.join(format!("{name}.json")), header).and_then(|_| File::create(dir.join(format!("{name}.bin"))));
+        let opened = std::fs::write(dir.join(format!("{name}.json")), header)
+            .and_then(|_| File::create(dir.join(format!("{name}.bin"))));
         match opened {
             Ok(file) => {
-                self.message = format!("recording {name}: {} regions, {} KB per frame", regions.len(), frame_bytes / 1024);
-                self.recording = Some(Recording { regions, out: BufWriter::new(file), started: Instant::now(), last: None, frames: 0, name });
+                self.message = format!(
+                    "recording {name}: {} regions, {} KB per frame",
+                    regions.len(),
+                    frame_bytes / 1024
+                );
+                self.recording = Some(Recording {
+                    regions,
+                    out: BufWriter::new(file),
+                    started: Instant::now(),
+                    last: None,
+                    frames: 0,
+                    name,
+                });
             }
             Err(e) => self.message = format!("could not write {}: {e}", dir.display()),
         }
@@ -201,7 +259,9 @@ impl Memscan {
     /// a valid byte and its bytes (zeros if unreadable). Regions are re-read at the address
     /// found at the start; the analysis can check a pointer moved by its valid byte.
     pub fn tick(&mut self, refs: &[f32; REFS.len()]) {
-        let Some(rec) = &mut self.recording else { return };
+        let Some(rec) = &mut self.recording else {
+            return;
+        };
         if rec.last.is_some_and(|t| t.elapsed() < INTERVAL) {
             return;
         }
@@ -232,7 +292,12 @@ impl Memscan {
     /// Hold `bytes` at `path` (offsets from the vehicle, as the analysis prints them), or
     /// clear the poke with an empty path.
     pub fn set_poke(&mut self, path: Vec<usize>, bytes: Vec<u8>) {
-        self.poke = (!path.is_empty() && !bytes.is_empty()).then_some(Poke { path, bytes, writes: 0, failures: 0 });
+        self.poke = (!path.is_empty() && !bytes.is_empty()).then_some(Poke {
+            path,
+            bytes,
+            writes: 0,
+            failures: 0,
+        });
     }
 
     /// Apply the poke to the current vehicle (game thread), if one is set.
@@ -253,7 +318,13 @@ impl Memscan {
             None => "idle".into(),
         };
         let poke = match &self.poke {
-            Some(p) => format!("  poke {} = {:02x?} ({} writes, {} failed)", path_text(&p.path), p.bytes, p.writes, p.failures),
+            Some(p) => format!(
+                "  poke {} = {:02x?} ({} writes, {} failed)",
+                path_text(&p.path),
+                p.bytes,
+                p.writes,
+                p.failures
+            ),
             None => String::new(),
         };
         format!("memscan {rec}{poke}  {}", self.message)
