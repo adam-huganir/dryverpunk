@@ -145,6 +145,12 @@ settings! {
     ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Force feedback", "Master gain",
         "Scales the force from the FFB model (not the soft-lock wall or impact jolts).";
+    ffb_engine_buzz: Float { 0.0, 2.0 } = 0.0,
+        "ffb.engine_buzz", "Force feedback", "Engine buzz (0 = off)",
+        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays only when no other cue does.";
+    ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
+        "ffb.shift_kick", "Force feedback", "Gear shift kick (0 = off)",
+        "A short pulse on each gear change while moving; 1 = the designed level.";
     strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Gearbox", "Strict clutch",
         "Stall at a gear's full minimum speed instead of the stall share of it.";

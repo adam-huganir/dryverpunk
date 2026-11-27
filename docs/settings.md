@@ -39,11 +39,13 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Steering | `steer.curve` | 1.4 | `STEER_CURVE_EXP` | Direct mode sends wheel^(1/curve). |
 | Steering | `steer.xinput_deadzone` | 0.24 | `GAME_STICK_DEADZONE` | XInput mode only: the game's stick deadzone that the smallest wheel movement skips past. |
 | Force feedback | `ffb.gain` | 0.8 | `ffb::GAIN` | Master gain on the shaped force. The soft-lock wall and impact jolts aren't scaled by it. |
+| Force feedback | `ffb.engine_buzz` | 0 (off) | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Engine buzz strength, rising with RPM; 1 = the designed level. |
+| Force feedback | `ffb.shift_kick` | 1 | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Gear-shift kick strength; 0 = off. |
 | Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | A gear stalls below its full minimum speed instead of the stall share of it. |
 | Gearbox | `gearbox.clutch_bite` | 0.5 | `gearbox::CLUTCH_PEDAL` | Clutch pedal travel past which the gear is disengaged. |
 | Gearbox | `gearbox.stall_share` | 0.5 | `gearbox::STALL_SHARE` | Without strict clutch, a gear stalls below this share of its minimum speed. |
 
-FFB tuning is paused (2026-11-26), so only the master gain is a setting. The other FFB constants stay in `plugin/src/ffb.rs` until tuning resumes.
+FFB tuning is paused (2026-11-26). The master gain and the strengths of the newer cues (engine buzz, shift kick) are settings; the other FFB constants stay in `plugin/src/ffb.rs` until tuning resumes.
 
 # Adding a setting
 

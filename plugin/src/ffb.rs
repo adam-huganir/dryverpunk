@@ -50,6 +50,15 @@
 //! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
 //! (`STALL_VIB`) on the same vibration effect.
 //!
+//! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
+//! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, off by
+//! default), played only when no other vibration cue is; and a short pulse when the engaged
+//! gear changes while moving (setting `ffb.shift_kick`). Neutral in between doesn't count, so
+//! 2-N-3 on the H-shifter is one shift.
+//!
+//! Rev limiter (task 08.8): at the top of the RPM range, a steady shudder like the stall's
+//! but faster (`LIMITER_VIB`), on the same vibration effect.
+//!
 //! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
 //! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
 //! same signal reads 0 under hard braking (task 08.7 result).
@@ -65,8 +74,9 @@
 //!
 //! The device effects run in the wheel's firmware; we only set their strength each tick.
 //!
-//! Exploratory: constants in the code. Only the master gain is a setting (`Conditions::gain`,
-//! from the CET settings window, docs/settings.md); tuning is paused.
+//! Exploratory: constants in the code. Only the master gain (`Conditions::gain`) and the engine
+//! buzz and shift kick strengths are settings (from the CET settings window,
+//! docs/settings.md); tuning is paused.
 
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};
@@ -203,6 +213,26 @@ const THUMP_TAU: f32 = 0.12;
 /// Stalled engine (manual gearbox, gearbox.rs): a steady low shudder until the driver shifts down.
 const STALL_VIB: f32 = 0.25;
 const STALL_HZ: f32 = 8.0;
+/// Rev limiter (task 08.8): RPM fraction where the shudder starts (steady, like the stall's,
+/// at a higher frequency), its strength and frequency. 0.93: a car held at the limiter in 1st
+/// read 8,600 rpm (task 9 write test 2), 95% of the fallback 800-9,000 range.
+const LIMITER_START: f32 = 0.93;
+const LIMITER_VIB: f32 = 0.2;
+const LIMITER_HZ: f32 = 18.0;
+/// Engine buzz (task 08.8): strength and frequency at idle and at max RPM, linear in the RPM
+/// fraction between; times the `ffb.engine_buzz` setting.
+const ENGINE_VIB: (f32, f32) = (0.02, 0.06);
+const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
+/// Shift kick (task 08.8): least speed (m/s; selecting a gear at a standstill gives none), the
+/// pulse's strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
+const SHIFT_MIN_SPEED: f32 = 1.0;
+const SHIFT_VIB: f32 = 0.3;
+const SHIFT_HZ: f32 = 12.0;
+const SHIFT_TAU: f32 = 0.06;
+/// Vibration below this counts as none: the engine buzz plays under it, and the decaying
+/// thump and shift kick are cut to 0 there (an exponential decay never reaches 0, and its
+/// tail would keep the buzz off for seconds).
+const CUE_FLOOR: f32 = 1e-3;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
@@ -237,6 +267,16 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
     let amount =
         ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
     rear_slip.signum() * amount
+}
+
+/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
+/// frequency, Hz.
+fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
+    let t = rpm_fraction.clamp(0.0, 1.0);
+    (
+        ENGINE_VIB.0 + (ENGINE_VIB.1 - ENGINE_VIB.0) * t,
+        ENGINE_HZ.0 + (ENGINE_HZ.1 - ENGINE_HZ.0) * t,
+    )
 }
 
 fn wrap_angle(a: f32) -> f32 {
@@ -331,10 +371,13 @@ pub enum Category {
     Thump,
     Road,
     Stall,
+    Engine,
+    Shift,
+    Limiter,
 }
 
 impl Category {
-    const LABELS: [&'static str; 12] = [
+    const LABELS: [&'static str; 15] = [
         "Aligning torque (cornering weight)",
         "Soft lock wall",
         "Impact jolt",
@@ -347,6 +390,9 @@ impl Category {
         "Impact thump",
         "Road texture",
         "Stall shudder",
+        "Engine buzz",
+        "Gear shift kick",
+        "Rev limiter shudder",
     ];
 
     /// Every category on.
@@ -394,6 +440,13 @@ pub struct Conditions {
     pub surfaces: [String; 2],
     /// The manual gearbox has stalled the engine (gearbox.rs).
     pub stalled: bool,
+    /// The game's gear (-1 neutral, 0 reverse, 1.. forward; the vehicle blackboard), if known.
+    pub gear: Option<i32>,
+    /// RPM as a fraction of idle..max, `None` when unknown or the engine is off.
+    pub rpm_fraction: Option<f32>,
+    /// Engine buzz and shift kick strengths (settings `ffb.engine_buzz`, `ffb.shift_kick`).
+    pub engine_buzz: f32,
+    pub shift_kick: f32,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -427,6 +480,12 @@ pub struct Output {
     pub thump: f32,
     /// The car is in the air.
     pub in_air: bool,
+    /// Engine buzz and shift kick strengths, after their settings and switches (the engine
+    /// buzz only counts when it is the cue playing).
+    pub engine: f32,
+    pub shift: f32,
+    /// Rev limiter shudder strength (after its switch).
+    pub limiter: f32,
     /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
     pub wheel_slip: f32,
     pub wheelspin: f32,
@@ -464,6 +523,9 @@ pub struct Ffb {
     road_average: [Option<f32>; 2],
     road_level: f32,
     surface_level: f32,
+    /// Shift kick: the last engaged gear (neutral skipped) and the decaying pulse.
+    last_gear: Option<i32>,
+    shift: f32,
     pub clipped_ticks: u64,
     pub ticks: u64,
 }
@@ -486,6 +548,8 @@ impl Ffb {
             road_average: [None; 2],
             road_level: 0.0,
             surface_level: 0.0,
+            last_gear: None,
+            shift: 0.0,
             clipped_ticks: 0,
             ticks: 0,
         }
@@ -531,6 +595,9 @@ impl Ffb {
         };
         self.jolt *= (-dt / IMPACT_TAU).exp();
         self.thump *= (-dt / THUMP_TAU).exp();
+        if self.thump < CUE_FLOOR {
+            self.thump = 0.0;
+        }
         let [vx, vy, vz] = m.world_velocity;
         if let Some([lx, ly, lz]) = self.last_velocity {
             let (dx, dy) = (vx - lx, vy - ly);
@@ -560,6 +627,29 @@ impl Ffb {
             }
         }
         self.last_velocity = Some([vx, vy, vz]);
+    }
+
+    /// Shift kick, 0..`SHIFT_VIB`: a pulse when the engaged gear changes while moving faster
+    /// than `SHIFT_MIN_SPEED`, decaying over `SHIFT_TAU`. Neutral (-1) is skipped, so 2-N-3
+    /// is one shift and 1-N-1 none; an unknown gear forgets the last one. Tracked whether or
+    /// not the gate is open, so a shift isn't replayed when it opens.
+    fn update_shift(&mut self, gear: Option<i32>, speed: f32, dt: f32) -> f32 {
+        self.shift *= (-dt / SHIFT_TAU).exp();
+        if self.shift < CUE_FLOOR {
+            self.shift = 0.0;
+        }
+        match gear {
+            None => self.last_gear = None,
+            Some(-1) => {}
+            Some(gear) => {
+                if self.last_gear.is_some_and(|last| last != gear) && speed.abs() > SHIFT_MIN_SPEED
+                {
+                    self.shift = SHIFT_VIB;
+                }
+                self.last_gear = Some(gear);
+            }
+        }
+        self.shift
     }
 
     /// Road texture, 0..1: how far the front wheels' damper force is from its short average,
@@ -636,6 +726,9 @@ impl Ffb {
             .and_then(|ch| ch.axles)
             .unwrap_or((FRONT_AXLE, REAR_AXLE));
         self.update_impacts(c.motion, in_air, dt);
+        let shift = self.update_shift(c.gear.filter(|_| c.driving), c.speed, dt)
+            * c.shift_kick
+            * level(Category::Shift);
         // The floor eases toward its target (time constant `ROAD_HOLD`), so a change of
         // material or a front wheel lifting doesn't step the 30 Hz tone in one tick.
         let target =
@@ -686,7 +779,12 @@ impl Ffb {
         // One vibration at a time: the strongest of the slip cues, the impact thump and the
         // road texture (which only plays when no slip cue is active).
         let spin_cue = SPIN_VIB * wheelspin * level(Category::Wheelspin);
-        let (vibration, vibration_hz) = [
+        let limiter = if !c.stalled && c.rpm_fraction.is_some_and(|r| r >= LIMITER_START) {
+            LIMITER_VIB * level(Category::Limiter)
+        } else {
+            0.0
+        };
+        let (mut vibration, mut vibration_hz) = [
             (front, FRONT_VIB_HZ),
             (rear, REAR_VIB_HZ),
             (spin_cue, SPIN_HZ),
@@ -699,6 +797,7 @@ impl Ffb {
                 },
                 STALL_HZ,
             ),
+            (limiter, LIMITER_HZ),
             // Only when no slip cue is active, so it can't hide their onsets.
             (
                 if !on(Category::Road) || front > 0.0 || rear > 0.0 || spin_cue > 0.0 {
@@ -708,12 +807,26 @@ impl Ffb {
                 },
                 ROAD_HZ,
             ),
+            (shift, SHIFT_HZ),
         ]
         .into_iter()
         .fold(
             (0.0, FRONT_VIB_HZ),
             |best, cue| if cue.0 > best.0 { cue } else { best },
         );
+        // Engine buzz: the background, only when no other cue plays (a steady buzz would
+        // otherwise hide light road texture); none when stalled or the engine is off.
+        let mut engine = 0.0;
+        if vibration < CUE_FLOOR
+            && !c.stalled
+            && let Some(rpm) = c.rpm_fraction
+        {
+            let (strength, hz) = engine_buzz(rpm);
+            engine = strength * c.engine_buzz * level(Category::Engine);
+            if engine > 0.0 {
+                (vibration, vibration_hz) = (engine, hz);
+            }
+        }
         let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
         let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
         let yaw_rate = self.yaw_rate.to_degrees();
@@ -746,6 +859,10 @@ impl Ffb {
                 impact: 0.0,
                 thump: thump_out,
                 in_air,
+                // Not playing while closed (the CSV reads 0, like `vibration`).
+                engine: 0.0,
+                shift: 0.0,
+                limiter: 0.0,
                 wheel_slip,
                 wheelspin: wheelspin_out,
                 yaw_rate,
@@ -809,6 +926,9 @@ impl Ffb {
             impact,
             thump: thump_out,
             in_air,
+            engine,
+            shift,
+            limiter,
             wheel_slip,
             wheelspin: wheelspin_out,
             yaw_rate,
@@ -850,7 +970,144 @@ mod tests {
             Category::labels().lines().count(),
             Category::ALL_ON.count_ones() as usize
         );
-        assert_eq!(Category::Stall as u32 + 1, Category::ALL_ON.count_ones());
+        assert_eq!(Category::Limiter as u32 + 1, Category::ALL_ON.count_ones());
+    }
+
+    #[test]
+    fn engine_buzz_rises_with_rpm() {
+        let (idle, idle_hz) = engine_buzz(0.0);
+        let (max, max_hz) = engine_buzz(1.0);
+        assert_eq!((idle, idle_hz), (ENGINE_VIB.0, ENGINE_HZ.0));
+        assert_eq!((max, max_hz), (ENGINE_VIB.1, ENGINE_HZ.1));
+        let (mid, mid_hz) = engine_buzz(0.5);
+        assert!(idle < mid && mid < max && idle_hz < mid_hz && mid_hz < max_hz);
+    }
+
+    fn engine_conditions(gear: i32) -> Conditions {
+        Conditions {
+            enabled: Category::ALL_ON,
+            gain: 0.8,
+            rotation_deg: 900.0,
+            // Gate open: a wheel, and the car's inputs updated (the counter changed).
+            wheel: true,
+            focused: true,
+            driving: true,
+            paused: false,
+            player_updates: 1,
+            position: None,
+            speed: 10.0,
+            lock: None,
+            motion: None,
+            throttle: 0.0,
+            road_wheel: None,
+            chassis: None,
+            surfaces: [String::new(), String::new()],
+            stalled: false,
+            gear: Some(gear),
+            rpm_fraction: Some(0.5),
+            engine_buzz: 1.0,
+            shift_kick: 1.0,
+        }
+    }
+
+    #[test]
+    fn engine_buzz_is_the_background_cue() {
+        let mut ffb = Ffb::new();
+        let out = ffb.update(0.0, &engine_conditions(2));
+        assert_eq!(out.engine, engine_buzz(0.5).0);
+        // Off by its setting, when stalled, with the engine off, and under a shift kick.
+        let off = Conditions {
+            engine_buzz: 0.0,
+            ..engine_conditions(2)
+        };
+        assert_eq!(ffb.update(0.0, &off).engine, 0.0);
+        let stalled = Conditions {
+            stalled: true,
+            ..engine_conditions(2)
+        };
+        assert_eq!(ffb.update(0.0, &stalled).engine, 0.0);
+        let engine_off = Conditions {
+            rpm_fraction: None,
+            ..engine_conditions(2)
+        };
+        assert_eq!(ffb.update(0.0, &engine_off).engine, 0.0);
+        let out = ffb.update(0.0, &engine_conditions(3));
+        assert!(out.shift > 0.0 && out.engine == 0.0, "{out:?}");
+    }
+
+    #[test]
+    fn engine_buzz_returns_after_a_shift_kick() {
+        let mut ffb = Ffb::new();
+        ffb.update(0.0, &engine_conditions(2));
+        assert!(ffb.update(0.0, &engine_conditions(3)).shift > 0.0);
+        // The kick fades within half a second, then the buzz is back.
+        for _ in 0..30 {
+            ffb.update_shift(Some(3), 10.0, 0.016);
+        }
+        let out = ffb.update(0.0, &engine_conditions(3));
+        assert_eq!(out.shift, 0.0);
+        assert!(out.engine > 0.0, "{out:?}");
+    }
+
+    #[test]
+    fn closed_gate_reports_no_cues() {
+        let mut ffb = Ffb::new();
+        let out = ffb.update(
+            0.0,
+            &Conditions {
+                rpm_fraction: Some(1.0),
+                wheel: false,
+                ..engine_conditions(2)
+            },
+        );
+        assert_ne!(out.gate, Gate::Open);
+        assert_eq!((out.engine, out.shift, out.limiter), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn rev_limiter_shudders_at_the_top_of_the_range() {
+        let mut ffb = Ffb::new();
+        let at = |rpm, stalled| Conditions {
+            rpm_fraction: Some(rpm),
+            stalled,
+            ..engine_conditions(2)
+        };
+        assert_eq!(ffb.update(0.0, &at(0.9, false)).limiter, 0.0);
+        let out = ffb.update(0.0, &at(1.0, false));
+        assert_eq!(out.limiter, LIMITER_VIB);
+        assert_eq!(out.engine, 0.0);
+        assert_eq!(out.vibration_hz, LIMITER_HZ);
+        assert_eq!(ffb.update(0.0, &at(1.0, true)).limiter, 0.0);
+    }
+
+    #[test]
+    fn shift_kick_on_engaged_gear_changes_while_moving() {
+        let dt = 0.016;
+        let mut ffb = Ffb::new();
+        // The first gear seen doesn't kick; a change at speed does, then decays.
+        assert_eq!(ffb.update_shift(Some(1), 10.0, dt), 0.0);
+        let kick = ffb.update_shift(Some(2), 10.0, dt);
+        assert_eq!(kick, SHIFT_VIB);
+        let mut last = kick;
+        for _ in 0..30 {
+            last = ffb.update_shift(Some(2), 10.0, dt);
+        }
+        assert!(last < 0.01, "{last}");
+        // Through neutral: 2-N-3 is one shift, 3-N-3 none.
+        let mut ffb = Ffb::new();
+        ffb.update_shift(Some(2), 10.0, dt);
+        assert_eq!(ffb.update_shift(Some(-1), 10.0, dt), 0.0);
+        assert_eq!(ffb.update_shift(Some(3), 10.0, dt), SHIFT_VIB);
+        let mut ffb = Ffb::new();
+        ffb.update_shift(Some(3), 10.0, dt);
+        ffb.update_shift(Some(-1), 10.0, dt);
+        assert_eq!(ffb.update_shift(Some(3), 10.0, dt), 0.0);
+        // At a standstill, and after the gear was unknown: none.
+        let mut ffb = Ffb::new();
+        ffb.update_shift(Some(0), 0.0, dt);
+        assert_eq!(ffb.update_shift(Some(1), 0.0, dt), 0.0);
+        ffb.update_shift(None, 10.0, dt);
+        assert_eq!(ffb.update_shift(Some(2), 10.0, dt), 0.0);
     }
 
     #[test]
