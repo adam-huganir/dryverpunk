@@ -11,7 +11,8 @@
 //! this is enabled): otherwise its shift attempts fight the writes and surge the car.
 //!
 //! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch while braking hard or
-//! braking near a stop (each gear holds a minimum speed, so a stop needs the clutch in).
+//! braking near a stop (each gear holds a minimum speed, so a stop needs the clutch in). Strict
+//! clutch turns the automatic clutch off (below).
 //!
 //! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
 //! so 6th from a stop launched the car. Instead, in 2nd or higher with the clutch out below
@@ -43,10 +44,11 @@
 //! Handbrake: near a stop it also disengages the gear (like the brake's automatic clutch), so
 //! in 1st the handbrake holds the car instead of the gear pulling it.
 //!
-//! Strict clutch (`Inputs::strict_clutch`, CET switch): **partly implemented**. It sets the
-//! stall speed to the full minimum speed (else half). Still to do: turning off the clutch
-//! assists above (the automatic clutch on the brake and handbrake), so the clutch pedal is
-//! needed to stop without stalling.
+//! Strict clutch (`Inputs::strict_clutch`, setting): no clutch assists, so the clutch pedal
+//! is needed to stop. Braking or the handbrake near a stop in gear with the clutch out
+//! stalls, in any gear (1st and R too), and a gear stalls below its full minimum speed (else
+//! the stall share). Deliberately mild, like every stall here: nothing latches and there's no
+//! restart, so the clutch, neutral or letting go of the brake ends it at once.
 //!
 //! Game 2.5 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
@@ -82,8 +84,7 @@ pub struct Inputs<'a> {
     /// Each forward gear's minimum speed, m/s, 1st first (TweakDB `minSpeed`; NaN if unknown,
     /// which never stalls).
     pub min_speeds: &'a [f32],
-    /// Strict clutch (setting `gearbox.strict_clutch`): for now only the stall speed, see the
-    /// module doc.
+    /// Strict clutch (setting `gearbox.strict_clutch`): no clutch assists, see the module doc.
     pub strict_clutch: bool,
     /// Clutch pedal travel that counts as pressed (setting `gearbox.clutch_bite`).
     pub clutch_bite: f32,
@@ -172,11 +173,17 @@ fn holds(was_holding: bool, engaged: i32, braking: bool, speed: f32) -> bool {
         && (was_holding || speed.abs() < HOLD_SPEED)
 }
 
-/// Whether a clutch assist is active this tick (module doc): hard braking, or light braking
-/// or the handbrake near a stop.
-fn assists_on(brake: f32, handbrake: bool, speed: f32) -> bool {
-    brake > CLUTCH_HARD_BRAKE
-        || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < CLUTCH_STOP_SPEED)
+/// This tick's (automatic clutch, stopping stall), module doc. Without strict clutch the
+/// clutch is automatic while braking hard, or braking lightly or on the handbrake near a stop.
+/// With strict clutch there's no automatic clutch, and braking near a stop stalls instead
+/// (when a gear is in and the clutch out; the caller checks that).
+fn clutch_assist(brake: f32, handbrake: bool, speed: f32, strict: bool) -> (bool, bool) {
+    let stopping = (brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < CLUTCH_STOP_SPEED;
+    if strict {
+        (false, stopping)
+    } else {
+        (brake > CLUTCH_HARD_BRAKE || stopping, false)
+    }
 }
 
 /// Under this speed (m/s) the car counts as stopped and the brake sends nothing.
@@ -279,15 +286,23 @@ impl Gearbox {
         // In neutral the last gear may be from a car with more gears: keep it in this car's range.
         self.last_gear = self.last_gear.min(forward);
         // The handbrake near a stop disengages too, so it wins over 1st (module doc).
-        let auto_clutch = assists_on(input.brake, input.handbrake, input.speed);
-        let clutch_in = input.clutch > input.clutch_bite || auto_clutch;
-        let stalled = stalls(
-            selected,
-            clutch_in,
+        let (auto_clutch, stopping) = clutch_assist(
+            input.brake,
+            input.handbrake,
             input.speed,
-            input.min_speeds,
-            input.stall_share(),
+            input.strict_clutch,
         );
+        let clutch_in = input.clutch > input.clutch_bite || auto_clutch;
+        // Strict clutch: stopping in gear without the clutch stalls (module doc).
+        let stopped_in_gear = stopping && selected.is_some() && !clutch_in;
+        let stalled = stopped_in_gear
+            || stalls(
+                selected,
+                clutch_in,
+                input.speed,
+                input.min_speeds,
+                input.stall_share(),
+            );
         let engaged = if selected.is_some() && !clutch_in && !stalled {
             self.last_gear
         } else {
@@ -345,7 +360,9 @@ impl Gearbox {
         if input.strict_clutch {
             self.status += "  strict";
         }
-        if self.stalled {
+        if self.stalled && stopped_in_gear {
+            self.status += "  STALLED (clutch in to stop)";
+        } else if self.stalled {
             let stall = stall_speed(self.last_gear, input.min_speeds, input.stall_share())
                 .unwrap_or(f32::NAN);
             self.status += &format!("  STALLED (needs {stall:.1} m/s; shift down)");
@@ -391,18 +408,31 @@ mod tests {
 
 #[cfg(test)]
 mod pedal_tests {
-    use super::{assists_on, holds, route_pedals};
+    use super::{clutch_assist, holds, route_pedals};
 
     #[test]
     fn clutch_assists_fire_on_brake_and_handbrake() {
+        let auto = |brake, handbrake, speed| clutch_assist(brake, handbrake, speed, false);
         // Hard braking anywhere.
-        assert!(assists_on(0.7, false, 10.0));
+        assert_eq!(auto(0.7, false, 10.0), (true, false));
         // Light braking or the handbrake only near a stop.
-        assert!(assists_on(0.2, false, 3.0));
-        assert!(assists_on(0.0, true, 3.0));
-        assert!(!assists_on(0.2, false, 5.0));
-        assert!(!assists_on(0.0, true, 5.0));
-        assert!(!assists_on(0.0, false, 0.0));
+        assert_eq!(auto(0.2, false, 3.0), (true, false));
+        assert_eq!(auto(0.0, true, 3.0), (true, false));
+        assert_eq!(auto(0.2, false, 5.0), (false, false));
+        assert_eq!(auto(0.0, true, 5.0), (false, false));
+        assert_eq!(auto(0.0, false, 0.0), (false, false));
+    }
+
+    #[test]
+    fn strict_clutch_has_no_assists_and_stopping_stalls() {
+        let strict = |brake, handbrake, speed| clutch_assist(brake, handbrake, speed, true);
+        // Hard braking at speed: the gear stays in.
+        assert_eq!(strict(0.7, false, 10.0), (false, false));
+        // Braking or the handbrake near a stop: no automatic clutch, a stall instead.
+        assert_eq!(strict(0.2, false, 3.0), (false, true));
+        assert_eq!(strict(0.0, true, 0.0), (false, true));
+        assert_eq!(strict(0.2, false, 5.0), (false, false));
+        assert_eq!(strict(0.0, false, 0.0), (false, false));
     }
 
     #[test]
