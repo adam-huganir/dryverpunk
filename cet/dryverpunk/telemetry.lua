@@ -580,6 +580,7 @@ function Telemetry.update(dt)
     put("ffb surface", ffb(24))
     put("ffb engine", ffb(25))
     put("ffb shift", ffb(26))
+    put("ffb limiter", ffb(27))
 
     -- The car's physics read from memory by the plugin (wheel_phys.rs, task 10): the drive
     -- model's maxWheelTurnDeg (should equal "max wheel turn deg" above), the rigid body, and

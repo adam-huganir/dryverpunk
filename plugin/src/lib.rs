@@ -491,8 +491,8 @@ fn max_wheel_turn() -> Option<f32> {
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
 /// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road, surface, engine buzz, shift
-/// kick. Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 27] = [const { AtomicU32::new(0) }; 27];
+/// kick, rev limiter. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 28] = [const { AtomicU32::new(0) }; 28];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -523,6 +523,7 @@ fn set_ffb_values(out: &ffb::Output) {
         out.surface,
         out.engine,
         out.shift,
+        out.limiter,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -549,7 +550,7 @@ fn ffb_categories() -> RedString {
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
 /// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
-/// 25 engine buzz, 26 shift kick.
+/// 25 engine buzz, 26 shift kick, 27 rev limiter.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()

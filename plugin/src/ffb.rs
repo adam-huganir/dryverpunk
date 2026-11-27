@@ -56,6 +56,9 @@
 //! gear changes while moving (setting `ffb.shift_kick`). Neutral in between doesn't count, so
 //! 2-N-3 on the H-shifter is one shift.
 //!
+//! Rev limiter (task 08.8): at the top of the RPM range, a steady shudder like the stall's
+//! but faster (`LIMITER_VIB`), on the same vibration effect.
+//!
 //! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
 //! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
 //! same signal reads 0 under hard braking (task 08.7 result).
@@ -210,6 +213,11 @@ const THUMP_TAU: f32 = 0.12;
 /// Stalled engine (manual gearbox, gearbox.rs): a steady low shudder until the driver shifts down.
 const STALL_VIB: f32 = 0.25;
 const STALL_HZ: f32 = 8.0;
+/// Rev limiter (task 08.8): RPM fraction where the shudder starts (steady, like the stall's,
+/// at a higher frequency), its strength and frequency.
+const LIMITER_START: f32 = 0.97;
+const LIMITER_VIB: f32 = 0.2;
+const LIMITER_HZ: f32 = 18.0;
 /// Engine buzz (task 08.8): strength and frequency at idle and at max RPM, linear in the RPM
 /// fraction between; times the `ffb.engine_buzz` setting.
 const ENGINE_VIB: (f32, f32) = (0.02, 0.06);
@@ -360,10 +368,11 @@ pub enum Category {
     Stall,
     Engine,
     Shift,
+    Limiter,
 }
 
 impl Category {
-    const LABELS: [&'static str; 14] = [
+    const LABELS: [&'static str; 15] = [
         "Aligning torque (cornering weight)",
         "Soft lock wall",
         "Impact jolt",
@@ -378,6 +387,7 @@ impl Category {
         "Stall shudder",
         "Engine buzz",
         "Gear shift kick",
+        "Rev limiter shudder",
     ];
 
     /// Every category on.
@@ -469,6 +479,8 @@ pub struct Output {
     /// buzz only counts when it is the cue playing).
     pub engine: f32,
     pub shift: f32,
+    /// Rev limiter shudder strength (after its switch).
+    pub limiter: f32,
     /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
     pub wheel_slip: f32,
     pub wheelspin: f32,
@@ -756,6 +768,11 @@ impl Ffb {
         // One vibration at a time: the strongest of the slip cues, the impact thump and the
         // road texture (which only plays when no slip cue is active).
         let spin_cue = SPIN_VIB * wheelspin * level(Category::Wheelspin);
+        let limiter = if !c.stalled && c.rpm_fraction.is_some_and(|r| r >= LIMITER_START) {
+            LIMITER_VIB * level(Category::Limiter)
+        } else {
+            0.0
+        };
         let (mut vibration, mut vibration_hz) = [
             (front, FRONT_VIB_HZ),
             (rear, REAR_VIB_HZ),
@@ -769,6 +786,7 @@ impl Ffb {
                 },
                 STALL_HZ,
             ),
+            (limiter, LIMITER_HZ),
             // Only when no slip cue is active, so it can't hide their onsets.
             (
                 if !on(Category::Road) || front > 0.0 || rear > 0.0 || spin_cue > 0.0 {
@@ -832,6 +850,7 @@ impl Ffb {
                 in_air,
                 engine,
                 shift,
+                limiter,
                 wheel_slip,
                 wheelspin: wheelspin_out,
                 yaw_rate,
@@ -897,6 +916,7 @@ impl Ffb {
             in_air,
             engine,
             shift,
+            limiter,
             wheel_slip,
             wheelspin: wheelspin_out,
             yaw_rate,
@@ -938,7 +958,7 @@ mod tests {
             Category::labels().lines().count(),
             Category::ALL_ON.count_ones() as usize
         );
-        assert_eq!(Category::Shift as u32 + 1, Category::ALL_ON.count_ones());
+        assert_eq!(Category::Limiter as u32 + 1, Category::ALL_ON.count_ones());
     }
 
     #[test]
@@ -1000,6 +1020,22 @@ mod tests {
         assert_eq!(ffb.update(0.0, &engine_off).engine, 0.0);
         let out = ffb.update(0.0, &engine_conditions(3));
         assert!(out.shift > 0.0 && out.engine == 0.0, "{out:?}");
+    }
+
+    #[test]
+    fn rev_limiter_shudders_at_the_top_of_the_range() {
+        let mut ffb = Ffb::new();
+        let at = |rpm, stalled| Conditions {
+            rpm_fraction: Some(rpm),
+            stalled,
+            ..engine_conditions(2)
+        };
+        assert_eq!(ffb.update(0.0, &at(0.9, false)).limiter, 0.0);
+        let out = ffb.update(0.0, &at(1.0, false));
+        assert_eq!(out.limiter, LIMITER_VIB);
+        assert_eq!(out.engine, 0.0);
+        assert_eq!(out.vibration_hz, LIMITER_HZ);
+        assert_eq!(ffb.update(0.0, &at(1.0, true)).limiter, 0.0);
     }
 
     #[test]
