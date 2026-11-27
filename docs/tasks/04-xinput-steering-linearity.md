@@ -73,7 +73,7 @@ Changes made after this drive (`plugin/src/lib.rs`, `stick_from_wheel`):
 - **Steering range:** ±270° of wheel (540° lock to lock, `STEER_RANGE = 0.6`) now gives full stick.
 - **Deadzone compensation:** the wheel's center maps just past the game's deadzone (`GAME_STICK_DEADZONE = 0.24`), so any rotation steers. Within ±0.002 of center the stick stays at 0.
 
-Both become TOML settings in Phase 1.
+Both are now settings (`steer.range_deg`, `steer.xinput_deadzone`; [Settings](../settings.md)).
 
 Second wheel drive, 2026-11-24 (43 s, up to 21 m/s, CSV `telemetry-20261124-220948.csv`), with the new mapping:
 
@@ -168,9 +168,9 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 - **Offset sanity check:** the game's own values at the four offsets must be in range and either exactly 0 or a normal float. A tick that fails is skipped and counted as `invalid`.
 - **Focus gate:** direct values are published only while the game window has focus. The writes bypass the game's input contexts, so an alt-tabbed pedal press must not move the car.
 - **Mixing:**
-  - Steering is the wheel over ±270° (`DIRECT_STEER_RANGE` 0.6) with a mild curve: it sends wheel^(1/1.4) (`STEER_CURVE_EXP`, since 2026-11-25). No deadzone compensation. Tried before: linear ±270° (unresponsive), curve 1.65 (twitchy), linear ±180° (lock too early). XInput mode keeps `STEER_RANGE` ±270°.
+  - Steering is the wheel over ±270° (`DIRECT_STEER_RANGE` 0.6) with a mild curve: it sends wheel^(1/1.4) (`STEER_CURVE_EXP`, since 2026-11-25). No deadzone compensation. Tried before: linear ±270° (unresponsive), curve 1.65 (twitchy), linear ±180° (lock too early). XInput mode keeps `STEER_RANGE` ±270°. (Since 2026-11-26 the range, curve and deadzone are settings, with these values as defaults: [Settings](../settings.md).)
   - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
-- **Modes:** `Dryverpunk_InputMode()` / `Dryverpunk_SetInputMode(i32)`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; switch with the **Input** button in the Dryverpunk window. The CSV has an `input mode` column.
+- **Modes:** `Dryverpunk_InputMode()`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; choose with the `input.mode` setting in the settings window (until 2026-11-26 an **Input** button in the Dryverpunk window cycled it). The CSV has an `input mode` column.
 - **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.
 - **Known risks** (accepted while exploring; from the code review):
   - RED4ext terminates the game if the hash is missing, so on another game build the plugin closes the game at load.

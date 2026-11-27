@@ -11,6 +11,7 @@ description: Design, hardware notes and task results for a RED4ext plugin that d
 - [Risks](risks.md) - Known risks and their mitigations.
 - [Development](development.md) - Repository layout, build prerequisites and the task commands for building, deploying and testing the plugin.
 - [Memory layout](memory-layout.md) - Every game memory offset found, read or written, per struct, with its status and source.
+- [Settings](settings.md) - The settings in the CET settings window, how they reach the plugin and are saved, and how to add one.
 - [Memory scan](memory-scan.md) - How to find game state that scripts can't see by recording memory around the player's car and ranking offsets against known values.
 - [Wiki conventions](wiki-conventions.md) - How pages in this wiki are written and maintained (OKF v0.3).
 

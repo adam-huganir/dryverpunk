@@ -3,11 +3,15 @@
 -- fight the plugin's writes and surge the car) and the plugin's gearbox (gearbox.rs) writes
 -- the H-shifter's gear into the transmission. The plugin also needs the car's forward gear
 -- count, from the TweakDB gear table (telemetry.lua; the first record is reverse).
--- Turning it off, or the mod unloading, restores the option.
+-- Turning it off, or the mod unloading, sets the option back to false, the game's default.
+-- It isn't restored to the value found at start: after a crash with the box on, that value
+-- would be our own block, and the automatic would stay blocked. The switch is in the settings
+-- window (settings.lua), which saves it; strict clutch and the other gearbox values are
+-- plugin settings.
 
 local Gearbox = {}
 
-local state = { enabled = false, strict = false, originalBlock = nil, message = nil, minSpeedsFor = nil, minSpeeds = "" }
+local state = { enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "" }
 
 local function try(f)
     local ok, result = pcall(f)
@@ -28,15 +32,12 @@ local function setBlock(on)
     return ok
 end
 
-local function setEnabled(on)
+function Gearbox.setEnabled(on)
     if on then
-        if state.originalBlock == nil then
-            state.originalBlock = try(function() return GameOptions.GetBool("Vehicle", "BlockChangeGear") end) or false
-        end
         -- Without the block the automatic fights the plugin: stay off.
         if not setBlock(true) then return end
-    elseif state.originalBlock ~= nil then
-        setBlock(state.originalBlock)
+    else
+        setBlock(false)
     end
     state.enabled = on
     try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
@@ -59,20 +60,20 @@ function Gearbox.update(Telemetry)
         state.minSpeeds = table.concat(speeds, ";")
     end
     try(function() return Game.Dryverpunk_SetGearMinSpeeds(state.minSpeeds) end)
-    try(function() return Game.Dryverpunk_SetStrictClutch(state.strict) end)
+end
+
+function Gearbox.enabled()
+    return state.enabled
 end
 
 function Gearbox.draw()
     local on = ImGui.Checkbox("Manual gearbox (H-shifter; blocks the automatic)", state.enabled)
-    if on ~= state.enabled then setEnabled(on) end
-    -- Strict clutch (gearbox.rs): for now only stalls at the full minimum speed (else half).
-    local strict = ImGui.Checkbox("Strict clutch (stall at full min speed; assists to do)", state.strict)
-    if strict ~= state.strict then state.strict = strict end
+    if on ~= state.enabled then Gearbox.setEnabled(on) end
     if state.message then ImGui.TextWrapped(state.message) end
 end
 
 function Gearbox.shutdown()
-    if state.enabled then setEnabled(false) end
+    if state.enabled then Gearbox.setEnabled(false) end
 end
 
 return Gearbox

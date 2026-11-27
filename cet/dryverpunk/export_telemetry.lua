@@ -8,7 +8,9 @@
 
 local Export = {}
 
-local WHEEL_ROTATION_DEG = 900 -- G923 lock to lock (docs/hardware/g923.md)
+-- The wheel's rotation lock to lock (its profile or the wheel.rotation_deg setting), from the
+-- plugin; 900 (the G923) until it answers.
+local wheelRotationDeg = 900
 
 local state = {
     visible = true,
@@ -84,7 +86,9 @@ function Export.update(Telemetry)
     add("pedal_throttle", pedal(0), "0..1")
     add("pedal_brake", pedal(1), "0..1")
     add("pedal_clutch", pedal(2), "0..1")
-    add("steering_wheel_deg", wheel and wheel * WHEEL_ROTATION_DEG / 2, "deg")
+    local rotation = try(function() return Game.Dryverpunk_WheelRotation() end)
+    if type(rotation) == "number" and rotation > 0 then wheelRotationDeg = rotation end
+    add("steering_wheel_deg", wheel and wheel * wheelRotationDeg / 2, "deg")
     add("road_wheel_deg", num(v("road wheel est")), "deg")
     add("road_wheel_max_deg", num(v("max wheel turn deg")), "deg")
     -- Motion

@@ -1,9 +1,9 @@
 //! Dryverpunk RED4ext plugin. Each tick of the game's `Running` state (game thread):
 //!
-//! - reads the G923 (opened with the game's window) and the player car's state
-//!   (`vehicle_input.rs`);
-//! - feeds the wheel and pedals to the game in one of three modes, switched from the CET
-//!   mod's Dryverpunk window: off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
+//! - reads the wheel (opened with the game's window, mapped by its profile and the settings)
+//!   and the player car's state (`vehicle_input.rs`);
+//! - feeds the wheel and pedals to the game in one of three modes, chosen in the CET
+//!   settings window (`settings.rs`): off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
 //!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default);
 //! - computes force feedback (`ffb.rs`: safety gate, aligning torque, base effects, slip
 //!   vibration, impacts) and sends it to the wheel;
@@ -21,6 +21,7 @@
 mod ffb;
 mod gearbox;
 mod memscan;
+mod settings;
 mod triage;
 mod vehicle_input;
 mod wheel_keys;
@@ -31,6 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use dryverpunk_core::profile::{self, WheelProfile};
 use dryverpunk_core::wheel::{Condition, Gear, State, Wheel, AXIS_MAX};
 use red4ext_rs::log::{error, info, warn};
 use red4ext_rs::types::RedString;
@@ -125,12 +127,14 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_FfbCategories", ffb_categories)),
             GlobalExport(global!(c"Dryverpunk_RecordPresses", record_presses)),
             GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
-            GlobalExport(global!(c"Dryverpunk_SetInputMode", set_input_mode)),
+            GlobalExport(global!(c"Dryverpunk_SettingsSchema", settings_schema)),
+            GlobalExport(global!(c"Dryverpunk_SetSettings", set_settings)),
+            GlobalExport(global!(c"Dryverpunk_Wheel", wheel_text)),
+            GlobalExport(global!(c"Dryverpunk_WheelRotation", wheel_rotation)),
             GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
             GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
             GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
             GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
-            GlobalExport(global!(c"Dryverpunk_SetStrictClutch", set_strict_clutch)),
             GlobalExport(global!(c"Dryverpunk_SetGearMinSpeeds", set_gear_min_speeds)),
             GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
             GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
@@ -230,20 +234,40 @@ impl InputMode {
     }
 }
 
-static INPUT_MODE: AtomicI32 = AtomicI32::new(InputMode::Direct as i32);
-
-fn input_mode() -> InputMode {
-    InputMode::from_i32(INPUT_MODE.load(Ordering::Relaxed))
-}
-
-/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 XInput, 2 direct.
+/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 XInput, 2 direct (setting `input.mode`).
 fn get_input_mode() -> i32 {
-    INPUT_MODE.load(Ordering::Relaxed)
+    settings::get().input_mode
 }
 
-/// `Dryverpunk_SetInputMode(mode: Int32)`: 0 off, 1 XInput, 2 direct.
-fn set_input_mode(mode: i32) {
-    INPUT_MODE.store(InputMode::from_i32(mode) as i32, Ordering::Relaxed);
+/// `Dryverpunk_SettingsSchema() -> String`: the settings the CET window shows (settings.rs).
+fn settings_schema() -> RedString {
+    RedString::from(settings::schema().as_str())
+}
+
+/// `Dryverpunk_SetSettings(text: String) -> String`: `key=value` lines from the CET window.
+/// Returns the errors (unknown keys, bad values), or "" when everything applied.
+fn set_settings(text: RedString) -> RedString {
+    RedString::from(settings::apply(&text.to_string()).as_str())
+}
+
+/// The wheel in use and its resolved mapping, as text for the settings window, and its
+/// rotation (degrees lock to lock, f32 bits), written every tick.
+static WHEEL_TEXT: Mutex<String> = Mutex::new(String::new());
+static WHEEL_ROTATION: AtomicU32 = AtomicU32::new(0x4461_0000); // 900.0
+
+/// `Dryverpunk_Wheel() -> String`: device, profile and mapping in use.
+fn wheel_text() -> RedString {
+    RedString::from(
+        WHEEL_TEXT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_str(),
+    )
+}
+
+/// `Dryverpunk_WheelRotation() -> Float`: the wheel's rotation, degrees lock to lock.
+fn wheel_rotation() -> f32 {
+    f32::from_bits(WHEEL_ROTATION.load(Ordering::Relaxed))
 }
 
 /// The `UI_System` blackboard's `IsInMenu` (map, inventory, progress and the other hub
@@ -268,22 +292,16 @@ fn in_menu() -> Option<bool> {
         .map(|(value, _)| value)
 }
 
-/// Response curve: direct mode sends wheel^(1/exp); 1.0 is linear. With steering.yaml the
-/// game responds linearly; 1.65 felt twitchy, linear felt slow near center (task 4).
-const STEER_CURVE_EXP: f32 = 1.4;
-
-/// Wheel travel (fraction of 900°, each way) for full lock in direct mode: 0.6 = ±270°,
-/// 540° lock to lock. ±180° ran out of lock in corners (task 4).
-const DIRECT_STEER_RANGE: f32 = 0.6;
-
-/// Direct-mode steering: ±`DIRECT_STEER_RANGE` of wheel, optional curve, no deadzone
-/// compensation (there's no stick for the game to apply one to).
-fn direct_steer(wheel: f32) -> f32 {
-    let s = (wheel / DIRECT_STEER_RANGE).clamp(-1.0, 1.0);
+/// Direct-mode steering: ±`range` of wheel (`Mapping::steer_range`) is full lock, with the
+/// response curve wheel^(1/`curve`) (setting `steer.curve`, default 1.4: with the startup
+/// tweaks the game responds linearly; 1.65 felt twitchy, linear felt slow near center,
+/// task 4). No deadzone compensation (there's no stick for the game to apply one to).
+fn direct_steer(wheel: f32, range: f32, curve: f32) -> f32 {
+    let s = (wheel / range).clamp(-1.0, 1.0);
     if s.abs() < CENTER_EPSILON {
         0.0
     } else {
-        s.signum() * s.abs().powf(1.0 / STEER_CURVE_EXP)
+        s.signum() * s.abs().powf(1.0 / curve)
     }
 }
 
@@ -325,14 +343,6 @@ static REF_RPM: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 /// automatic), and the current car's forward gear count (0 = unknown), pushed each tick.
 static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
 static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
-
-/// Strict clutch (gearbox.rs), set by the CET mod's gearbox window; default off.
-static STRICT_CLUTCH: AtomicBool = AtomicBool::new(false);
-
-/// `Dryverpunk_SetStrictClutch(on: Bool)`.
-fn set_strict_clutch(on: bool) {
-    STRICT_CLUTCH.store(on, Ordering::Relaxed);
-}
 
 /// `Dryverpunk_SetManualGearbox(on: Bool)`.
 fn set_manual_gearbox(on: bool) {
@@ -585,38 +595,110 @@ fn class_name(hwnd: HWND) -> String {
     String::from_utf16_lossy(&buffer[..len])
 }
 
-/// Axis indices in `State::axes` (X, Y, Z, Rx, Ry, Rz, slider 0, slider 1). The pedal axes
-/// are the usual Logitech layout and match the axes that rest at +1.00; not yet confirmed
-/// per pedal (docs/hardware/g923.md).
-const STEER_AXIS: usize = 0;
-const THROTTLE_AXIS: usize = 1;
-const BRAKE_AXIS: usize = 5;
-const CLUTCH_AXIS: usize = 6;
-
-/// XInput mode: wheel travel (fraction of the 900° G HUB range, each way) that gives full
-/// stick: 0.6 = ±270°, 540° lock to lock. Becomes a config value in Phase 1.
-const STEER_RANGE: f32 = 0.6;
-/// The game's left-stick deadzone as a fraction of full stick. Task 4's first wheel drive
-/// (2026-11-24) saw no front-wheel response at steady steer up to ~0.24, matching the
-/// standard XInput left-thumb deadzone (7849 / 32767).
-const GAME_STICK_DEADZONE: f32 = 0.24;
 /// Wheel jitter around center that stays exactly at zero stick.
 const CENTER_EPSILON: f32 = 0.002;
 
+/// Smallest `wheel.rotation_deg` taken as an override; below it the profile's rotation is used.
+const MIN_ROTATION_DEG: f32 = 90.0;
+
+/// The wheel's mapping this tick: its profile (`dryverpunk_core::profile`) with the settings'
+/// overrides (docs/hardware/wheels.md).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Mapping {
+    profile: &'static str,
+    rotation_deg: f32,
+    /// Indices in `State::axes` (X, Y, Z, Rx, Ry, Rz, slider 0, slider 1).
+    steer_axis: usize,
+    throttle_axis: usize,
+    brake_axis: usize,
+    clutch_axis: Option<usize>,
+    pedals_released_at_max: bool,
+    force_sign: f32,
+    shifter_reverse_button: Option<usize>,
+    handbrake_button: Option<usize>,
+    /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
+    /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°; ±180° ran out of lock in
+    /// corners, task 4). Also the soft-lock wall in direct mode.
+    steer_range: f32,
+}
+
+impl Mapping {
+    fn resolve(p: &'static WheelProfile, s: &settings::Settings) -> Self {
+        // -1 (any negative) means the profile's value.
+        let axis = |v: i32, profile: usize| usize::try_from(v).unwrap_or(profile);
+        let pick = |v: i32, profile: Option<usize>| usize::try_from(v).ok().or(profile);
+        // Below `MIN_ROTATION_DEG` is "use the profile": a slider dragged back to "0" can
+        // stop at 0.3, which would otherwise be a 0.3° wheel.
+        let rotation_deg = if s.wheel_rotation_deg >= MIN_ROTATION_DEG {
+            s.wheel_rotation_deg
+        } else {
+            p.rotation_deg
+        };
+        let flip = if s.invert_force { -1.0 } else { 1.0 };
+        Mapping {
+            profile: p.name,
+            rotation_deg,
+            steer_axis: axis(s.steer_axis, p.steer_axis),
+            throttle_axis: axis(s.throttle_axis, p.throttle_axis),
+            brake_axis: axis(s.brake_axis, p.brake_axis),
+            clutch_axis: pick(s.clutch_axis, p.clutch_axis),
+            pedals_released_at_max: p.pedals_released_at_max != s.invert_pedals,
+            force_sign: p.force_sign * flip,
+            shifter_reverse_button: pick(s.shifter_reverse_button, p.shifter_reverse_button),
+            handbrake_button: pick(s.handbrake_button, p.handbrake_button),
+            steer_range: (s.steer_range_deg / rotation_deg).clamp(0.05, 1.0),
+        }
+    }
+
+    /// The wheel position, -1 (left) .. 1 (right) over the full rotation.
+    fn steer(&self, state: &State) -> f32 {
+        state.axes[self.steer_axis] as f32 / AXIS_MAX as f32
+    }
+
+    /// The H-shifter gear; always neutral without a shifter.
+    fn gear(&self, state: &State) -> Gear {
+        self.shifter_reverse_button
+            .map_or(Gear::Neutral, |b| state.gear(b))
+    }
+
+    fn text(&self) -> String {
+        let axis = |a: usize| profile::AXIS_NAMES[a];
+        let button = |b: Option<usize>| b.map_or("none".to_string(), |b| b.to_string());
+        format!(
+            "profile {}\n{:.0}° lock to lock; axes: steering {}, throttle {}, brake {}, clutch {}; pedals released at {}; force sign {:+}; buttons: shifter reverse {}, handbrake {}",
+            self.profile,
+            self.rotation_deg,
+            axis(self.steer_axis),
+            axis(self.throttle_axis),
+            axis(self.brake_axis),
+            self.clutch_axis.map_or("none", axis),
+            if self.pedals_released_at_max { "+max" } else { "-max" },
+            self.force_sign,
+            button(self.shifter_reverse_button),
+            button(self.handbrake_button),
+        )
+    }
+}
+
 /// The stick value for a wheel position (-1..1 over the full wheel range): scaled so
-/// ±`STEER_RANGE` is full stick, then shifted past the game's deadzone so the smallest
-/// wheel movement already steers.
-fn stick_from_wheel(wheel: f32) -> f32 {
-    let s = (wheel / STEER_RANGE).clamp(-1.0, 1.0);
+/// ±`range` is full stick, then shifted past the game's stick deadzone (setting
+/// `steer.xinput_deadzone`; task 4's first wheel drive saw no front-wheel response up to
+/// ~0.24, the standard XInput left-thumb deadzone 7849 / 32767) so the smallest wheel
+/// movement already steers.
+fn stick_from_wheel(wheel: f32, range: f32, deadzone: f32) -> f32 {
+    let s = (wheel / range).clamp(-1.0, 1.0);
     if s.abs() < CENTER_EPSILON {
         return 0.0;
     }
-    s.signum() * (GAME_STICK_DEADZONE + (1.0 - GAME_STICK_DEADZONE) * s.abs())
+    s.signum() * (deadzone + (1.0 - deadzone) * s.abs())
 }
 
-/// A pedal axis as 0 (released, axis at +max) .. 1 (fully pressed, axis at -max).
-fn pedal_value(raw: i32) -> f32 {
-    ((1.0 - raw as f32 / AXIS_MAX as f32) / 2.0).clamp(0.0, 1.0)
+/// A pedal axis as 0 (released) .. 1 (fully pressed): released at +max and pressed at -max,
+/// or the other way round.
+fn pedal_value(raw: i32, released_at_max: bool) -> f32 {
+    let r = raw as f32 / AXIS_MAX as f32;
+    let r = if released_at_max { r } else { -r };
+    ((1.0 - r) / 2.0).clamp(0.0, 1.0)
 }
 
 fn down(key: VIRTUAL_KEY) -> bool {
@@ -686,7 +768,7 @@ impl Probe {
         match Wheel::open(window) {
             Ok(wheel) => {
                 let i = wheel.info();
-                info!(env, "opened {} ({:04X}:{:04X}); hold F10/F11 with the game focused to push left/right", i.name, i.vid, i.pid);
+                info!(env, "opened {} ({:04X}:{:04X}), profile {}; hold F10/F11 with the game focused to push left/right", i.name, i.vid, i.pid, wheel.profile().name);
                 self.wheel = Some(wheel);
                 self.last_error = None;
             }
@@ -700,31 +782,38 @@ impl Probe {
         }
     }
 
-    /// What to inject into controller 0: steering linear over the full wheel range, and the
-    /// pedals as 0..1. A pedal counts as released until its axis has reported once, because
-    /// every axis reads 0 (half pressed) before the device's first report.
-    fn injected(&mut self, state: &State) -> xinput::Injected {
-        let mut pedal = |slot: usize, axis: usize| {
+    /// What to inject into controller 0: steering (as an XInput stick), and the pedals as
+    /// 0..1. A pedal counts as released until its axis has reported once, because every
+    /// axis reads 0 (half pressed) before the device's first report.
+    fn injected(
+        &mut self,
+        state: &State,
+        map: &Mapping,
+        s: &settings::Settings,
+    ) -> xinput::Injected {
+        let mut pedal = |slot: usize, axis: Option<usize>| {
+            let Some(axis) = axis else { return 0.0 };
             let raw = state.axes[axis];
             self.pedal_seen[slot] |= raw != 0;
             if self.pedal_seen[slot] {
-                pedal_value(raw)
+                pedal_value(raw, map.pedals_released_at_max)
             } else {
                 0.0
             }
         };
-        let throttle = pedal(0, THROTTLE_AXIS);
-        let brake = pedal(1, BRAKE_AXIS);
-        let clutch = pedal(2, CLUTCH_AXIS);
+        let throttle = pedal(0, Some(map.throttle_axis));
+        let brake = pedal(1, Some(map.brake_axis));
+        let clutch = pedal(2, map.clutch_axis);
         set_pedals([throttle, brake, clutch]);
         xinput::Injected {
-            steer: stick_from_wheel(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            steer: stick_from_wheel(map.steer(state), map.steer_range, s.xinput_deadzone),
             throttle,
             brake,
         }
     }
 
     fn update(&mut self, env: &SdkEnv) {
+        let settings = settings::get();
         self.ticks += 1;
         self.ticks_since_report += 1;
         if self.wheel.is_none() {
@@ -758,10 +847,30 @@ impl Probe {
             (false, true) => TEST_FORCE,
             _ => 0.0,
         };
+        // The wheel's mapping: its profile with the settings' overrides.
+        let map = Mapping::resolve(
+            self.wheel
+                .as_ref()
+                .map_or(&profile::GENERIC, |w| w.profile()),
+            &settings,
+        );
+        WHEEL_ROTATION.store(map.rotation_deg.to_bits(), Ordering::Relaxed);
+        *WHEEL_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = match &self.wheel {
+            Some(w) => format!(
+                "{} ({:04X}:{:04X}), {}",
+                w.info().name,
+                w.info().vid,
+                w.info().pid,
+                map.text()
+            ),
+            None => "no wheel".into(),
+        };
+
         // Read the wheel first: the soft lock needs its position this tick.
         let mut input = None;
         let mut failure = None;
         if let Some(wheel) = &mut self.wheel {
+            wheel.set_force_sign(map.force_sign);
             match wheel.poll() {
                 Ok(state) => input = Some(state),
                 Err(e) => failure = Some(format!("poll failed: {e}")),
@@ -775,13 +884,15 @@ impl Probe {
         );
         let dilation = vehicle_input::time_dilation();
         let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
-        let mode = input_mode();
+        let mode = InputMode::from_i32(settings.input_mode);
         // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
         // state the FFB uses this tick.
         wheel_phys::update(vehicle_input::player_vehicle_ptr());
         let chassis = wheel_phys::chassis();
         let conditions = ffb::Conditions {
             enabled: FFB_ENABLED.load(Ordering::Relaxed),
+            gain: settings.ffb_gain,
+            rotation_deg: map.rotation_deg,
             wheel: self.wheel.is_some(),
             focused,
             driving: vehicle_input::driving(),
@@ -790,23 +901,21 @@ impl Probe {
                 || menu == Some(true)
                 || slowed,
             player_updates: vehicle_input::player_updates(),
-            position: input
-                .as_ref()
-                .map(|s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32),
+            position: input.as_ref().map(|s| map.steer(s)),
             speed: vehicle_input::speed(),
             // The wall sits where direct mode reaches the car's full lock.
-            lock: (mode == InputMode::Direct).then_some(DIRECT_STEER_RANGE),
+            lock: (mode == InputMode::Direct).then_some(map.steer_range),
             motion: vehicle_input::motion(),
             throttle: input
                 .as_ref()
-                .map_or(0.0, |state| self.injected(state).throttle),
+                .map_or(0.0, |state| self.injected(state, &map, &settings).throttle),
             // The engine's front wheel angles (task 10); else, in direct mode, the commanded
             // angle: direct_steer(wheel) as TurnX, applied as that fraction of the car's full
             // lock (steering pass-through, task 4).
             road_wheel: match (chassis, mode, &input, max_wheel_turn()) {
                 (Some(ch), ..) => Some(ch.road_wheel()),
                 (None, InputMode::Direct, Some(state), Some(max)) => Some(
-                    direct_steer(state.axes[STEER_AXIS] as f32 / AXIS_MAX as f32)
+                    direct_steer(map.steer(state), map.steer_range, settings.steer_curve)
                         * max.to_radians(),
                 ),
                 _ => None,
@@ -835,18 +944,17 @@ impl Probe {
         if let Some(message) = failure {
             self.fail(env, message);
         }
-        set_steer(
-            input
-                .as_ref()
-                .map_or(f32::NAN, |s| s.axes[0] as f32 / AXIS_MAX as f32),
-        );
+        set_steer(input.as_ref().map_or(f32::NAN, |s| map.steer(s)));
         if input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
 
         // The handbrake button, as the game's key, while focused and driving.
-        self.keys
-            .update(input.as_ref(), focused && vehicle_input::driving());
+        self.keys.update(
+            input.as_ref(),
+            map.handbrake_button,
+            focused && vehicle_input::driving(),
+        );
 
         // Manual gearbox: the H-shifter's gear into the transmission, while focused.
         let vehicle = vehicle_input::player_vehicle_ptr();
@@ -857,14 +965,16 @@ impl Probe {
             MANUAL_GEARBOX.load(Ordering::Relaxed) && focused,
             vehicle,
             &gearbox::Inputs {
-                shifter: input.as_ref().map(|s| s.gear()),
+                shifter: input.as_ref().map(|s| map.gear(s)),
                 clutch: pedal(2),
                 brake: pedal(1),
                 handbrake: self.keys.handbrake(),
                 speed: vehicle_input::speed(),
                 forward_gears: (gear_count > 0).then_some(gear_count),
                 min_speeds: &min_speeds,
-                strict_clutch: STRICT_CLUTCH.load(Ordering::Relaxed),
+                strict_clutch: settings.strict_clutch,
+                clutch_bite: settings.clutch_bite,
+                stall_share: settings.stall_share,
             },
         );
         drop(min_speeds);
@@ -879,15 +989,13 @@ impl Probe {
             *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.poke_text();
         }
         self.memscan.apply_poke(vehicle);
-        let shifter = input.as_ref().map_or(f32::NAN, |s| match s.gear() {
+        let shifter = input.as_ref().map_or(f32::NAN, |s| match map.gear(s) {
             Gear::Reverse => 0.0,
             Gear::Neutral => -1.0,
             Gear::Forward(n) => f32::from(n),
         });
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
-        let steer = input
-            .as_ref()
-            .map_or(f32::NAN, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
+        let steer = input.as_ref().map_or(f32::NAN, |s| map.steer(s));
         self.memscan.tick(&[
             load(&REF_GEAR),
             load(&REF_RPM),
@@ -902,7 +1010,7 @@ impl Probe {
 
         // Feed the game through the selected path while the wheel is readable.
         let injected = input.as_ref().map(|state| {
-            let mut values = self.injected(state);
+            let mut values = self.injected(state, &map, &settings);
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (gearbox.rs).
             if self.gearbox.stalled {
@@ -926,10 +1034,12 @@ impl Probe {
             // Direct writes bypass the game's input contexts, so only while the game has
             // focus (an alt-tabbed pedal press mustn't move the car).
             (Some(values), InputMode::Direct) if focused => {
-                let wheel = input
-                    .as_ref()
-                    .map_or(0.0, |s| s.axes[STEER_AXIS] as f32 / AXIS_MAX as f32);
-                vehicle_input::publish(direct_steer(wheel), values.throttle, values.brake);
+                let wheel = input.as_ref().map_or(0.0, |s| map.steer(s));
+                vehicle_input::publish(
+                    direct_steer(wheel, map.steer_range, settings.steer_curve),
+                    values.throttle,
+                    values.brake,
+                );
                 xinput::deactivate();
             }
             _ => {
@@ -947,10 +1057,11 @@ impl Probe {
 
         let device = match &self.wheel {
             Some(wheel) => format!(
-                "{} ({:04X}:{:04X})",
+                "{} ({:04X}:{:04X}, {})",
                 wheel.info().name,
                 wheel.info().vid,
-                wheel.info().pid
+                wheel.info().pid,
+                map.profile
             ),
             None => "no wheel".into(),
         };
@@ -975,7 +1086,7 @@ impl Probe {
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {
             if report {
-                info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));
+                info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), map.gear(state), state.dpad(), axes_text(state), buttons_text(state));
             }
         } else if report {
             info!(
@@ -1017,6 +1128,59 @@ mod tests {
         assert!(gap[1].is_nan());
         // A decimal comma reads as a point.
         assert_eq!(parse_min_speeds("1,400;7,800"), vec![1.4, 7.8]);
+    }
+
+    #[test]
+    fn g923_defaults_keep_the_old_mapping() {
+        let map = Mapping::resolve(&profile::G923, &settings::Settings::default());
+        // The old constants: ±0.6 of the wheel (540° of 900°), curve 1.4, deadzone 0.24.
+        assert!((map.steer_range - 0.6).abs() < 1e-6);
+        assert_eq!(
+            (map.steer_axis, map.throttle_axis, map.brake_axis),
+            (0, 1, 5)
+        );
+        assert_eq!(map.clutch_axis, Some(6));
+        assert_eq!(map.force_sign, -1.0);
+        assert_eq!(map.handbrake_button, Some(22));
+        let old_direct = |w: f32| {
+            let s = (w / 0.6_f32).clamp(-1.0, 1.0);
+            s.signum() * s.abs().powf(1.0 / 1.4)
+        };
+        for w in [-0.9, -0.3, 0.1, 0.45, 0.6] {
+            assert!((direct_steer(w, map.steer_range, 1.4) - old_direct(w)).abs() < 1e-5);
+        }
+        let stick = stick_from_wheel(0.3, map.steer_range, 0.24);
+        assert!((stick - (0.24 + 0.76 * 0.5)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn overrides_replace_the_profile() {
+        let s = settings::Settings {
+            wheel_rotation_deg: 1080.0,
+            steer_axis: 2,
+            invert_pedals: true,
+            invert_force: true,
+            handbrake_button: 3,
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s);
+        assert_eq!(map.rotation_deg, 1080.0);
+        assert!((map.steer_range - 0.5).abs() < 1e-6);
+        assert_eq!(map.steer_axis, 2);
+        assert!(!map.pedals_released_at_max);
+        assert_eq!(map.force_sign, 1.0);
+        assert_eq!(map.handbrake_button, Some(3));
+        assert_eq!(pedal_value(AXIS_MAX, false), 1.0);
+        assert_eq!(pedal_value(AXIS_MAX, true), 0.0);
+        // A slider left just above 0 still means the profile.
+        let near_zero = settings::Settings {
+            wheel_rotation_deg: 0.4,
+            ..Default::default()
+        };
+        assert_eq!(
+            Mapping::resolve(&profile::G923, &near_zero).rotation_deg,
+            900.0
+        );
     }
 
     #[test]

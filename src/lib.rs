@@ -1,4 +1,6 @@
-//! Dryverpunk: Logitech G923 wheel input and force feedback for Cyberpunk 2077.
+//! Dryverpunk: steering wheel input and force feedback for Cyberpunk 2077 (tested on the
+//! Logitech G923).
 
+pub mod profile;
 #[cfg(windows)]
 pub mod wheel;
