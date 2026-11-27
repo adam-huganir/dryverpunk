@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- **Update** Version bumped to `0.1.0-alpha.1`.
 - **Update** PR #8 review fixes ([Settings](settings.md)): a settings save whose write or close fails (disk full) deletes the `.tmp` and keeps the old `settings.txt`; a failed save is retried after `SAVE_EVERY` instead of every tick; at start the `.tmp` is read if `settings.txt` is missing (a crash between the save's remove and rename). Task 9's later list had the old `[vehicle+0x5f8]` offsets for the post-shift RPM and shift timer; now `+0x1d0`, `+0x1ac`. Not yet checked in game.
 - **Update** [Wiki conventions](wiki-conventions.md): checked the bundle against OKF v0.3; it conforms (all frontmatter parses, `type` present on every concept, subdirectory indexes have no frontmatter, log format is right). The only drift was internal: the Tasks section listed four `task_result` values but six task pages use `pending`, so `pending` is now in the list and a finished task sets `status: stable` while an open one stays `draft`.
 
