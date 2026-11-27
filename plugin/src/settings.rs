@@ -152,8 +152,8 @@ settings! {
         "ffb.shift_kick", "Force feedback", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";
     strict_clutch: Bool = false,
-        "gearbox.strict_clutch", "Gearbox", "Strict clutch",
-        "Stall at a gear's full minimum speed instead of the stall share of it.";
+        "gearbox.strict_clutch", "Gearbox", "Strict clutch (partial)",
+        "Stall at a gear's full minimum speed instead of the stall share of it. Partly implemented: the automatic clutch on the brake and handbrake still works.";
     clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Gearbox", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";

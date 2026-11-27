@@ -1192,4 +1192,96 @@ mod tests {
         );
         assert_eq!(ffb.update_road(None, 0.016), 0.0);
     }
+
+    #[test]
+    fn gate_kill_switch_beats_everything() {
+        let mut ffb = Ffb::new();
+        ffb.toggle_kill();
+        let closed = Conditions {
+            wheel: false,
+            focused: false,
+            driving: false,
+            paused: true,
+            ..engine_conditions(2)
+        };
+        let now = Instant::now();
+        assert_eq!(ffb.gate(&engine_conditions(2), now), Gate::Killed);
+        assert_eq!(ffb.gate(&closed, now), Gate::Killed);
+        let out = ffb.update(1.0, &engine_conditions(2));
+        assert_eq!((out.gate, out.force), (Gate::Killed, 0.0));
+    }
+
+    #[test]
+    fn gate_closes_for_each_condition() {
+        let open = || engine_conditions(2);
+        let now = Instant::now();
+        let gate = |c: Conditions| Ffb::new().gate(&c, now);
+        assert_eq!(gate(open()), Gate::Open);
+        assert_eq!(
+            gate(Conditions {
+                wheel: false,
+                ..open()
+            }),
+            Gate::NoWheel
+        );
+        assert_eq!(
+            gate(Conditions {
+                focused: false,
+                ..open()
+            }),
+            Gate::Unfocused
+        );
+        assert_eq!(
+            gate(Conditions {
+                driving: false,
+                ..open()
+            }),
+            Gate::NotDriving
+        );
+        assert_eq!(
+            gate(Conditions {
+                paused: true,
+                ..open()
+            }),
+            Gate::Paused
+        );
+        // A fresh Ffb has never seen the counter, so 0 (unchanged) never opens it.
+        assert_eq!(
+            gate(Conditions {
+                player_updates: 0,
+                ..open()
+            }),
+            Gate::Watchdog
+        );
+    }
+
+    #[test]
+    fn gate_watchdog_closes_when_updates_stop() {
+        let mut ffb = Ffb::new();
+        let c = engine_conditions(2);
+        let start = Instant::now();
+        assert_eq!(ffb.gate(&c, start), Gate::Open);
+        assert_eq!(ffb.gate(&c, start + WATCHDOG), Gate::Open);
+        let late = start + WATCHDOG + Duration::from_millis(1);
+        assert_eq!(ffb.gate(&c, late), Gate::Watchdog);
+        let resumed = Conditions {
+            player_updates: 2,
+            ..c
+        };
+        assert_eq!(ffb.gate(&resumed, late), Gate::Open);
+    }
+
+    #[test]
+    fn closed_gate_sends_no_force() {
+        let mut ffb = Ffb::new();
+        let c = Conditions {
+            focused: false,
+            ..engine_conditions(2)
+        };
+        let out = ffb.update(1.0, &c);
+        assert_eq!(
+            (out.gate, out.force, out.vibration),
+            (Gate::Unfocused, 0.0, 0.0)
+        );
+    }
 }

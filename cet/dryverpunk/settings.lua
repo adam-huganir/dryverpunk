@@ -53,8 +53,11 @@ local function readFile()
     return saved
 end
 
+-- Written to a temporary file and moved over the old one, so a crash mid-save can't leave a
+-- truncated settings.txt (Windows rename won't replace a file, hence the remove first).
 local function save()
-    local file = io.open(FILE, "w")
+    local temp = FILE .. ".tmp"
+    local file = io.open(temp, "w")
     if not file then return end
     for _, def in ipairs(state.defs or {}) do
         file:write(def.key, "=", tostring(state.values[def.key]), "\n")
@@ -71,6 +74,8 @@ local function save()
         if not known[key] then file:write(key, "=", value, "\n") end
     end
     file:close()
+    os.remove(FILE)
+    if not os.rename(temp, FILE) then return end
     state.dirty = false
     state.lastSave = os.clock()
 end
