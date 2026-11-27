@@ -49,4 +49,4 @@ Don't use bare `$...$`: Kiso would treat the LaTeX as Markdown. The site renders
 
 # Tasks
 
-Record a task result on its page under `# Result`. Set the extension key `task_result` to `pass`, `fail`, `partial`, or `decided` (settled by a project decision instead of a test), and set `status: stable`. Put offsets, type names and call sites under `# Findings`. Add a **Result** entry to `log.md`.
+Record a task result on its page under `# Result`. Set the extension key `task_result` to `pending`, `pass`, `fail`, `partial`, or `decided` (settled by a project decision instead of a test). A finished task sets `status: stable`; an open one stays `draft`. Put offsets, type names and call sites under `# Findings`. Add a **Result** entry to `log.md`.

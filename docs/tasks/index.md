@@ -13,5 +13,5 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work. Each task an
 - [Task 7: In-game wheel lock-to-lock](07-ingame-wheel-lock-to-lock.md) - What is the in-game steering wheel's lock-to-lock angle?
 - [Task 8: Force feedback](08-ffb.md) - Which standard sim force feedback effects can be built from Cyberpunk's vehicle state, and how should each be computed?
 - [08-ffb/](08-ffb/index.md) - Task 8 subtasks, one per effect.
-- [Task 9: Manual gearbox](09-manual-gearbox.md) - Can the H-shifter and clutch pedal drive a real manual gearbox through the transmission state found in memory? Pass; shifting, neutral, clutch and the standstill hold work in game.
+- [Task 9: Manual gearbox](09-manual-gearbox.md) - Can the H-shifter and clutch pedal drive a real manual gearbox through the transmission state found in memory?
 - [Task 10: Wheel physics from memory](10-wheel-physics.md) - Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory?

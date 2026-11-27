@@ -48,7 +48,8 @@
 //! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
 //!
 //! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
-//! (`STALL_VIB`) on the same vibration effect.
+//! (`STALL_VIB`) on the same vibration effect; a strict-clutch stop stall goes quiet once
+//! the car has stopped (`Conditions::stall_shudder`).
 //!
 //! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
 //! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, off by
@@ -438,8 +439,10 @@ pub struct Conditions {
     pub chassis: Option<crate::wheel_phys::Chassis>,
     /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
     pub surfaces: [String; 2],
-    /// The manual gearbox has stalled the engine (gearbox.rs).
+    /// The manual gearbox has stalled the engine (gearbox.rs): no engine buzz or limiter.
     pub stalled: bool,
+    /// Play the stall shudder (gearbox.rs; not for a stop stall once the car has stopped).
+    pub stall_shudder: bool,
     /// The game's gear (-1 neutral, 0 reverse, 1.. forward; the vehicle blackboard), if known.
     pub gear: Option<i32>,
     /// RPM as a fraction of idle..max, `None` when unknown or the engine is off.
@@ -790,7 +793,7 @@ impl Ffb {
             (spin_cue, SPIN_HZ),
             (self.thump * level(Category::Thump), THUMP_HZ),
             (
-                if c.stalled {
+                if c.stall_shudder {
                     STALL_VIB * level(Category::Stall)
                 } else {
                     0.0
@@ -1003,6 +1006,7 @@ mod tests {
             chassis: None,
             surfaces: [String::new(), String::new()],
             stalled: false,
+            stall_shudder: false,
             gear: Some(gear),
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,
