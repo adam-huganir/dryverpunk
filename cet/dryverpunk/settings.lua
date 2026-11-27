@@ -8,7 +8,7 @@ local Settings = {}
 
 local FILE = "settings.txt"
 
-local state = { labels = nil, on = {}, loaded = false, visible = false }
+local state = { labels = nil, on = {}, visible = false }
 
 local function try(f)
     local ok, result = pcall(f)

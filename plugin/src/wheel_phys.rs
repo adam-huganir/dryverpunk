@@ -93,6 +93,24 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
 
 /// Index of `dampedSpringForce` in `WHEEL_FIELDS`.
 const DAMPER_FORCE_FIELD: usize = 9;
+/// Index of `load` in `WHEEL_FIELDS`.
+const LOAD_FIELD: usize = 2;
+
+/// Whether a chassis read looks like a car's 4-wheel data (2.5 layout): each contact 0..1
+/// (a fraction on rough ground, so it can't check the layout alone), each load finite and
+/// not negative, the loads summing to at most `1.1` m·g (they never exceeded 1.00 in 14
+/// recordings), and with any wheel touching at least `0.05` m·g (lowest seen about 0.2).
+/// Rejects other layouts (a motorcycle's wheels 2 and 3, a stale pointer) whose small
+/// floats would otherwise read as wheels on the ground.
+fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32) -> bool {
+    let weight = mass * 9.81;
+    let total: f32 = load.iter().sum();
+    mass > 0.0
+        && contact.iter().all(|c| (0.0..=1.0).contains(c))
+        && load.iter().all(|l| l.is_finite() && *l >= 0.0)
+        && total <= 1.1 * weight
+        && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
+}
 
 /// The wheel's surface (`physMaterial`, a CName hash) in the wheel block, at the fork's
 /// offset (the 2.5 shift starts after it): in the Delamain's scan it took 4-6 values per
@@ -247,9 +265,11 @@ pub fn update(vehicle: usize) -> f32 {
             let steer_deg = [wheel(0, 0), wheel(1, 0)];
             let contact = [0, 1, 2, 3].map(|w| wheel(w, 3));
             let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
+            let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
+            let mass = f32_at(data + DATA_TOTAL_MASS);
             if yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
-                && contact.iter().all(|c| (0.0..=1.0).contains(c))
+                && plausible(contact, load, mass)
             {
                 let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
                 let mut axles_settled = AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner());
@@ -337,4 +357,38 @@ pub fn surface_name(w: usize) -> String {
         .get(w)
         .map(|(name, _)| name.clone())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{plausible, LOAD_FIELD, WHEEL_FIELDS};
+
+    #[test]
+    fn load_field_index() {
+        assert_eq!(WHEEL_FIELDS[LOAD_FIELD].0, "load");
+    }
+
+    #[test]
+    fn chassis_plausibility() {
+        // 1,930 kg: m·g about 18,900 N.
+        let parked = [4_700.0; 4];
+        assert!(plausible([1.0; 4], parked, 1930.0));
+        // Rough ground: fractional contact, real loads.
+        assert!(plausible([0.88, 0.94, 0.88, 0.79], parked, 1930.0));
+        // In the air: no contact, no load.
+        assert!(plausible([0.0; 4], [0.0; 4], 1930.0));
+        // Another layout: tiny floats as contact and load.
+        assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0));
+        // Loads far over the car's weight, negative or NaN.
+        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0));
+        assert!(!plausible(
+            [1.0; 4],
+            [-5.0, 4_700.0, 4_700.0, 4_700.0],
+            1930.0
+        ));
+        assert!(!plausible([1.0; 4], [f32::NAN; 4], 1930.0));
+        assert!(!plausible([1.0; 4], parked, f32::NAN));
+        // Contact out of range.
+        assert!(!plausible([1.5, 1.0, 1.0, 1.0], parked, 1930.0));
+    }
 }

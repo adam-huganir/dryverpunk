@@ -256,8 +256,7 @@ fn front_surface(surfaces: &[String; 2], chassis: Option<crate::wheel_phys::Chas
         .filter(|&w| ch.contact[w] && !surfaces[w].is_empty())
         .map(|w| {
             surface_texture(&surfaces[w]).unwrap_or_else(|| {
-                let name = &surfaces[w];
-                crate::triage::report(&format!("surface {name}"), || {
+                crate::triage::report("surface", &surfaces[w], || {
                     format!("unknown surface material: road texture uses {SURFACE_UNKNOWN}; give it a value in ffb::SURFACES")
                 });
                 SURFACE_UNKNOWN
@@ -446,11 +445,12 @@ pub struct Ffb {
     jolt: f32,
     thump: f32,
     air_time: f32,
-    /// Road texture: slow average of each front wheel's damper force (None until seen).
-    road_average: Option<[f32; 2]>,
-    /// Wheels whose average was seeded since touching the ground, and the held strength.
-    road_seeded: [bool; 2],
+    /// Road texture: each front wheel's short average of its damper force (None until it is
+    /// on the ground with a finite reading), the held bump strength, and the smoothed
+    /// surface floor.
+    road_average: [Option<f32>; 2],
     road_level: f32,
+    surface_level: f32,
     pub clipped_ticks: u64,
     pub ticks: u64,
 }
@@ -470,9 +470,9 @@ impl Ffb {
             jolt: 0.0,
             thump: 0.0,
             air_time: 0.0,
-            road_average: None,
-            road_seeded: [false; 2],
+            road_average: [None; 2],
             road_level: 0.0,
+            surface_level: 0.0,
             clipped_ticks: 0,
             ticks: 0,
         }
@@ -555,28 +555,23 @@ impl Ffb {
     /// (the force jumps from about 0 to the static load; the landing thump covers that).
     /// Tracked whether or not the gate is open.
     fn update_road(&mut self, chassis: Option<crate::wheel_phys::Chassis>, dt: f32) -> f32 {
-        let force = chassis.map(|ch| [ch.damper_force[0], ch.damper_force[1]]);
-        let (Some(ch), Some(force)) = (chassis, force.filter(|f| f.iter().all(|x| x.is_finite())))
-        else {
-            self.road_average = None;
-            self.road_seeded = [false; 2];
+        let Some(ch) = chassis else {
+            self.road_average = [None; 2];
             self.road_level = 0.0;
             return 0.0;
         };
-        let average = self.road_average.get_or_insert(force);
         let alpha = dt / (ROAD_TAU + dt);
         let mut bump = 0.0_f32;
         for w in 0..2 {
-            if !ch.contact[w] {
-                self.road_seeded[w] = false;
+            // Per wheel, so one wheel's bad reading or lift doesn't clear the other.
+            let force = ch.damper_force[w];
+            if !ch.contact[w] || !force.is_finite() {
+                self.road_average[w] = None;
                 continue;
             }
-            if !self.road_seeded[w] {
-                average[w] = force[w];
-                self.road_seeded[w] = true;
-            }
-            let fast = force[w] - average[w];
-            average[w] += fast * alpha;
+            let average = self.road_average[w].get_or_insert(force);
+            let fast = force - *average;
+            *average += fast * alpha;
             bump = bump.max(fast.abs());
         }
         let raw = ((bump - ROAD_MIN) / (ROAD_FULL - ROAD_MIN)).clamp(0.0, 1.0);
@@ -628,8 +623,12 @@ impl Ffb {
             .and_then(|ch| ch.axles)
             .unwrap_or((FRONT_AXLE, REAR_AXLE));
         self.update_impacts(c.motion, in_air, dt);
-        let surface =
+        // The floor eases toward its target (time constant `ROAD_HOLD`), so a change of
+        // material or a front wheel lifting doesn't step the 30 Hz tone in one tick.
+        let target =
             front_surface(&c.surfaces, c.chassis) * by_speed(c.speed, (0.0, 1.0), SURFACE_SPEEDS);
+        self.surface_level += (target - self.surface_level) * (dt / (ROAD_HOLD + dt));
+        let surface = self.surface_level;
         let road = (self.update_road(c.chassis, dt) * by_speed(c.speed, (0.0, 1.0), ROAD_SPEEDS))
             .max(surface);
         // Front slip angle: where the front tires point minus where the front axle goes.
@@ -698,6 +697,14 @@ impl Ffb {
         let slip_angle = slip_angle.map_or(f32::NAN, f32::to_degrees);
         let yaw_rate = self.yaw_rate.to_degrees();
 
+        // Cue strengths for the overlay and the CSV are after the on/off switches, so a
+        // switched-off cue reads 0 (measurements such as grip use and wheel slip don't change).
+        let oversteer_out = oversteer * level(Category::RearRumble);
+        let wheelspin_out = wheelspin * level(Category::Wheelspin);
+        let thump_out = self.thump * level(Category::Thump);
+        let road_out = road * level(Category::Road);
+        let surface_out = surface * level(Category::Road);
+
         let gate = self.gate(c, now);
         if gate != Gate::Open {
             // Closed: zero at once (no slew down), and restart the fade-in.
@@ -710,16 +717,16 @@ impl Ffb {
                 grip_use,
                 grip_limit,
                 rear_slip,
-                oversteer,
+                oversteer: oversteer_out,
                 vibration: 0.0,
                 vibration_hz,
-                road,
-                surface,
+                road: road_out,
+                surface: surface_out,
                 impact: 0.0,
-                thump: self.thump,
+                thump: thump_out,
                 in_air,
                 wheel_slip,
-                wheelspin,
+                wheelspin: wheelspin_out,
                 yaw_rate,
                 force: 0.0,
                 gate,
@@ -773,16 +780,16 @@ impl Ffb {
             grip_use,
             grip_limit,
             rear_slip,
-            oversteer,
+            oversteer: oversteer_out,
             vibration: vibration * fade,
             vibration_hz,
-            road,
-            surface,
+            road: road_out,
+            surface: surface_out,
             impact,
-            thump: self.thump,
+            thump: thump_out,
             in_air,
             wheel_slip,
-            wheelspin,
+            wheelspin: wheelspin_out,
             yaw_rate,
             force,
             gate,

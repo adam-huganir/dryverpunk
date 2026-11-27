@@ -458,7 +458,9 @@ fn set_ffb_values(out: &ffb::Output) {
 static FFB_ENABLED: AtomicU32 = AtomicU32::new(ffb::Category::ALL_ON);
 
 /// `Dryverpunk_SetFfbEnabled(mask: Int32)`: which FFB categories are on, a bitmask in the order of
-/// `Dryverpunk_FfbCategories`. The CET mod sends it every tick, so a reloaded mod can't leave it stale.
+/// `Dryverpunk_FfbCategories`. The CET mod sends it every tick, so a reloaded mod resends it at
+/// once. If the mod stops sending (disabled, or a CET error), the last mask stays until the game
+/// restarts: categories switched off then stay off.
 fn set_ffb_enabled(mask: i32) {
     FFB_ENABLED.store(mask as u32 & ffb::Category::ALL_ON, Ordering::Relaxed);
 }

@@ -58,7 +58,7 @@ In progress (2026-11-25). Built in `plugin/src/ffb.rs` and `src/wheel.rs`; per e
 | 08.2 Centering | Pass: device spring by speed, handing over to aligning torque at speed |
 | 08.3 Damping and friction | Pass: device damper and friction by speed; no inertia effect |
 | 08.4 Soft lock | Partial: the wall works but can be overpowered at the G923's strength |
-| 08.5 Road and suspension | Partial: 30 Hz texture from the front wheels' damper force; replayed on a recording, not checked in game |
+| 08.5 Road and suspension | Partial: 30 Hz texture from the front wheels' damper force (bumps and curbs checked in game) plus a per-surface floor by material; floor tuning open |
 | 08.6 Impacts | Pass: jolts toward the hit side, thumps, landings |
 | 08.7 Slip effects | Partial: understeer buzz, rear-slide rumble and wheelspin; lock-up isn't visible to scripts |
 | 08.8 Engine and drivetrain | Not started |
