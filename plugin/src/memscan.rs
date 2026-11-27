@@ -553,7 +553,7 @@ fn find_in(addr: usize, size: usize, kind: Kind, value: &str) -> Vec<usize> {
 }
 
 /// Parse pasted poke text: one command per line (or separated by `|`), each
-/// `path;kind[;value]`, for example `0x5f8 0x3a4;i32;1`. Without a value it is a watch.
+/// `path;kind[;value]`, for example `0xbc8 0x1c4;i32;1`. Without a value it is a watch.
 /// `clear` drops everything; blank lines and `#` comments are skipped. Kinds: i32, u32, i8,
 /// u8, i16, f32, u64 (or ptr). Every line must parse, or nothing is applied.
 pub fn parse_pokes(text: &str) -> Result<Vec<PokeCommand>, String> {

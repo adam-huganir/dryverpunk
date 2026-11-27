@@ -130,6 +130,8 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
             GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
             GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
+            GlobalExport(global!(c"Dryverpunk_SetStrictClutch", set_strict_clutch)),
+            GlobalExport(global!(c"Dryverpunk_SetGearMinSpeeds", set_gear_min_speeds)),
             GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
             GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
             GlobalExport(global!(c"Dryverpunk_MemscanPoke", memscan_poke)),
@@ -324,6 +326,14 @@ static REF_RPM: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
 static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
 
+/// Strict clutch (gearbox.rs), set by the CET mod's gearbox window; default off.
+static STRICT_CLUTCH: AtomicBool = AtomicBool::new(false);
+
+/// `Dryverpunk_SetStrictClutch(on: Bool)`.
+fn set_strict_clutch(on: bool) {
+    STRICT_CLUTCH.store(on, Ordering::Relaxed);
+}
+
 /// `Dryverpunk_SetManualGearbox(on: Bool)`.
 fn set_manual_gearbox(on: bool) {
     MANUAL_GEARBOX.store(on, Ordering::Relaxed);
@@ -332,6 +342,28 @@ fn set_manual_gearbox(on: bool) {
 /// `Dryverpunk_SetGearCount(forwardGears: Int32)`, from the car's TweakDB gear table.
 fn set_gear_count(forward_gears: i32) {
     GEAR_COUNT.store(forward_gears, Ordering::Relaxed);
+}
+
+/// Each forward gear's minimum speed, m/s, 1st first (the stall check, gearbox.rs).
+static GEAR_MIN_SPEEDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
+
+/// `Dryverpunk_SetGearMinSpeeds(speeds: String)`: semicolon-separated, 1st first, from the car's
+/// TweakDB gear table (`minSpeed`); pushed each tick.
+fn set_gear_min_speeds(speeds: RedString) {
+    *GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner()) =
+        parse_min_speeds(&speeds.to_string());
+}
+
+/// Min speeds from `Dryverpunk_SetGearMinSpeeds`. Every entry keeps its slot (an empty or
+/// unparsable one is NaN: that gear never stalls), so a gap can't shift later gears down;
+/// `;` separates, so a decimal comma (`1,400`, from a locale) reads as a decimal point.
+fn parse_min_speeds(text: &str) -> Vec<f32> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    text.split(';')
+        .map(|s| s.trim().replace(',', ".").parse().unwrap_or(f32::NAN))
+        .collect()
 }
 
 /// `Dryverpunk_SetRefs(gear: Int32, rpm: Float)`, called by the CET mod each tick.
@@ -346,7 +378,7 @@ fn memscan_toggle() {
 }
 
 /// `Dryverpunk_MemscanPoke(text: String) -> String`: pasted poke lines, `path;kind[;value]`
-/// (memscan::parse_pokes), for example "0x5f8 0x3a4;i32;1". A line with a value holds it,
+/// (memscan::parse_pokes), for example "0xbc8 0x1c4;i32;1". A line with a value holds it,
 /// one without watches it, `clear` drops all; the same path replaces. Returns an error text
 /// (nothing applied), or "" when accepted.
 fn memscan_poke(text: RedString) -> RedString {
@@ -781,6 +813,8 @@ impl Probe {
             },
             chassis,
             surfaces: [0, 1].map(wheel_phys::surface_name),
+            // Last tick's gearbox state (it updates after the FFB).
+            stalled: self.gearbox.stalled,
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -817,6 +851,8 @@ impl Probe {
         // Manual gearbox: the H-shifter's gear into the transmission, while focused.
         let vehicle = vehicle_input::player_vehicle_ptr();
         let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
+        // Borrowed (no copy each tick) and released right after the gearbox update.
+        let min_speeds = GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner());
         self.gearbox.update(
             MANUAL_GEARBOX.load(Ordering::Relaxed) && focused,
             vehicle,
@@ -824,10 +860,14 @@ impl Probe {
                 shifter: input.as_ref().map(|s| s.gear()),
                 clutch: pedal(2),
                 brake: pedal(1),
+                handbrake: self.keys.handbrake(),
                 speed: vehicle_input::speed(),
                 forward_gears: (gear_count > 0).then_some(gear_count),
+                min_speeds: &min_speeds,
+                strict_clutch: STRICT_CLUTCH.load(Ordering::Relaxed),
             },
         );
+        drop(min_speeds);
 
         // Memory scan: requests from CET, the poke, then a frame if one is due.
         if MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed) {
@@ -861,7 +901,23 @@ impl Probe {
         *MEMSCAN_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.status();
 
         // Feed the game through the selected path while the wheel is readable.
-        let injected = input.as_ref().map(|state| self.injected(state));
+        let injected = input.as_ref().map(|state| {
+            let mut values = self.injected(state);
+            // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
+            // inputs that drive and brake in the car's direction (gearbox.rs).
+            if self.gearbox.stalled {
+                values.throttle = 0.0;
+            }
+            if self.gearbox.active {
+                (values.throttle, values.brake) = gearbox::route_pedals(
+                    values.throttle,
+                    values.brake,
+                    self.gearbox.reverse,
+                    vehicle_input::speed(),
+                );
+            }
+            values
+        });
         match (injected, mode) {
             (Some(values), InputMode::XInput) => {
                 xinput::publish(values);
@@ -950,6 +1006,18 @@ unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn min_speeds_keep_their_slots() {
+        assert!(parse_min_speeds("").is_empty());
+        assert_eq!(parse_min_speeds("1.400;7.800;12.000"), vec![1.4, 7.8, 12.0]);
+        // A gap is NaN in place, not a shift of the later gears.
+        let gap = parse_min_speeds("1.400;;12.000");
+        assert_eq!((gap.len(), gap[0], gap[2]), (3, 1.4, 12.0));
+        assert!(gap[1].is_nan());
+        // A decimal comma reads as a point.
+        assert_eq!(parse_min_speeds("1,400;7,800"), vec![1.4, 7.8]);
+    }
 
     #[test]
     fn prerelease_parts() {
