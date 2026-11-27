@@ -36,13 +36,13 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 # Implementation
 
 - `plugin/src/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
-- The overlay's `phys:` line shows the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression.
+- The overlay's `phys:` line showed the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression. Removed 2026-11-26; the same values are in the CSV (`phys maxWheelTurnDeg` against `max wheel turn deg`, `phys data backptr ok`, `phys total mass`, `phys data |v|`).
 - The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 25 floats per wheel (`phys w0 steerAngle`, `phys w0 load`, … `phys w3 u18C`). Column names come from the plugin (`Dryverpunk_PhysNames`).
 - Memory scan poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
 
 # Test
 
-1. Deploy, get in a car. The `phys:` line should read **MATCH** and back-pointer **ok**, and the mass should look like a car (1,000–3,000 kg).
+1. Deploy, get in a car and record (F6). In the CSV, `phys maxWheelTurnDeg` should equal `max wheel turn deg`, `phys data backptr ok` should be 1, and `phys total mass` should look like a car (1,000–3,000 kg).
 2. Record a CSV (F6) with:
    - full left and right lock at a standstill: `turnAngle` should swing on two wheels, which shows the front wheels and the order
    - a slow drive over curbs or bumps: spring compression should move per wheel
@@ -109,7 +109,7 @@ Now used by `ffb.rs` through `wheel_phys::Chassis`, falling back to the old esti
 | `IsInAir` | No wheel in contact; aligning torque off when both fronts are off the ground |
 | Axles 1.4 m each side of the center of mass | From the wheel positions and the center of mass (kept from the last tick all four were readable) |
 
-The overlay's aligning line shows `chassis engine (axles front/rear m)` or `estimated`. The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.
+The overlay's aligning line showed `chassis engine (axles front/rear m)` or `estimated` (removed 2026-11-26; a blank `phys yaw rate left+` in the CSV means the estimates were used). The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.
 
 **Next: tire friction.** The fork's `vehicle::Wheel` struct (tire radius, friction coefficient, grip, slip multipliers, braking torque, spring rates) would give a per-car grip limit, but isn't located on 2.5. The CET mod now reads the car's wheel presets from TweakDB (front and back, from `vehWheelDimensionsSetup` and the drive model's `wheelSetup`; listed under Drive model) and poke set 5 searches memory for them with `findset`. The flat names follow the fork's field names; any that don't exist in TweakDB are skipped, and the Drive model section shows which resolved.
 

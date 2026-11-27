@@ -5,6 +5,7 @@
 --    CSV recording (F6), the memory scan (F7) and poke, the vehicle method dump, the drive
 --    model and gear table, and a few plots. Vehicle values are read by telemetry.lua.
 -- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
+-- 3. "Dryverpunk settings": on/off switches for each FFB category (settings.lua).
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
@@ -17,6 +18,7 @@ local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
 local Gearbox = require("gearbox")
+local Settings = require("settings")
 
 local okVersion, modVersion = pcall(require, "version")
 if not okVersion or type(modVersion) ~= "string" then
@@ -30,6 +32,10 @@ local telemetryError = nil
 
 registerHotkey("toggle_status", "Toggle Dryverpunk window", function()
     statusVisible = not statusVisible
+end)
+
+registerHotkey("toggle_settings", "Toggle Dryverpunk settings", function()
+    Settings.toggle()
 end)
 
 registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", function()
@@ -82,6 +88,7 @@ registerForEvent("onUpdate", function(deltaTime)
         pcall(function() return Game.Dryverpunk_SetGearCount(0) end)
     end
     pcall(pollPluginKeys)
+    pcall(Settings.update)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
     -- script blackboards itself and ignores the flag if this stops arriving.
     pcall(function()
@@ -92,20 +99,23 @@ end)
 
 registerForEvent("onDraw", function()
     if statusVisible then
-        if ImGui.Begin("Dryverpunk", ImGuiWindowFlags.AlwaysAutoResize) then
-            ImGui.Text("Dryverpunk " .. modVersion)
+        ImGui.SetNextWindowSize(380, 420, ImGuiCond.FirstUseEver)
+        if ImGui.Begin("Dryverpunk") then
+            ImGui.TextWrapped("Dryverpunk " .. modVersion)
             if pluginVersion and pluginVersion ~= modVersion then
-                ImGui.Text("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
+                ImGui.TextWrapped("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
             end
-            ImGui.Text(statusText)
-            if telemetryError then ImGui.Text("telemetry error: " .. telemetryError) end
+            ImGui.TextWrapped(statusText)
+            if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
             ImGui.Separator()
             Gearbox.draw()
+            if ImGui.Button("FFB settings...") then Settings.toggle() end
             Telemetry.drawControls()
         end
         ImGui.End()
     end
     ExportTelemetry.draw(Telemetry)
+    Settings.draw()
 end)
 
 registerForEvent("onShutdown", function()

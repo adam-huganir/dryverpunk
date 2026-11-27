@@ -91,6 +91,27 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("u18C", 0x18C),
 ];
 
+/// Index of `dampedSpringForce` in `WHEEL_FIELDS`.
+const DAMPER_FORCE_FIELD: usize = 9;
+/// Index of `load` in `WHEEL_FIELDS`.
+const LOAD_FIELD: usize = 2;
+
+/// Whether a chassis read looks like a car's 4-wheel data (2.5 layout): each contact 0..1
+/// (a fraction on rough ground, so it can't check the layout alone), each load finite and
+/// not negative, the loads summing to at most `1.1` m·g (they never exceeded 1.00 in 14
+/// recordings), and with any wheel touching at least `0.05` m·g (lowest seen about 0.2).
+/// Rejects other layouts (a motorcycle's wheels 2 and 3, a stale pointer) whose small
+/// floats would otherwise read as wheels on the ground.
+fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32) -> bool {
+    let weight = mass * 9.81;
+    let total: f32 = load.iter().sum();
+    mass > 0.0
+        && contact.iter().all(|c| (0.0..=1.0).contains(c))
+        && load.iter().all(|l| l.is_finite() && *l >= 0.0)
+        && total <= 1.1 * weight
+        && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
+}
+
 /// The wheel's surface (`physMaterial`, a CName hash) in the wheel block, at the fork's
 /// offset (the 2.5 shift starts after it): in the Delamain's scan it took 4-6 values per
 /// wheel and changed about 25 times in 46 s, while `+0xA8` stayed 0. An unknown hash looks
@@ -105,8 +126,12 @@ pub struct Chassis {
     pub yaw_rate: f32,
     /// Front wheels' steering angles, degrees, left positive.
     pub steer_deg: [f32; 2],
-    /// Each wheel touching the ground.
+    /// Each wheel touching the ground (contact above 0; the engine's value is a fraction, 0..1,
+    /// below 1 on rough ground).
     pub contact: [bool; 4],
+    /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
+    /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
+    pub damper_force: [f32; 4],
     /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
     /// been readable).
     pub axles: Option<(f32, f32)>,
@@ -239,9 +264,12 @@ pub fn update(vehicle: usize) -> f32 {
             let yaw_rate = f32_at(data + DATA_YAW_RATE);
             let steer_deg = [wheel(0, 0), wheel(1, 0)];
             let contact = [0, 1, 2, 3].map(|w| wheel(w, 3));
+            let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
+            let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
+            let mass = f32_at(data + DATA_TOTAL_MASS);
             if yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
-                && contact.iter().all(|c| *c == 0.0 || *c == 1.0)
+                && plausible(contact, load, mass)
             {
                 let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
                 let mut axles_settled = AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner());
@@ -269,7 +297,8 @@ pub fn update(vehicle: usize) -> f32 {
                 chassis = Some(Chassis {
                     yaw_rate,
                     steer_deg,
-                    contact: contact.map(|c| c == 1.0),
+                    contact: contact.map(|c| c > 0.0),
+                    damper_force,
                     axles: *axles,
                 });
             }
@@ -330,37 +359,36 @@ pub fn surface_name(w: usize) -> String {
         .unwrap_or_default()
 }
 
-/// Overlay line: the `maxWheelTurnDeg` check against TweakDB and the rigid body check.
-pub fn status(tweakdb_max_turn: Option<f32>) -> String {
-    let mem = value(0);
-    let check = match tweakdb_max_turn {
-        _ if mem.is_nan() => "unreadable",
-        None => "no TweakDB value yet",
-        Some(t) if (t - mem).abs() < 0.01 => "MATCH",
-        Some(_) => "MISMATCH",
-    };
-    format!(
-        "phys: maxWheelTurnDeg {mem:.2} vs TweakDB {} {check}  |  body back-pointer {}  mass {:.0} kg  |v| {:.1}  |  front wheels {:+.1} {:+.1} deg  springs {:.3} {:.3}  |  surfaces {}",
-        tweakdb_max_turn.map_or("-".into(), |t| format!("{t:.2}")),
-        if value(1).is_nan() {
-            "-"
-        } else if value(1) > 0.5 {
-            "ok"
-        } else {
-            "WRONG"
-        },
-        value(2),
-        value(4),
-        value(WHEEL_START),
-        value(WHEEL_START + WHEEL_FIELDS.len()),
-        value(WHEEL_START + 8),
-        value(WHEEL_START + WHEEL_FIELDS.len() + 8),
-        {
-            let s = SURFACES.lock().unwrap_or_else(|e| e.into_inner());
-            s.iter()
-                .map(|(name, _)| if name.is_empty() { "-".to_string() } else { name.clone() })
-                .collect::<Vec<_>>()
-                .join(", ")
-        },
-    )
+#[cfg(test)]
+mod tests {
+    use super::{plausible, LOAD_FIELD, WHEEL_FIELDS};
+
+    #[test]
+    fn load_field_index() {
+        assert_eq!(WHEEL_FIELDS[LOAD_FIELD].0, "load");
+    }
+
+    #[test]
+    fn chassis_plausibility() {
+        // 1,930 kg: m·g about 18,900 N.
+        let parked = [4_700.0; 4];
+        assert!(plausible([1.0; 4], parked, 1930.0));
+        // Rough ground: fractional contact, real loads.
+        assert!(plausible([0.88, 0.94, 0.88, 0.79], parked, 1930.0));
+        // In the air: no contact, no load.
+        assert!(plausible([0.0; 4], [0.0; 4], 1930.0));
+        // Another layout: tiny floats as contact and load.
+        assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0));
+        // Loads far over the car's weight, negative or NaN.
+        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0));
+        assert!(!plausible(
+            [1.0; 4],
+            [-5.0, 4_700.0, 4_700.0, 4_700.0],
+            1930.0
+        ));
+        assert!(!plausible([1.0; 4], [f32::NAN; 4], 1930.0));
+        assert!(!plausible([1.0; 4], parked, f32::NAN));
+        // Contact out of range.
+        assert!(!plausible([1.5, 1.0, 1.0, 1.0], parked, 1930.0));
+    }
 }
