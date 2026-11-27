@@ -134,6 +134,7 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
             GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
             GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
+            GlobalExport(global!(c"Dryverpunk_SetRpmRange", set_rpm_range)),
             GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
             GlobalExport(global!(c"Dryverpunk_SetGearMinSpeeds", set_gear_min_speeds)),
             GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
@@ -382,6 +383,35 @@ fn set_refs(gear: i32, rpm: f32) {
     REF_RPM.store(rpm.to_bits(), Ordering::Relaxed);
 }
 
+/// The car's idle and max RPM from its TweakDB engine data (`vehEngineData` `minRPM` and
+/// `maxRPM`, names unconfirmed), f32 bits; NaN until CET sends them.
+static RPM_IDLE: AtomicU32 = AtomicU32::new(0x7FC0_0000);
+static RPM_MAX: AtomicU32 = AtomicU32::new(0x7FC0_0000);
+/// Fallbacks when the range is missing or not sensible: idle as measured (task 5), max the
+/// limiter seen in transmission test 1 (task 9).
+const RPM_IDLE_DEFAULT: f32 = 800.0;
+const RPM_MAX_DEFAULT: f32 = 9000.0;
+
+/// `Dryverpunk_SetRpmRange(idle: Float, max: Float)`, called by the CET mod each tick.
+fn set_rpm_range(idle: f32, max: f32) {
+    RPM_IDLE.store(idle.to_bits(), Ordering::Relaxed);
+    RPM_MAX.store(max.to_bits(), Ordering::Relaxed);
+}
+
+/// RPM as a fraction of idle..max, 0..1 (engine buzz, ffb.rs); `None` when the RPM is
+/// unknown or 0 (engine off). A missing or inverted range uses the defaults.
+fn rpm_fraction(rpm: f32, idle: f32, max: f32) -> Option<f32> {
+    if !rpm.is_finite() || rpm <= 0.0 {
+        return None;
+    }
+    let (idle, max) = if idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle {
+        (idle, max)
+    } else {
+        (RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT)
+    };
+    Some(((rpm - idle) / (max - idle)).clamp(0.0, 1.0))
+}
+
 /// `Dryverpunk_MemscanToggle()`: start or stop a memory scan recording (next tick).
 fn memscan_toggle() {
     MEMSCAN_TOGGLE.store(true, Ordering::Relaxed);
@@ -460,8 +490,9 @@ fn max_wheel_turn() -> Option<f32> {
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
-/// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road, surface. Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 25] = [const { AtomicU32::new(0) }; 25];
+/// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road, surface, engine buzz, shift
+/// kick. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 27] = [const { AtomicU32::new(0) }; 27];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -490,6 +521,8 @@ fn set_ffb_values(out: &ffb::Output) {
         out.wheelspin,
         out.road,
         out.surface,
+        out.engine,
+        out.shift,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -515,7 +548,8 @@ fn ffb_categories() -> RedString {
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
-/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface.
+/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
+/// 25 engine buzz, 26 shift kick.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()
@@ -884,6 +918,7 @@ impl Probe {
         // state the FFB uses this tick.
         wheel_phys::update(vehicle_input::player_vehicle_ptr());
         let chassis = wheel_phys::chassis();
+        let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let conditions = ffb::Conditions {
             enabled: FFB_ENABLED.load(Ordering::Relaxed),
             gain: settings.ffb_gain,
@@ -919,6 +954,13 @@ impl Probe {
             surfaces: [0, 1].map(wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
+            // The blackboard gear and RPM, from CET (task 08.8).
+            gear: Some(load(&REF_GEAR))
+                .filter(|g| g.is_finite())
+                .map(|g| g as i32),
+            rpm_fraction: rpm_fraction(load(&REF_RPM), load(&RPM_IDLE), load(&RPM_MAX)),
+            engine_buzz: settings.ffb_engine_buzz,
+            shift_kick: settings.ffb_shift_kick,
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -989,7 +1031,6 @@ impl Probe {
             Gear::Neutral => -1.0,
             Gear::Forward(n) => f32::from(n),
         });
-        let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let steer = input.as_ref().map_or(f32::NAN, |s| map.steer(s));
         self.memscan.tick(&[
             load(&REF_GEAR),
@@ -1112,6 +1153,18 @@ unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rpm_fraction_falls_back_to_defaults() {
+        assert_eq!(rpm_fraction(4000.0, 1000.0, 7000.0), Some(0.5));
+        assert_eq!(rpm_fraction(9999.0, 1000.0, 7000.0), Some(1.0));
+        assert_eq!(rpm_fraction(f32::NAN, 1000.0, 7000.0), None);
+        assert_eq!(rpm_fraction(0.0, 1000.0, 7000.0), None);
+        let fallback = rpm_fraction(4900.0, RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT);
+        assert_eq!(rpm_fraction(4900.0, f32::NAN, 7000.0), fallback);
+        assert_eq!(rpm_fraction(4900.0, 7000.0, 7000.0), fallback);
+        assert_eq!(rpm_fraction(4900.0, 0.0, 0.0), fallback);
+    }
 
     #[test]
     fn min_speeds_keep_their_slots() {

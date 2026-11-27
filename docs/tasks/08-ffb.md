@@ -61,7 +61,7 @@ In progress (2026-11-25). Built in `plugin/src/ffb.rs` and `src/wheel.rs`; per e
 | 08.5 Road and suspension | Partial: 30 Hz texture from the front wheels' damper force (bumps and curbs checked in game) plus a per-surface floor by material; floor tuning open |
 | 08.6 Impacts | Pass: jolts toward the hit side, thumps, landings |
 | 08.7 Slip effects | Partial: understeer buzz, rear-slide rumble and wheelspin; lock-up isn't visible to scripts |
-| 08.8 Engine and drivetrain | Not started |
+| 08.8 Engine and drivetrain | Built (engine buzz, off by default; shift kick); not yet checked in game |
 | 08.9 Output shaping | Built and in use; not judged on its own |
 | 08.10 Safety gate | Pass |
 

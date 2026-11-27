@@ -60,6 +60,9 @@ function Export.update(Telemetry)
     local player = Game.GetPlayer()
     local vehicle = player and try(function() return Game.GetMountedVehicle(player) end)
     if vehicle then readEngine(vehicle) end
+    -- The RPM range for the plugin's engine buzz (ffb.rs, task 08.8); nil sends NaN, and the
+    -- plugin falls back to its defaults.
+    try(function() return Game.Dryverpunk_SetRpmRange(state.rpmIdle or 0 / 0, state.rpmMax or 0 / 0) end)
     local v = Telemetry.value
 
     local speed = num(v("|v|"))
