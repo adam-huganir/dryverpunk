@@ -33,26 +33,26 @@ This page is the source of truth for game memory offsets. The code's constants a
 | `+0x278` | f32 | Steering input TurnX, −1..1, right positive | Confirmed (task 4) | Immersive Driving | `vehicle_input.rs` writes |
 | `+0x2D0` | ptr | `vehicle::WheeledPhysics` (cars): drive model and wheels, [below](#wheeled-physics) | Confirmed 2026-11-26 (`maxWheelTurnDeg` found in it) | Fork | `wheel_phys.rs` |
 | `+0x2D8` | ptr | `vehicle::PhysicsData`, the rigid body, [below](#rigid-body) | Confirmed 2026-11-26 (back-pointer, mass) | Fork, Kineticle | `wheel_phys.rs` |
-| `+0x5F8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-25 (memory scan, write tests) | Our scan | `gearbox.rs` |
-| `+0xBC8` | ptr | The transmission state's containing object: the same struct at its `+0x1E0` | Seen in the scan | Our scan | — |
+| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `gearbox.rs` |
+| `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
 | `+0x8`, `+0xD20` | ptr | Objects holding another copy of the wheeled physics (at `+0x1980` and `+0x1990`) | Seen 2026-11-26 (find) | Our scan | — |
 
 Hook: `vehicle::BaseObject::UpdateVehicleCameraInput`, address hash `501486464`, `void (vehicle::BaseObject*)`. Fills the input fields above each tick; direct mode writes them after it (`vehicle_input.rs`). Source: Immersive Driving.
 
 # Transmission
 
-At `[vehicle+0x5F8]`.
+At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[vehicle+0x5F8]`, `0x1E0` higher (`+0x3A4` there is `+0x1C4` here).
 
 | Offset | Type | Meaning | Status | Source |
 | --- | --- | --- | --- | --- |
-| `+0x38C` | f32 | Shift timer: −inf idle, a small positive value for about two frames during a shift | Confirmed (scan) | Our scan |
-| `+0x3A4` | i32 | Target gear: −1 N, 0 R, 1–6 | Confirmed (write tests 1–4) | Our scan |
-| `+0x3A8` | i32 | Engaged gear, the one that drives; −1 during a shift or in neutral | Confirmed (write tests 2–4) | Our scan |
-| `+0x3AC` | i32 | Previous gear | Confirmed (scan) | Our scan |
-| `+0x3B0` | f32 | RPM after a shift; the automatic's downshift attempts set it and surge the car | Confirmed (test 3) | Our scan |
-| `+0x34C` | f32 | 45 on the user's car, then 4100 and 9000 (likely engine RPM figures) | Seen (find) | Our scan |
+| `+0x1AC` | f32 | Shift timer: −inf idle, a small positive value for about two frames during a shift | Confirmed (scan) | Our scan |
+| `+0x1C4` | i32 | Target gear: −1 N, 0 R, 1–6 | Confirmed (write tests 1–4) | Our scan |
+| `+0x1C8` | i32 | Engaged gear, the one that drives; −1 during a shift or in neutral | Confirmed (write tests 2–4) | Our scan |
+| `+0x1CC` | i32 | Previous gear | Confirmed (scan) | Our scan |
+| `+0x1D0` | f32 | RPM after a shift; the automatic's downshift attempts set it and surge the car | Confirmed (test 3) | Our scan |
+| `+0x16C` | f32 | 45 on the user's car, then 4100 and 9000 (likely engine RPM figures) | Seen (find) | Our scan |
 
-**Don't write:** `+0x3A4` = −1 while moving **crashes the game** (it indexes the gear table). Neutral is engaged `+0x3A8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](tasks/09-manual-gearbox.md).
+**Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](tasks/09-manual-gearbox.md).
 
 # Wheeled physics
 

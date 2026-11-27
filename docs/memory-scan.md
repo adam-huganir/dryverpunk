@@ -71,7 +71,7 @@ Example: `0x5f8 0x3a4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `max
 
 The offsets are kept in [Memory layout](memory-layout.md#transmission); this section is how they were found.
 
-First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user's car on the automatic, gears N, R, 1–6, 18 gear changes). Struct reached through the vehicle pointer at `+0x5f8` (also through `+0xbc8`, whose target is the same object `+0x1e0`). Game 2.5 only.
+First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user's car on the automatic, gears N, R, 1–6, 18 gear changes). Struct reached through the vehicle pointer at `+0x5f8` (also through `+0xbc8`, whose target is the same object `+0x1e0`). Game 2.5 only. **2026-11-26:** `+0x5f8` turned out unreliable (after a reload it pointed at static data, `memscan-1795743211`), while `[vehicle+0xbc8]` held the gear in every scan; the gearbox now uses `+0xbc8`, where the offsets below are `0x1e0` lower (`+0x3a4` → `+0x1c4`).
 
 | Offset (from `[vehicle+0x5f8]`) | Type | What it does in the recording | Reading |
 | --- | --- | --- | --- |

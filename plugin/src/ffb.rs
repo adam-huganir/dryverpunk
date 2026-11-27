@@ -47,6 +47,9 @@
 //! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two plays; it only plays when no slip cue is
 //! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
 //!
+//! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
+//! (`STALL_VIB`) on the same vibration effect.
+//!
 //! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
 //! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
 //! same signal reads 0 under hard braking (task 08.7 result).
@@ -200,6 +203,9 @@ const IMPACT_TAU: f32 = 0.08;
 const THUMP_GAIN: f32 = 0.4;
 const THUMP_HZ: f32 = 10.0;
 const THUMP_TAU: f32 = 0.12;
+/// Stalled engine (manual gearbox, gearbox.rs): a steady low shudder until the driver shifts down.
+const STALL_VIB: f32 = 0.25;
+const STALL_HZ: f32 = 8.0;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
@@ -325,10 +331,11 @@ pub enum Category {
     Wheelspin,
     Thump,
     Road,
+    Stall,
 }
 
 impl Category {
-    const LABELS: [&'static str; 11] = [
+    const LABELS: [&'static str; 12] = [
         "Aligning torque (cornering weight)",
         "Soft lock wall",
         "Impact jolt",
@@ -340,6 +347,7 @@ impl Category {
         "Wheelspin buzz",
         "Impact thump",
         "Road texture",
+        "Stall shudder",
     ];
 
     /// Every category on.
@@ -381,6 +389,8 @@ pub struct Conditions {
     pub chassis: Option<crate::wheel_phys::Chassis>,
     /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
     pub surfaces: [String; 2],
+    /// The manual gearbox has stalled the engine (gearbox.rs).
+    pub stalled: bool,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -678,6 +688,14 @@ impl Ffb {
             (rear, REAR_VIB_HZ),
             (spin_cue, SPIN_HZ),
             (self.thump * level(Category::Thump), THUMP_HZ),
+            (
+                if c.stalled {
+                    STALL_VIB * level(Category::Stall)
+                } else {
+                    0.0
+                },
+                STALL_HZ,
+            ),
             // Only when no slip cue is active, so it can't hide their onsets.
             (
                 if !on(Category::Road) || front > 0.0 || rear > 0.0 || spin_cue > 0.0 {
@@ -829,7 +847,7 @@ mod tests {
             Category::labels().lines().count(),
             Category::ALL_ON.count_ones() as usize
         );
-        assert_eq!(Category::Road as u32 + 1, Category::ALL_ON.count_ones());
+        assert_eq!(Category::Stall as u32 + 1, Category::ALL_ON.count_ones());
     }
 
     #[test]

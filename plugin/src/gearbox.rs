@@ -1,9 +1,9 @@
 //! Manual gearbox, first version (docs/tasks/09-manual-gearbox.md): the H-shifter selects the
 //! gear by writing the transmission state the memory scan found (docs/memory-scan.md):
 //!
-//! - `[vehicle+0x5f8]+0x3a4` target gear: never −1 (the game indexes a gear table with it;
+//! - `[vehicle+0xbc8]+0x1c4` target gear: never −1 (the game indexes a gear table with it;
 //!   writing −1 while moving crashed), so it keeps the last real gear in neutral;
-//! - `[vehicle+0x5f8]+0x3a8` engaged gear: the gear while driving, −1 for neutral or with the
+//! - `[vehicle+0xbc8]+0x1c8` engaged gear: the gear while driving, −1 for neutral or with the
 //!   clutch in (the game does this during every shift; tested safe).
 //!
 //! The game's automatic must be off (the CET mod turns on `Vehicle/BlockChangeGear` while
@@ -11,6 +11,37 @@
 //!
 //! Clutch: the G923's clutch pedal past half, or an automatic clutch while braking hard or
 //! braking near a stop (each gear holds a minimum speed, so a stop needs the clutch in).
+//!
+//! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
+//! so 6th from a stop launched the car. Instead, in 2nd or higher with the clutch out below
+//! that gear's minimum speed the engine stalls: the gear is disengaged (no push), the throttle
+//! gives nothing and the FFB plays a low shudder (ffb.rs). Shifting down to a gear the speed
+//! allows (1st always does), or the clutch, ends it. Nothing is latched.
+//!
+//! Pedals (lib.rs, [`route_pedals`]): the game's inputs mean different things by direction:
+//! while it counts the car as reversing, decelerate drives backward and accelerate brakes. So
+//! the throttle goes to decelerate in R and to accelerate otherwise; the brake goes to
+//! decelerate rolling forward and to accelerate rolling backward. The game's own `isReversing`
+//! can't choose: the brake pressed at a standstill sets it (it means "reverse" there).
+//!
+//! Hold: stopped, the game only holds a car with target gear −1 (on the automatic it sits at
+//! exactly 0; with a real target gear even full brake left a steady ~0.1 m/s creep and let
+//! the car turn in place). So once under [`HOLD_SPEED`] with the gear disengaged and the brake
+//! or handbrake on, the target gear is written −1 and the brake sends nothing (decelerate at a
+//! standstill only revs). The hold stays until the brake and handbrake are both released, the
+//! gear engages or the car passes [`HOLD_RELEASE_SPEED`]: a first version also ended it above
+//! `HOLD_SPEED`, and with the car sitting at 0.29–0.30 m/s the target gear flipped several
+//! times a second. Released, the target gear is the selected one again and neutral rolls
+//! freely. Target −1 crashed the game while moving (speed not recorded), hence the low
+//! thresholds.
+//!
+//! Handbrake: near a stop it also disengages the gear (like the brake's automatic clutch), so
+//! in 1st the handbrake holds the car instead of the gear pulling it.
+//!
+//! Strict clutch (`Inputs::strict_clutch`, CET switch, default off): turns off the clutch
+//! assists above (the automatic clutch on the brake and handbrake, the standstill hold), so
+//! the clutch pedal is needed to stop without stalling. The stall check still applies: a gear
+//! below its minimum speed with the clutch out still stalls.
 //!
 //! Game 2.5 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
@@ -20,9 +51,10 @@ use dryverpunk_core::wheel::Gear;
 use crate::memscan::{looks_like_pointer, read, write};
 
 // Offsets and what not to write: docs/memory-layout.md#transmission.
-const TRANSMISSION: usize = 0x5f8;
-const TARGET_GEAR: usize = 0x3a4;
-const ENGAGED_GEAR: usize = 0x3a8;
+// `[vehicle+0x5f8]+0x1e0` reached the same object on some loads but not after a reload.
+const TRANSMISSION: usize = 0xbc8;
+const TARGET_GEAR: usize = 0x1c4;
+const ENGAGED_GEAR: usize = 0x1c8;
 
 /// Automatic clutch: brake pedal for a hard stop; brake pedal and speed (m/s) near a stop.
 const CLUTCH_HARD_BRAKE: f32 = 0.6;
@@ -32,22 +64,38 @@ const CLUTCH_STOP_SPEED: f32 = 4.0;
 const CLUTCH_PEDAL: f32 = 0.5;
 
 /// What the gearbox needs each tick.
-pub struct Inputs {
+pub struct Inputs<'a> {
     /// H-shifter position, `None` without a wheel reading.
     pub shifter: Option<Gear>,
     /// Pedals 0..1 (NaN if not seen yet, which never counts as pressed).
     pub clutch: f32,
     pub brake: f32,
+    /// The handbrake button is held (the wheel's button the plugin turns into the game's key).
+    pub handbrake: bool,
     /// Forward speed, m/s.
     pub speed: f32,
     /// Forward gears of the current car (from the CET mod's gear table), `None` until known.
     pub forward_gears: Option<i32>,
+    /// Each forward gear's minimum speed, m/s, 1st first (TweakDB `minSpeed`; NaN if unknown,
+    /// which never stalls).
+    pub min_speeds: &'a [f32],
+    /// Strict clutch (CET switch, default off): no automatic clutch, no standstill hold;
+    /// only the clutch pedal disengages. See the module doc.
+    pub strict_clutch: bool,
 }
 
 pub struct Gearbox {
     /// Last real gear selected (0 reverse, 1..); the target gear while in neutral.
     last_gear: i32,
     pub status: String,
+    /// Stalled this tick (see the module doc): no throttle, the FFB shudder.
+    pub stalled: bool,
+    /// Reverse selected and written this tick: the throttle drives with decelerate.
+    pub reverse: bool,
+    /// The gear was written this tick (the pedals are routed, [`route_pedals`]).
+    pub active: bool,
+    /// The car is held at a standstill this tick (target gear −1).
+    pub holding: bool,
 }
 
 impl Default for Gearbox {
@@ -55,8 +103,69 @@ impl Default for Gearbox {
         Gearbox {
             last_gear: 1,
             status: "off".into(),
+            stalled: false,
+            reverse: false,
+            active: false,
+            holding: false,
         }
     }
+}
+
+/// Whether the engine stalls: forward gear 2 or higher, clutch out, speed under that gear's
+/// minimum speed.
+fn stalls(selected: Option<i32>, clutch_in: bool, speed: f32, min_speeds: &[f32]) -> bool {
+    match selected {
+        Some(g) if g >= 2 && !clutch_in => usize::try_from(g - 1)
+            .ok()
+            .and_then(|i| min_speeds.get(i))
+            .is_some_and(|&min| speed < min),
+        _ => false,
+    }
+}
+
+/// The hold starts below `HOLD_SPEED` and ends above `HOLD_RELEASE_SPEED` (m/s).
+const HOLD_SPEED: f32 = 0.3;
+const HOLD_RELEASE_SPEED: f32 = 1.0;
+
+/// Whether the car is held this tick (module doc): the gear disengaged, the brake or
+/// handbrake on, and either already held or under `HOLD_SPEED`; never over
+/// `HOLD_RELEASE_SPEED`.
+fn holds(was_holding: bool, engaged: i32, braking: bool, speed: f32) -> bool {
+    engaged == -1
+        && braking
+        && speed.abs() < HOLD_RELEASE_SPEED
+        && (was_holding || speed.abs() < HOLD_SPEED)
+}
+
+/// Whether a clutch assist is active this tick (module doc): hard braking, or light braking
+/// or the handbrake near a stop. Strict clutch turns these off.
+fn assists_on(brake: f32, handbrake: bool, speed: f32) -> bool {
+    brake > CLUTCH_HARD_BRAKE
+        || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < CLUTCH_STOP_SPEED)
+}
+
+/// The game's (accelerate, decelerate) from the pedals: the throttle drives (decelerate in
+/// R); the brake brakes against the direction of travel, and sends nothing while `holding`.
+pub fn route_pedals(
+    throttle: f32,
+    brake: f32,
+    reverse_gear: bool,
+    speed: f32,
+    holding: bool,
+) -> (f32, f32) {
+    let (mut accel, mut decel) = if reverse_gear {
+        (0.0, throttle)
+    } else {
+        (throttle, 0.0)
+    };
+    if holding {
+        // The hold stops the car.
+    } else if speed < 0.0 {
+        accel = accel.max(brake);
+    } else {
+        decel = decel.max(brake);
+    }
+    (accel, decel)
 }
 
 fn read_i32(addr: usize) -> Option<i32> {
@@ -68,6 +177,10 @@ impl Gearbox {
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
     pub fn update(&mut self, enabled: bool, vehicle: usize, input: &Inputs) -> Option<i32> {
+        self.stalled = false;
+        self.reverse = false;
+        self.active = false;
+        let was_holding = std::mem::take(&mut self.holding);
         if !enabled {
             self.status = "off".into();
             return None;
@@ -108,17 +221,31 @@ impl Gearbox {
         if let Some(g) = selected {
             self.last_gear = g;
         }
-        let auto_clutch = input.brake > CLUTCH_HARD_BRAKE
-            || (input.brake > CLUTCH_STOP_BRAKE && input.speed.abs() < CLUTCH_STOP_SPEED);
+        // The handbrake near a stop disengages too, so it wins over 1st (module doc). Strict
+        // clutch: neither the brake nor the handbrake counts as the clutch in.
+        let auto_clutch =
+            !input.strict_clutch && assists_on(input.brake, input.handbrake, input.speed);
         let clutch_in = input.clutch > CLUTCH_PEDAL || auto_clutch;
-        let engaged = if selected.is_some() && !clutch_in {
+        self.stalled = stalls(selected, clutch_in, input.speed, input.min_speeds);
+        let engaged = if selected.is_some() && !clutch_in && !self.stalled {
             self.last_gear
         } else {
             -1
         };
 
-        let ok = write(base + TARGET_GEAR, &self.last_gear.to_le_bytes())
+        self.holding = !input.strict_clutch
+            && holds(
+                was_holding,
+                engaged,
+                input.brake > CLUTCH_STOP_BRAKE || input.handbrake,
+                input.speed,
+            );
+        let target = if self.holding { -1 } else { self.last_gear };
+
+        let ok = write(base + TARGET_GEAR, &target.to_le_bytes())
             && write(base + ENGAGED_GEAR, &engaged.to_le_bytes());
+        self.reverse = ok && selected == Some(0);
+        self.active = ok;
         let name = |g: i32| match g {
             -1 => "N".to_string(),
             0 => "R".to_string(),
@@ -139,6 +266,83 @@ impl Gearbox {
             },
             if ok { "" } else { "  WRITE FAILED" }
         );
+        if self.holding {
+            self.status += "  held";
+        }
+        if input.strict_clutch {
+            self.status += "  strict";
+        }
+        if self.stalled {
+            let min = input.min_speeds[self.last_gear as usize - 1];
+            self.status += &format!("  STALLED (needs {min:.1} m/s; shift down)");
+        }
         ok.then_some(engaged)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stalls;
+
+    const MIN: [f32; 3] = [1.4, 7.8, 12.0];
+
+    #[test]
+    fn stalls_below_the_gears_minimum_speed_in_2nd_and_up() {
+        assert!(stalls(Some(2), false, 3.0, &MIN));
+        assert!(stalls(Some(3), false, 10.0, &MIN));
+        assert!(stalls(Some(3), false, -1.0, &MIN));
+        assert!(!stalls(Some(3), false, 12.5, &MIN));
+    }
+
+    #[test]
+    fn first_reverse_neutral_clutch_and_unknown_never_stall() {
+        assert!(!stalls(Some(1), false, 0.0, &MIN));
+        assert!(!stalls(Some(0), false, 0.0, &MIN));
+        assert!(!stalls(None, false, 0.0, &MIN));
+        assert!(!stalls(Some(3), true, 0.0, &MIN));
+        assert!(!stalls(Some(4), false, 0.0, &MIN));
+        assert!(!stalls(Some(2), false, 0.0, &[1.4, f32::NAN]));
+    }
+}
+
+#[cfg(test)]
+mod pedal_tests {
+    use super::{assists_on, holds, route_pedals};
+
+    #[test]
+    fn clutch_assists_fire_on_brake_and_handbrake() {
+        // Hard braking anywhere.
+        assert!(assists_on(0.7, false, 10.0));
+        // Light braking or the handbrake only near a stop.
+        assert!(assists_on(0.2, false, 3.0));
+        assert!(assists_on(0.0, true, 3.0));
+        assert!(!assists_on(0.2, false, 5.0));
+        assert!(!assists_on(0.0, true, 5.0));
+        assert!(!assists_on(0.0, false, 0.0));
+    }
+
+    #[test]
+    fn hold_starts_slow_and_stays_until_released() {
+        // Starts under 0.3 m/s with the gear out and the brake on.
+        assert!(holds(false, -1, true, 0.2));
+        assert!(!holds(false, -1, true, 0.5));
+        // Once held, the car creeping at 0.3 doesn't end it (that flipped the gear).
+        assert!(holds(true, -1, true, 0.5));
+        // Released, engaged or moving: it ends.
+        assert!(!holds(true, -1, false, 0.0));
+        assert!(!holds(true, 1, true, 0.0));
+        assert!(!holds(true, -1, true, 1.5));
+    }
+
+    #[test]
+    fn pedals_follow_gear_and_direction() {
+        // Forward gear, rolling forward: throttle accelerates, brake decelerates.
+        assert_eq!(route_pedals(0.5, 0.3, false, 5.0, false), (0.5, 0.3));
+        // Rolling back in neutral or a forward gear: the brake is accelerate.
+        assert_eq!(route_pedals(0.0, 0.8, false, -1.0, false), (0.8, 0.0));
+        // R, rolling back: throttle drives backward, brake brakes.
+        assert_eq!(route_pedals(0.6, 0.2, true, -2.0, false), (0.2, 0.6));
+        // Held at a standstill: the brake sends nothing.
+        assert_eq!(route_pedals(0.0, 0.9, false, 0.05, true), (0.0, 0.0));
     }
 }

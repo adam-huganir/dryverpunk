@@ -130,6 +130,8 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
             GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
             GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
+            GlobalExport(global!(c"Dryverpunk_SetStrictClutch", set_strict_clutch)),
+            GlobalExport(global!(c"Dryverpunk_SetGearMinSpeeds", set_gear_min_speeds)),
             GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
             GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
             GlobalExport(global!(c"Dryverpunk_MemscanPoke", memscan_poke)),
@@ -324,6 +326,14 @@ static REF_RPM: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
 static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
 
+/// Strict clutch (gearbox.rs), set by the CET mod's gearbox window; default off.
+static STRICT_CLUTCH: AtomicBool = AtomicBool::new(false);
+
+/// `Dryverpunk_SetStrictClutch(on: Bool)`.
+fn set_strict_clutch(on: bool) {
+    STRICT_CLUTCH.store(on, Ordering::Relaxed);
+}
+
 /// `Dryverpunk_SetManualGearbox(on: Bool)`.
 fn set_manual_gearbox(on: bool) {
     MANUAL_GEARBOX.store(on, Ordering::Relaxed);
@@ -332,6 +342,21 @@ fn set_manual_gearbox(on: bool) {
 /// `Dryverpunk_SetGearCount(forwardGears: Int32)`, from the car's TweakDB gear table.
 fn set_gear_count(forward_gears: i32) {
     GEAR_COUNT.store(forward_gears, Ordering::Relaxed);
+}
+
+/// Each forward gear's minimum speed, m/s, 1st first (the stall check, gearbox.rs).
+static GEAR_MIN_SPEEDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
+
+/// `Dryverpunk_SetGearMinSpeeds(speeds: String)`: comma-separated, 1st first, from the car's
+/// TweakDB gear table (`minSpeed`); pushed each tick. Unparsable entries are NaN (no stall).
+fn set_gear_min_speeds(speeds: RedString) {
+    let parsed = speeds
+        .to_string()
+        .split(',')
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().parse().unwrap_or(f32::NAN))
+        .collect();
+    *GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner()) = parsed;
 }
 
 /// `Dryverpunk_SetRefs(gear: Int32, rpm: Float)`, called by the CET mod each tick.
@@ -781,6 +806,8 @@ impl Probe {
             },
             chassis,
             surfaces: [0, 1].map(wheel_phys::surface_name),
+            // Last tick's gearbox state (it updates after the FFB).
+            stalled: self.gearbox.stalled,
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -817,6 +844,10 @@ impl Probe {
         // Manual gearbox: the H-shifter's gear into the transmission, while focused.
         let vehicle = vehicle_input::player_vehicle_ptr();
         let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
+        let min_speeds = GEAR_MIN_SPEEDS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         self.gearbox.update(
             MANUAL_GEARBOX.load(Ordering::Relaxed) && focused,
             vehicle,
@@ -824,8 +855,11 @@ impl Probe {
                 shifter: input.as_ref().map(|s| s.gear()),
                 clutch: pedal(2),
                 brake: pedal(1),
+                handbrake: self.keys.handbrake(),
                 speed: vehicle_input::speed(),
                 forward_gears: (gear_count > 0).then_some(gear_count),
+                min_speeds: &min_speeds,
+                strict_clutch: STRICT_CLUTCH.load(Ordering::Relaxed),
             },
         );
 
@@ -861,7 +895,24 @@ impl Probe {
         *MEMSCAN_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.status();
 
         // Feed the game through the selected path while the wheel is readable.
-        let injected = input.as_ref().map(|state| self.injected(state));
+        let injected = input.as_ref().map(|state| {
+            let mut values = self.injected(state);
+            // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
+            // inputs that drive and brake in the car's direction (gearbox.rs).
+            if self.gearbox.stalled {
+                values.throttle = 0.0;
+            }
+            if self.gearbox.active {
+                (values.throttle, values.brake) = gearbox::route_pedals(
+                    values.throttle,
+                    values.brake,
+                    self.gearbox.reverse,
+                    vehicle_input::speed(),
+                    self.gearbox.holding,
+                );
+            }
+            values
+        });
         match (injected, mode) {
             (Some(values), InputMode::XInput) => {
                 xinput::publish(values);

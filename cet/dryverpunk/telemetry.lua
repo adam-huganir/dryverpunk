@@ -52,11 +52,11 @@ local POKE_PRESETS = {
     },
     {
         name = "3: hold 1st gear (WRITES)",
-        lines = "0x5f8 0x3a4;i32;1\n0x5f8 0x3a8;i32;1",
+        lines = "0xbc8 0x1c4;i32;1\n0xbc8 0x1c8;i32;1",
     },
     {
         name = "4: neutral, target 1st (WRITES)",
-        lines = "0x5f8 0x3a4;i32;1\n0x5f8 0x3a8;i32;-1",
+        lines = "0xbc8 0x1c4;i32;1\n0xbc8 0x1c8;i32;-1",
     },
 }
 
@@ -660,7 +660,7 @@ function Telemetry.drawControls()
         ImGui.InputTextMultiline("##memscanstatus", memStatus, #memStatus + 1, -1, 160, ImGuiInputTextFlags and ImGuiInputTextFlags.ReadOnly or 0)
         -- Poke lines, one per line: path;kind[;value]. With a value it is held every tick,
         -- without one it is watched (read only); "clear" drops all. Example:
-        --   0x5f8 0x3a4;i32;1
+        --   0xbc8 0x1c4;i32;1
         --   0x2d0 0xc50;f32
         ImGui.Text("poke lines: path;kind[;value]  (kinds i32 u32 i8 u8 i16 f32 u64; no value = watch; clear)")
         state.pokeText = ImGui.InputTextMultiline("##poke", state.pokeText or "", 4000, -1, 90)
