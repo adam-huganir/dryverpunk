@@ -980,6 +980,7 @@ impl Probe {
             surfaces: [0, 1].map(wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
+            stall_shudder: self.gearbox.shudder,
             // The gear (task 08.8): the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
@@ -1035,6 +1036,7 @@ impl Probe {
                 shifter: input.as_ref().map(|s| map.gear(s)),
                 clutch: pedal(2),
                 brake: pedal(1),
+                throttle: pedal(0),
                 handbrake: self.keys.handbrake(),
                 speed: vehicle_input::speed(),
                 forward_gears: (gear_count > 0).then_some(gear_count),

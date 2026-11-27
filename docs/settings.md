@@ -16,7 +16,7 @@ The **Dryverpunk settings** CET window (`cet/dryverpunk/settings.lua`) is where 
 - **The plugin defines the settings.** `plugin/src/settings.rs` has one list, and a macro generates three things from it: the `Settings` struct, its defaults and the schema. The window reads the schema (`Dryverpunk_SettingsSchema()`, one line per setting: `key|group|label|kind|default|min|max|choices|help`) and builds a control for each setting, grouped. Floats get a slider, ints an input box, bools a checkbox and choices a combo box. The help text shows on hover, and each group has a **Defaults** button.
 - **Values go to the plugin as text.** The window sends every value as `key=value` lines (`Dryverpunk_SetSettings(text)`) once the schema arrives and again on each change. The plugin clamps each value to its range, skips unknown keys and returns the errors, which the window shows. The plugin reads the settings once at the start of each tick.
 - **The defaults are the values used before.** Each default equals the constant it replaced, so without the CET mod the plugin behaves as it did before.
-- **Saved in `settings.txt`** in the CET mod folder, one `key=value` line each. A file is written at most once a second while values change (slider drags) and again on shutdown. Lines this version doesn't know are kept.
+- **Saved in `settings.txt`** in the CET mod folder, one `key=value` line each. A file is written at most once a second while values change (slider drags) and again on shutdown, to `settings.txt.tmp` first and then moved over the old file, so a crash mid-save can't truncate it (if only the `.tmp` survives, it is read at start). A failed save is retried after a second. Lines this version doesn't know are kept.
 
 The window also holds two things that aren't plugin settings:
 
@@ -41,7 +41,7 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Force feedback | `ffb.gain` | 0.8 | `ffb::GAIN` | Master gain on the shaped force. The soft-lock wall and impact jolts aren't scaled by it. |
 | Force feedback | `ffb.engine_buzz` | 0 (off) | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Engine buzz strength, rising with RPM; 1 = the designed level. |
 | Force feedback | `ffb.shift_kick` | 1 | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Gear-shift kick strength; 0 = off. |
-| Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | A gear stalls below its full minimum speed instead of the stall share of it. |
+| Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | No automatic clutch: braking to a stop in gear without the clutch stalls (mild: the clutch, neutral or releasing the brake ends it), and a gear stalls below its full minimum speed instead of the stall share of it. See [task 9](tasks/09-manual-gearbox.md). |
 | Gearbox | `gearbox.clutch_bite` | 0.5 | `gearbox::CLUTCH_PEDAL` | Clutch pedal travel past which the gear is disengaged. |
 | Gearbox | `gearbox.stall_share` | 0.5 | `gearbox::STALL_SHARE` | Without strict clutch, a gear stalls below this share of its minimum speed. |
 

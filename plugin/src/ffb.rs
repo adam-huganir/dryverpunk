@@ -48,7 +48,8 @@
 //! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
 //!
 //! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
-//! (`STALL_VIB`) on the same vibration effect.
+//! (`STALL_VIB`) on the same vibration effect; a strict-clutch stop stall goes quiet once
+//! the car has stopped (`Conditions::stall_shudder`).
 //!
 //! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
 //! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, off by
@@ -438,8 +439,10 @@ pub struct Conditions {
     pub chassis: Option<crate::wheel_phys::Chassis>,
     /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
     pub surfaces: [String; 2],
-    /// The manual gearbox has stalled the engine (gearbox.rs).
+    /// The manual gearbox has stalled the engine (gearbox.rs): no engine buzz or limiter.
     pub stalled: bool,
+    /// Play the stall shudder (gearbox.rs; not for a stop stall once the car has stopped).
+    pub stall_shudder: bool,
     /// The game's gear (-1 neutral, 0 reverse, 1.. forward; the vehicle blackboard), if known.
     pub gear: Option<i32>,
     /// RPM as a fraction of idle..max, `None` when unknown or the engine is off.
@@ -790,7 +793,7 @@ impl Ffb {
             (spin_cue, SPIN_HZ),
             (self.thump * level(Category::Thump), THUMP_HZ),
             (
-                if c.stalled {
+                if c.stall_shudder {
                     STALL_VIB * level(Category::Stall)
                 } else {
                     0.0
@@ -1003,6 +1006,7 @@ mod tests {
             chassis: None,
             surfaces: [String::new(), String::new()],
             stalled: false,
+            stall_shudder: false,
             gear: Some(gear),
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,
@@ -1191,5 +1195,97 @@ mod tests {
             0.0
         );
         assert_eq!(ffb.update_road(None, 0.016), 0.0);
+    }
+
+    #[test]
+    fn gate_kill_switch_beats_everything() {
+        let mut ffb = Ffb::new();
+        ffb.toggle_kill();
+        let closed = Conditions {
+            wheel: false,
+            focused: false,
+            driving: false,
+            paused: true,
+            ..engine_conditions(2)
+        };
+        let now = Instant::now();
+        assert_eq!(ffb.gate(&engine_conditions(2), now), Gate::Killed);
+        assert_eq!(ffb.gate(&closed, now), Gate::Killed);
+        let out = ffb.update(1.0, &engine_conditions(2));
+        assert_eq!((out.gate, out.force), (Gate::Killed, 0.0));
+    }
+
+    #[test]
+    fn gate_closes_for_each_condition() {
+        let open = || engine_conditions(2);
+        let now = Instant::now();
+        let gate = |c: Conditions| Ffb::new().gate(&c, now);
+        assert_eq!(gate(open()), Gate::Open);
+        assert_eq!(
+            gate(Conditions {
+                wheel: false,
+                ..open()
+            }),
+            Gate::NoWheel
+        );
+        assert_eq!(
+            gate(Conditions {
+                focused: false,
+                ..open()
+            }),
+            Gate::Unfocused
+        );
+        assert_eq!(
+            gate(Conditions {
+                driving: false,
+                ..open()
+            }),
+            Gate::NotDriving
+        );
+        assert_eq!(
+            gate(Conditions {
+                paused: true,
+                ..open()
+            }),
+            Gate::Paused
+        );
+        // A fresh Ffb has never seen the counter, so 0 (unchanged) never opens it.
+        assert_eq!(
+            gate(Conditions {
+                player_updates: 0,
+                ..open()
+            }),
+            Gate::Watchdog
+        );
+    }
+
+    #[test]
+    fn gate_watchdog_closes_when_updates_stop() {
+        let mut ffb = Ffb::new();
+        let c = engine_conditions(2);
+        let start = Instant::now();
+        assert_eq!(ffb.gate(&c, start), Gate::Open);
+        assert_eq!(ffb.gate(&c, start + WATCHDOG), Gate::Open);
+        let late = start + WATCHDOG + Duration::from_millis(1);
+        assert_eq!(ffb.gate(&c, late), Gate::Watchdog);
+        let resumed = Conditions {
+            player_updates: 2,
+            ..c
+        };
+        assert_eq!(ffb.gate(&resumed, late), Gate::Open);
+    }
+
+    #[test]
+    fn closed_gate_sends_no_force() {
+        let mut ffb = Ffb::new();
+        let c = Conditions {
+            focused: false,
+            ..engine_conditions(2)
+        };
+        let out = ffb.update(1.0, &c);
+        assert_eq!(
+            (out.gate, out.force, out.vibration),
+            (Gate::Unfocused, 0.0, 0.0)
+        );
     }
 }

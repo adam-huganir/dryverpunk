@@ -153,7 +153,7 @@ settings! {
         "A short pulse on each gear change while moving; 1 = the designed level.";
     strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Gearbox", "Strict clutch",
-        "Stall at a gear's full minimum speed instead of the stall share of it.";
+        "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
     clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Gearbox", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";
