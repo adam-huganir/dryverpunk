@@ -1,5 +1,9 @@
 # cyber-dryver wiki log
 
+## 2026-11-27
+
+- **Update** PR #6 review fixes ([Settings](settings.md), [Wheels](hardware/wheels.md)): other Logitech wheels get a vendor-wide profile with the G923's values (force sign −1, shifter and handbrake buttons), as before profiles, instead of the generic profile's opposite force sign; an unknown device is only opened if DirectInput calls it a wheel (no taking over FFB joysticks or gamepads); a rotation under 90° means "use the profile" (a slider left at 0.3 read as "0"), and rotation and steering range go up to 3,600° for direct-drive wheels; a saved manual gearbox is retried for about 10 s at start and the saved choice only changes when the switch is used; turning the gearbox off sets `Vehicle/BlockChangeGear` to false instead of the value found at start (after a crash that was our own block). Stale lines fixed in tasks 3, 9 and 08.9. Not yet checked in game.
+
 ## 2026-11-26
 
 - **Creation** [Settings](settings.md) and [Wheels](hardware/wheels.md). FFB tuning is paused. The CET settings window now holds the plugin's settings, which replaces the TOML plan. The plugin publishes a schema (`plugin/src/settings.rs`), and the window builds its controls from it and saves the values in `settings.txt`. The settings cover the wheel mapping, input mode (was a cycle button), steering range, curve and XInput deadzone, the FFB master gain, strict clutch, clutch bite and stall share, plus the manual gearbox switch (moved from the Dryverpunk window). Defaults equal the old constants. Groundwork for other wheels: wheel profiles (`src/profile.rs`, the G923 and a generic fallback), `Wheel::open` takes any force-feedback controller and prefers a known one, and the settings override every profile value. Not yet checked in game.

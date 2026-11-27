@@ -52,10 +52,19 @@ pub const G923: WheelProfile = WheelProfile {
     handbrake_button: Some(22),
 };
 
-/// Every known wheel. The first match wins.
-pub const PROFILES: [WheelProfile; 1] = [G923];
+/// Any other Logitech wheel (G29, G920, G27...): the G923's values, as before profiles
+/// existed (every Logitech wheel was driven like the G923). Unverified; the force sign is
+/// the one that matters, since a wrong one pushes the wheel away from center.
+pub const LOGITECH: WheelProfile = WheelProfile {
+    name: "Logitech wheel (unverified, G923 values)",
+    pid: None,
+    ..G923
+};
 
-/// Any other force-feedback controller: a guess (the G923's common axis layout, the
+/// Every known wheel. The first match wins, so exact matches go before vendor-wide ones.
+pub const PROFILES: [WheelProfile; 2] = [G923, LOGITECH];
+
+/// Any other force-feedback wheel (DirectInput type "driving"): a guess (the G923's common axis layout, the
 /// DirectInput force sign, no shifter or handbrake button), to correct with the settings.
 pub const GENERIC: WheelProfile = WheelProfile {
     name: "generic wheel (unverified)",
@@ -98,8 +107,16 @@ mod tests {
     }
 
     #[test]
+    fn other_logitech_wheels_get_the_g923_values() {
+        let g29 = for_device(0x046D, 0xC24F);
+        assert_eq!(g29.name, LOGITECH.name);
+        assert_eq!(g29.force_sign, G923.force_sign);
+        assert_eq!(g29.shifter_reverse_button, G923.shifter_reverse_button);
+    }
+
+    #[test]
     fn unknown_devices_get_the_generic_profile() {
-        assert!(known(0x046D, 0xC24F).is_none());
+        assert!(known(0x1234, 0x5678).is_none());
         assert_eq!(for_device(0x1234, 0x5678).name, GENERIC.name);
     }
 }

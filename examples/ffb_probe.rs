@@ -90,7 +90,8 @@ fn list() -> Result<()> {
     for d in devices {
         let profile = match profile::known(d.vid, d.pid) {
             Some(p) => p.name,
-            None if d.force_feedback => profile::GENERIC.name,
+            None if d.force_feedback && d.driving => profile::GENERIC.name,
+            None if d.force_feedback => "not a wheel type: not opened",
             None => "no force feedback: not opened",
         };
         println!(

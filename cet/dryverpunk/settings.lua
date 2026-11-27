@@ -6,7 +6,9 @@
 --   this window builds a control for each, grouped. The full "key=value" text goes to the
 --   plugin (Dryverpunk_SetSettings) once the schema arrives and on every change.
 -- - The manual gearbox switch (gearbox.lua; it sets a game option, so it lives in Lua),
---   saved as gearbox.manual and turned back on at the first tick.
+--   saved as gearbox.manual. When saved on, it's turned back on at start, retried each tick
+--   for a while if the game option can't be set yet; the saved choice only changes when the
+--   switch is used.
 -- - On/off switches for each FFB category, for testing effects one at a time. The
 --   categories come from the plugin (Dryverpunk_FfbCategories, ffb.rs `Category`) and the
 --   bitmask goes to it every tick (Dryverpunk_SetFfbEnabled); saved by label ("label=0|1"),
@@ -18,6 +20,7 @@ local Settings = {}
 
 local FILE = "settings.txt"
 local SAVE_EVERY = 1.0 -- seconds between saves while values change (slider drags)
+local GEARBOX_RESTORE_TRIES = 600 -- ticks to keep turning a saved manual gearbox back on
 
 local state = {
     visible = false,
@@ -26,7 +29,8 @@ local state = {
     defs = nil, groups = nil, values = {}, -- plugin settings
     sendPending = false, sendError = nil,
     dirty = false, lastSave = 0,
-    gearboxRestored = false,
+    gearboxWanted = nil, -- the saved or last chosen switch state
+    gearboxTries = 0,
     wheel = nil,
 }
 
@@ -55,7 +59,7 @@ local function save()
     for _, def in ipairs(state.defs or {}) do
         file:write(def.key, "=", tostring(state.values[def.key]), "\n")
     end
-    file:write("gearbox.manual=", Gearbox.enabled() and "1" or "0", "\n")
+    file:write("gearbox.manual=", state.gearboxWanted and "1" or "0", "\n")
     for i, label in ipairs(state.labels or {}) do
         file:write(label, "=", state.on[i] and "1" or "0", "\n")
     end
@@ -172,9 +176,10 @@ function Settings.update()
         if type(text) == "string" and text ~= "" then loadSchema(text) end
     end
     if state.defs and state.sendPending then send() end
-    if not state.gearboxRestored then
-        state.gearboxRestored = true
-        if state.saved["gearbox.manual"] == "1" then Gearbox.setEnabled(true) end
+    if state.gearboxWanted == nil then state.gearboxWanted = state.saved["gearbox.manual"] == "1" end
+    if state.gearboxWanted and not Gearbox.enabled() and state.gearboxTries < GEARBOX_RESTORE_TRIES then
+        state.gearboxTries = state.gearboxTries + 1
+        Gearbox.setEnabled(true)
     end
     if not state.labels then
         local text = try(function() return Game.Dryverpunk_FfbCategories() end)
@@ -261,7 +266,11 @@ function Settings.draw()
                     if group.name == "Gearbox" then
                         local was = Gearbox.enabled()
                         Gearbox.draw()
-                        if Gearbox.enabled() ~= was then state.dirty = true end
+                        if Gearbox.enabled() ~= was then
+                            state.gearboxWanted = Gearbox.enabled()
+                            state.gearboxTries = GEARBOX_RESTORE_TRIES -- the user chose; stop restoring
+                            state.dirty = true
+                        end
                     end
                     for _, def in ipairs(group.defs) do drawSetting(def) end
                     if group.name == "Force feedback" and state.labels then drawCategories() end

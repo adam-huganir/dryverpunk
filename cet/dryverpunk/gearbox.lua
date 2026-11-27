@@ -3,13 +3,15 @@
 -- fight the plugin's writes and surge the car) and the plugin's gearbox (gearbox.rs) writes
 -- the H-shifter's gear into the transmission. The plugin also needs the car's forward gear
 -- count, from the TweakDB gear table (telemetry.lua; the first record is reverse).
--- Turning it off, or the mod unloading, restores the option. The switch is in the settings
+-- Turning it off, or the mod unloading, sets the option back to false, the game's default.
+-- It isn't restored to the value found at start: after a crash with the box on, that value
+-- would be our own block, and the automatic would stay blocked. The switch is in the settings
 -- window (settings.lua), which saves it; strict clutch and the other gearbox values are
 -- plugin settings.
 
 local Gearbox = {}
 
-local state = { enabled = false, originalBlock = nil, message = nil, minSpeedsFor = nil, minSpeeds = "" }
+local state = { enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "" }
 
 local function try(f)
     local ok, result = pcall(f)
@@ -32,13 +34,10 @@ end
 
 function Gearbox.setEnabled(on)
     if on then
-        if state.originalBlock == nil then
-            state.originalBlock = try(function() return GameOptions.GetBool("Vehicle", "BlockChangeGear") end) or false
-        end
         -- Without the block the automatic fights the plugin: stay off.
         if not setBlock(true) then return end
-    elseif state.originalBlock ~= nil then
-        setBlock(state.originalBlock)
+    else
+        setBlock(false)
     end
     state.enabled = on
     try(function() return Game.Dryverpunk_SetManualGearbox(on) end)

@@ -26,7 +26,7 @@ Try exclusive vs non-exclusive cooperative level, and the game's window handle.
 
 Raw DirectInput8 through the `windows` crate, not SDL3. It's pure Rust with no extra DLL inside the game process, and it's the same API the plugin will call. The device layer is `src/wheel.rs`:
 
-- Finds the first Logitech (VID `046D`) force-feedback game controller.
+- Finds the first Logitech (VID `046D`) force-feedback game controller. (Since 2026-11-27: a force-feedback controller with a known [wheel profile](../hardware/wheels.md), else one DirectInput calls a wheel.)
 - Defines its own data format (6 axes, 2 sliders, 4 POVs, 128 buttons), because the `windows` crate doesn't expose `c_dfDIJoystick2`.
 - Sets every axis range to -32768..32767 and turns off the device's built-in autocenter spring.
 - Opens with `DISCL_EXCLUSIVE | DISCL_BACKGROUND`, which force feedback requires.
