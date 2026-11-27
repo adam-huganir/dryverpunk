@@ -61,11 +61,12 @@
 //! - damping: the device damper, a little stronger at a standstill, and stronger again at
 //!   high speed (against the aligning torque's lag);
 //! - soft lock: a constant-force wall past the steering range, full force within
-//!   [`SOFT_LOCK_RAMP`], added after the gain (OpenFFBoard's endstop pattern) and not slewed.
+//!   [`SOFT_LOCK_RAMP_DEG`], added after the gain (OpenFFBoard's endstop pattern) and not slewed.
 //!
 //! The device effects run in the wheel's firmware; we only set their strength each tick.
 //!
-//! Exploratory: constants, not config yet (Phase 1 TOML).
+//! Exploratory: constants in the code. Only the master gain is a setting (`Conditions::gain`,
+//! from the CET settings window, docs/settings.md); tuning is paused.
 
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};
@@ -76,8 +77,6 @@ use crate::vehicle_input::Motion;
 const WATCHDOG: Duration = Duration::from_millis(100);
 /// Time to fade from zero to full force after the gate opens.
 const FADE_IN: Duration = Duration::from_millis(500);
-/// Master gain on the shaped force (`gain` in the FFB model).
-const GAIN: f32 = 0.8;
 /// Output offset for any force above [`EPSILON`], so small forces get past the G923's
 /// weak zone near zero (`m` in the FFB model).
 const MIN_FORCE: f32 = 0.04;
@@ -86,10 +85,8 @@ const EPSILON: f32 = 0.01;
 /// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
 const SLEW_PER_SECOND: f32 = 9.0;
 
-/// Half the G923's rotation (900° lock to lock), for degrees to wheel position (±1).
-const WHEEL_HALF_DEG: f32 = 450.0;
 /// Degrees past the steering range to reach full wall force (OpenFFBoard: about 10°).
-const SOFT_LOCK_RAMP: f32 = 10.0 / WHEEL_HALF_DEG;
+const SOFT_LOCK_RAMP_DEG: f32 = 10.0;
 /// Wall force at the end of the ramp.
 const SOFT_LOCK_FORCE: f32 = 1.0;
 
@@ -277,14 +274,16 @@ fn surface_texture(name: &str) -> Option<f32> {
     SURFACES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
 }
 
-/// Soft-lock force at wheel `position` (±1, right positive) with the wall at ±`lock`:
-/// zero inside, pushing back toward center past it.
-fn soft_lock(position: f32, lock: f32) -> f32 {
+/// Soft-lock force at wheel `position` (±1, right positive) with the wall at ±`lock`, on a
+/// wheel of `rotation_deg` lock to lock: zero inside, pushing back toward center past it.
+fn soft_lock(position: f32, lock: f32, rotation_deg: f32) -> f32 {
     let past = position.abs() - lock;
     if past <= 0.0 {
         return 0.0;
     }
-    -position.signum() * SOFT_LOCK_FORCE * (past / SOFT_LOCK_RAMP).min(1.0)
+    -position.signum()
+        * SOFT_LOCK_FORCE
+        * (past / (SOFT_LOCK_RAMP_DEG / (rotation_deg / 2.0))).min(1.0)
 }
 
 /// Why the gate is closed, or [`Gate::Open`].
@@ -363,6 +362,10 @@ impl Category {
 pub struct Conditions {
     /// The categories that are on, a bitmask of `Category`.
     pub enabled: u32,
+    /// Master gain on the shaped force (`gain` in the FFB model; setting `ffb.gain`).
+    pub gain: f32,
+    /// The wheel's lock-to-lock rotation, degrees (its profile or setting), for the soft lock.
+    pub rotation_deg: f32,
     pub wheel: bool,
     pub focused: bool,
     pub driving: bool,
@@ -778,7 +781,7 @@ impl Ffb {
 
         let lock = match (c.position, c.lock) {
             (Some(position), Some(lock)) if on(Category::SoftLock) => {
-                soft_lock(position, lock) * fade
+                soft_lock(position, lock, c.rotation_deg) * fade
             }
             _ => 0.0,
         };
@@ -788,7 +791,7 @@ impl Ffb {
         } else {
             0.0
         };
-        let force = (self.shaped * GAIN * fade + lock + impact).clamp(-1.0, 1.0);
+        let force = (self.shaped * c.gain * fade + lock + impact).clamp(-1.0, 1.0);
         let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS)
             - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
         Output {

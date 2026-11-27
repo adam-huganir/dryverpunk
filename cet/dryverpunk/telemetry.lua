@@ -645,11 +645,9 @@ function Telemetry.drawControls()
     if ImGui.Button(state.csv and "Stop CSV (F6)" or "Record CSV (F6)") then Telemetry.toggleCsv() end
     ImGui.SameLine()
     if ImGui.Button("Dump vehicle methods") then Telemetry.dump() end
+    -- The input mode is a setting (settings window).
     local mode = try(function() return Game.Dryverpunk_InputMode() end)
-    if ImGui.Button("Input: " .. (INPUT_MODE_NAMES[mode] or "?") .. " (click to cycle)") then
-        -- off (0) -> xinput (1) -> direct (2) -> off
-        try(function() return Game.Dryverpunk_SetInputMode(((mode or 0) + 1) % 3) end)
-    end
+    ImGui.Text("Input: " .. (INPUT_MODE_NAMES[mode] or "?"))
     ImGui.SameLine()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end

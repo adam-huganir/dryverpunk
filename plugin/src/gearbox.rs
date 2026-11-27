@@ -10,12 +10,13 @@
 //! The game's automatic must be off (the CET mod turns on `Vehicle/BlockChangeGear` while
 //! this is enabled): otherwise its shift attempts fight the writes and surge the car.
 //!
-//! Clutch: the G923's clutch pedal past half, or an automatic clutch while braking hard or
+//! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch while braking hard or
 //! braking near a stop (each gear holds a minimum speed, so a stop needs the clutch in).
 //!
 //! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
 //! so 6th from a stop launched the car. Instead, in 2nd or higher with the clutch out below
-//! that gear's stall speed (half its minimum speed, the full minimum with strict clutch) the
+//! that gear's stall speed (the stall share of its minimum speed, half by default; the full
+//! minimum with strict clutch) the
 //! engine stalls: the gear is disengaged (no push), the throttle
 //! gives nothing and the FFB plays a low shudder (ffb.rs). Shifting down to a gear the speed
 //! allows (1st always does), or the clutch, ends it. Nothing is latched.
@@ -64,8 +65,6 @@ const ENGAGED_GEAR: usize = 0x1c8;
 const CLUTCH_HARD_BRAKE: f32 = 0.6;
 const CLUTCH_STOP_BRAKE: f32 = 0.1;
 const CLUTCH_STOP_SPEED: f32 = 4.0;
-/// Clutch pedal travel that counts as pressed.
-const CLUTCH_PEDAL: f32 = 0.5;
 
 /// What the gearbox needs each tick.
 pub struct Inputs<'a> {
@@ -83,8 +82,26 @@ pub struct Inputs<'a> {
     /// Each forward gear's minimum speed, m/s, 1st first (TweakDB `minSpeed`; NaN if unknown,
     /// which never stalls).
     pub min_speeds: &'a [f32],
-    /// Strict clutch (CET switch): for now only the stall speed, see the module doc.
+    /// Strict clutch (setting `gearbox.strict_clutch`): for now only the stall speed, see the
+    /// module doc.
     pub strict_clutch: bool,
+    /// Clutch pedal travel that counts as pressed (setting `gearbox.clutch_bite`).
+    pub clutch_bite: f32,
+    /// Share of a gear's minimum speed under which it stalls without strict clutch (setting
+    /// `gearbox.stall_share`): some room to pull away or lug in a high gear. Between this and
+    /// the full minimum the game's minimum-speed hold still pushes the car up.
+    pub stall_share: f32,
+}
+
+impl Inputs<'_> {
+    /// The share of a gear's minimum speed it stalls under: all of it with strict clutch.
+    fn stall_share(&self) -> f32 {
+        if self.strict_clutch {
+            1.0
+        } else {
+            self.stall_share
+        }
+    }
 }
 
 pub struct Gearbox {
@@ -124,26 +141,21 @@ fn stalls(
     clutch_in: bool,
     speed: f32,
     min_speeds: &[f32],
-    strict: bool,
+    share: f32,
 ) -> bool {
     match selected {
         Some(g) if g >= 2 && !clutch_in => {
-            stall_speed(g, min_speeds, strict).is_some_and(|stall| speed < stall)
+            stall_speed(g, min_speeds, share).is_some_and(|stall| speed < stall)
         }
         _ => false,
     }
 }
 
-/// Share of a gear's minimum speed under which it stalls without strict clutch: some room to
-/// pull away or lug in a high gear. Between this and the full minimum the game's
-/// minimum-speed hold still pushes the car up.
-const STALL_SHARE: f32 = 0.5;
-
-/// The speed (m/s) under which forward gear `gear` stalls: its minimum speed with strict
-/// clutch, [`STALL_SHARE`] of it otherwise. `None` (or NaN) when unknown.
-fn stall_speed(gear: i32, min_speeds: &[f32], strict: bool) -> Option<f32> {
+/// The speed (m/s) under which forward gear `gear` stalls: `share` of its minimum speed
+/// ([`Inputs::stall_share`]). `None` (or NaN) when unknown.
+fn stall_speed(gear: i32, min_speeds: &[f32], share: f32) -> Option<f32> {
     let min = *min_speeds.get(usize::try_from(gear - 1).ok()?)?;
-    Some(if strict { min } else { min * STALL_SHARE })
+    Some(min * share)
 }
 
 /// The hold starts below `HOLD_SPEED` and ends above `HOLD_RELEASE_SPEED` (m/s).
@@ -268,13 +280,13 @@ impl Gearbox {
         self.last_gear = self.last_gear.min(forward);
         // The handbrake near a stop disengages too, so it wins over 1st (module doc).
         let auto_clutch = assists_on(input.brake, input.handbrake, input.speed);
-        let clutch_in = input.clutch > CLUTCH_PEDAL || auto_clutch;
+        let clutch_in = input.clutch > input.clutch_bite || auto_clutch;
         let stalled = stalls(
             selected,
             clutch_in,
             input.speed,
             input.min_speeds,
-            input.strict_clutch,
+            input.stall_share(),
         );
         let engaged = if selected.is_some() && !clutch_in && !stalled {
             self.last_gear
@@ -334,7 +346,7 @@ impl Gearbox {
             self.status += "  strict";
         }
         if self.stalled {
-            let stall = stall_speed(self.last_gear, input.min_speeds, input.strict_clutch)
+            let stall = stall_speed(self.last_gear, input.min_speeds, input.stall_share())
                 .unwrap_or(f32::NAN);
             self.status += &format!("  STALLED (needs {stall:.1} m/s; shift down)");
         }
@@ -350,30 +362,30 @@ mod tests {
 
     #[test]
     fn strict_stalls_below_the_gears_minimum_speed_in_2nd_and_up() {
-        assert!(stalls(Some(2), false, 3.0, &MIN, true));
-        assert!(stalls(Some(3), false, 10.0, &MIN, true));
-        assert!(stalls(Some(3), false, -1.0, &MIN, true));
-        assert!(!stalls(Some(3), false, 12.5, &MIN, true));
+        assert!(stalls(Some(2), false, 3.0, &MIN, 1.0));
+        assert!(stalls(Some(3), false, 10.0, &MIN, 1.0));
+        assert!(stalls(Some(3), false, -1.0, &MIN, 1.0));
+        assert!(!stalls(Some(3), false, 12.5, &MIN, 1.0));
     }
 
     #[test]
     fn otherwise_stalls_below_half_the_minimum_speed() {
         // 3rd: minimum 12, stalls under 6.
-        assert!(!stalls(Some(3), false, 10.0, &MIN, false));
-        assert!(!stalls(Some(3), false, 6.5, &MIN, false));
-        assert!(stalls(Some(3), false, 5.5, &MIN, false));
-        assert!(stalls(Some(2), false, 3.0, &MIN, false));
-        assert!(!stalls(Some(2), false, 4.0, &MIN, false));
+        assert!(!stalls(Some(3), false, 10.0, &MIN, 0.5));
+        assert!(!stalls(Some(3), false, 6.5, &MIN, 0.5));
+        assert!(stalls(Some(3), false, 5.5, &MIN, 0.5));
+        assert!(stalls(Some(2), false, 3.0, &MIN, 0.5));
+        assert!(!stalls(Some(2), false, 4.0, &MIN, 0.5));
     }
 
     #[test]
     fn first_reverse_neutral_clutch_and_unknown_never_stall() {
-        assert!(!stalls(Some(1), false, 0.0, &MIN, false));
-        assert!(!stalls(Some(0), false, 0.0, &MIN, false));
-        assert!(!stalls(None, false, 0.0, &MIN, false));
-        assert!(!stalls(Some(3), true, 0.0, &MIN, false));
-        assert!(!stalls(Some(4), false, 0.0, &MIN, false));
-        assert!(!stalls(Some(2), false, 0.0, &[1.4, f32::NAN], false));
+        assert!(!stalls(Some(1), false, 0.0, &MIN, 0.5));
+        assert!(!stalls(Some(0), false, 0.0, &MIN, 0.5));
+        assert!(!stalls(None, false, 0.0, &MIN, 0.5));
+        assert!(!stalls(Some(3), true, 0.0, &MIN, 0.5));
+        assert!(!stalls(Some(4), false, 0.0, &MIN, 0.5));
+        assert!(!stalls(Some(2), false, 0.0, &[1.4, f32::NAN], 0.5));
     }
 }
 

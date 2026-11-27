@@ -1,4 +1,4 @@
-//! Task 3 probe: open the G923 outside the game, show its axes and buttons, and play a
+//! Task 3 probe: open the wheel outside the game, show its axes and buttons, and play a
 //! constant force on a key press.
 //!
 //!     cargo run --example ffb_probe            # interactive probe
@@ -15,6 +15,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use dryverpunk::profile;
 use dryverpunk::wheel::{self, Wheel, AXIS_MAX};
 use windows::core::{w, Result, BOOL};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -87,9 +88,14 @@ fn list() -> Result<()> {
         println!("no game controllers attached");
     }
     for d in devices {
+        let profile = match profile::known(d.vid, d.pid) {
+            Some(p) => p.name,
+            None if d.force_feedback => profile::GENERIC.name,
+            None => "no force feedback: not opened",
+        };
         println!(
-            "{:04X}:{:04X}  ffb={:<5}  {}",
-            d.vid, d.pid, d.force_feedback, d.name
+            "{:04X}:{:04X}  ffb={:<5}  {}  [{}]",
+            d.vid, d.pid, d.force_feedback, d.name, profile
         );
     }
     Ok(())
@@ -103,7 +109,14 @@ fn main() -> Result<()> {
 
     let mut wheel = Wheel::open(hidden_window()?)?;
     let info = wheel.info();
-    println!("opened {} ({:04X}:{:04X})", info.name, info.vid, info.pid);
+    println!(
+        "opened {} ({:04X}:{:04X}), profile {}",
+        info.name,
+        info.vid,
+        info.pid,
+        wheel.profile().name
+    );
+    let reverse = wheel.profile().shifter_reverse_button;
     println!("Left/Right: push   Up/Down: level   Esc: quit\n");
 
     let mut level = 0.2_f32;
@@ -136,7 +149,7 @@ fn main() -> Result<()> {
                 "\rX Y Z Rx Ry Rz S0 S1 = [{}]  dpad={:<10}  gear={}  buttons=[{}]  level={:.0}%  force={:+.2}   \x1b[K",
                 axes.join(" "),
                 state.dpad(),
-                state.gear(),
+                reverse.map_or("-".to_string(), |r| state.gear(r).to_string()),
                 buttons.join(","),
                 level * 100.0,
                 force,

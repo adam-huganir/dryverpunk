@@ -1,11 +1,12 @@
 -- Dryverpunk overlays for Cyber Engine Tweaks.
 --
 -- 1. "Dryverpunk": config and debug. The RED4ext plugin's status (Dryverpunk_Status: wheel,
---    FFB, input path, gearbox), the manual gearbox switch (gearbox.lua), the input mode,
---    CSV recording (F6), the memory scan (F7) and poke, the vehicle method dump, the drive
+--    FFB, input path, gearbox), the input mode, CSV recording (F6), the memory scan (F7) and poke, the vehicle method dump, the drive
 --    model and gear table, and a few plots. Vehicle values are read by telemetry.lua.
 -- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
--- 3. "Dryverpunk settings": on/off switches for each FFB category (settings.lua).
+-- 3. "Dryverpunk settings" (settings.lua): the wheel and its mapping, the plugin's settings
+--    (input mode, steering, FFB gain, gearbox values), the manual gearbox switch
+--    (gearbox.lua) and on/off switches for each FFB category; saved in settings.txt.
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
 -- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
@@ -108,8 +109,7 @@ registerForEvent("onDraw", function()
             ImGui.TextWrapped(statusText)
             if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
             ImGui.Separator()
-            Gearbox.draw()
-            if ImGui.Button("FFB settings...") then Settings.toggle() end
+            if ImGui.Button("Settings...") then Settings.toggle() end
             Telemetry.drawControls()
         end
         ImGui.End()
@@ -119,6 +119,7 @@ registerForEvent("onDraw", function()
 end)
 
 registerForEvent("onShutdown", function()
+    Settings.shutdown()
     Gearbox.shutdown()
     Telemetry.shutdown()
 end)

@@ -1,0 +1,105 @@
+//! Wheel profiles (docs/hardware/wheels.md): what differs between wheels, such as the
+//! rotation, which axis is which, the pedal direction, the force sign and the shifter and
+//! handbrake buttons. [`Wheel::open`](crate::wheel::Wheel::open) matches the attached device
+//! against [`PROFILES`] and otherwise uses [`GENERIC`]. The plugin's settings can override
+//! each value.
+//!
+//! Only the G923 has been tested. To add a wheel, measure it with `task probe` and add a
+//! profile here.
+
+/// Indices into `State::axes`, in DirectInput order.
+pub const AXIS_NAMES: [&str; 8] = ["X", "Y", "Z", "Rx", "Ry", "Rz", "slider 0", "slider 1"];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelProfile {
+    pub name: &'static str,
+    /// USB vendor ID, and the product ID (`None` matches any product of the vendor).
+    pub vid: u16,
+    pub pid: Option<u16>,
+    /// Lock-to-lock rotation the wheel reports over its full steering axis, degrees.
+    pub rotation_deg: f32,
+    /// Multiplier from our force convention (positive pushes right) to the DirectInput
+    /// constant-force magnitude.
+    pub force_sign: f32,
+    pub steer_axis: usize,
+    pub throttle_axis: usize,
+    pub brake_axis: usize,
+    pub clutch_axis: Option<usize>,
+    /// Pedal axes read +max when released and -max when fully pressed.
+    pub pedals_released_at_max: bool,
+    /// Shifter button for reverse; gears 1-6 are the next six buttons.
+    pub shifter_reverse_button: Option<usize>,
+    /// Button the plugin turns into the game's handbrake key.
+    pub handbrake_button: Option<usize>,
+}
+
+/// Logitech G923 (Xbox and PC), measured in tasks 3 and 4 (docs/hardware/g923.md).
+pub const G923: WheelProfile = WheelProfile {
+    name: "Logitech G923",
+    vid: 0x046D,
+    pid: Some(0xC26E),
+    rotation_deg: 900.0,
+    // A negative magnitude turns the wheel right (seen in game 2026-11-24).
+    force_sign: -1.0,
+    steer_axis: 0,
+    throttle_axis: 1,
+    brake_axis: 5,
+    clutch_axis: Some(6),
+    pedals_released_at_max: true,
+    // Driving Force Shifter: R = 11, 1-6 = 12-17 (user-mapped 2026-11-24).
+    shifter_reverse_button: Some(11),
+    // Accept button (user-mapped 2026-11-25).
+    handbrake_button: Some(22),
+};
+
+/// Every known wheel. The first match wins.
+pub const PROFILES: [WheelProfile; 1] = [G923];
+
+/// Any other force-feedback controller: a guess (the G923's common axis layout, the
+/// DirectInput force sign, no shifter or handbrake button), to correct with the settings.
+pub const GENERIC: WheelProfile = WheelProfile {
+    name: "generic wheel (unverified)",
+    vid: 0,
+    pid: None,
+    rotation_deg: 900.0,
+    force_sign: 1.0,
+    steer_axis: 0,
+    throttle_axis: 1,
+    brake_axis: 5,
+    clutch_axis: Some(6),
+    pedals_released_at_max: true,
+    shifter_reverse_button: None,
+    handbrake_button: None,
+};
+
+impl WheelProfile {
+    pub fn matches(&self, vid: u16, pid: u16) -> bool {
+        self.vid == vid && self.pid.is_none_or(|p| p == pid)
+    }
+}
+
+/// The known profile for a device, if there is one.
+pub fn known(vid: u16, pid: u16) -> Option<&'static WheelProfile> {
+    PROFILES.iter().find(|p| p.matches(vid, pid))
+}
+
+/// The profile for a device: a known one, else [`GENERIC`].
+pub fn for_device(vid: u16, pid: u16) -> &'static WheelProfile {
+    known(vid, pid).unwrap_or(&GENERIC)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn g923_matches_its_profile() {
+        assert_eq!(for_device(0x046D, 0xC26E).name, G923.name);
+    }
+
+    #[test]
+    fn unknown_devices_get_the_generic_profile() {
+        assert!(known(0x046D, 0xC24F).is_none());
+        assert_eq!(for_device(0x1234, 0x5678).name, GENERIC.name);
+    }
+}

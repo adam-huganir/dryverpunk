@@ -1,6 +1,8 @@
-//! DirectInput8 device layer for the Logitech G923 (docs/tasks/03-device-ffb-in-game.md).
+//! DirectInput8 device layer for force-feedback wheels (docs/tasks/03-device-ffb-in-game.md,
+//! tested on the Logitech G923).
 //!
-//! Opens the wheel by VID/PID, reads its axes and buttons, and owns one constant-force
+//! Opens the first force-feedback game controller, preferring one with a known profile
+//! (`profile.rs`), reads its axes and buttons, and owns one constant-force
 //! effect plus the device's own spring, damper and friction condition effects (docs/tasks/
 //! 08-ffb/08.2 and 08.3) and a sine vibration (08.7, slip), which run in the wheel's
 //! firmware at its own rate. The same code runs in the standalone probe (`task probe`) and in the game; the
@@ -15,7 +17,7 @@ use windows::Win32::Devices::HumanInterfaceDevice::*;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
-pub const LOGITECH_VID: u16 = 0x046D;
+use crate::profile::{self, WheelProfile};
 
 /// `DIDFT_OPTIONAL`, missing from the `windows` crate: don't fail if the device lacks the object.
 const DIDFT_OPTIONAL: u32 = 0x8000_0000;
@@ -23,11 +25,6 @@ const INFINITE: u32 = u32::MAX;
 /// Axis range we ask DirectInput to report every axis in.
 pub const AXIS_MIN: i32 = -32768;
 pub const AXIS_MAX: i32 = 32767;
-
-/// Multiplier from our force convention (positive = push right) to the DirectInput
-/// constant-force magnitude on X. On the G923 a negative magnitude turns the wheel right
-/// (observed in game 2026-11-24: the old F10 key sent -0.25 and the wheel turned right).
-const FORCE_SIGN: f32 = -1.0;
 
 /// `MAKEDIPROP(n)`: DirectInput property IDs are small integers passed as GUID pointers.
 /// (The `windows` crate exposes them as GUID values, which DirectInput would misread.)
@@ -56,9 +53,6 @@ pub struct State {
     pub pov: u32,
     pub buttons: [bool; 128],
 }
-
-/// Driving Force Shifter button for reverse; gears 1–6 follow it (buttons 11–17, user-mapped 2026-11-24).
-pub const SHIFTER_REVERSE_BUTTON: usize = 11;
 
 /// The H-shifter position: neutral when no gear button is held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,10 +106,12 @@ impl State {
         }
     }
 
-    /// The shifter gear. If several gear buttons read as held, the lowest wins.
-    pub fn gear(&self) -> Gear {
-        let first = SHIFTER_REVERSE_BUTTON;
-        match (first..=first + 6).find(|&b| self.buttons[b]) {
+    /// The shifter gear, with reverse at button `reverse_button` and gears 1–6 on the next
+    /// six buttons (the profile's `shifter_reverse_button`). If several gear buttons read as
+    /// held, the lowest wins.
+    pub fn gear(&self, reverse_button: usize) -> Gear {
+        let first = reverse_button;
+        match (first..=first + 6).find(|&b| self.buttons.get(b).is_some_and(|&held| held)) {
             Some(b) if b == first => Gear::Reverse,
             Some(b) => Gear::Forward((b - first) as u8),
             None => Gear::Neutral,
@@ -155,6 +151,10 @@ impl Condition {
 
 pub struct Wheel {
     info: DeviceInfo,
+    profile: &'static WheelProfile,
+    /// Multiplier from our force convention to the DirectInput magnitude (the profile's,
+    /// possibly flipped by the plugin's settings).
+    force_sign: f32,
     device: IDirectInputDevice8W,
     effect: Option<IDirectInputEffect>,
     /// Spring, damper, friction (in [`Condition::ALL`] order); `None` if the device refused
@@ -350,21 +350,29 @@ fn header<T>(how: u32) -> DIPROPHEADER {
 }
 
 impl Wheel {
-    /// Open the first Logitech force-feedback wheel (by VID) and start a zero constant force.
+    /// Open the first attached force-feedback game controller, preferring one with a known
+    /// profile, and start a zero constant force.
     ///
     /// `window` must be a top-level window of this process; DirectInput needs it for
     /// exclusive access, which force feedback requires.
     pub fn open(window: HWND) -> Result<Self> {
         let di = direct_input()?;
-        let info = enumerate(&di)?
+        let candidates: Vec<DeviceInfo> = enumerate(&di)?
             .into_iter()
-            .find(|d| d.vid == LOGITECH_VID && d.force_feedback)
+            .filter(|d| d.force_feedback)
+            .collect();
+        let info = candidates
+            .iter()
+            .find(|d| profile::known(d.vid, d.pid).is_some())
+            .or(candidates.first())
+            .cloned()
             .ok_or_else(|| {
                 windows::core::Error::new(
                     windows::Win32::Foundation::E_FAIL,
-                    "no Logitech force-feedback wheel attached",
+                    "no force-feedback wheel attached",
                 )
             })?;
+        let profile = profile::for_device(info.vid, info.pid);
 
         let mut device = None;
         unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
@@ -392,6 +400,8 @@ impl Wheel {
 
         let mut wheel = Wheel {
             info,
+            profile,
+            force_sign: profile.force_sign,
             device,
             effect: None,
             conditions: [None, None, None],
@@ -414,6 +424,17 @@ impl Wheel {
 
     pub fn info(&self) -> &DeviceInfo {
         &self.info
+    }
+
+    /// The profile matched at open ([`profile::GENERIC`] for an unknown device).
+    pub fn profile(&self) -> &'static WheelProfile {
+        self.profile
+    }
+
+    /// Set the force sign (the profile's, or flipped by a setting). Applies from the next
+    /// [`Wheel::set_force`].
+    pub fn set_force_sign(&mut self, sign: f32) {
+        self.force_sign = sign;
     }
 
     fn create_constant_force(&self) -> Result<IDirectInputEffect> {
@@ -530,12 +551,12 @@ impl Wheel {
     }
 
     /// Set the constant force: positive pushes the wheel right, negative left, full scale at
-    /// ±1.0. Values are clamped. [`FORCE_SIGN`] maps this onto the device's DirectInput sign.
+    /// ±1.0. Values are clamped. The force sign maps this onto the device's DirectInput sign.
     pub fn set_force(&mut self, force: f32) -> Result<()> {
         let Some(effect) = &self.effect else {
             return Ok(());
         };
-        let magnitude = FORCE_SIGN * force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32;
+        let magnitude = self.force_sign * force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32;
         let mut constant = DICONSTANTFORCE {
             lMagnitude: magnitude as i32,
         };
@@ -571,5 +592,34 @@ impl Drop for Wheel {
             let _ = self.device.SendForceFeedbackCommand(DISFFC_STOPALL);
             let _ = self.device.Unacquire();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_buttons(held: &[usize]) -> State {
+        let mut buttons = [false; 128];
+        for &b in held {
+            buttons[b] = true;
+        }
+        State {
+            axes: [0; 8],
+            pov: u32::MAX,
+            buttons,
+        }
+    }
+
+    #[test]
+    fn gear_from_the_reverse_button_up() {
+        assert_eq!(with_buttons(&[]).gear(11), Gear::Neutral);
+        assert_eq!(with_buttons(&[11]).gear(11), Gear::Reverse);
+        assert_eq!(with_buttons(&[12]).gear(11), Gear::Forward(1));
+        assert_eq!(with_buttons(&[17]).gear(11), Gear::Forward(6));
+        assert_eq!(with_buttons(&[18]).gear(11), Gear::Neutral);
+        assert_eq!(with_buttons(&[14, 16]).gear(11), Gear::Forward(3));
+        // Near the end of the button array: no panic.
+        assert_eq!(with_buttons(&[127]).gear(124), Gear::Forward(3));
     }
 }

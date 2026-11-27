@@ -60,7 +60,7 @@ T = T_\text{align} + T_\text{low} + T_\text{jolt}
 
 # Tuning parameters
 
-TOML, hot reload. The starting points are guesses to tune from, not measured values.
+The plan was TOML with hot reload; the CET [settings](../settings.md) window took its place, and for now only the master gain is a setting (the rest are constants in `plugin/src/ffb.rs`). The starting points are guesses to tune from, not measured values.
 
 | Parameter | Meaning | Starting point |
 | --- | --- | --- |
