@@ -63,7 +63,7 @@ Left for later, outside this task (decided 2026-11-27: no serious penalties for 
 
 - A real stall (engine off until restarted), gear grind, or refusing a shift without the clutch.
 - RPM: does the game compute RPM from the speed's place in the gear band? Then RPM below a gear's band may be wrong.
-- Engine braking, the post-shift RPM and shift timer (`+0x3b0`, `+0x38c`) for a realistic shift.
+- Engine braking, the post-shift RPM and shift timer (`+0x1d0`, `+0x1ac`) for a realistic shift.
 - The paddles as a sequential alternative.
 
 # Result

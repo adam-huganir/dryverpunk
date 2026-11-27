@@ -1,5 +1,10 @@
 # cyber-dryver wiki log
 
+## 2026-11-28
+
+- **Update** PR #8 review fixes ([Settings](settings.md)): a settings save whose write or close fails (disk full) deletes the `.tmp` and keeps the old `settings.txt`; a failed save is retried after `SAVE_EVERY` instead of every tick; at start the `.tmp` is read if `settings.txt` is missing (a crash between the save's remove and rename). Task 9's later list had the old `[vehicle+0x5f8]` offsets for the post-shift RPM and shift timer; now `+0x1d0`, `+0x1ac`. Not yet checked in game.
+- **Update** [Wiki conventions](wiki-conventions.md): checked the bundle against OKF v0.3; it conforms (all frontmatter parses, `type` present on every concept, subdirectory indexes have no frontmatter, log format is right). The only drift was internal: the Tasks section listed four `task_result` values but six task pages use `pending`, so `pending` is now in the list and a finished task sets `status: stable` while an open one stays `draft`.
+
 ## 2026-11-27
 
 - **Update** Strict clutch review fixes ([task 9](tasks/09-manual-gearbox.md)): the stop stall uses the gear's full minimum speed (at least 1 m/s, so R and 1st) instead of the automatic clutch's 4 m/s, so creeping in 1st with a light brake no longer stalls; the throttle over 0.05 keeps the engine running against the brake or handbrake (hill starts); a stop stall is silent once the car has stopped (the shudder played nonstop while waiting in gear; new `Conditions::stall_shudder`). The task page is `draft` again until strict clutch and the stall margin are checked in game; the task index bullet is back to the page's description. Not yet checked in game.

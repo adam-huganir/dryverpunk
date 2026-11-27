@@ -42,7 +42,8 @@ end
 
 local function readFile()
     local saved = {}
-    local file = io.open(FILE, "r")
+    -- A crash between save()'s remove and rename leaves only the .tmp file.
+    local file = io.open(FILE, "r") or io.open(FILE .. ".tmp", "r")
     if file then
         for line in file:lines() do
             local key, value = line:match("^(.-)=(.*)$")
@@ -54,8 +55,11 @@ local function readFile()
 end
 
 -- Written to a temporary file and moved over the old one, so a crash mid-save can't leave a
--- truncated settings.txt (Windows rename won't replace a file, hence the remove first).
+-- truncated settings.txt (Windows rename won't replace a file, hence the remove first; a
+-- crash in between leaves only the .tmp, which readFile falls back to). A failed save waits
+-- SAVE_EVERY before the next try instead of retrying every tick.
 local function save()
+    state.lastSave = os.clock()
     local temp = FILE .. ".tmp"
     local file = io.open(temp, "w")
     if not file then return end
@@ -73,11 +77,14 @@ local function save()
     for key, value in pairs(state.saved or {}) do
         if not known[key] then file:write(key, "=", value, "\n") end
     end
-    file:close()
+    local flushed = file:flush()
+    if not (file:close() and flushed) then
+        os.remove(temp) -- incomplete (disk full...): keep the old settings.txt
+        return
+    end
     os.remove(FILE)
     if not os.rename(temp, FILE) then return end
     state.dirty = false
-    state.lastSave = os.clock()
 end
 
 local function split(text, sep)
