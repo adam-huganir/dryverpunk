@@ -103,9 +103,9 @@ macro_rules! settings {
 }
 
 settings! {
-    wheel_rotation_deg: Float { 0.0, 1080.0 } = 0.0,
+    wheel_rotation_deg: Float { 0.0, 3600.0 } = 0.0,
         "wheel.rotation_deg", "Wheel", "Rotation, degrees lock to lock (0 = profile)",
-        "The wheel's full rotation as its driver reports it (G HUB's operating range). 0 uses the wheel profile's value.";
+        "The wheel's full rotation as its driver reports it (G HUB's operating range). Below 90 uses the wheel profile's value.";
     steer_axis: Int { -1, 7 } = -1,
         "wheel.steer_axis", "Wheel", "Steering axis (-1 = profile)",
         "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis.";
@@ -133,7 +133,7 @@ settings! {
     input_mode: Choice { "off", "xinput", "direct" } = 2,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
-    steer_range_deg: Float { 90.0, 1080.0 } = 540.0,
+    steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
     steer_curve: Float { 1.0, 3.0 } = 1.4,
@@ -336,7 +336,7 @@ mod tests {
             "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ninput.mode=xinput\nnope=1\nwheel.steer_axis=abc\n",
         );
         assert_eq!(s.ffb_gain, 0.5);
-        assert_eq!(s.steer_range_deg, 1080.0);
+        assert_eq!(s.steer_range_deg, 3600.0);
         assert!(s.invert_force);
         assert_eq!(s.input_mode, 1);
         assert_eq!(s.steer_axis, -1);

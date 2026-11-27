@@ -19,7 +19,7 @@ A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
 
 | Field | G923 | Generic |
 | --- | --- | --- |
-| Match | `046D:C26E` | any other force-feedback game controller |
+| Match | `046D:C26E` | any other force-feedback controller of DirectInput type "driving" |
 | Rotation lock to lock | 900° | 900° |
 | Force sign (our positive = push right, times this = DirectInput magnitude) | -1 | +1 |
 | Steering, throttle, brake, clutch axes | X, Y, Rz, slider 0 | X, Y, Rz, slider 0 |
@@ -27,11 +27,13 @@ A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
 | Shifter reverse button (gears 1–6 follow it) | 11 | none |
 | Handbrake button | 22 | none |
 
-`Wheel::open` (`src/wheel.rs`) opens the first attached force-feedback game controller and prefers one that matches a profile. `Wheel::profile()` returns the profile it matched. `task probe -- --list` lists the attached controllers with the profile each would get.
+Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile with the G923's values, which is how every Logitech wheel was driven before profiles; unverified.
+
+`Wheel::open` (`src/wheel.rs`) opens an attached force-feedback controller that matches a profile, else the first one DirectInput reports as a driving device (a wheel). Force-feedback joysticks and gamepads aren't opened: they would be taken over in exclusive mode and read with the wheel mapping. `Wheel::profile()` returns the profile it matched. `task probe -- --list` lists the attached controllers with the profile each would get.
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) window's **Wheel** group: the rotation, each axis, the shifter reverse and handbrake buttons, and inversions of the pedal direction and the force sign. A value of -1 (or 0 for the rotation) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
+Every profile value can be overridden in the [settings](../settings.md) window's **Wheel** group: the rotation, each axis, the shifter reverse and handbrake buttons, and inversions of the pedal direction and the force sign. A value of -1 (or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 

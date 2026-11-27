@@ -1,5 +1,9 @@
 # cyber-dryver wiki log
 
+## 2026-11-27
+
+- **Update** PR #6 review fixes ([Settings](settings.md), [Wheels](hardware/wheels.md)): other Logitech wheels get a vendor-wide profile with the G923's values (force sign −1, shifter and handbrake buttons), as before profiles, instead of the generic profile's opposite force sign; an unknown device is only opened if DirectInput calls it a wheel (no taking over FFB joysticks or gamepads); a rotation under 90° means "use the profile" (a slider left at 0.3 read as "0"), and rotation and steering range go up to 3,600° for direct-drive wheels; a saved manual gearbox is retried for about 10 s at start and the saved choice only changes when the switch is used; turning the gearbox off sets `Vehicle/BlockChangeGear` to false instead of the value found at start (after a crash that was our own block). Stale lines fixed in tasks 3, 9 and 08.9. Not yet checked in game.
+
 ## 2026-11-26
 
 - **Update** Engine and drivetrain (task 08.8), built: an engine buzz (0.02–0.06, 25–60 Hz, rising with the RPM fraction; plays only when no other vibration cue does; setting `ffb.engine_buzz`, off by default) and a shift kick (12 Hz pulse of 0.3, decaying over 0.06 s, when the engaged gear changes above 1 m/s, neutral skipped; setting `ffb.shift_kick`, default 1). RPM and gear come from the blackboard values CET already pushed; the idle and max RPM from `vehEngineData` via the new `Dryverpunk_SetRpmRange`, falling back to 800 and 9,000. Also a rev limiter shudder (18 Hz, 0.2, from 97% of the RPM range; like the stall shudder but faster; FFB category "Rev limiter shudder"). New FFB categories and CSV columns `ffb engine`, `ffb shift`, `ffb limiter`. Not yet checked in game.

@@ -633,6 +633,9 @@ fn class_name(hwnd: HWND) -> String {
 /// Wheel jitter around center that stays exactly at zero stick.
 const CENTER_EPSILON: f32 = 0.002;
 
+/// Smallest `wheel.rotation_deg` taken as an override; below it the profile's rotation is used.
+const MIN_ROTATION_DEG: f32 = 90.0;
+
 /// The wheel's mapping this tick: its profile (`dryverpunk_core::profile`) with the settings'
 /// overrides (docs/hardware/wheels.md).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -659,7 +662,9 @@ impl Mapping {
         // -1 (any negative) means the profile's value.
         let axis = |v: i32, profile: usize| usize::try_from(v).unwrap_or(profile);
         let pick = |v: i32, profile: Option<usize>| usize::try_from(v).ok().or(profile);
-        let rotation_deg = if s.wheel_rotation_deg > 0.0 {
+        // Below `MIN_ROTATION_DEG` is "use the profile": a slider dragged back to "0" can
+        // stop at 0.3, which would otherwise be a 0.3° wheel.
+        let rotation_deg = if s.wheel_rotation_deg >= MIN_ROTATION_DEG {
             s.wheel_rotation_deg
         } else {
             p.rotation_deg
@@ -1221,6 +1226,15 @@ mod tests {
         assert_eq!(map.handbrake_button, Some(3));
         assert_eq!(pedal_value(AXIS_MAX, false), 1.0);
         assert_eq!(pedal_value(AXIS_MAX, true), 0.0);
+        // A slider left just above 0 still means the profile.
+        let near_zero = settings::Settings {
+            wheel_rotation_deg: 0.4,
+            ..Default::default()
+        };
+        assert_eq!(
+            Mapping::resolve(&profile::G923, &near_zero).rotation_deg,
+            900.0
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@ The **Dryverpunk settings** CET window (`cet/dryverpunk/settings.lua`) is where 
 
 The window also holds two things that aren't plugin settings:
 
-- The **manual gearbox** switch ([task 9](tasks/09-manual-gearbox.md)) sets a game option from Lua, so it stays in `gearbox.lua`. It's saved as `gearbox.manual` and turned back on at the first tick.
+- The **manual gearbox** switch ([task 9](tasks/09-manual-gearbox.md)) sets a game option from Lua, so it stays in `gearbox.lua`. It's saved as `gearbox.manual`. When saved on, it's turned back on at start and retried each tick for about 10 s if the game option can't be set yet; the saved choice only changes when you use the switch. Turning it off sets `Vehicle/BlockChangeGear` back to false.
 - The **FFB category** on/off switches (`ffb::Category`), for testing effects one at a time. They're saved by label (`label=0|1`), and the bitmask goes to the plugin every tick (`Dryverpunk_SetFfbEnabled`).
 
 The top of the window shows the detected wheel and the mapping in use (`Dryverpunk_Wheel()`): the profile, the rotation, the axes, the pedal direction, the force sign and the buttons ([Wheels](hardware/wheels.md)).
@@ -29,7 +29,7 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 
 | Group | Key | Default | Replaces | Meaning |
 | --- | --- | --- | --- | --- |
-| Wheel | `wheel.rotation_deg` | 0 (profile) | `ffb::WHEEL_HALF_DEG`, the CET export's `WHEEL_ROTATION_DEG` | The wheel's rotation lock to lock, as its driver reports it (G HUB's operating range). |
+| Wheel | `wheel.rotation_deg` | 0 (profile; anything below 90 counts as 0) | `ffb::WHEEL_HALF_DEG`, the CET export's `WHEEL_ROTATION_DEG` | The wheel's rotation lock to lock, as its driver reports it (G HUB's operating range). |
 | Wheel | `wheel.steer_axis`, `throttle_axis`, `brake_axis`, `clutch_axis` | -1 (profile) | `STEER_AXIS` and the others in `lib.rs` | Axis index: 0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. |
 | Wheel | `wheel.invert_pedals` | off | the fixed direction in `pedal_value` | Flips the profile's pedal direction. |
 | Wheel | `wheel.invert_force` | off | `wheel::FORCE_SIGN` | Flips the profile's force sign. |

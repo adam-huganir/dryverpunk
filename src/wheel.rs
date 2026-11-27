@@ -41,6 +41,8 @@ pub struct DeviceInfo {
     pub vid: u16,
     pub pid: u16,
     pub force_feedback: bool,
+    /// DirectInput's device type is "driving" (a wheel), so an unknown one may be opened.
+    pub driving: bool,
     instance: GUID,
 }
 
@@ -192,6 +194,9 @@ fn utf16(text: &[u16]) -> String {
     String::from_utf16_lossy(&text[..end])
 }
 
+/// `DI8DEVTYPE_DRIVING`, the low byte of `dwDevType` for wheels.
+const DI8DEVTYPE_DRIVING: u32 = 0x16;
+
 fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {
     let all = enumerate_flags(di, DIEDFL_ATTACHEDONLY)?;
     let ffb = enumerate_flags(di, DIEDFL_ATTACHEDONLY | DIEDFL_FORCEFEEDBACK)?;
@@ -203,6 +208,7 @@ fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {
             vid: (d.guidProduct.data1 & 0xFFFF) as u16,
             pid: (d.guidProduct.data1 >> 16) as u16,
             force_feedback: ffb.iter().any(|f| f.guidInstance == d.guidInstance),
+            driving: d.dwDevType & 0xFF == DI8DEVTYPE_DRIVING,
             instance: d.guidInstance,
         })
         .collect())
@@ -361,10 +367,13 @@ impl Wheel {
             .into_iter()
             .filter(|d| d.force_feedback)
             .collect();
+        // A known wheel first; otherwise only a device DirectInput calls a wheel, so a
+        // force-feedback joystick or gamepad isn't taken over (exclusive mode) and read with
+        // the wheel mapping.
         let info = candidates
             .iter()
             .find(|d| profile::known(d.vid, d.pid).is_some())
-            .or(candidates.first())
+            .or_else(|| candidates.iter().find(|d| d.driving))
             .cloned()
             .ok_or_else(|| {
                 windows::core::Error::new(
