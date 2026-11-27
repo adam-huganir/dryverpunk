@@ -42,14 +42,14 @@ Each line shows the score, the type, the region path and offset, the poke path, 
 
 Paste lines into the poke box and press **Apply**. Each line is `path;kind[;value]`:
 
-- **path**: hex offsets from the vehicle object, each but the last read as a pointer. `0x5f8 0x3a4`, `0x5f8, 0x3a4` and the analysis's `vehicle -> +0x5f8 -> +0x3a4` all work; `0x` is optional.
+- **path**: hex offsets from the vehicle object, each but the last read as a pointer. `0xbc8 0x1c4`, `0xbc8, 0x1c4` and the analysis's `vehicle -> +0xbc8 -> +0x1c4` all work; `0x` is optional.
 - **kind**: `i32`, `u32`, `i8`, `u8`, `i16`, `f32` or `u64` (`ptr`).
 - **value** (decimal, or `0x` hex for integers): held, written every tick. Without a value, the line is a **watch**: the status line shows the current value and nothing is written.
 - `find path;kind;value[;size]` searches once for a value, in the block `path` points to (every offset followed as a pointer), `vehicle` for the vehicle object, `*` for every block the vehicle object points to, or `**` for those and the blocks they point to (from their first 0x400 bytes); size in hex, default `0x2000`. Hits are listed in the status box as watch lines, each with the next two floats for context.
 - `findset path;v1,v2,...[;size[;window[;min]]]` searches once for several f32 values together: places where at least `min` (default 3) different values fall within `window` bytes (hex, default `0x140`). That's how a struct holding known numbers, such as a TweakDB preset the engine copied, shows up among stray single matches. Results list each group's offsets and values, most values first. Several `find`/`findset` lines in one apply now all report (before, only the last did).
 - `clear` drops everything (and the find results), `#` starts a comment, and `|` can separate lines on one line. If any line is wrong, nothing is applied and the error names the line.
 
-Example: `0x5f8 0x3a4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `maxWheelTurnDeg`. A new path adds a poke and the same path replaces it; they're applied in order, since some state needs fields set together. The status box (selectable, to copy from) shows each one's current value, write count and failed resolves. **Copy current to box** prints the active set back as lines, ready to save or paste again. The analysis prints a ready watch line for each candidate.
+Example: `0xbc8 0x1c4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `maxWheelTurnDeg`. A new path adds a poke and the same path replaces it; they're applied in order, since some state needs fields set together. The status box (selectable, to copy from) shows each one's current value, write count and failed resolves. **Copy current to box** prints the active set back as lines, ready to save or paste again. The analysis prints a ready watch line for each candidate.
 
 **Set 5** is built from the current car: the CET mod reads the car's wheel presets from TweakDB (listed in the Drive model section) and makes `findset` lines from their distinctive values, one search of the physics object and one sweep with `**`. Park before pressing it: the sweep reads a few thousand blocks once.
 

@@ -1,8 +1,9 @@
 //! Manual gearbox, first version (docs/tasks/09-manual-gearbox.md): the H-shifter selects the
 //! gear by writing the transmission state the memory scan found (docs/memory-scan.md):
 //!
-//! - `[vehicle+0xbc8]+0x1c4` target gear: never −1 (the game indexes a gear table with it;
-//!   writing −1 while moving crashed), so it keeps the last real gear in neutral;
+//! - `[vehicle+0xbc8]+0x1c4` target gear: the last real gear, also in neutral (the game
+//!   indexes a gear table with it; writing −1 while moving crashed), except −1 during the
+//!   standstill hold below (only from under 0.3 m/s, at most 1 m/s);
 //! - `[vehicle+0xbc8]+0x1c8` engaged gear: the gear while driving, −1 for neutral or with the
 //!   clutch in (the game does this during every shift; tested safe).
 //!
@@ -28,13 +29,15 @@
 //! Hold: stopped, the game only holds a car with target gear −1 (on the automatic it sits at
 //! exactly 0; with a real target gear even full brake left a steady ~0.1 m/s creep and let
 //! the car turn in place). So once under [`HOLD_SPEED`] with the gear disengaged and the brake
-//! or handbrake on, the target gear is written −1 and the brake sends nothing (decelerate at a
-//! standstill only revs). The hold stays until the brake and handbrake are both released, the
+//! or handbrake on, the target gear is written −1 (the engaged gear is −1 already, and is
+//! written first); the brake keeps braking until the car is under [`STOPPED_SPEED`], then
+//! sends nothing (decelerate at a standstill only revs). The hold stays until the brake and handbrake are both released, the
 //! gear engages or the car passes [`HOLD_RELEASE_SPEED`]: a first version also ended it above
 //! `HOLD_SPEED`, and with the car sitting at 0.29–0.30 m/s the target gear flipped several
 //! times a second. Released, the target gear is the selected one again and neutral rolls
-//! freely. Target −1 crashed the game while moving (speed not recorded), hence the low
-//! thresholds.
+//! freely. If the gearbox stops writing during a hold (alt-tab, out of the car, no wheel), the
+//! held transmission gets its real target gear back at once. Target −1 crashed the game while
+//! moving (speed not recorded), hence the low thresholds.
 //!
 //! Handbrake: near a stop it also disengages the gear (like the brake's automatic clutch), so
 //! in 1st the handbrake holds the car instead of the gear pulling it.
@@ -96,6 +99,8 @@ pub struct Gearbox {
     pub active: bool,
     /// The car is held at a standstill this tick (target gear −1).
     pub holding: bool,
+    /// The held transmission (its base address), to restore the target gear if writing stops.
+    held_at: Option<usize>,
 }
 
 impl Default for Gearbox {
@@ -107,6 +112,7 @@ impl Default for Gearbox {
             reverse: false,
             active: false,
             holding: false,
+            held_at: None,
         }
     }
 }
@@ -161,29 +167,26 @@ fn assists_on(brake: f32, handbrake: bool, speed: f32) -> bool {
         || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < CLUTCH_STOP_SPEED)
 }
 
-/// Under this speed (m/s) the car counts as stopped: a held car then gets no brake input.
+/// Under this speed (m/s) the car counts as stopped and the brake sends nothing.
 const STOPPED_SPEED: f32 = 0.05;
 
 /// The game's (accelerate, decelerate) from the pedals: the throttle drives (decelerate in
-/// R); the brake brakes against the direction of travel, and sends nothing once a held car
-/// has stopped (decelerate at a standstill only revs). Target −1 keeps a stopped car still
-/// but doesn't brake a moving one: withholding the brake for the whole hold let the car roll
-/// away downhill, end the hold over 1 m/s and start it again, about once a second
-/// (`telemetry-20261126-212137.csv`).
-pub fn route_pedals(
-    throttle: f32,
-    brake: f32,
-    reverse_gear: bool,
-    speed: f32,
-    holding: bool,
-) -> (f32, f32) {
+/// R); the brake brakes against the direction of travel, and sends nothing once the car has
+/// stopped. At a standstill decelerate means "drive backward": it revved the engine in a
+/// forward gear and would drive the car in R (a light brake, under the automatic clutch's
+/// 0.1, leaves the gear engaged). A stopped car with the brake over 0.1 is held instead
+/// (target −1). While moving the brake keeps braking, also during a hold: target −1 keeps a
+/// stopped car still but doesn't brake a moving one, and withholding the brake for the whole
+/// hold let the car roll away downhill, end the hold over 1 m/s and start it again, about
+/// once a second (`telemetry-20261126-212137.csv`).
+pub fn route_pedals(throttle: f32, brake: f32, reverse_gear: bool, speed: f32) -> (f32, f32) {
     let (mut accel, mut decel) = if reverse_gear {
         (0.0, throttle)
     } else {
         (throttle, 0.0)
     };
-    if holding && speed.abs() < STOPPED_SPEED {
-        // Stopped and held: target −1 keeps it still.
+    if speed.abs() < STOPPED_SPEED {
+        // Stopped: the hold (or nothing, for a light brake) keeps it still.
     } else if speed < 0.0 {
         accel = accel.max(brake);
     } else {
@@ -200,7 +203,23 @@ fn read_i32(addr: usize) -> Option<i32> {
 impl Gearbox {
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
+    ///
+    /// If the car was held (target −1) and nothing is written this tick (alt-tab, out of the
+    /// car, no wheel, no gear table), the held transmission gets its real target gear back, so
+    /// −1 can't stay in memory while the car starts rolling.
     pub fn update(&mut self, enabled: bool, vehicle: usize, input: &Inputs) -> Option<i32> {
+        let held_at = self.held_at.take();
+        let written = self.write_gear(enabled, vehicle, input);
+        if written.is_none()
+            && let Some(base) = held_at
+            && read_i32(base + TARGET_GEAR) == Some(-1)
+        {
+            write(base + TARGET_GEAR, &self.last_gear.to_le_bytes());
+        }
+        written
+    }
+
+    fn write_gear(&mut self, enabled: bool, vehicle: usize, input: &Inputs) -> Option<i32> {
         self.stalled = false;
         self.reverse = false;
         self.active = false;
@@ -245,32 +264,47 @@ impl Gearbox {
         if let Some(g) = selected {
             self.last_gear = g;
         }
+        // In neutral the last gear may be from a car with more gears: keep it in this car's range.
+        self.last_gear = self.last_gear.min(forward);
         // The handbrake near a stop disengages too, so it wins over 1st (module doc).
         let auto_clutch = assists_on(input.brake, input.handbrake, input.speed);
         let clutch_in = input.clutch > CLUTCH_PEDAL || auto_clutch;
-        self.stalled = stalls(
+        let stalled = stalls(
             selected,
             clutch_in,
             input.speed,
             input.min_speeds,
             input.strict_clutch,
         );
-        let engaged = if selected.is_some() && !clutch_in && !self.stalled {
+        let engaged = if selected.is_some() && !clutch_in && !stalled {
             self.last_gear
         } else {
             -1
         };
 
-        self.holding = holds(
+        let holding = holds(
             was_holding,
             engaged,
             input.brake > CLUTCH_STOP_BRAKE || input.handbrake,
             input.speed,
         );
-        let target = if self.holding { -1 } else { self.last_gear };
+        let target = if holding { -1 } else { self.last_gear };
 
-        let ok = write(base + TARGET_GEAR, &target.to_le_bytes())
-            && write(base + ENGAGED_GEAR, &engaged.to_le_bytes());
+        // Never target −1 with a gear engaged, even between the two writes: into a hold the
+        // engaged gear goes first, out of one the target does.
+        let mut writes = [(TARGET_GEAR, target), (ENGAGED_GEAR, engaged)];
+        if target == -1 {
+            writes.reverse();
+        }
+        let ok = writes
+            .iter()
+            .all(|&(field, value)| write(base + field, &value.to_le_bytes()));
+        // Only what was written takes effect (no throttle cut, shudder or hold otherwise).
+        self.stalled = ok && stalled;
+        self.holding = ok && holding;
+        if self.holding {
+            self.held_at = Some(base);
+        }
         self.reverse = ok && selected == Some(0);
         self.active = ok;
         let name = |g: i32| match g {
@@ -375,15 +409,16 @@ mod pedal_tests {
     #[test]
     fn pedals_follow_gear_and_direction() {
         // Forward gear, rolling forward: throttle accelerates, brake decelerates.
-        assert_eq!(route_pedals(0.5, 0.3, false, 5.0, false), (0.5, 0.3));
+        assert_eq!(route_pedals(0.5, 0.3, false, 5.0), (0.5, 0.3));
         // Rolling back in neutral or a forward gear: the brake is accelerate.
-        assert_eq!(route_pedals(0.0, 0.8, false, -1.0, false), (0.8, 0.0));
+        assert_eq!(route_pedals(0.0, 0.8, false, -1.0), (0.8, 0.0));
         // R, rolling back: throttle drives backward, brake brakes.
-        assert_eq!(route_pedals(0.6, 0.2, true, -2.0, false), (0.2, 0.6));
-        // Held and stopped: the brake sends nothing.
-        assert_eq!(route_pedals(0.0, 0.9, false, 0.01, true), (0.0, 0.0));
-        // Held but still rolling: the brake keeps braking (else it rolled away downhill).
-        assert_eq!(route_pedals(0.0, 0.9, false, 0.5, true), (0.0, 0.9));
-        assert_eq!(route_pedals(0.0, 0.9, false, -0.5, true), (0.9, 0.0));
+        assert_eq!(route_pedals(0.6, 0.2, true, -2.0), (0.2, 0.6));
+        // Stopped: the brake sends nothing (decelerate there drives backward), in R too.
+        assert_eq!(route_pedals(0.0, 0.9, false, 0.01), (0.0, 0.0));
+        assert_eq!(route_pedals(0.0, 0.08, true, 0.0), (0.0, 0.0));
+        // Still rolling: the brake keeps braking, also during a hold (else it rolled away).
+        assert_eq!(route_pedals(0.0, 0.9, false, 0.5), (0.0, 0.9));
+        assert_eq!(route_pedals(0.0, 0.9, false, -0.5), (0.9, 0.0));
     }
 }

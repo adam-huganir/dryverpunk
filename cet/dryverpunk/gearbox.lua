@@ -56,7 +56,7 @@ function Gearbox.update(Telemetry)
             local v = gears[i].minSpeed
             table.insert(speeds, type(v) == "number" and string.format("%.3f", v) or "nan")
         end
-        state.minSpeeds = table.concat(speeds, ",")
+        state.minSpeeds = table.concat(speeds, ";")
     end
     try(function() return Game.Dryverpunk_SetGearMinSpeeds(state.minSpeeds) end)
     try(function() return Game.Dryverpunk_SetStrictClutch(state.strict) end)

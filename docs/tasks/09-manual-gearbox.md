@@ -4,7 +4,7 @@ title: "Task 9: Manual gearbox"
 description: "Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal choosing the gear through the transmission state found in memory?"
 tags: [task, gearbox, transmission, memory, shifter]
 status: draft
-task_result: pending
+task_result: partial
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-25
@@ -29,7 +29,7 @@ Can the G923's H-shifter and clutch pedal drive a real manual gearbox in game, w
 
 - **Plugin** `plugin/src/gearbox.rs`, each tick while enabled, focused and driving:
   - H-shifter: 1–6 → that gear (clamped to the car's forward gears), R → 0, neutral → engaged −1.
-  - Target gear = the last real gear selected (never −1); engaged gear = that gear, or −1 in neutral or with the clutch in.
+  - Target gear = the last real gear selected (kept in the current car's range), never −1 except during the standstill hold (started under 0.3 m/s, ended by 1 m/s); engaged gear = that gear, or −1 in neutral or with the clutch in.
   - Clutch: the clutch pedal past half, or automatic while braking over 0.6 or braking below 4 m/s (each gear holds a minimum speed, so a stop needs it).
   - Safety: reads both fields first and writes only if they hold gear values (−1 to the forward gear count) and the pointer looks valid; otherwise the overlay's `gearbox` line says why.
   - **Stall** (2026-11-26): the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle, so 6th from a crawl pulled about 0.45 g from 10 to 25 m/s at idle RPM (`telemetry-20261126-204428.csv`). Now, in 2nd or higher with the clutch out below that gear's `minSpeed`, the engine stalls: engaged gear −1 (no push), throttle cut to 0 and an 8 Hz shudder on the vibration effect (FFB category "Stall shudder"). Not latched: shifting down to a gear the speed allows (1st always does), or the clutch, ends it. The CET mod sends the forward gears' `minSpeed` each tick (`Dryverpunk_SetGearMinSpeeds`); the status line shows `STALLED (needs X m/s; shift down)`. Assumes `minSpeed` is in m/s (unchecked: compare with 1st about 1.4 and 2nd about 7.8 measured, and 6th about 25 from that run).

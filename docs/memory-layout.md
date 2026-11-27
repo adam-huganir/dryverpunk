@@ -52,7 +52,7 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 | `+0x1D0` | f32 | RPM after a shift; the automatic's downshift attempts set it and surge the car | Confirmed (test 3) | Our scan |
 | `+0x16C` | f32 | 45 on the user's car, then 4100 and 9000 (likely engine RPM figures) | Seen (find) | Our scan |
 
-**Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](tasks/09-manual-gearbox.md).
+**Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Exception: the gearbox's standstill hold writes −1 near a stop (started under 0.3 m/s with the gear out and the brake or handbrake on, ended by 1 m/s, the engaged gear set to −1 first), which is the state the game itself leaves a stopped car in; no crash so far. Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](tasks/09-manual-gearbox.md).
 
 # Wheeled physics
 
