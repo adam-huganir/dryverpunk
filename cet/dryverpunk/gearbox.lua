@@ -65,8 +65,8 @@ end
 function Gearbox.draw()
     local on = ImGui.Checkbox("Manual gearbox (H-shifter; blocks the automatic)", state.enabled)
     if on ~= state.enabled then setEnabled(on) end
-    -- Strict clutch: not implemented yet in the plugin (gearbox.rs); the switch is stored.
-    local strict = ImGui.Checkbox("Strict clutch (not implemented yet)", state.strict)
+    -- Strict clutch (gearbox.rs): for now only stalls at the full minimum speed (else half).
+    local strict = ImGui.Checkbox("Strict clutch (stall at full min speed; assists to do)", state.strict)
     if strict ~= state.strict then state.strict = strict end
     if state.message then ImGui.TextWrapped(state.message) end
 end
