@@ -2,6 +2,7 @@
 
 ## 2026-11-27
 
+- **Update** PR #7 review fixes ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)): the engine buzz plays under any cue below 0.001, and the thump and shift kick are cut to 0 there (their decay tails kept the buzz off for seconds after each shift); the rev limiter shudder starts at 93% of the range, not 97% (a held limiter read 8,600 rpm, 95% of the fallback range); gear and RPM from CET older than 0.25 s count as unknown (out of a car or after a CET error they froze); with the manual gearbox the shift kick follows the gear the plugin wrote; the engine, shift and limiter CSV values read 0 while the gate is closed. Not yet checked in game.
 - **Update** PR #6 review fixes ([Settings](settings.md), [Wheels](hardware/wheels.md)): other Logitech wheels get a vendor-wide profile with the G923's values (force sign −1, shifter and handbrake buttons), as before profiles, instead of the generic profile's opposite force sign; an unknown device is only opened if DirectInput calls it a wheel (no taking over FFB joysticks or gamepads); a rotation under 90° means "use the profile" (a slider left at 0.3 read as "0"), and rotation and steering range go up to 3,600° for direct-drive wheels; a saved manual gearbox is retried for about 10 s at start and the saved choice only changes when the switch is used; turning the gearbox off sets `Vehicle/BlockChangeGear` to false instead of the value found at start (after a crash that was our own block). Stale lines fixed in tasks 3, 9 and 08.9. Not yet checked in game.
 
 ## 2026-11-26

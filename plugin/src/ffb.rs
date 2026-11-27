@@ -214,8 +214,9 @@ const THUMP_TAU: f32 = 0.12;
 const STALL_VIB: f32 = 0.25;
 const STALL_HZ: f32 = 8.0;
 /// Rev limiter (task 08.8): RPM fraction where the shudder starts (steady, like the stall's,
-/// at a higher frequency), its strength and frequency.
-const LIMITER_START: f32 = 0.97;
+/// at a higher frequency), its strength and frequency. 0.93: a car held at the limiter in 1st
+/// read 8,600 rpm (task 9 write test 2), 95% of the fallback 800-9,000 range.
+const LIMITER_START: f32 = 0.93;
 const LIMITER_VIB: f32 = 0.2;
 const LIMITER_HZ: f32 = 18.0;
 /// Engine buzz (task 08.8): strength and frequency at idle and at max RPM, linear in the RPM
@@ -228,6 +229,10 @@ const SHIFT_MIN_SPEED: f32 = 1.0;
 const SHIFT_VIB: f32 = 0.3;
 const SHIFT_HZ: f32 = 12.0;
 const SHIFT_TAU: f32 = 0.06;
+/// Vibration below this counts as none: the engine buzz plays under it, and the decaying
+/// thump and shift kick are cut to 0 there (an exponential decay never reaches 0, and its
+/// tail would keep the buzz off for seconds).
+const CUE_FLOOR: f32 = 1e-3;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
@@ -590,6 +595,9 @@ impl Ffb {
         };
         self.jolt *= (-dt / IMPACT_TAU).exp();
         self.thump *= (-dt / THUMP_TAU).exp();
+        if self.thump < CUE_FLOOR {
+            self.thump = 0.0;
+        }
         let [vx, vy, vz] = m.world_velocity;
         if let Some([lx, ly, lz]) = self.last_velocity {
             let (dx, dy) = (vx - lx, vy - ly);
@@ -627,6 +635,9 @@ impl Ffb {
     /// not the gate is open, so a shift isn't replayed when it opens.
     fn update_shift(&mut self, gear: Option<i32>, speed: f32, dt: f32) -> f32 {
         self.shift *= (-dt / SHIFT_TAU).exp();
+        if self.shift < CUE_FLOOR {
+            self.shift = 0.0;
+        }
         match gear {
             None => self.last_gear = None,
             Some(-1) => {}
@@ -806,7 +817,7 @@ impl Ffb {
         // Engine buzz: the background, only when no other cue plays (a steady buzz would
         // otherwise hide light road texture); none when stalled or the engine is off.
         let mut engine = 0.0;
-        if vibration == 0.0
+        if vibration < CUE_FLOOR
             && !c.stalled
             && let Some(rpm) = c.rpm_fraction
         {
@@ -848,9 +859,10 @@ impl Ffb {
                 impact: 0.0,
                 thump: thump_out,
                 in_air,
-                engine,
-                shift,
-                limiter,
+                // Not playing while closed (the CSV reads 0, like `vibration`).
+                engine: 0.0,
+                shift: 0.0,
+                limiter: 0.0,
                 wheel_slip,
                 wheelspin: wheelspin_out,
                 yaw_rate,
@@ -976,11 +988,12 @@ mod tests {
             enabled: Category::ALL_ON,
             gain: 0.8,
             rotation_deg: 900.0,
-            wheel: false,
+            // Gate open: a wheel, and the car's inputs updated (the counter changed).
+            wheel: true,
             focused: true,
             driving: true,
             paused: false,
-            player_updates: 0,
+            player_updates: 1,
             position: None,
             speed: 10.0,
             lock: None,
@@ -1020,6 +1033,35 @@ mod tests {
         assert_eq!(ffb.update(0.0, &engine_off).engine, 0.0);
         let out = ffb.update(0.0, &engine_conditions(3));
         assert!(out.shift > 0.0 && out.engine == 0.0, "{out:?}");
+    }
+
+    #[test]
+    fn engine_buzz_returns_after_a_shift_kick() {
+        let mut ffb = Ffb::new();
+        ffb.update(0.0, &engine_conditions(2));
+        assert!(ffb.update(0.0, &engine_conditions(3)).shift > 0.0);
+        // The kick fades within half a second, then the buzz is back.
+        for _ in 0..30 {
+            ffb.update_shift(Some(3), 10.0, 0.016);
+        }
+        let out = ffb.update(0.0, &engine_conditions(3));
+        assert_eq!(out.shift, 0.0);
+        assert!(out.engine > 0.0, "{out:?}");
+    }
+
+    #[test]
+    fn closed_gate_reports_no_cues() {
+        let mut ffb = Ffb::new();
+        let out = ffb.update(
+            0.0,
+            &Conditions {
+                rpm_fraction: Some(1.0),
+                wheel: false,
+                ..engine_conditions(2)
+            },
+        );
+        assert_ne!(out.gate, Gate::Open);
+        assert_eq!((out.engine, out.shift, out.limiter), (0.0, 0.0, 0.0));
     }
 
     #[test]
