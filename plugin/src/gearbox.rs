@@ -38,10 +38,9 @@
 //! Handbrake: near a stop it also disengages the gear (like the brake's automatic clutch), so
 //! in 1st the handbrake holds the car instead of the gear pulling it.
 //!
-//! Strict clutch (`Inputs::strict_clutch`, CET switch, default off): turns off the clutch
-//! assists above (the automatic clutch on the brake and handbrake, the standstill hold), so
-//! the clutch pedal is needed to stop without stalling. The stall check still applies: a gear
-//! below its minimum speed with the clutch out still stalls.
+//! Strict clutch (`Inputs::strict_clutch`, CET switch): **not implemented yet**. Meant to turn
+//! off the clutch assists above (the automatic clutch on the brake and handbrake), so the
+//! clutch pedal is needed to stop without stalling.
 //!
 //! Game 2.5 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
@@ -79,8 +78,7 @@ pub struct Inputs<'a> {
     /// Each forward gear's minimum speed, m/s, 1st first (TweakDB `minSpeed`; NaN if unknown,
     /// which never stalls).
     pub min_speeds: &'a [f32],
-    /// Strict clutch (CET switch, default off): no automatic clutch, no standstill hold;
-    /// only the clutch pedal disengages. See the module doc.
+    /// Strict clutch (CET switch): not implemented yet, see the module doc.
     pub strict_clutch: bool,
 }
 
@@ -138,14 +136,21 @@ fn holds(was_holding: bool, engaged: i32, braking: bool, speed: f32) -> bool {
 }
 
 /// Whether a clutch assist is active this tick (module doc): hard braking, or light braking
-/// or the handbrake near a stop. Strict clutch turns these off.
+/// or the handbrake near a stop.
 fn assists_on(brake: f32, handbrake: bool, speed: f32) -> bool {
     brake > CLUTCH_HARD_BRAKE
         || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < CLUTCH_STOP_SPEED)
 }
 
+/// Under this speed (m/s) the car counts as stopped: a held car then gets no brake input.
+const STOPPED_SPEED: f32 = 0.05;
+
 /// The game's (accelerate, decelerate) from the pedals: the throttle drives (decelerate in
-/// R); the brake brakes against the direction of travel, and sends nothing while `holding`.
+/// R); the brake brakes against the direction of travel, and sends nothing once a held car
+/// has stopped (decelerate at a standstill only revs). Target −1 keeps a stopped car still
+/// but doesn't brake a moving one: withholding the brake for the whole hold let the car roll
+/// away downhill, end the hold over 1 m/s and start it again, about once a second
+/// (`telemetry-20261126-212137.csv`).
 pub fn route_pedals(
     throttle: f32,
     brake: f32,
@@ -158,8 +163,8 @@ pub fn route_pedals(
     } else {
         (throttle, 0.0)
     };
-    if holding {
-        // The hold stops the car.
+    if holding && speed.abs() < STOPPED_SPEED {
+        // Stopped and held: target −1 keeps it still.
     } else if speed < 0.0 {
         accel = accel.max(brake);
     } else {
@@ -221,10 +226,8 @@ impl Gearbox {
         if let Some(g) = selected {
             self.last_gear = g;
         }
-        // The handbrake near a stop disengages too, so it wins over 1st (module doc). Strict
-        // clutch: neither the brake nor the handbrake counts as the clutch in.
-        let auto_clutch =
-            !input.strict_clutch && assists_on(input.brake, input.handbrake, input.speed);
+        // The handbrake near a stop disengages too, so it wins over 1st (module doc).
+        let auto_clutch = assists_on(input.brake, input.handbrake, input.speed);
         let clutch_in = input.clutch > CLUTCH_PEDAL || auto_clutch;
         self.stalled = stalls(selected, clutch_in, input.speed, input.min_speeds);
         let engaged = if selected.is_some() && !clutch_in && !self.stalled {
@@ -233,13 +236,12 @@ impl Gearbox {
             -1
         };
 
-        self.holding = !input.strict_clutch
-            && holds(
-                was_holding,
-                engaged,
-                input.brake > CLUTCH_STOP_BRAKE || input.handbrake,
-                input.speed,
-            );
+        self.holding = holds(
+            was_holding,
+            engaged,
+            input.brake > CLUTCH_STOP_BRAKE || input.handbrake,
+            input.speed,
+        );
         let target = if self.holding { -1 } else { self.last_gear };
 
         let ok = write(base + TARGET_GEAR, &target.to_le_bytes())
@@ -270,7 +272,7 @@ impl Gearbox {
             self.status += "  held";
         }
         if input.strict_clutch {
-            self.status += "  strict";
+            self.status += "  (strict clutch: not implemented yet)";
         }
         if self.stalled {
             let min = input.min_speeds[self.last_gear as usize - 1];
@@ -342,7 +344,10 @@ mod pedal_tests {
         assert_eq!(route_pedals(0.0, 0.8, false, -1.0, false), (0.8, 0.0));
         // R, rolling back: throttle drives backward, brake brakes.
         assert_eq!(route_pedals(0.6, 0.2, true, -2.0, false), (0.2, 0.6));
-        // Held at a standstill: the brake sends nothing.
-        assert_eq!(route_pedals(0.0, 0.9, false, 0.05, true), (0.0, 0.0));
+        // Held and stopped: the brake sends nothing.
+        assert_eq!(route_pedals(0.0, 0.9, false, 0.01, true), (0.0, 0.0));
+        // Held but still rolling: the brake keeps braking (else it rolled away downhill).
+        assert_eq!(route_pedals(0.0, 0.9, false, 0.5, true), (0.0, 0.9));
+        assert_eq!(route_pedals(0.0, 0.9, false, -0.5, true), (0.9, 0.0));
     }
 }
