@@ -607,7 +607,7 @@ pub struct Memscan {
 }
 
 /// The CET mod's folder (where the telemetry CSVs go), from the game exe's folder.
-fn out_dir() -> PathBuf {
+pub fn out_dir() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     exe.parent()
         .unwrap_or(std::path::Path::new("."))

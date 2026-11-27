@@ -21,6 +21,7 @@
 mod ffb;
 mod gearbox;
 mod memscan;
+mod triage;
 mod vehicle_input;
 mod wheel_keys;
 mod wheel_phys;
@@ -120,6 +121,8 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_Steer", steer)),
             GlobalExport(global!(c"Dryverpunk_Pedal", pedal)),
             GlobalExport(global!(c"Dryverpunk_Ffb", ffb_value)),
+            GlobalExport(global!(c"Dryverpunk_SetFfbEnabled", set_ffb_enabled)),
+            GlobalExport(global!(c"Dryverpunk_FfbCategories", ffb_categories)),
             GlobalExport(global!(c"Dryverpunk_RecordPresses", record_presses)),
             GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
             GlobalExport(global!(c"Dryverpunk_SetInputMode", set_input_mode)),
@@ -415,8 +418,8 @@ fn max_wheel_turn() -> Option<f32> {
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
-/// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road. Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 24] = [const { AtomicU32::new(0) }; 24];
+/// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road, surface. Read by the CET mod for the CSV.
+static FFB_VALUES: [AtomicU32; 25] = [const { AtomicU32::new(0) }; 25];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -444,16 +447,31 @@ fn set_ffb_values(out: &ffb::Output) {
         out.wheel_slip,
         out.wheelspin,
         out.road,
+        out.surface,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
     }
 }
 
+/// The FFB categories that are on (`ffb::Category` bits), set by the CET settings window.
+static FFB_ENABLED: AtomicU32 = AtomicU32::new(ffb::Category::ALL_ON);
+
+/// `Dryverpunk_SetFfbEnabled(mask: Int32)`: which FFB categories are on, a bitmask in the order of
+/// `Dryverpunk_FfbCategories`. The CET mod sends it every tick, so a reloaded mod can't leave it stale.
+fn set_ffb_enabled(mask: i32) {
+    FFB_ENABLED.store(mask as u32 & ffb::Category::ALL_ON, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_FfbCategories() -> String`: the category labels, one per line, bit 0 first.
+fn ffb_categories() -> RedString {
+    RedString::from(ffb::Category::labels().as_str())
+}
+
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
-/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road.
+/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface.
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()
@@ -729,6 +747,7 @@ impl Probe {
         wheel_phys::update(vehicle_input::player_vehicle_ptr());
         let chassis = wheel_phys::chassis();
         let conditions = ffb::Conditions {
+            enabled: FFB_ENABLED.load(Ordering::Relaxed),
             wheel: self.wheel.is_some(),
             focused,
             driving: vehicle_input::driving(),
@@ -759,6 +778,7 @@ impl Probe {
                 _ => None,
             },
             chassis,
+            surfaces: [0, 1].map(wheel_phys::surface_name),
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -876,51 +896,13 @@ impl Probe {
             ),
             None => "no wheel".into(),
         };
-        // Only what we watch; the wheel, pedals and car values are in the export telemetry
-        // window, and the raw axes and buttons in the log.
-        let mut text = format!("{device}  {:.0} ticks/s  focused {focused}", self.rate);
+        // Short: the per-effect values are in the CSV, the wheel, pedals and car values in the
+        // export telemetry window, and the raw axes and buttons in the log.
+        let mut text = format!("{device}\n{:.0} ticks/s  focused {focused}", self.rate);
         text += &format!(
-            "\nffb: gate {}  out {force:+.2}  clipped {}  (F10/F11 test push, F8 kill)",
+            "\nffb: gate {}  out {force:+.2}{}  (F10/F11 test push, F8 kill)",
             ffb_out.gate.name(),
-            self.ffb.clipped_ticks
-        );
-        // Device effects: strength sent, or "-" if the wheel didn't create that effect.
-        let device = |kind, value: f32| match &self.wheel {
-            Some(wheel) if wheel.has_condition(kind) => format!("{value:.2}"),
-            _ => "-".into(),
-        };
-        text += &format!(
-            "\neffects: spring {}  damper {}  friction {}  soft lock {:+.2}  impact {:+.2}  thump {:.2}  road {:.2}{}  speed {:.1} m/s",
-            device(Condition::Spring, ffb_out.spring),
-            device(Condition::Damper, ffb_out.damper),
-            device(Condition::Friction, ffb_out.friction),
-            ffb_out.soft_lock,
-            ffb_out.impact,
-            ffb_out.thump,
-            ffb_out.road,
             if ffb_out.in_air { "  IN AIR" } else { "" },
-            vehicle_input::speed()
-        );
-        text += &format!(
-            "\naligning: {:+.2}  grip use {:.2} of {:.2} g  rear slide {:+.2}  wheelspin {:.2} (slip {:.2})  vibration {} at {:.0} Hz  rear slip {}  yaw rate {:+.0} deg/s  chassis {}",
-            ffb_out.aligning,
-            ffb_out.grip_use,
-            ffb_out.grip_limit,
-            ffb_out.oversteer,
-            ffb_out.wheelspin,
-            ffb_out.wheel_slip,
-            match &self.wheel {
-                Some(wheel) if wheel.has_vibration() => format!("{:.2}", ffb_out.vibration),
-                _ => "-".into(),
-            },
-            ffb_out.vibration_hz,
-            if ffb_out.rear_slip.is_nan() { "-".into() } else { format!("{:+.1} deg", ffb_out.rear_slip) },
-            ffb_out.yaw_rate,
-            match (ffb_out.engine, wheel_phys::chassis().and_then(|ch| ch.axles)) {
-                (true, Some((front, rear))) => format!("engine (axles {front:.2}/{rear:.2} m)"),
-                (true, None) => "engine (axles default)".into(),
-                (false, _) => "estimated".into(),
-            }
         );
         let path = match mode {
             InputMode::Off => String::new(),
@@ -933,9 +915,6 @@ impl Probe {
             if self.keys.handbrake() { "ON" } else { "off" }
         );
         text += &format!("\ngearbox {}", self.gearbox.status);
-        if vehicle_input::driving() {
-            text += &format!("\n{}", wheel_phys::status(max_wheel_turn()));
-        }
         if let Some(state) = &input {
             if report {
                 info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), state.gear(), state.dpad(), axes_text(state), buttons_text(state));

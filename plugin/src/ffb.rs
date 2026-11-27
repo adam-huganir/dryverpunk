@@ -44,7 +44,7 @@
 //!
 //! Road texture (docs/tasks/08-ffb/08.5): the front wheels' damper force, from the engine's
 //! wheel data, minus its 0.05 s average is the bumps. Over about 2,000 N a 30 Hz vibration starts
-//! (full at 8,000 N, strength 0.12), faded in with speed; it only plays when no slip cue is
+//! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two plays; it only plays when no slip cue is
 //! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
 //!
 //! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
@@ -159,6 +159,32 @@ const ROAD_HZ: f32 = 30.0;
 /// amplitude doesn't change faster than its period.
 const ROAD_HOLD: f32 = 0.1;
 const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
+/// Per-surface texture floor (task 08.5 surface survey): the damper force follows the
+/// ground's shape more than its material, so each material also gets a steady texture,
+/// 0..1 of the road cue's full scale, fading in over `SURFACE_SPEEDS` (m/s). Names without
+/// `.physmat`. A material not listed gets `SURFACE_UNKNOWN` and is written to the triage
+/// file (triage.rs) to be given a value here.
+const SURFACES: [(&str, f32); 15] = [
+    ("asphalt", 0.0),
+    // Most of a drive, including roads at speed.
+    ("default_material", 0.0),
+    ("concrete", 0.1),
+    ("fabrics", 0.1),
+    ("cardboard", 0.2),
+    ("plastic", 0.2),
+    ("metal", 0.25),
+    ("metal_painted", 0.25),
+    ("metal_techpiercable", 0.25),
+    // Probably driving over other cars.
+    ("metal_car", 0.3),
+    ("grass", 0.35),
+    ("stone", 0.4),
+    ("dirt", 0.45),
+    ("metal_catwalk", 0.5),
+    ("sand", 0.55),
+];
+const SURFACE_UNKNOWN: f32 = 0.2;
+const SURFACE_SPEEDS: (f32, f32) = (2.0, 15.0);
 /// Impacts: world-velocity change in one tick (m/s) that counts as a hit (normal driving
 /// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
 const IMPACT_DV_MIN: f32 = 1.0;
@@ -220,6 +246,32 @@ fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) ->
     parked + (moving - parked) * t
 }
 
+/// The texture floor under the front wheels on the ground (the rougher one), 0..1, from
+/// `SURFACES`; an unlisted material gets `SURFACE_UNKNOWN` and goes to the triage file.
+fn front_surface(surfaces: &[String; 2], chassis: Option<crate::wheel_phys::Chassis>) -> f32 {
+    let Some(ch) = chassis else {
+        return 0.0;
+    };
+    (0..2)
+        .filter(|&w| ch.contact[w] && !surfaces[w].is_empty())
+        .map(|w| {
+            surface_texture(&surfaces[w]).unwrap_or_else(|| {
+                let name = &surfaces[w];
+                crate::triage::report(&format!("surface {name}"), || {
+                    format!("unknown surface material: road texture uses {SURFACE_UNKNOWN}; give it a value in ffb::SURFACES")
+                });
+                SURFACE_UNKNOWN
+            })
+        })
+        .fold(0.0, f32::max)
+}
+
+/// A surface material's texture floor (`SURFACES`), by name with or without `.physmat`.
+fn surface_texture(name: &str) -> Option<f32> {
+    let name = name.strip_suffix(".physmat").unwrap_or(name);
+    SURFACES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
+}
+
 /// Soft-lock force at wheel `position` (±1, right positive) with the wall at ±`lock`:
 /// zero inside, pushing back toward center past it.
 fn soft_lock(position: f32, lock: f32) -> f32 {
@@ -258,8 +310,52 @@ impl Gate {
     }
 }
 
+/// A switchable FFB category, for testing effects one at a time (the CET settings window).
+/// The discriminant is the bit in `Conditions::enabled`; the CET mod gets the labels from
+/// `Category::labels`, so the order here is the order there.
+#[derive(Clone, Copy)]
+pub enum Category {
+    Aligning,
+    SoftLock,
+    Impact,
+    Spring,
+    Damper,
+    Friction,
+    FrontBuzz,
+    RearRumble,
+    Wheelspin,
+    Thump,
+    Road,
+}
+
+impl Category {
+    const LABELS: [&'static str; 11] = [
+        "Aligning torque (cornering weight)",
+        "Soft lock wall",
+        "Impact jolt",
+        "Centering spring",
+        "Damper",
+        "Friction",
+        "Front grip buzz",
+        "Rear slide rumble",
+        "Wheelspin buzz",
+        "Impact thump",
+        "Road texture",
+    ];
+
+    /// Every category on.
+    pub const ALL_ON: u32 = (1 << Self::LABELS.len()) - 1;
+
+    /// The labels, one per line, in bit order.
+    pub fn labels() -> String {
+        Self::LABELS.join("\n")
+    }
+}
+
 /// What the gate needs to know this tick.
 pub struct Conditions {
+    /// The categories that are on, a bitmask of `Category`.
+    pub enabled: u32,
     pub wheel: bool,
     pub focused: bool,
     pub driving: bool,
@@ -284,6 +380,8 @@ pub struct Conditions {
     /// The engine's chassis state (wheel_phys.rs): yaw rate, steering angles, wheel contact
     /// and axle distances. When `None`, the FFB falls back to estimates from `motion`.
     pub chassis: Option<crate::wheel_phys::Chassis>,
+    /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
+    pub surfaces: [String; 2],
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -310,6 +408,8 @@ pub struct Output {
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
+    /// The surface texture floor part of `road` (before the bumps are added in).
+    pub surface: f32,
     /// Impact jolt part of `force` (after the fade), and the thump strength.
     pub impact: f32,
     pub thump: f32,
@@ -320,8 +420,6 @@ pub struct Output {
     pub wheelspin: f32,
     /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).
     pub yaw_rate: f32,
-    /// The chassis values came from the engine this tick (else estimates).
-    pub engine: bool,
     pub force: f32,
     pub gate: Gate,
     pub fade: f32,
@@ -488,6 +586,8 @@ impl Ffb {
 
     /// Gate and shape `requested` (full scale ±1, right positive) into the force to send.
     pub fn update(&mut self, requested: f32, c: &Conditions) -> Output {
+        let on = |category: Category| c.enabled >> category as u32 & 1 == 1;
+        let level = |category: Category| if on(category) { 1.0 } else { 0.0 };
         let now = Instant::now();
         let dt = now.duration_since(self.last_tick).as_secs_f32();
         self.last_tick = now;
@@ -528,7 +628,10 @@ impl Ffb {
             .and_then(|ch| ch.axles)
             .unwrap_or((FRONT_AXLE, REAR_AXLE));
         self.update_impacts(c.motion, in_air, dt);
-        let road = self.update_road(c.chassis, dt) * by_speed(c.speed, (0.0, 1.0), ROAD_SPEEDS);
+        let surface =
+            front_surface(&c.surfaces, c.chassis) * by_speed(c.speed, (0.0, 1.0), SURFACE_SPEEDS);
+        let road = (self.update_road(c.chassis, dt) * by_speed(c.speed, (0.0, 1.0), ROAD_SPEEDS))
+            .max(surface);
         // Front slip angle: where the front tires point minus where the front axle goes.
         let slip_angle = match (c.motion, c.road_wheel) {
             (Some(m), Some(delta)) if m.v_x > 0.5 => {
@@ -550,14 +653,18 @@ impl Ffb {
             } else {
                 ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in
             };
+            if !on(Category::Aligning) {
+                aligning = 0.0;
+            }
             oversteer = rear_slide(rear) * fade_in;
             rear_slip = rear.to_degrees();
         }
         let requested = requested + aligning;
         // Slip vibration: whichever is stronger, the front buzz or the rear rumble.
-        let front =
-            FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0);
-        let rear = REAR_VIB * oversteer.abs();
+        let front = FRONT_VIB
+            * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0)
+            * level(Category::FrontBuzz);
+        let rear = REAR_VIB * oversteer.abs() * level(Category::RearRumble);
         let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
         let wheelspin = if c.throttle > SPIN_THROTTLE && !in_air {
             ((wheel_slip - SPIN_START) / (SPIN_FULL - SPIN_START)).clamp(0.0, 1.0)
@@ -566,14 +673,15 @@ impl Ffb {
         };
         // One vibration at a time: the strongest of the slip cues, the impact thump and the
         // road texture (which only plays when no slip cue is active).
+        let spin_cue = SPIN_VIB * wheelspin * level(Category::Wheelspin);
         let (vibration, vibration_hz) = [
             (front, FRONT_VIB_HZ),
             (rear, REAR_VIB_HZ),
-            (SPIN_VIB * wheelspin, SPIN_HZ),
-            (self.thump, THUMP_HZ),
+            (spin_cue, SPIN_HZ),
+            (self.thump * level(Category::Thump), THUMP_HZ),
             // Only when no slip cue is active, so it can't hide their onsets.
             (
-                if front > 0.0 || rear > 0.0 || wheelspin > 0.0 {
+                if !on(Category::Road) || front > 0.0 || rear > 0.0 || spin_cue > 0.0 {
                     0.0
                 } else {
                     ROAD_VIB * road
@@ -606,13 +714,13 @@ impl Ffb {
                 vibration: 0.0,
                 vibration_hz,
                 road,
+                surface,
                 impact: 0.0,
                 thump: self.thump,
                 in_air,
                 wheel_slip,
                 wheelspin,
                 yaw_rate,
-                engine: c.chassis.is_some(),
                 force: 0.0,
                 gate,
                 fade: 0.0,
@@ -644,11 +752,17 @@ impl Ffb {
         self.shaped += (target - self.shaped).clamp(-step, step);
 
         let lock = match (c.position, c.lock) {
-            (Some(position), Some(lock)) => soft_lock(position, lock) * fade,
+            (Some(position), Some(lock)) if on(Category::SoftLock) => {
+                soft_lock(position, lock) * fade
+            }
             _ => 0.0,
         };
         // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
-        let impact = self.jolt * fade;
+        let impact = if on(Category::Impact) {
+            self.jolt * fade
+        } else {
+            0.0
+        };
         let force = (self.shaped * GAIN * fade + lock + impact).clamp(-1.0, 1.0);
         let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS)
             - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
@@ -663,23 +777,26 @@ impl Ffb {
             vibration: vibration * fade,
             vibration_hz,
             road,
+            surface,
             impact,
             thump: self.thump,
             in_air,
             wheel_slip,
             wheelspin,
             yaw_rate,
-            engine: c.chassis.is_some(),
             force,
             gate,
             fade,
             clipped,
             soft_lock: lock,
-            spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade,
+            spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade * level(Category::Spring),
             damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS)
                 + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS))
-                * fade,
-            friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS) * fade,
+                * fade
+                * level(Category::Damper),
+            friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS)
+                * fade
+                * level(Category::Friction),
         }
     }
 }
@@ -697,6 +814,36 @@ mod tests {
             damper_force: [front[0], front[1], 0.0, 0.0],
             axles: None,
         }
+    }
+
+    #[test]
+    fn every_category_has_a_label_and_a_bit() {
+        assert_eq!(
+            Category::labels().lines().count(),
+            Category::ALL_ON.count_ones() as usize
+        );
+        assert_eq!(Category::Road as u32 + 1, Category::ALL_ON.count_ones());
+    }
+
+    #[test]
+    fn surface_texture_by_name() {
+        assert_eq!(surface_texture("asphalt.physmat"), Some(0.0));
+        assert_eq!(surface_texture("dirt"), Some(0.45));
+        assert_eq!(surface_texture("gravel.physmat"), None);
+        let surfaces = ["dirt.physmat".to_string(), "sand.physmat".to_string()];
+        assert_eq!(
+            front_surface(&surfaces, Some(chassis([0.0; 2], true))),
+            0.55
+        );
+        assert_eq!(
+            front_surface(&surfaces, Some(chassis([0.0; 2], false))),
+            0.0
+        );
+        let unknown = ["gravel.physmat".to_string(), String::new()];
+        assert_eq!(
+            front_surface(&unknown, Some(chassis([0.0; 2], true))),
+            SURFACE_UNKNOWN
+        );
     }
 
     #[test]

@@ -108,7 +108,8 @@ pub struct Chassis {
     pub yaw_rate: f32,
     /// Front wheels' steering angles, degrees, left positive.
     pub steer_deg: [f32; 2],
-    /// Each wheel touching the ground.
+    /// Each wheel touching the ground (contact above 0; the engine's value is a fraction, 0..1,
+    /// below 1 on rough ground).
     pub contact: [bool; 4],
     /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
     /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
@@ -248,7 +249,7 @@ pub fn update(vehicle: usize) -> f32 {
             let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
             if yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
-                && contact.iter().all(|c| *c == 0.0 || *c == 1.0)
+                && contact.iter().all(|c| (0.0..=1.0).contains(c))
             {
                 let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
                 let mut axles_settled = AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner());
@@ -276,7 +277,7 @@ pub fn update(vehicle: usize) -> f32 {
                 chassis = Some(Chassis {
                     yaw_rate,
                     steer_deg,
-                    contact: contact.map(|c| c == 1.0),
+                    contact: contact.map(|c| c > 0.0),
                     damper_force,
                     axles: *axles,
                 });
@@ -336,39 +337,4 @@ pub fn surface_name(w: usize) -> String {
         .get(w)
         .map(|(name, _)| name.clone())
         .unwrap_or_default()
-}
-
-/// Overlay line: the `maxWheelTurnDeg` check against TweakDB and the rigid body check.
-pub fn status(tweakdb_max_turn: Option<f32>) -> String {
-    let mem = value(0);
-    let check = match tweakdb_max_turn {
-        _ if mem.is_nan() => "unreadable",
-        None => "no TweakDB value yet",
-        Some(t) if (t - mem).abs() < 0.01 => "MATCH",
-        Some(_) => "MISMATCH",
-    };
-    format!(
-        "phys: maxWheelTurnDeg {mem:.2} vs TweakDB {} {check}  |  body back-pointer {}  mass {:.0} kg  |v| {:.1}  |  front wheels {:+.1} {:+.1} deg  springs {:.3} {:.3}  |  surfaces {}",
-        tweakdb_max_turn.map_or("-".into(), |t| format!("{t:.2}")),
-        if value(1).is_nan() {
-            "-"
-        } else if value(1) > 0.5 {
-            "ok"
-        } else {
-            "WRONG"
-        },
-        value(2),
-        value(4),
-        value(WHEEL_START),
-        value(WHEEL_START + WHEEL_FIELDS.len()),
-        value(WHEEL_START + 8),
-        value(WHEEL_START + WHEEL_FIELDS.len() + 8),
-        {
-            let s = SURFACES.lock().unwrap_or_else(|e| e.into_inner());
-            s.iter()
-                .map(|(name, _)| if name.is_empty() { "-".to_string() } else { name.clone() })
-                .collect::<Vec<_>>()
-                .join(", ")
-        },
-    )
 }
