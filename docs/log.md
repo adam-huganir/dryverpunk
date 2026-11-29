@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- **Update** PR #9 review fixes ([Memory layout](memory-layout.md#motorcycles)): the two-wheel layout is used only when it agrees with the bike class check (a car reading zero rear wheels on mount no longer counts as a bike); contact over 1 (up to 1.5) is accepted on two wheels only; the measured axles reset whenever the player's vehicle pointer changes, not only on a tick with no vehicle; the m·g note covers the Arch's 1.04; [Credits](references/credits.md) names `BikeObject`.
 - **Update** Motorcycle review fixes ([Memory layout](memory-layout.md#motorcycles)): a two-wheel chassis accepts a wheelbase from 1.0 m (cars still 1.5 m), so a short bike no longer falls back to the car's 1.4 m rear axle and over-triggers the rear slide rumble. New test: a bike's rear wheel doesn't feed road texture or the surface floor.
 - **Update** FFB on motorcycles ([task 8](tasks/08-ffb.md#result)): the plugin checks whether the player's vehicle is a `vehicleBikeBaseObject` (`vehicle_input::bike`; the CET status line shows "(bike)") and turns aligning torque and the front grip buzz off on bikes, whatever the settings (`ffb::Category::BIKE_OFF`). The rear slide rumble and the other effects stay on. Not yet checked in game.
 - **Update** Version bumped to `0.1.0-alpha.1`.

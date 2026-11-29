@@ -941,7 +941,7 @@ impl Probe {
         let mode = InputMode::from_i32(settings.input_mode);
         // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
         // state the FFB uses this tick.
-        wheel_phys::update(vehicle_input::player_vehicle_ptr());
+        wheel_phys::update(vehicle_input::player_vehicle_ptr(), vehicle_input::bike());
         let chassis = wheel_phys::chassis();
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let refs = fresh_refs();
