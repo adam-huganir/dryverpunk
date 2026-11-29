@@ -946,7 +946,11 @@ impl Probe {
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let refs = fresh_refs();
         let conditions = ffb::Conditions {
-            enabled: FFB_ENABLED.load(Ordering::Relaxed),
+            // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
+            enabled: ffb::Category::for_vehicle(
+                FFB_ENABLED.load(Ordering::Relaxed),
+                vehicle_input::bike(),
+            ),
             gain: settings.ffb_gain,
             rotation_deg: map.rotation_deg,
             wheel: self.wheel.is_some(),

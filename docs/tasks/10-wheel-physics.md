@@ -105,9 +105,9 @@ Now used by `ffb.rs` through `wheel_phys::Chassis`, falling back to the old esti
 | Was | Now |
 | --- | --- |
 | Yaw rate from the heading change, smoothed over 50 ms | Engine yaw rate, unsmoothed |
-| Road-wheel angle = wheel input × TweakDB lock | Mean of the two front wheels' steering angles (front slip angle, CSV) |
-| `IsInAir` | No wheel in contact; aligning torque off when both fronts are off the ground |
-| Axles 1.4 m each side of the center of mass | From the wheel positions and the center of mass (kept from the last tick all four were readable) |
+| Road-wheel angle = wheel input × TweakDB lock | Mean of the two front wheels' steering angles (front slip angle, CSV); a motorcycle's front wheel |
+| `IsInAir` | No wheel in contact; aligning torque off when both fronts are off the ground (a motorcycle's front wheel) |
+| Axles 1.4 m each side of the center of mass | From the wheel positions and the center of mass (kept from the last tick all four were readable); on a motorcycle from its two wheels |
 
 The overlay's aligning line showed `chassis engine (axles front/rear m)` or `estimated` (removed 2026-11-26; a blank `phys yaw rate left+` in the CSV means the estimates were used). The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.
 

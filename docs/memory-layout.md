@@ -154,6 +154,23 @@ Named from the Delamain's search values (which come in TweakDB flat order) again
 
 Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*, void* chassis, PhysicsData*, float, float dt)`. Not used.
 
+# Motorcycles
+
+Checked 2026-11-27 on the Arch (`Vehicle.cs_savable_arch`, 380 kg), direct mode, gearbox off: `telemetry-20261127-164155.csv` (79 s, up to 34 m/s, gears 1–6, jumps, collisions) and memory scan `memscan-1795815758` (35 s, 1st to 6th and a stop). Most of the car layout holds:
+
+| Path | On a bike | Status |
+| --- | --- | --- |
+| `+0x264`…`+0x278` | Same driving inputs (accelerate 0..1, decelerate 0..0.43, TurnX −0.78..0.49) | **Confirmed** (scan) |
+| `[+0xBC8]+0x1C4`, `+0x1C8`, `+0x1CC` | Same transmission: target, engaged and previous gear follow the blackboard gear (−1, 1–6); target and engaged −1 at a standstill, as on a car | **Confirmed** (scan) |
+| `[+0x2D0]+0xC50` | `maxWheelTurnDeg` reads 64 | Fits |
+| `[+0x2D0]+0xF4` | Commanded steering angle (equals w0's) | **Confirmed** (CSV) |
+| `[+0x2D0]+0xF8`, `+0xE38`…`+0xE44` | Not the car's fields: 0, constant 0.08, ±12, 0, 0 | Car only |
+| Wheel blocks | **w0 front** (steers, ±37°, corr −0.96 with the wheel), **w1 rear** (steer 0); w2 and w3 read all zeros, positions included, which is how `wheel_phys.rs` tells a bike (`Chassis::two_wheels`). Wheelbase from the positions 1.70 m. Load sums to at most 1.04 m·g | **Confirmed** (CSV, scan) |
+| Wheel `+0x100` contact | Up to **1.13** on a bike (cars never passed 1), on 7% of ticks; the chassis check (`plausible`) allows up to 1.5 since 2026-11-27 (it dropped those ticks at 0..1) | **Confirmed** (CSV) |
+| `[+0x2D8]` rigid body | Back-pointer, mass (380), velocity and yaw rate as on a car | **Confirmed** (CSV) |
+
+The blackboard has `BikeTilt` (degrees, −72 to 87 in this ride). No crash in this ride; the one bike crash (2026-11-27 16:35) was an access violation in the game's render code with no Dryverpunk code on the stack, gearbox off.
+
 # Sources
 
 - **Our scan:** [Memory scan](memory-scan.md) recordings and pokes.

@@ -66,3 +66,5 @@ In progress (2026-11-25). Built in `plugin/src/ffb.rs` and `src/wheel.rs`; per e
 | 08.10 Safety gate | Pass |
 
 Strengths and frequencies are first values, to tune with the Phase 1 config.
+
+**Motorcycles** (2026-11-28): the model is built for cars. On a bike (`vehicleBikeBaseObject`, checked when the plugin looks up the player's vehicle each tick) aligning torque and the front grip buzz are off whatever the settings (`ffb::Category::BIKE_OFF`): on the Arch the aligning torque sat at its cap on 13% of ticks and the buzz fired on 267 moving ticks (`telemetry-20261127-164155.csv`). Everything else plays as on a car, on the bike's one front wheel ([Memory layout](../memory-layout.md#motorcycles)). A bike model of its own (heavier steering with speed, lean from `BikeTilt`) is a later option. Not yet checked in game.
