@@ -175,8 +175,10 @@ const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
 /// 0..1 of the road cue's full scale, fading in over `SURFACE_SPEEDS` (m/s). Names without
 /// `.physmat`. A material not listed gets `SURFACE_UNKNOWN` and is written to the triage
 /// file (triage.rs) to be given a value here.
-const SURFACES: [(&str, f32); 15] = [
+const SURFACES: [(&str, f32); 17] = [
     ("asphalt", 0.0),
+    // Running people over: the impact cues cover it.
+    ("character_flesh", 0.0),
     // Most of a drive, including roads at speed.
     ("default_material", 0.0),
     ("concrete", 0.1),
@@ -188,6 +190,7 @@ const SURFACES: [(&str, f32); 15] = [
     ("metal_techpiercable", 0.25),
     // Probably driving over other cars.
     ("metal_car", 0.3),
+    ("vehicle_chassis", 0.3),
     ("grass", 0.35),
     ("stone", 0.4),
     ("dirt", 0.45),
@@ -290,13 +293,15 @@ fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) ->
     parked + (moving - parked) * t
 }
 
-/// The texture floor under the front wheels on the ground (the rougher one), 0..1, from
+/// The texture floor under the front wheels on the ground (the rougher one; a motorcycle's one front wheel), 0..1, from
 /// `SURFACES`; an unlisted material gets `SURFACE_UNKNOWN` and goes to the triage file.
 fn front_surface(surfaces: &[String; 2], chassis: Option<crate::wheel_phys::Chassis>) -> f32 {
     let Some(ch) = chassis else {
         return 0.0;
     };
-    (0..2)
+    ch.front_wheels()
+        .iter()
+        .copied()
         .filter(|&w| ch.contact[w] && !surfaces[w].is_empty())
         .map(|w| {
             surface_texture(&surfaces[w]).unwrap_or_else(|| {
@@ -398,6 +403,23 @@ impl Category {
 
     /// Every category on.
     pub const ALL_ON: u32 = (1 << Self::LABELS.len()) - 1;
+
+    /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
+    /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
+    /// corners) doesn't fit a bike. On the Arch they were at their cap on 13% of ticks and fired
+    /// on 267 moving ticks (`telemetry-20261127-164155.csv`).
+    pub const BIKE_OFF: [Category; 2] = [Category::Aligning, Category::FrontBuzz];
+
+    /// `enabled` with the [`Self::BIKE_OFF`] categories cleared when on a motorcycle.
+    pub fn for_vehicle(enabled: u32, bike: bool) -> u32 {
+        if bike {
+            Self::BIKE_OFF
+                .iter()
+                .fold(enabled, |mask, &c| mask & !(1 << c as u32))
+        } else {
+            enabled
+        }
+    }
 
     /// The labels, one per line, in bit order.
     pub fn labels() -> String {
@@ -669,6 +691,11 @@ impl Ffb {
         let alpha = dt / (ROAD_TAU + dt);
         let mut bump = 0.0_f32;
         for w in 0..2 {
+            // A motorcycle's wheel 1 is the rear one.
+            if !ch.front_wheels().contains(&w) {
+                self.road_average[w] = None;
+                continue;
+            }
             // Per wheel, so one wheel's bad reading or lift doesn't clear the other.
             let force = ch.damper_force[w];
             if !ch.contact[w] || !force.is_finite() {
@@ -721,7 +748,7 @@ impl Ffb {
             None => c.motion.is_some_and(|m| m.in_air),
         };
         let front_off = match c.chassis {
-            Some(ch) => !ch.contact[0] && !ch.contact[1],
+            Some(ch) => ch.front_off(),
             None => in_air,
         };
         let (front_axle, rear_axle) = c
@@ -964,6 +991,7 @@ mod tests {
             contact: [contact; 4],
             damper_force: [front[0], front[1], 0.0, 0.0],
             axles: None,
+            two_wheels: false,
         }
     }
 
@@ -974,6 +1002,44 @@ mod tests {
             Category::ALL_ON.count_ones() as usize
         );
         assert_eq!(Category::Limiter as u32 + 1, Category::ALL_ON.count_ones());
+    }
+
+    #[test]
+    fn motorcycle_road_and_surface_ignore_rear_wheel() {
+        let bike = |damper: [f32; 2]| Chassis {
+            two_wheels: true,
+            ..chassis(damper, true)
+        };
+        let surfaces = ["asphalt.physmat".to_string(), "sand.physmat".to_string()];
+        assert_eq!(front_surface(&surfaces, Some(bike([0.0; 2]))), 0.0);
+
+        let mut ffb = Ffb::new();
+        ffb.update_road(Some(bike([10_000.0, 10_000.0])), 0.016);
+        // A big jump on wheel 1 (the rear on a bike) isn't a front bump...
+        assert_eq!(
+            ffb.update_road(Some(bike([10_000.0, 30_000.0])), 0.016),
+            0.0
+        );
+        // ...but the same jump on wheel 0 is.
+        assert!(ffb.update_road(Some(bike([30_000.0, 30_000.0])), 0.016) > 0.0);
+    }
+
+    #[test]
+    fn bike_turns_off_aligning_and_front_buzz_only() {
+        let bit = |c: Category| 1u32 << c as u32;
+        let all = Category::ALL_ON;
+        assert_eq!(Category::for_vehicle(all, false), all);
+        let bike = Category::for_vehicle(all, true);
+        assert_eq!(
+            bike,
+            all & !bit(Category::Aligning) & !bit(Category::FrontBuzz)
+        );
+        // A category the settings turned off stays off.
+        let no_road = all & !bit(Category::Road);
+        assert_eq!(
+            Category::for_vehicle(no_road, true) & bit(Category::Road),
+            0
+        );
     }
 
     #[test]

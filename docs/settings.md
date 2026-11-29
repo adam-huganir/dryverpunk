@@ -21,7 +21,7 @@ The **Dryverpunk settings** CET window (`cet/dryverpunk/settings.lua`) is where 
 The window also holds two things that aren't plugin settings:
 
 - The **manual gearbox** switch ([task 9](tasks/09-manual-gearbox.md)) sets a game option from Lua, so it stays in `gearbox.lua`. It's saved as `gearbox.manual`. When saved on, it's turned back on at start and retried each tick for about 10 s if the game option can't be set yet; the saved choice only changes when you use the switch. Turning it off sets `Vehicle/BlockChangeGear` back to false.
-- The **FFB category** on/off switches (`ffb::Category`), for testing effects one at a time. They're saved by label (`label=0|1`), and the bitmask goes to the plugin every tick (`Dryverpunk_SetFfbEnabled`).
+- The **FFB category** on/off switches (`ffb::Category`), for testing effects one at a time. They're saved by label (`label=0|1`), and the bitmask goes to the plugin every tick (`Dryverpunk_SetFfbEnabled`). On a motorcycle the plugin also turns off aligning torque and the front grip buzz, whatever the switches say ([task 8](tasks/08-ffb.md#result)).
 
 The top of the window shows the detected wheel and the mapping in use (`Dryverpunk_Wheel()`): the profile, the rotation, the axes, the pedal direction, the force sign and the buttons ([Wheels](hardware/wheels.md)).
 

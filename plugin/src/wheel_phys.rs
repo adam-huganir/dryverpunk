@@ -23,7 +23,7 @@
 //! instead of crashing; the values are then NaN. The physics runs on its own threads, so a
 //! value can be a step old or torn.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use red4ext_rs::types::CName;
@@ -96,17 +96,23 @@ const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
 const LOAD_FIELD: usize = 2;
 
-/// Whether a chassis read looks like a car's 4-wheel data (2.5 layout): each contact 0..1
-/// (a fraction on rough ground, so it can't check the layout alone), each load finite and
-/// not negative, the loads summing to at most `1.1` m·g (they never exceeded 1.00 in 14
-/// recordings), and with any wheel touching at least `0.05` m·g (lowest seen about 0.2).
-/// Rejects other layouts (a motorcycle's wheels 2 and 3, a stale pointer) whose small
-/// floats would otherwise read as wheels on the ground.
-fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32) -> bool {
+/// Highest wheel contact a plausible motorcycle read may have: the Arch read up to 1.13 on 7%
+/// of ticks (`telemetry-20261127-164155.csv`). Cars stay within 0..1.
+const BIKE_CONTACT_MAX: f32 = 1.5;
+
+/// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
+/// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
+/// can't check the layout alone), each load finite and not negative, the loads summing to at
+/// most `1.1` m·g (cars never exceeded 1.00 in 14 recordings, the Arch motorcycle 1.04), and
+/// with any wheel touching at least `0.05` m·g (lowest seen about 0.2). Rejects other layouts
+/// (a stale pointer) whose small floats would otherwise read as wheels on the ground. A
+/// motorcycle passes: its wheels 2 and 3 read all zeros.
+fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> bool {
     let weight = mass * 9.81;
     let total: f32 = load.iter().sum();
+    let contact_max = if two_wheels { BIKE_CONTACT_MAX } else { 1.0 };
     mass > 0.0
-        && contact.iter().all(|c| (0.0..=1.0).contains(c))
+        && contact.iter().all(|c| (0.0..=contact_max).contains(c))
         && load.iter().all(|l| l.is_finite() && *l >= 0.0)
         && total <= 1.1 * weight
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
@@ -119,7 +125,8 @@ fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32) -> bool {
 const SURFACE: usize = 0xA0;
 
 /// The car state the FFB uses, read straight from the engine (task 10). Wheels: 0 front
-/// left, 1 front right, 2 rear right, 3 rear left.
+/// left, 1 front right, 2 rear right, 3 rear left; on a motorcycle 0 front and 1 rear, with
+/// 2 and 3 all zeros (docs/memory-layout.md#motorcycles).
 #[derive(Clone, Copy, Debug)]
 pub struct Chassis {
     /// Yaw rate, rad/s, counter-clockwise from above (left turn positive).
@@ -135,6 +142,8 @@ pub struct Chassis {
     /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
     /// been readable).
     pub axles: Option<(f32, f32)>,
+    /// Two wheels (a motorcycle): wheels 2 and 3 sit at exactly (0, 0, 0).
+    pub two_wheels: bool,
 }
 
 impl Chassis {
@@ -143,9 +152,29 @@ impl Chassis {
         self.contact.iter().all(|c| !c)
     }
 
+    /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
+    pub fn front_wheels(&self) -> &'static [usize] {
+        if self.two_wheels {
+            &[0]
+        } else {
+            &[0, 1]
+        }
+    }
+
+    /// No front wheel on the ground.
+    pub fn front_off(&self) -> bool {
+        self.front_wheels().iter().all(|&w| !self.contact[w])
+    }
+
     /// Mean front road-wheel angle, rad, right positive (the FFB's convention).
     pub fn road_wheel(&self) -> f32 {
-        -(self.steer_deg[0] + self.steer_deg[1]).to_radians() / 2.0
+        let front = self.front_wheels();
+        -front
+            .iter()
+            .map(|&w| self.steer_deg[w])
+            .sum::<f32>()
+            .to_radians()
+            / front.len() as f32
     }
 }
 
@@ -158,6 +187,8 @@ static CHASSIS: Mutex<Option<Chassis>> = Mutex::new(None);
 static AXLES: Mutex<Option<(f32, f32)>> = Mutex::new(None);
 /// Whether `AXLES` has been measured near standstill for this car.
 static AXLES_SETTLED: Mutex<bool> = Mutex::new(false);
+/// The vehicle `AXLES` was measured on; another one (or none) clears them.
+static AXLES_VEHICLE: AtomicUsize = AtomicUsize::new(0);
 /// Speed (m/s) under which the axle distances are measured.
 const AXLE_SPEED: f32 = 0.5;
 
@@ -170,18 +201,23 @@ fn vec3_at(addr: usize) -> [f32; 3] {
     [0, 4, 8].map(|o| f32_at(addr + o))
 }
 
-/// Center of mass to the front and rear axle, from the four wheel positions and the body's
-/// position, if they make sense.
-fn axle_distances(physics: usize, com: [f32; 3]) -> Option<(f32, f32)> {
-    let p: Vec<[f32; 3]> = (0..4)
-        .map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE))
-        .collect();
+/// Center of mass to the front and rear axle, from the wheel positions (four, or a
+/// motorcycle's two: the Arch's wheelbase reads 1.70 m) and the body's position, if they make
+/// sense.
+fn axle_distances(p: &[[f32; 3]; 4], two_wheels: bool, com: [f32; 3]) -> Option<(f32, f32)> {
     let mid = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
-    let (front, rear) = (mid(p[0], p[1]), mid(p[2], p[3]));
+    // Motorcycles get a lower floor: the Arch is 1.70 m, sport bikes are shorter.
+    let (front, rear, min_length) = if two_wheels {
+        (p[0], p[1], 1.0)
+    } else {
+        (mid(p[0], p[1]), mid(p[2], p[3]), 1.5)
+    };
     let axis = [0, 1, 2].map(|i| front[i] - rear[i]);
     let length = axis.iter().map(|x| x * x).sum::<f32>().sqrt();
     let to_com: f32 = (0..3).map(|i| (com[i] - rear[i]) * axis[i]).sum::<f32>() / length;
-    let ok = length.is_finite() && (1.5..6.0).contains(&length) && (0.0..length).contains(&to_com);
+    let ok = length.is_finite()
+        && (min_length..6.0).contains(&length)
+        && (0.0..length).contains(&to_com);
     ok.then_some((length - to_com, to_com))
 }
 
@@ -237,9 +273,14 @@ pub fn value(index: usize) -> f32 {
         .map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
 
-/// Read everything for `vehicle` (0 = not driving: all NaN). Returns `maxWheelTurnDeg` for the
-/// overlay.
-pub fn update(vehicle: usize) -> f32 {
+/// Read everything for `vehicle` (0 = not driving: all NaN); `bike` is the class check
+/// (`vehicle_input::bike`). Returns `maxWheelTurnDeg` for the overlay.
+pub fn update(vehicle: usize, bike: bool) -> f32 {
+    if AXLES_VEHICLE.swap(vehicle, Ordering::Relaxed) != vehicle {
+        // Another vehicle may have different axles.
+        *AXLES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    }
     let mut v = [f32::NAN; COUNT];
     let mut chassis = None;
     let mut surfaces: [(String, u64); 4] = Default::default();
@@ -267,9 +308,15 @@ pub fn update(vehicle: usize) -> f32 {
             let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
             let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
             let mass = f32_at(data + DATA_TOTAL_MASS);
-            if yaw_rate.is_finite()
+            let positions = [0, 1, 2, 3].map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE));
+            // A failed read is NaN, never zero, so it can't pass for a motorcycle. The class
+            // and the layout must agree: a car whose rear wheels read zero (physics not set up
+            // yet on mount) would otherwise be measured as a bike.
+            let two_wheels = positions[2..].iter().all(|p| *p == [0.0; 3]);
+            if two_wheels == bike
+                && yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
-                && plausible(contact, load, mass)
+                && plausible(contact, load, mass, two_wheels)
             {
                 let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
                 let mut axles_settled = AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner());
@@ -278,7 +325,9 @@ pub fn update(vehicle: usize) -> f32 {
                     .map(|x| x * x)
                     .sum::<f32>()
                     .sqrt();
-                if let Some(found) = axle_distances(physics, vec3_at(data + DATA_POSITION)) {
+                if let Some(found) =
+                    axle_distances(&positions, two_wheels, vec3_at(data + DATA_POSITION))
+                {
                     // Moving: only a first guess until the car has stopped once. Near
                     // standstill: take it, then average further readings in.
                     *axles = match (*axles, speed < AXLE_SPEED, *axles_settled) {
@@ -300,6 +349,7 @@ pub fn update(vehicle: usize) -> f32 {
                     contact: contact.map(|c| c > 0.0),
                     damper_force,
                     axles: *axles,
+                    two_wheels,
                 });
             }
         }
@@ -321,11 +371,6 @@ pub fn update(vehicle: usize) -> f32 {
     }
     *SURFACES.lock().unwrap_or_else(|e| e.into_inner()) = surfaces;
     *CHASSIS.lock().unwrap_or_else(|e| e.into_inner()) = chassis;
-    if vehicle == 0 {
-        // A new car may have different axles.
-        *AXLES.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        *AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner()) = false;
-    }
     v[0]
 }
 
@@ -361,7 +406,58 @@ pub fn surface_name(w: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{plausible, LOAD_FIELD, WHEEL_FIELDS};
+    use super::{axle_distances, plausible, Chassis, LOAD_FIELD, WHEEL_FIELDS};
+
+    fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
+        Chassis {
+            yaw_rate: 0.0,
+            steer_deg,
+            contact,
+            damper_force: [0.0; 4],
+            axles: None,
+            two_wheels,
+        }
+    }
+
+    #[test]
+    fn motorcycle_front_is_wheel_zero() {
+        // A car averages both front wheels; a motorcycle's wheel 1 is the rear (steer 0).
+        let car = chassis([20.0, 10.0], [true; 4], false);
+        assert!((car.road_wheel() + 15f32.to_radians()).abs() < 1e-6);
+        let bike = chassis([20.0, 0.0], [true, true, false, false], true);
+        assert!((bike.road_wheel() + 20f32.to_radians()).abs() < 1e-6);
+        // A wheelie: the front is off with the rear down.
+        assert!(chassis([0.0; 2], [false, true, false, false], true).front_off());
+        assert!(!chassis([0.0; 2], [false, true, true, true], false).front_off());
+        assert!(chassis([0.0; 2], [false, false, true, true], false).front_off());
+    }
+
+    #[test]
+    fn axles_from_two_or_four_wheels() {
+        // Along x: car axles at 3.0 and 0.0 with the center of mass at 1.2.
+        let car = [
+            [3.0, 0.9, 0.0],
+            [3.0, -0.9, 0.0],
+            [0.0, -0.9, 0.0],
+            [0.0, 0.9, 0.0],
+        ];
+        let (f, r) = axle_distances(&car, false, [1.2, 0.0, 0.0]).unwrap();
+        assert!((f - 1.8).abs() < 1e-5 && (r - 1.2).abs() < 1e-5);
+        // Motorcycle: front wheel at 1.7, rear at 0, wheels 2 and 3 zero.
+        let bike = [[1.7, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0; 3], [0.0; 3]];
+        let (f, r) = axle_distances(&bike, true, [0.8, 0.0, 0.0]).unwrap();
+        assert!((f - 0.9).abs() < 1e-5 && (r - 0.8).abs() < 1e-5);
+        // A 1.3 m sport bike passes; the same length on a car doesn't.
+        let short = [[1.3, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0; 3], [0.0; 3]];
+        assert!(axle_distances(&short, true, [0.6, 0.0, 0.0]).is_some());
+        let short_car = [
+            [1.3, 0.9, 0.0],
+            [1.3, -0.9, 0.0],
+            [0.0, -0.9, 0.0],
+            [0.0, 0.9, 0.0],
+        ];
+        assert!(axle_distances(&short_car, false, [0.6, 0.0, 0.0]).is_none());
+    }
 
     #[test]
     fn load_field_index() {
@@ -372,23 +468,29 @@ mod tests {
     fn chassis_plausibility() {
         // 1,930 kg: m·g about 18,900 N.
         let parked = [4_700.0; 4];
-        assert!(plausible([1.0; 4], parked, 1930.0));
+        assert!(plausible([1.0; 4], parked, 1930.0, false));
         // Rough ground: fractional contact, real loads.
-        assert!(plausible([0.88, 0.94, 0.88, 0.79], parked, 1930.0));
+        assert!(plausible([0.88, 0.94, 0.88, 0.79], parked, 1930.0, false));
         // In the air: no contact, no load.
-        assert!(plausible([0.0; 4], [0.0; 4], 1930.0));
+        assert!(plausible([0.0; 4], [0.0; 4], 1930.0, false));
         // Another layout: tiny floats as contact and load.
-        assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0));
+        assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0, false));
         // Loads far over the car's weight, negative or NaN.
-        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0));
+        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0, false));
         assert!(!plausible(
             [1.0; 4],
             [-5.0, 4_700.0, 4_700.0, 4_700.0],
-            1930.0
+            1930.0,
+            false
         ));
-        assert!(!plausible([1.0; 4], [f32::NAN; 4], 1930.0));
-        assert!(!plausible([1.0; 4], parked, f32::NAN));
-        // Contact out of range.
-        assert!(!plausible([1.5, 1.0, 1.0, 1.0], parked, 1930.0));
+        assert!(!plausible([1.0; 4], [f32::NAN; 4], 1930.0, false));
+        assert!(!plausible([1.0; 4], parked, f32::NAN, false));
+        // Contact out of range: over 1 on a car, over 1.5 on anything.
+        assert!(!plausible([1.13, 1.0, 1.0, 1.0], parked, 1930.0, false));
+        assert!(!plausible([1.6, 1.0, 0.0, 0.0], parked, 1930.0, true));
+        // A motorcycle (380 kg, m·g about 3,730 N): two wheels, contact over 1, wheels 2 and 3
+        // zero.
+        let bike_load = [1_550.0, 1_950.0, 0.0, 0.0];
+        assert!(plausible([1.13, 0.98, 0.0, 0.0], bike_load, 380.0, true));
     }
 }

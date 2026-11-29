@@ -30,7 +30,7 @@ use red4ext_rs::types::{
     CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef,
 };
 use red4ext_rs::{addr_hashes, call, hooks, NativeRepr, RttiSystem, SdkEnv};
-use red4ext_rs_bindings::{GameObject, VehicleObject};
+use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
 
 /// The engine's `Vector4` (world space, z up), for script call results. Ours, not
 /// red4ext-rs-bindings': `call!` needs `Default` on return types, which the generated one
@@ -115,6 +115,8 @@ static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
+/// The player's vehicle is a motorcycle (`vehicleBikeBaseObject`).
+static BIKE: AtomicBool = AtomicBool::new(false);
 /// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse), f32 bits.
 static SPEED: AtomicU32 = AtomicU32::new(0);
 static STEER: AtomicU32 = AtomicU32::new(0);
@@ -148,9 +150,9 @@ pub fn install(env: &SdkEnv) {
     }
 }
 
-/// The vehicle the player is driving, as the object pointer the detour receives, its
-/// speed and its motion. Call from the game thread.
-fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
+/// The vehicle the player is driving: the object pointer the detour receives, its speed, its
+/// motion and whether it's a motorcycle. Call from the game thread.
+fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
     let player: Ref<GameObject> =
         call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
     if player.is_null() {
@@ -183,14 +185,16 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>)> {
             wheel_slip: wheel_slip(&vehicle),
         })
     })();
+    let bike = vehicle.is_a::<BikeObject>();
     let instance: &IScriptable = unsafe { vehicle.instance() }?.as_ref();
-    Some((instance as *const IScriptable as usize, speed, motion))
+    Some((instance as *const IScriptable as usize, speed, motion, bike))
 }
 
 /// Refresh which vehicle the player drives. Call every tick from the game thread.
 pub fn track_player_vehicle() {
-    let (vehicle, speed, motion) = player_vehicle().unwrap_or((0, 0.0, None));
+    let (vehicle, speed, motion, bike) = player_vehicle().unwrap_or((0, 0.0, None, false));
     PLAYER_VEHICLE.store(vehicle, Ordering::Release);
+    BIKE.store(bike, Ordering::Relaxed);
     store(&SPEED, speed);
     *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = motion;
 }
@@ -260,6 +264,11 @@ pub fn player_vehicle_ptr() -> usize {
     PLAYER_VEHICLE.load(Ordering::Relaxed)
 }
 
+/// Whether the player is riding a motorcycle (as of the last `track_player_vehicle`).
+pub fn bike() -> bool {
+    BIKE.load(Ordering::Relaxed)
+}
+
 /// Whether the player is driving a car (as of the last `track_player_vehicle`).
 pub fn driving() -> bool {
     PLAYER_VEHICLE.load(Ordering::Relaxed) != 0
@@ -279,13 +288,14 @@ pub fn deactivate() {
 /// One status line for the overlay: hook state and the counters that show it working.
 pub fn status() -> String {
     format!(
-        "hook {}  player car {}  writes {}  invalid {}",
+        "hook {}  player car {}{}  writes {}  invalid {}",
         if INSTALLED.load(Ordering::Relaxed) {
             "on"
         } else {
             "OFF"
         },
         PLAYER_VEHICLE.load(Ordering::Relaxed) != 0,
+        if bike() { " (bike)" } else { "" },
         WRITES.load(Ordering::Relaxed),
         INVALID.load(Ordering::Relaxed),
     )

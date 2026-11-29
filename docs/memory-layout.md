@@ -87,7 +87,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0xEC`, `+0xF0` | | f32 | Drive torque? (`driveTorque?`; the two are equal): rises with throttle, up to 7,800 at full throttle | Fits |
 | `+0xF4` | | f32 | Forward ground speed at the wheel (`groundSpeed?`): within 0.04 m/s of the car's `v_x`, corr 0.93–0.98; it doesn't rise in wheelspin, so it isn't the wheel's spin. Occasional spikes over 100 | Fits |
 | `+0xFC` | | f32 | **Vertical load (N)** (`load`): stopped, the four sum to m·g (car 2: 9,418 N exactly at 960 kg); 0 in the air; shifts forward under braking (car 1 front +25%, rear −4%). It stays within about 1.2–1.6× static even on landings, which show in the damper force instead | **Confirmed**, two cars |
-| `+0x100` | `+0xF8` (`turnAngle`) | f32 | **Ground contact**, a fraction 0..1 (`contact`): 1 or 0 on smooth ground, but 0.7–0.99 on rough dirt and stone, even parked (`telemetry-20261126-201924.csv`; the plugin counts above 0 as on the ground, and until 2026-11-26 dropped the whole chassis read when it wasn't exactly 0 or 1; the layout check is now on the wheel loads, which never sum past m·g); `+0x168` and `+0x16C` are copies. Per wheel: on rough ground single wheels lift for 0.1–0.4 s while the car's `IsInAir` stays false (car 3: 21 such lifts, and two diagonal wheels off for 1.6 s while crossed up on an obstacle) | **Confirmed**, three cars |
+| `+0x100` | `+0xF8` (`turnAngle`) | f32 | **Ground contact**, a fraction 0..1 (`contact`): 1 or 0 on smooth ground, but 0.7–0.99 on rough dirt and stone, even parked (`telemetry-20261126-201924.csv`; the plugin counts above 0 as on the ground, and until 2026-11-26 dropped the whole chassis read when it wasn't exactly 0 or 1; the layout check is now on the wheel loads, which never sum past m·g on a car and reached 1.04 m·g on the Arch motorcycle, under the 1.1 cap); `+0x168` and `+0x16C` are copies. Per wheel: on rough ground single wheels lift for 0.1–0.4 s while the car's `IsInAir` stays false (car 3: 21 such lifts, and two diagonal wheels off for 1.6 s while crossed up on an obstacle) | **Confirmed**, three cars |
 | `+0x104` | `+0xFC` | f32 | **Steering angle** (deg, left positive; inner wheel turns more: 54.4/37.9 on car 1, 62.4/34.1 on car 2, both at 45° lock) | **Confirmed**, two cars, same wheel order |
 | `+0x108` | `+0x100` | f32 | Wheel rotation angle (0–360°); by differencing gives a tire radius of 0.36–0.38 m on car 1 and 0.21–0.25 m on car 2 | Fits; too coarse for wheel speed at the CSV rate |
 | `+0x118` | | f32 | Slip? (`slip?`): 0 when rolling, up to 9 in wheelspin. Under full braking it stays within ±0.1 on cars 1 and 2, but car 3's fronts reach 0.3–0.94 (rears 0.05–0.13) while `IsSkidding` reads 0.2–0.5. Negative (−1.1 to −1.8, all four) in one bumpy stretch of medium braking with a downshift. The unit and the sign aren't understood: at 0.89 the front wheels still turned at about 87% of road speed | Fits, scale and sign open |
@@ -153,6 +153,23 @@ Named from the Delamain's search values (which come in TweakDB flat order) again
 | `+0x1D4` | Vector3 | Center of mass offset, car frame (x right, y forward, z up?) | Fits: (0, −0.13, 0.08) on car 1, (0, 0.06, 0.22) on the Delamain; not used | Fork |
 
 Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*, void* chassis, PhysicsData*, float, float dt)`. Not used.
+
+# Motorcycles
+
+Checked 2026-11-27 on the Arch (`Vehicle.cs_savable_arch`, 380 kg), direct mode, gearbox off: `telemetry-20261127-164155.csv` (79 s, up to 34 m/s, gears 1–6, jumps, collisions) and memory scan `memscan-1795815758` (35 s, 1st to 6th and a stop). Most of the car layout holds:
+
+| Path | On a bike | Status |
+| --- | --- | --- |
+| `+0x264`…`+0x278` | Same driving inputs (accelerate 0..1, decelerate 0..0.43, TurnX −0.78..0.49) | **Confirmed** (scan) |
+| `[+0xBC8]+0x1C4`, `+0x1C8`, `+0x1CC` | Same transmission: target, engaged and previous gear follow the blackboard gear (−1, 1–6); target and engaged −1 at a standstill, as on a car | **Confirmed** (scan) |
+| `[+0x2D0]+0xC50` | `maxWheelTurnDeg` reads 64 | Fits |
+| `[+0x2D0]+0xF4` | Commanded steering angle (equals w0's) | **Confirmed** (CSV) |
+| `[+0x2D0]+0xF8`, `+0xE38`…`+0xE44` | Not the car's fields: 0, constant 0.08, ±12, 0, 0 | Car only |
+| Wheel blocks | **w0 front** (steers, ±37°, corr −0.96 with the wheel), **w1 rear** (steer 0); w2 and w3 read all zeros, positions included, which is how `wheel_phys.rs` tells a bike (`Chassis::two_wheels`); it must agree with the `vehicleBikeBaseObject` class check, or the chassis read is skipped that tick. Contact up to 1.5 is accepted on two wheels only (cars 0..1). Wheelbase from the positions 1.70 m (`wheel_phys.rs` accepts 1.0–6.0 m on two wheels, 1.5–6.0 m on four). Load sums to at most 1.04 m·g | **Confirmed** (CSV, scan) |
+| Wheel `+0x100` contact | Up to **1.13** on a bike (cars never passed 1), on 7% of ticks; the chassis check (`plausible`) allows up to 1.5 since 2026-11-27 (it dropped those ticks at 0..1) | **Confirmed** (CSV) |
+| `[+0x2D8]` rigid body | Back-pointer, mass (380), velocity and yaw rate as on a car | **Confirmed** (CSV) |
+
+The blackboard has `BikeTilt` (degrees, −72 to 87 in this ride). No crash in this ride; the one bike crash (2026-11-27 16:35) was an access violation in the game's render code with no Dryverpunk code on the stack, gearbox off.
 
 # Sources
 
