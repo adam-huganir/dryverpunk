@@ -1,5 +1,9 @@
 # cyber-dryver wiki log
 
+## 2026-11-29
+
+- **Update** One recording key ([Memory scan](memory-scan.md), [Development](development.md)): F6 now records the telemetry CSV and the memory scan together, and F7 is no longer used. The CET mod toggles the CSV, then sets the scan to match (`Dryverpunk_MemscanSet`, a no-op if it already is), so a side that failed to start is evened out on the next press. The memory scan section keeps a button to scan alone. Not yet checked in game.
+
 ## 2026-11-28
 
 - **Update** Debug tools behind a setting ([Settings](settings.md), [Development](development.md)): new `debug.enabled` (Debug group, off by default). Off, the Dryverpunk window shows only the version, status and Settings button, the export telemetry window is hidden, F6 and F7 are ignored by the plugin, a running CSV, memory scan or poke is stopped, `triage.txt` and `wheel-presets-*.txt` aren't written, and `telemetry.lua` reads only what the plugin and gearbox need. F8 and F10/F11 are unchanged. Not yet checked in game.

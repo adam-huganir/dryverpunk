@@ -14,8 +14,8 @@
 //! - publishes a status text and values for the CET mod through global native functions
 //!   (`Dryverpunk_*`).
 //!
-//! Keys (with the game focused): F6 CSV recording (counted here, toggled by CET), F7 memory
-//! scan, F8 FFB kill switch, F10/F11 test push. Every effect is released when `Running`
+//! Keys (with the game focused): F6 recording, the CSV and the memory scan together (counted
+//! here, toggled by CET), F8 FFB kill switch, F10/F11 test push. Every effect is released when `Running`
 //! exits or the plugin unloads.
 
 mod ffb;
@@ -44,7 +44,7 @@ use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11, VK_F6, VK_F7, VK_F8,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11, VK_F6, VK_F8,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
@@ -139,6 +139,7 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_SetGearMinSpeeds", set_gear_min_speeds)),
             GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
             GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
+            GlobalExport(global!(c"Dryverpunk_MemscanSet", memscan_set)),
             GlobalExport(global!(c"Dryverpunk_MemscanPoke", memscan_poke)),
             GlobalExport(global!(c"Dryverpunk_MemscanStatus", memscan_status)),
             GlobalExport(global!(c"Dryverpunk_MemscanPokeText", memscan_poke_text)),
@@ -196,9 +197,10 @@ fn set_steer(value: f32) {
     STEER.store(value.to_bits(), Ordering::Relaxed);
 }
 
-/// F6 presses (with the game focused) since load. The CET mod polls this
-/// counter and toggles CSV recording when it grows. CET can't give its own hotkeys default
-/// keys, so the plugin reads the key instead. (F7 toggles the memory scan, in the plugin.)
+/// F6 presses (with the game focused, debug tools on) since load. The CET mod polls this
+/// counter and, when it grows, toggles CSV recording and sets the memory scan to match
+/// (`Dryverpunk_MemscanSet`). CET can't give its own hotkeys default keys, so the plugin reads
+/// the key instead.
 static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
 
 /// `Dryverpunk_RecordPresses() -> Int32`: F6 presses so far.
@@ -329,9 +331,10 @@ fn pedal(index: i32) -> f32 {
         .map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
-/// Memory scan (memscan.rs) requests from CET, handled on the next plugin tick: a toggle,
-/// and parsed poke commands.
+/// Memory scan (memscan.rs) requests from CET, handled on the next plugin tick: a toggle, a
+/// wanted state (-1 none, 0 stopped, 1 recording), and parsed poke commands.
 static MEMSCAN_TOGGLE: AtomicBool = AtomicBool::new(false);
+static MEMSCAN_SET: AtomicI32 = AtomicI32::new(-1);
 static MEMSCAN_POKE: Mutex<Vec<memscan::PokeCommand>> = Mutex::new(Vec::new());
 /// The memscan status line, and the current pokes as pasteable text, for CET.
 static MEMSCAN_STATUS: Mutex<String> = Mutex::new(String::new());
@@ -431,6 +434,12 @@ fn rpm_fraction(rpm: f32, idle: f32, max: f32) -> Option<f32> {
 /// `Dryverpunk_MemscanToggle()`: start or stop a memory scan recording (next tick).
 fn memscan_toggle() {
     MEMSCAN_TOGGLE.store(true, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_MemscanSet(on: Bool)`: start or stop a memory scan recording (next tick) unless
+/// it's already in that state. F6 uses it to keep the scan in step with the CSV.
+fn memscan_set(on: bool) {
+    MEMSCAN_SET.store(i32::from(on), Ordering::Relaxed);
 }
 
 /// `Dryverpunk_MemscanPoke(text: String) -> String`: pasted poke lines, `path;kind[;value]`
@@ -585,7 +594,6 @@ struct Probe {
     last_report: Instant,
     rate: f32,
     f6_down: bool,
-    f7_down: bool,
     f8_down: bool,
     ffb: ffb::Ffb,
     /// The handbrake button as the game's handbrake key.
@@ -784,7 +792,6 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             f6_down: false,
-            f7_down: false,
             f8_down: false,
             ffb: ffb::Ffb::new(),
             keys: wheel_keys::WheelKeys::default(),
@@ -877,22 +884,18 @@ impl Probe {
         let focused = self
             .window
             .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
-        // F6: count presses (rising edges) for the CET mod's CSV recording. F7: start or stop the
-        // memory scan (handled below with the other memscan requests). Both debug tools only.
-        let debug_key = |key| settings.debug && focused && down(key);
-        let (f6, f7) = (debug_key(VK_F6), debug_key(VK_F7));
+        // F6: count presses (rising edges) for the CET mod, which toggles the CSV and sets the
+        // memory scan to match. Debug tools only.
+        let f6 = settings.debug && focused && down(VK_F6);
         if f6 && !self.f6_down {
             RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
-        }
-        if f7 && !self.f7_down {
-            MEMSCAN_TOGGLE.store(true, Ordering::Relaxed);
         }
         // F8 toggles the FFB kill switch.
         let f8 = focused && down(VK_F8);
         if f8 && !self.f8_down {
             self.ffb.toggle_kill();
         }
-        (self.f6_down, self.f7_down, self.f8_down) = (f6, f7, f8);
+        (self.f6_down, self.f8_down) = (f6, f8);
 
         // The F10/F11 test push; ffb.rs adds the effects, then the safety gate
         // and output shaping (ffb.rs).
@@ -1056,11 +1059,12 @@ impl Probe {
         // Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
         // tools off, requests are dropped and any recording or poke is ended.
         let toggle = MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed);
+        let set = MEMSCAN_SET.swap(-1, Ordering::Relaxed);
         let commands = std::mem::take(&mut *MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()));
         if !settings.debug {
             self.memscan.off();
             *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
-        } else if toggle {
+        } else if toggle || (set >= 0 && (set == 1) != self.memscan.recording()) {
             self.memscan.toggle(vehicle);
         }
         if settings.debug && !commands.is_empty() {

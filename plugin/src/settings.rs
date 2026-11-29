@@ -162,7 +162,7 @@ settings! {
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: CSV recording (F6), the memory scan and poke (F7), the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.";
 }
 
 /// A parsed value.

@@ -676,6 +676,11 @@ impl Memscan {
         }
     }
 
+    /// Whether a recording is running.
+    pub fn recording(&self) -> bool {
+        self.recording.is_some()
+    }
+
     /// Debug tools off: stop any recording and drop every poke, watch and queued find.
     pub fn off(&mut self) {
         if self.recording.is_some() {

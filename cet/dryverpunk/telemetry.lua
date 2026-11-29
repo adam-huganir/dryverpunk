@@ -9,8 +9,8 @@
 -- the car's full lock (Dryverpunk_SetMaxWheelTurn) and the blackboard gear and RPM for memory
 -- scans (Dryverpunk_SetRefs).
 -- Tools: list every VehicleDef blackboard entry (Codeware reflection), dump the vehicle
--- class's methods to vehicle-methods.txt, record all numeric fields to a CSV file (F6), and
--- the memory scan controls (F7, pasted poke lines). The plugin's physics readout
+-- class's methods to vehicle-methods.txt, record all numeric fields to a CSV file and a
+-- memory scan together (F6), and the memory scan controls (pasted poke lines). The plugin's physics readout
 -- (Dryverpunk_Phys: per-wheel runtime data from memory) is added to the CSV as "phys ..."
 -- columns. Files are written to this mod's folder.
 -- With the debug tools off (settings.lua, debug.enabled) only what the plugin and the gearbox
@@ -644,6 +644,13 @@ function Telemetry.toggleCsv()
     end
 end
 
+-- Start or stop the CSV and the plugin's memory scan together (F6, the record button): the
+-- scan is set to match the CSV, so a start that failed on one side is evened out next press.
+function Telemetry.toggleRecording()
+    Telemetry.toggleCsv()
+    try(function() return Game.Dryverpunk_MemscanSet(state.csv ~= nil) end)
+end
+
 -- Write vehicle-methods.txt (Dump vehicle methods button).
 function Telemetry.dump()
     local vehicle = mountedVehicle()
@@ -654,7 +661,7 @@ end
 -- No value table: the dashboard values are in the export telemetry window, and everything
 -- else is in the CSV.
 function Telemetry.drawControls()
-    if ImGui.Button(state.csv and "Stop CSV (F6)" or "Record CSV (F6)") then Telemetry.toggleCsv() end
+    if ImGui.Button(state.csv and "Stop recording (F6)" or "Record CSV + memory scan (F6)") then Telemetry.toggleRecording() end
     ImGui.SameLine()
     if ImGui.Button("Dump vehicle methods") then Telemetry.dump() end
     -- The input mode is a setting (settings window).
@@ -664,7 +671,7 @@ function Telemetry.drawControls()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
     if ImGui.CollapsingHeader("Memory scan (docs/memory-scan.md)") then
-        if ImGui.Button("Start / stop memory scan (F7)") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
+        if ImGui.Button("Start / stop memory scan alone") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
         -- Read-only text box, so find results and values can be selected and copied.
         local memStatus = try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable"
         ImGui.InputTextMultiline("##memscanstatus", memStatus, #memStatus + 1, -1, 160, ImGuiInputTextFlags and ImGuiInputTextFlags.ReadOnly or 0)

@@ -2,7 +2,8 @@
 --
 -- 1. "Dryverpunk": the RED4ext plugin's status (Dryverpunk_Status: wheel, FFB, input path,
 --    gearbox) and the settings button. With the debug tools on (the settings' Debug group,
---    debug.enabled) also the input mode, CSV recording (F6), the memory scan (F7) and poke,
+--    debug.enabled) also the input mode, recording (F6: the CSV and the memory scan
+--    together), the memory scan and poke,
 --    the vehicle method dump, the drive model and gear table, and a few plots. Vehicle values
 --    are read by telemetry.lua.
 -- 2. "Dryverpunk export telemetry" (debug tools only): dashboard values with stable ids
@@ -46,9 +47,9 @@ registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", 
     ExportTelemetry.toggle()
 end)
 
--- F6 (record CSV) and F7 (memory scan) are read by the plugin, because CET hotkeys can't
--- have default keys. There are deliberately no CET hotkeys for them: binding one to the
--- same key fired the action twice per press, so F6 acted like hold-to-record.
+-- F6 (record the CSV and the memory scan together) is read by the plugin, because CET
+-- hotkeys can't have default keys. There is deliberately no CET hotkey for it: binding one to
+-- the same key fired the action twice per press, so F6 acted like hold-to-record.
 
 -- Last seen plugin press counters; nil until the first read, so presses made before
 -- this mod loaded don't fire.
@@ -59,7 +60,7 @@ local function pollPluginKeys()
 
     if type(record) ~= "number" then return end
     -- The plugin only counts F6 with the debug tools on.
-    if seenRecordPresses and record > seenRecordPresses and Settings.debug() then Telemetry.toggleCsv() end
+    if seenRecordPresses and record > seenRecordPresses and Settings.debug() then Telemetry.toggleRecording() end
     seenRecordPresses = record
 end
 
