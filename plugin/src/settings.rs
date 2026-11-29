@@ -160,6 +160,9 @@ settings! {
     stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Gearbox", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    debug: Bool = false,
+        "debug.enabled", "Debug", "Debug tools",
+        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.";
 }
 
 /// A parsed value.

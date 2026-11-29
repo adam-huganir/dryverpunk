@@ -19,6 +19,7 @@ local Gearbox = require("gearbox")
 local Settings = {}
 
 local FILE = "settings.txt"
+local DEBUG_KEY = "debug.enabled" -- the debug tools switch (a plugin setting)
 local SAVE_EVERY = 1.0 -- seconds between saves while values change (slider drags)
 local GEARBOX_RESTORE_TRIES = 600 -- ticks to keep turning a saved manual gearbox back on
 
@@ -177,6 +178,13 @@ end
 
 function Settings.toggle()
     state.visible = not state.visible
+end
+
+-- Whether the debug tools are on: the plugin setting, or settings.txt until the schema arrives.
+function Settings.debug()
+    local value = state.values[DEBUG_KEY]
+    if value == nil then return state.saved ~= nil and state.saved[DEBUG_KEY] == "1" end
+    return value == 1
 end
 
 -- Each tick (game thread): the schema and categories once the plugin answers, then the

@@ -1,9 +1,13 @@
 -- Dryverpunk overlays for Cyber Engine Tweaks.
 --
--- 1. "Dryverpunk": config and debug. The RED4ext plugin's status (Dryverpunk_Status: wheel,
---    FFB, input path, gearbox), the input mode, CSV recording (F6), the memory scan (F7) and poke, the vehicle method dump, the drive
---    model and gear table, and a few plots. Vehicle values are read by telemetry.lua.
--- 2. "Dryverpunk export telemetry": dashboard values with stable ids (export_telemetry.lua).
+-- 1. "Dryverpunk": the RED4ext plugin's status (Dryverpunk_Status: wheel, FFB, input path,
+--    gearbox) and the settings button. With the debug tools on (the settings' Debug group,
+--    debug.enabled) also the input mode, recording (F6: the CSV and the memory scan
+--    together), the memory scan and poke,
+--    the vehicle method dump, the drive model and gear table, and a few plots. Vehicle values
+--    are read by telemetry.lua.
+-- 2. "Dryverpunk export telemetry" (debug tools only): dashboard values with stable ids
+--    (export_telemetry.lua).
 -- 3. "Dryverpunk settings" (settings.lua): the wheel and its mapping, the plugin's settings
 --    (input mode, steering, FFB gain, gearbox values), the manual gearbox switch
 --    (gearbox.lua) and on/off switches for each FFB category; saved in settings.txt.
@@ -43,9 +47,9 @@ registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", 
     ExportTelemetry.toggle()
 end)
 
--- F6 (record CSV) and F7 (memory scan) are read by the plugin, because CET hotkeys can't
--- have default keys. There are deliberately no CET hotkeys for them: binding one to the
--- same key fired the action twice per press, so F6 acted like hold-to-record.
+-- F6 (record the CSV and the memory scan together) is read by the plugin, because CET
+-- hotkeys can't have default keys. There is deliberately no CET hotkey for it: binding one to
+-- the same key fired the action twice per press, so F6 acted like hold-to-record.
 
 -- Last seen plugin press counters; nil until the first read, so presses made before
 -- this mod loaded don't fire.
@@ -55,7 +59,8 @@ local function pollPluginKeys()
     local record = Game.Dryverpunk_RecordPresses()
 
     if type(record) ~= "number" then return end
-    if seenRecordPresses and record > seenRecordPresses then Telemetry.toggleCsv() end
+    -- The plugin only counts F6 with the debug tools on.
+    if seenRecordPresses and record > seenRecordPresses and Settings.debug() then Telemetry.toggleRecording() end
     seenRecordPresses = record
 end
 
@@ -77,10 +82,11 @@ registerForEvent("onUpdate", function(deltaTime)
         statusText = "Dryverpunk plugin not reachable: " .. tostring(result)
     end
 
-    local updated, err = pcall(Telemetry.update, deltaTime)
+    local debug = Settings.debug()
+    local updated, err = pcall(Telemetry.update, deltaTime, debug)
     telemetryError = (not updated) and tostring(err) or nil
     if updated then
-        local exported, exportErr = pcall(ExportTelemetry.update, Telemetry)
+        local exported, exportErr = pcall(ExportTelemetry.update, Telemetry, debug)
         if not exported then telemetryError = "export: " .. tostring(exportErr) end
         local geared, gearErr = pcall(Gearbox.update, Telemetry)
         if not geared then telemetryError = "gearbox: " .. tostring(gearErr) end
@@ -110,11 +116,15 @@ registerForEvent("onDraw", function()
             if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
             ImGui.Separator()
             if ImGui.Button("Settings...") then Settings.toggle() end
-            Telemetry.drawControls()
+            if Settings.debug() then
+                Telemetry.drawControls()
+            else
+                ImGui.TextWrapped("Debug tools are off (Settings, Debug).")
+            end
         end
         ImGui.End()
     end
-    ExportTelemetry.draw(Telemetry)
+    ExportTelemetry.draw(Telemetry, Settings.debug())
     Settings.draw()
 end)
 
