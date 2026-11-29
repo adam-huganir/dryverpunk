@@ -54,7 +54,9 @@ local function add(id, value, unit)
     table.insert(state.channels, { id = id, value = value, unit = unit or "" })
 end
 
-function Export.update(Telemetry)
+-- `debug`: the debug tools are on (settings.lua). Off, only the RPM range goes to the plugin
+-- and no channels are built.
+function Export.update(Telemetry, debug)
     state.channels = {}
     if not Telemetry.inVehicle() then return end
     local player = Game.GetPlayer()
@@ -63,6 +65,7 @@ function Export.update(Telemetry)
     -- The RPM range for the plugin's engine buzz (ffb.rs, task 08.8); nil sends NaN, and the
     -- plugin falls back to its defaults.
     try(function() return Game.Dryverpunk_SetRpmRange(state.rpmIdle or 0 / 0, state.rpmMax or 0 / 0) end)
+    if not debug then return end
     local v = Telemetry.value
 
     local speed = num(v("|v|"))
@@ -130,8 +133,8 @@ local function bar(label, fraction)
     ImGui.ProgressBar(math.max(0, math.min(1, fraction or 0)), -1, 0, text)
 end
 
-function Export.draw(Telemetry)
-    if not state.visible then return end
+function Export.draw(Telemetry, debug)
+    if not (debug and state.visible) then return end
     if ImGui.Begin("Dryverpunk export telemetry") then
         if #state.channels == 0 then
             ImGui.Text("Not in a vehicle.")

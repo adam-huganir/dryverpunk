@@ -44,6 +44,7 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | No automatic clutch: braking to a stop in gear without the clutch stalls (mild: the clutch, neutral or releasing the brake ends it), and a gear stalls below its full minimum speed instead of the stall share of it. See [task 9](tasks/09-manual-gearbox.md). |
 | Gearbox | `gearbox.clutch_bite` | 0.5 | `gearbox::CLUTCH_PEDAL` | Clutch pedal travel past which the gear is disengaged. |
 | Gearbox | `gearbox.stall_share` | 0.5 | `gearbox::STALL_SHARE` | Without strict clutch, a gear stalls below this share of its minimum speed. |
+| Debug | `debug.enabled` | off | new | The developer tools. Off, the Dryverpunk window shows only the version, the plugin status and the Settings button; the export telemetry window is hidden; F6 (CSV) and F7 (memory scan) do nothing, and a running CSV, memory scan or poke is stopped; no `triage.txt` lines or `wheel-presets-*.txt` files are written; the CET mod reads only what the plugin and the gearbox need (blackboard gear and RPM, the full lock, the gear table, the RPM range). F8 (FFB kill) and F10/F11 (test push) work either way. |
 
 FFB tuning is paused (2026-11-26). The master gain and the strengths of the newer cues (engine buzz, shift kick) are settings; the other FFB constants stay in `plugin/src/ffb.rs` until tuning resumes.
 

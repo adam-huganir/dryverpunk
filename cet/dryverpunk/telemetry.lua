@@ -13,6 +13,9 @@
 -- the memory scan controls (F7, pasted poke lines). The plugin's physics readout
 -- (Dryverpunk_Phys: per-wheel runtime data from memory) is added to the CSV as "phys ..."
 -- columns. Files are written to this mod's folder.
+-- With the debug tools off (settings.lua, debug.enabled) only what the plugin and the gearbox
+-- need is read: the blackboard gear and RPM, the full lock and the gear table. No CSV, plots,
+-- wheel preset files or method dump.
 
 local Telemetry = {}
 
@@ -238,12 +241,6 @@ local function startCsv()
     state.message = "recording " .. state.csvPath
 end
 
-local function stopCsv()
-    if state.csv then state.csv:close() end
-    state.message = string.format("saved %s (%d rows)", state.csvPath or "?", state.csvRows)
-    state.csv = nil
-end
-
 local function writeCsvRow()
     local row = { string.format("%.4f", state.time) }
     for i = 2, #state.csvColumns do
@@ -403,9 +400,11 @@ end
 -- in TweakDB order (the first is reverse, per the modding wiki).
 function Telemetry.gears() return state.gears end
 
-local function readDriveModel(vehicle)
+-- `debug`: also read the wheel presets (and write their file). Part of the cache key, so
+-- turning the debug tools on reads them for the current car.
+local function readDriveModel(vehicle, debug)
     local recordId = try(function() return vehicle:GetRecordID() end)
-    local key = recordId and tostring(try(function() return recordId.hash end) or recordId)
+    local key = recordId and (tostring(try(function() return recordId.hash end) or recordId) .. (debug and "+debug" or ""))
     if key ~= nil and state.driveModelKey == key then return end
     -- A new car (or no record): drop the last car's tables before any early return, so the
     -- gearbox never gets the previous car's gear count.
@@ -434,10 +433,19 @@ local function readDriveModel(vehicle)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
     readGearTable(recordId, name)
-    readWheelPresets(recordId, model, name)
+    if debug then readWheelPresets(recordId, model, name) end
 end
 
-function Telemetry.update(dt)
+local function stopCsv()
+    if state.csv then state.csv:close() end
+    state.message = string.format("saved %s (%d rows)", state.csvPath or "?", state.csvRows)
+    state.csv = nil
+end
+
+-- `debug`: the debug tools are on (settings.lua); off, only what the plugin and the gearbox
+-- need is read, and a CSV being recorded is closed.
+function Telemetry.update(dt, debug)
+    if state.csv and not debug then stopCsv() end
     state.time = state.time + dt
     local player = Game.GetPlayer()
     local vehicle = player and try(function() return Game.GetMountedVehicle(player) end)
@@ -475,7 +483,7 @@ function Telemetry.update(dt)
             put("bb " .. name, try(function() return bb:GetBool(defs[name]) end))
         end
     end
-    readDriveModel(vehicle)
+    readDriveModel(vehicle, debug)
     -- Steering values are set at CET onInit (startup_tweaks.lua).
     -- The CSV keeps numbers only, so the car is identified by its full lock.
     put("max wheel turn deg", state.maxWheelTurnDeg, "deg")
@@ -484,6 +492,7 @@ function Telemetry.update(dt)
     if type(state.maxWheelTurnDeg) == "number" then
         try(function() return Game.Dryverpunk_SetMaxWheelTurn(state.maxWheelTurnDeg) end)
     end
+    if not debug then return end
     put("input mode", try(function() return Game.Dryverpunk_InputMode() end))
     put("GetCurrentSpeed", try(function() return vehicle:GetCurrentSpeed() end))
     put("IsPlayerDriver", try(function() return vehicle:IsPlayerDriver() end))

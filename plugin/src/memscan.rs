@@ -676,6 +676,16 @@ impl Memscan {
         }
     }
 
+    /// Debug tools off: stop any recording and drop every poke, watch and queued find.
+    pub fn off(&mut self) {
+        if self.recording.is_some() {
+            self.toggle(0);
+        }
+        if !self.pokes.is_empty() || !self.finds.is_empty() || !self.found.is_empty() {
+            self.apply_commands(vec![PokeCommand::Clear]);
+        }
+    }
+
     /// Record a frame if one is due. Frame: f64 seconds, the [`REFS`] as f32, then per region
     /// a valid byte and its bytes (zeros if unreadable). Regions are re-read at the address
     /// found at the start; the analysis can check a pointer moved by its valid byte.

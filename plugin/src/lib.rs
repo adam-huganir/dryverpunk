@@ -878,8 +878,9 @@ impl Probe {
             .window
             .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
         // F6: count presses (rising edges) for the CET mod's CSV recording. F7: start or stop the
-        // memory scan (handled below with the other memscan requests).
-        let (f6, f7) = (focused && down(VK_F6), focused && down(VK_F7));
+        // memory scan (handled below with the other memscan requests). Both debug tools only.
+        let debug_key = |key| settings.debug && focused && down(key);
+        let (f6, f7) = (debug_key(VK_F6), debug_key(VK_F7));
         if f6 && !self.f6_down {
             RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
         }
@@ -1052,12 +1053,17 @@ impl Probe {
         );
         drop(min_speeds);
 
-        // Memory scan: requests from CET, the poke, then a frame if one is due.
-        if MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed) {
+        // Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
+        // tools off, requests are dropped and any recording or poke is ended.
+        let toggle = MEMSCAN_TOGGLE.swap(false, Ordering::Relaxed);
+        let commands = std::mem::take(&mut *MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()));
+        if !settings.debug {
+            self.memscan.off();
+            *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
+        } else if toggle {
             self.memscan.toggle(vehicle);
         }
-        let commands = std::mem::take(&mut *MEMSCAN_POKE.lock().unwrap_or_else(|e| e.into_inner()));
-        if !commands.is_empty() {
+        if settings.debug && !commands.is_empty() {
             self.memscan.apply_commands(commands);
             *MEMSCAN_POKE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.poke_text();
         }
