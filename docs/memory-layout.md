@@ -165,7 +165,7 @@ Checked 2026-11-27 on the Arch (`Vehicle.cs_savable_arch`, 380 kg), direct mode,
 | `[+0x2D0]+0xC50` | `maxWheelTurnDeg` reads 64 | Fits |
 | `[+0x2D0]+0xF4` | Commanded steering angle (equals w0's) | **Confirmed** (CSV) |
 | `[+0x2D0]+0xF8`, `+0xE38`…`+0xE44` | Not the car's fields: 0, constant 0.08, ±12, 0, 0 | Car only |
-| Wheel blocks | **w0 front** (steers, ±37°, corr −0.96 with the wheel), **w1 rear** (steer 0); w2 and w3 read all zeros, positions included, which is how `wheel_phys.rs` tells a bike (`Chassis::two_wheels`). Wheelbase from the positions 1.70 m. Load sums to at most 1.04 m·g | **Confirmed** (CSV, scan) |
+| Wheel blocks | **w0 front** (steers, ±37°, corr −0.96 with the wheel), **w1 rear** (steer 0); w2 and w3 read all zeros, positions included, which is how `wheel_phys.rs` tells a bike (`Chassis::two_wheels`). Wheelbase from the positions 1.70 m (`wheel_phys.rs` accepts 1.0–6.0 m on two wheels, 1.5–6.0 m on four). Load sums to at most 1.04 m·g | **Confirmed** (CSV, scan) |
 | Wheel `+0x100` contact | Up to **1.13** on a bike (cars never passed 1), on 7% of ticks; the chassis check (`plausible`) allows up to 1.5 since 2026-11-27 (it dropped those ticks at 0..1) | **Confirmed** (CSV) |
 | `[+0x2D8]` rigid body | Back-pointer, mass (380), velocity and yaw rate as on a car | **Confirmed** (CSV) |
 

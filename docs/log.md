@@ -2,6 +2,7 @@
 
 ## 2026-11-28
 
+- **Update** Motorcycle review fixes ([Memory layout](memory-layout.md#motorcycles)): a two-wheel chassis accepts a wheelbase from 1.0 m (cars still 1.5 m), so a short bike no longer falls back to the car's 1.4 m rear axle and over-triggers the rear slide rumble. New test: a bike's rear wheel doesn't feed road texture or the surface floor.
 - **Update** FFB on motorcycles ([task 8](tasks/08-ffb.md#result)): the plugin checks whether the player's vehicle is a `vehicleBikeBaseObject` (`vehicle_input::bike`; the CET status line shows "(bike)") and turns aligning torque and the front grip buzz off on bikes, whatever the settings (`ffb::Category::BIKE_OFF`). The rear slide rumble and the other effects stay on. Not yet checked in game.
 - **Update** Version bumped to `0.1.0-alpha.1`.
 - **Update** PR #8 review fixes ([Settings](settings.md)): a settings save whose write or close fails (disk full) deletes the `.tmp` and keeps the old `settings.txt`; a failed save is retried after `SAVE_EVERY` instead of every tick; at start the `.tmp` is read if `settings.txt` is missing (a crash between the save's remove and rename). Task 9's later list had the old `[vehicle+0x5f8]` offsets for the post-shift RPM and shift timer; now `+0x1d0`, `+0x1ac`. Not yet checked in game.

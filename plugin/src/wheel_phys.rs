@@ -202,15 +202,18 @@ fn vec3_at(addr: usize) -> [f32; 3] {
 /// sense.
 fn axle_distances(p: &[[f32; 3]; 4], two_wheels: bool, com: [f32; 3]) -> Option<(f32, f32)> {
     let mid = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
-    let (front, rear) = if two_wheels {
-        (p[0], p[1])
+    // Motorcycles get a lower floor: the Arch is 1.70 m, sport bikes are shorter.
+    let (front, rear, min_length) = if two_wheels {
+        (p[0], p[1], 1.0)
     } else {
-        (mid(p[0], p[1]), mid(p[2], p[3]))
+        (mid(p[0], p[1]), mid(p[2], p[3]), 1.5)
     };
     let axis = [0, 1, 2].map(|i| front[i] - rear[i]);
     let length = axis.iter().map(|x| x * x).sum::<f32>().sqrt();
     let to_com: f32 = (0..3).map(|i| (com[i] - rear[i]) * axis[i]).sum::<f32>() / length;
-    let ok = length.is_finite() && (1.5..6.0).contains(&length) && (0.0..length).contains(&to_com);
+    let ok = length.is_finite()
+        && (min_length..6.0).contains(&length)
+        && (0.0..length).contains(&to_com);
     ok.then_some((length - to_com, to_com))
 }
 
@@ -437,6 +440,16 @@ mod tests {
         let bike = [[1.7, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0; 3], [0.0; 3]];
         let (f, r) = axle_distances(&bike, true, [0.8, 0.0, 0.0]).unwrap();
         assert!((f - 0.9).abs() < 1e-5 && (r - 0.8).abs() < 1e-5);
+        // A 1.3 m sport bike passes; the same length on a car doesn't.
+        let short = [[1.3, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0; 3], [0.0; 3]];
+        assert!(axle_distances(&short, true, [0.6, 0.0, 0.0]).is_some());
+        let short_car = [
+            [1.3, 0.9, 0.0],
+            [1.3, -0.9, 0.0],
+            [0.0, -0.9, 0.0],
+            [0.0, 0.9, 0.0],
+        ];
+        assert!(axle_distances(&short_car, false, [0.6, 0.0, 0.0]).is_none());
     }
 
     #[test]

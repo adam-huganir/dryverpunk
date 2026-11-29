@@ -1005,6 +1005,26 @@ mod tests {
     }
 
     #[test]
+    fn motorcycle_road_and_surface_ignore_rear_wheel() {
+        let bike = |damper: [f32; 2]| Chassis {
+            two_wheels: true,
+            ..chassis(damper, true)
+        };
+        let surfaces = ["asphalt.physmat".to_string(), "sand.physmat".to_string()];
+        assert_eq!(front_surface(&surfaces, Some(bike([0.0; 2]))), 0.0);
+
+        let mut ffb = Ffb::new();
+        ffb.update_road(Some(bike([10_000.0, 10_000.0])), 0.016);
+        // A big jump on wheel 1 (the rear on a bike) isn't a front bump...
+        assert_eq!(
+            ffb.update_road(Some(bike([10_000.0, 30_000.0])), 0.016),
+            0.0
+        );
+        // ...but the same jump on wheel 0 is.
+        assert!(ffb.update_road(Some(bike([30_000.0, 30_000.0])), 0.016) > 0.0);
+    }
+
+    #[test]
     fn bike_turns_off_aligning_and_front_buzz_only() {
         let bit = |c: Category| 1u32 << c as u32;
         let all = Category::ALL_ON;
