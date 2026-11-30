@@ -21,6 +21,7 @@
 mod ffb;
 mod gearbox;
 mod memscan;
+mod rev_lights;
 mod settings;
 mod triage;
 mod vehicle_input;
@@ -146,6 +147,7 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_PhysNames", phys_names)),
             GlobalExport(global!(c"Dryverpunk_Phys", phys_value)),
             GlobalExport(global!(c"Dryverpunk_PhysSurface", phys_surface)),
+            GlobalExport(global!(c"Dryverpunk_Hud", hud_value)),
         ]
     }
 
@@ -516,8 +518,9 @@ fn max_wheel_turn() -> Option<f32> {
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
 /// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road, surface, engine buzz, shift
-/// kick, rev limiter. Read by the CET mod for the CSV.
-static FFB_VALUES: [AtomicU32; 28] = [const { AtomicU32::new(0) }; 28];
+/// kick, rev limiter, the vibration cue playing (`ffb::Cue` number). Read by the CET mod for
+/// the CSV and by the HUD (redscript).
+static FFB_VALUES: [AtomicU32; 29] = [const { AtomicU32::new(0) }; 29];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -549,6 +552,7 @@ fn set_ffb_values(out: &ffb::Output) {
         out.engine,
         out.shift,
         out.limiter,
+        out.cue as i32 as f32,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -576,6 +580,61 @@ fn ffb_categories() -> RedString {
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
 /// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
 /// 25 engine buzz, 26 shift kick, 27 rev limiter.
+/// The HUD widgets' values (redscript, `scripts/dryverpunk/hud.reds`), f32 bits, by index
+/// ([`Hud`]); NaN when unknown. Set each plugin tick.
+static HUD_VALUES: [AtomicU32; Hud::COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; Hud::COUNT];
+
+/// `Dryverpunk_Hud` indices. Keep in step with `hud.reds`.
+#[derive(Clone, Copy)]
+enum Hud {
+    /// The player is driving (0/1).
+    Driving,
+    /// The gear: the manual gearbox's, else the game's (−1 neutral, 0 reverse, 1.. forward).
+    Gear,
+    /// The manual gearbox is on (0/1).
+    Manual,
+    /// The engine is stalled (0/1).
+    Stalled,
+    /// RPM, 0..1 of idle to max.
+    RpmFraction,
+    /// The rim's angle, degrees, right positive.
+    RimDeg,
+    /// The wheel's rotation, degrees lock to lock.
+    RotationDeg,
+    /// Rim degrees lock to lock that give the car's full lock (`steer.range_deg`).
+    SteerRangeDeg,
+    /// The car's front wheel angle, degrees, right positive.
+    RoadWheelDeg,
+    /// The car's full lock, degrees.
+    FullLockDeg,
+    /// Pedals, 0..1.
+    Throttle,
+    Brake,
+    Clutch,
+    /// Which widgets are on: bit 0 FFB meter, 1 drivetrain, 2 wheel (the `hud.*` settings).
+    Widgets,
+    /// The widgets' scale.
+    Scale,
+    /// Riding a motorcycle (0/1).
+    Bike,
+}
+
+impl Hud {
+    const COUNT: usize = Hud::Bike as usize + 1;
+
+    fn set(self, value: f32) {
+        HUD_VALUES[self as usize].store(value.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// `Dryverpunk_Hud(index: Int32) -> Float`: one HUD value ([`Hud`]), NaN if out of range.
+fn hud_value(index: i32) -> f32 {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| HUD_VALUES.get(i))
+        .map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
+}
+
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()
@@ -956,14 +1015,15 @@ impl Probe {
                 vehicle_input::bike(),
             ),
             gain: settings.ffb_gain,
+            min_force: settings.ffb_min_force,
             rotation_deg: map.rotation_deg,
             wheel: self.wheel.is_some(),
             focused,
             driving: vehicle_input::driving(),
-            paused: paused == Some(true)
-                || photo_mode == Some(true)
-                || menu == Some(true)
-                || slowed,
+            // Not the time system's paused state: it reads true while driving (2026-11-30,
+            // for 18 s to a whole drive at up to 20 m/s). The pause menu still closes the
+            // gate through the watchdog (the car's input update stops).
+            paused: photo_mode == Some(true) || menu == Some(true) || slowed,
             player_updates: vehicle_input::player_updates(),
             position: input.as_ref().map(|s| map.steer(s)),
             speed: vehicle_input::speed(),
@@ -1055,6 +1115,38 @@ impl Probe {
             },
         );
         drop(min_speeds);
+
+        // The HUD widgets (hud.reds).
+        let flag = |b: bool| if b { 1.0 } else { 0.0 };
+        let opt = |v: Option<f32>| v.unwrap_or(f32::NAN);
+        Hud::Driving.set(flag(conditions.driving));
+        Hud::Gear.set(opt(self.gear_written.or(conditions.gear).map(|g| g as f32)));
+        Hud::Manual.set(flag(MANUAL_GEARBOX.load(Ordering::Relaxed)));
+        Hud::Stalled.set(flag(self.gearbox.stalled));
+        Hud::RpmFraction.set(opt(conditions.rpm_fraction));
+        Hud::RimDeg.set(opt(conditions.position.map(|p| p * map.rotation_deg / 2.0)));
+        Hud::RotationDeg.set(map.rotation_deg);
+        Hud::SteerRangeDeg.set(settings.steer_range_deg);
+        Hud::RoadWheelDeg.set(opt(conditions.road_wheel.map(f32::to_degrees)));
+        Hud::FullLockDeg.set(opt(max_wheel_turn()));
+        Hud::Throttle.set(pedal(0));
+        Hud::Brake.set(pedal(1));
+        Hud::Clutch.set(pedal(2));
+        Hud::Widgets.set(
+            (u8::from(settings.hud_ffb)
+                | u8::from(settings.hud_drivetrain) << 1
+                | u8::from(settings.hud_wheel) << 2) as f32,
+        );
+        Hud::Scale.set(settings.hud_scale);
+        Hud::Bike.set(flag(vehicle_input::bike()));
+
+        // Rev lights: dark out of the car, when stalled, and with the engine off.
+        rev_lights::update(
+            settings.rev_lights,
+            conditions
+                .rpm_fraction
+                .filter(|_| conditions.driving && !self.gearbox.stalled),
+        );
 
         // Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
         // tools off, requests are dropped and any recording or poke is ended.
@@ -1169,6 +1261,11 @@ impl Probe {
         if let Some(state) = &input {
             if report {
                 info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), map.gear(state), state.dpad(), axes_text(state), buttons_text(state));
+                // Which pause signal closed the gate (they share one gate state); the time
+                // system's state is logged but no longer closes it.
+                if ffb_out.gate == ffb::Gate::Paused || paused == Some(true) {
+                    info!(env, "paused by: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}");
+                }
             }
         } else if report {
             info!(
@@ -1192,6 +1289,7 @@ unsafe extern "C" fn on_running_update(_app: &GameApp) -> StateHandlerResult {
 
 unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
     release();
+    rev_lights::off();
     info!(Dryverpunk::env(), "Running state exited; force released");
     StateHandlerResult::Finished
 }

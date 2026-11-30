@@ -130,6 +130,9 @@ settings! {
     handbrake_button: Int { -1, 127 } = -1,
         "wheel.handbrake_button", "Wheel", "Handbrake button (-1 = profile)",
         "The wheel button that holds the game's handbrake key (Space).";
+    rev_lights: Bool = true,
+        "wheel.rev_lights", "Wheel", "Rev lights",
+        "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.";
     input_mode: Choice { "off", "xinput", "direct" } = 2,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
@@ -145,9 +148,12 @@ settings! {
     ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Force feedback", "Master gain",
         "Scales the force from the FFB model (not the soft-lock wall or impact jolts).";
-    ffb_engine_buzz: Float { 0.0, 2.0 } = 0.0,
-        "ffb.engine_buzz", "Force feedback", "Engine buzz (0 = off)",
-        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays only when no other cue does.";
+    ffb_min_force: Float { 0.0, 0.2 } = 0.04,
+        "ffb.min_force", "Force feedback", "Minimum force",
+        "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight.";
+    ffb_engine_buzz: Float { 0.0, 2.0 } = 1.0,
+        "ffb.engine_buzz", "Force feedback", "Engine buzz strength (0 = off)",
+        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.";
     ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
         "ffb.shift_kick", "Force feedback", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";
@@ -160,6 +166,18 @@ settings! {
     stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Gearbox", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    hud_ffb: Bool = true,
+        "hud.ffb", "HUD", "FFB meter",
+        "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";
+    hud_drivetrain: Bool = true,
+        "hud.drivetrain", "HUD", "Drivetrain",
+        "In-game widget while driving: gear, RPM, stall and the pedals.";
+    hud_wheel: Bool = true,
+        "hud.wheel", "HUD", "Steering wheel",
+        "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.";
+    hud_scale: Float { 0.5, 2.0 } = 1.0,
+        "hud.scale", "HUD", "Widget scale",
+        "Size of the in-game widgets.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.";

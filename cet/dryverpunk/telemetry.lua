@@ -560,7 +560,7 @@ function Telemetry.update(dt, debug)
     -- The physical wheel, from the plugin (normalized -1..1, right positive).
     put("wheel steer", try(function() return Game.Dryverpunk_Steer() end))
     -- Force feedback after the safety gate and output shaping (plugin ffb.rs). Gate: 0 open,
-    -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 paused / menu / slowed / photo mode.
+    -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 menu / slowed / photo mode.
     local ffb = function(i) return try(function() return Game.Dryverpunk_Ffb(i) end) end
     put("ffb requested", ffb(0))
     put("ffb out", ffb(1))

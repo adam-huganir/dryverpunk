@@ -81,7 +81,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | --- | --- | --- | --- | --- |
 | `+0x00` | `+0x00` | Vector3 | Wheel world position; goes to infinity while the wheel is in the air | **Confirmed** (memory scans, two cars: wheelbase 3.20 m on car 1 and 3.37 m on car 3, track 1.80–1.84 m, steady; the heading they give matches the body's yaw rate) |
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
-| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Names seen: `asphalt.physmat`, `concrete.physmat`, `dirt.physmat`, `grass.physmat`, `metal.physmat`, `metal_catwalk.physmat`, `metal_painted.physmat`, `metal_techpiercable.physmat`, `sand.physmat`, `cardboard.physmat`, `fabrics.physmat`, `plastic.physmat`, and `default_material.physmat` (a third to a half of a drive, including roads driven at 27 m/s) | **Confirmed** 2026-11-26 (names resolve through the engine's name pool) |
+| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Names seen: `asphalt.physmat`, `concrete.physmat`, `dirt.physmat`, `grass.physmat`, `metal.physmat`, `metal_catwalk.physmat`, `metal_painted.physmat`, `metal_techpiercable.physmat`, `sand.physmat`, `cardboard.physmat`, `fabrics.physmat`, `plastic.physmat`, `stone.physmat`, `metal_car.physmat`, `vehicle_chassis.physmat`, `character_flesh.physmat`, `mud.physmat`, `tiles.physmat`, `trash.physmat`, `plaster.physmat`, `plastic_electronics.physmat`, `metal_hollow.physmat`, `metal_heavypiercable.physmat`, `metal_transparent.physmat`, and `default_material.physmat` (a third to a half of a drive, including roads driven at 27 m/s) | **Confirmed** 2026-11-26 (names resolve through the engine's name pool) |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
 | `+0xE8` | | f32 | Brake torque? (`brakeTorque?`): proportional to the brake pedal, per car and axle (car 1 about 7,000 × pedal on all four; car 2 about 2,000 front, 2,300 rear). Off the brake it holds a smaller value on some wheels (car 1 about 1,500 on all four; car 2 1,370 rear, 40 front), likely engine braking on driven wheels | Fits, two cars |
 | `+0xEC`, `+0xF0` | | f32 | Drive torque? (`driveTorque?`; the two are equal): rises with throttle, up to 7,800 at full throttle | Fits |
@@ -98,7 +98,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x134` | `+0x12C` | f32 | **Time in the air** (s; `airTime`), per wheel: 0 on the ground, counts up off it; car 2's jumps of 0.70 and 0.48 s read 0.75 and 0.52 | **Confirmed**, three cars |
 | `+0x170`, `+0x180` | | f32 | 0.1 and 0.025 on both cars | Constant |
 | `+0x178`, `+0x17C` | | f32 | Equal pair, scales with the tire (0.37–0.45 on car 1, about 0.27 on car 2); slightly larger than the radius from rotation | Tire size related |
-| `+0x164` | | f32 | 56–65 grounded, inf in the air | Unknown |
+| `+0x164` | | f32 | 56–65 grounded (39–73 on the Caliburn in Dogtown, `telemetry-20261129-205829.csv`), inf in the air | Unknown |
 
 **Braking slip depends on the car** (and maybe the surface, which isn't read yet): cars 1 and 2 keep slip within ±0.1 under full braking, but the Delamain's front wheels slip (0.3–0.94) on a straight full stop from 18 m/s, and `IsSkidding` registers it. No car showed a wheel fully stopped. So braking slip is readable per wheel on cars that have it, and a lock-up cue (task 08.7) can use `slip?` there; on cars that don't slip, it would have to be synthesized.
 

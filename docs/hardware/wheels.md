@@ -47,6 +47,6 @@ Until then, the Wheel settings can do the same in game.
 
 # Not covered yet
 
-- Wheel-specific FFB quirks, such as the G923's minimum-force offset (`ffb::MIN_FORCE`), are still constants for the G923.
+- Wheel-specific FFB quirks, such as the G923's minimum-force offset, are tuned for the G923; the minimum force is a setting (`ffb.min_force`), not a per-profile value.
 - A wheel without a shifter has no gear input. The manual gearbox needs the H-shifter.
 - Pedals on a separate USB device (common on direct-drive setups) aren't supported; the plugin reads one device.
