@@ -575,12 +575,7 @@ fn ffb_categories() -> RedString {
     RedString::from(ffb::Category::labels().as_str())
 }
 
-/// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
-/// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
-/// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
-/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
-/// 25 engine buzz, 26 shift kick, 27 rev limiter.
-/// The HUD widgets' values (redscript, `scripts/dryverpunk/hud.reds`), f32 bits, by index
+/// The HUD widgets' values (redscript, `redscript/dryverpunk/hud.reds`), f32 bits, by index
 /// ([`Hud`]); NaN when unknown. Set each plugin tick.
 static HUD_VALUES: [AtomicU32; Hud::COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; Hud::COUNT];
 
@@ -635,6 +630,11 @@ fn hud_value(index: i32) -> f32 {
         .map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
 
+/// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
+/// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
+/// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
+/// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
+/// 25 engine buzz, 26 shift kick, 27 rev limiter, 28 cue (`ffb::Cue`).
 fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()

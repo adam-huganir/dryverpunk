@@ -168,17 +168,20 @@ public class DryverpunkBar {
     public func SetColor(color: HDRColor) { this.fill.SetTintColor(color); }
 }
 
-// Runs the HUD every frame through the delay system.
+// Runs the HUD every frame through the delay system. `generation` is the system's when this
+// was scheduled, so a callback left queued from before a detach ends its chain.
 public class DryverpunkHudTick extends DelayCallback {
     public let hud: wref<DryverpunkHudSystem>;
+    public let generation: Int32;
 
     public func Call() -> Void {
-        if IsDefined(this.hud) { this.hud.Tick(); }
+        if IsDefined(this.hud) { this.hud.Tick(this.generation); }
     }
 }
 
 public class DryverpunkHudSystem extends ScriptableSystem {
     let running: Bool;
+    let generation: Int32;
     let panel: ref<inkCanvas>;
 
     let ffb: ref<inkCanvas>;
@@ -215,6 +218,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
 
     private func OnPlayerDetach(request: ref<PlayerDetachRequest>) -> Void {
         this.running = false;
+        this.generation += 1;
         if IsDefined(this.panel) { this.panel.SetVisible(false); }
         this.panel = null;
     }
@@ -222,11 +226,12 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     private func Schedule() {
         let tick = new DryverpunkHudTick();
         tick.hud = this;
+        tick.generation = this.generation;
         GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(tick, 0.0, false);
     }
 
-    public func Tick() {
-        if !this.running { return; }
+    public func Tick(generation: Int32) {
+        if !this.running || generation != this.generation { return; }
         this.Update();
         this.Schedule();
     }
@@ -400,7 +405,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             case 1: return "FRONT GRIP";
             case 2: return "REAR SLIDE";
             case 3: return "WHEELSPIN";
-            case 4: return "LANDING";
+            case 4: return "IMPACT";
             case 5: return "STALL";
             case 6: return "LIMITER";
             case 7: return "ROAD";

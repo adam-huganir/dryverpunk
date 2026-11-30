@@ -2,9 +2,10 @@
 //! The tick only stores the wanted level; a thread owns the HID handles and does the writes,
 //! so a slow or stuck write can't stall the game. Writes are paced (`MIN_GAP`) because the
 //! wheel's HID++ command processor also serves the force feedback, and a level is re-sent
-//! every `KEEPALIVE` since an unrefreshed level eventually reverts.
+//! every `KEEPALIVE` since an unrefreshed level eventually reverts. With the setting off the
+//! thread darkens the strip once, closes the device and stays quiet until it's back on.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Once;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ const FULL: f32 = 0.93;
 /// The wanted level: 0..=MAX_LEVEL, or `BLINK`.
 const BLINK: u8 = u8::MAX;
 static WANTED: AtomicU8 = AtomicU8::new(0);
+static ENABLED: AtomicBool = AtomicBool::new(false);
 const MIN_GAP: Duration = Duration::from_millis(50);
 const KEEPALIVE: Duration = Duration::from_secs(1);
 const BLINK_HALF: Duration = Duration::from_millis(100);
@@ -31,7 +33,7 @@ const POLL: Duration = Duration::from_millis(10);
 static START_THREAD: Once = Once::new();
 
 /// Called every tick: `rpm_fraction` while driving with the engine running, `None` for dark.
-/// With the setting off the lights go dark and the thread isn't started.
+/// With the setting off the lights go dark and the device is released (or never opened).
 pub fn update(enabled: bool, rpm_fraction: Option<f32>) {
     let wanted = match rpm_fraction {
         Some(r) if enabled && r >= FULL => BLINK,
@@ -39,6 +41,7 @@ pub fn update(enabled: bool, rpm_fraction: Option<f32>) {
         _ => 0,
     };
     WANTED.store(wanted, Ordering::Relaxed);
+    ENABLED.store(enabled, Ordering::Relaxed);
     if enabled {
         START_THREAD.call_once(|| {
             thread::spawn(run);
@@ -46,9 +49,10 @@ pub fn update(enabled: bool, rpm_fraction: Option<f32>) {
     }
 }
 
-/// Dark, at shutdown (the thread sends it within a few ms if it gets the chance).
+/// Dark and released, at shutdown (the thread does it within a few ms if it gets the chance).
 pub fn off() {
     WANTED.store(0, Ordering::Relaxed);
+    ENABLED.store(false, Ordering::Relaxed);
 }
 
 fn run() {
@@ -59,6 +63,12 @@ fn run() {
     let started = Instant::now();
     loop {
         thread::sleep(POLL);
+        if !ENABLED.load(Ordering::Relaxed) {
+            // Dropping sends a last 0 and closes the handles, leaving the wheel to G HUB.
+            lights = None;
+            sent = None;
+            continue;
+        }
         let wanted = WANTED.load(Ordering::Relaxed);
         if lights.is_none() {
             // Nothing to show: don't open the device yet.

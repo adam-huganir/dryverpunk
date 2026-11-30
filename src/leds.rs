@@ -94,6 +94,10 @@ fn interfaces(vid: u16, pid: u16) -> Vec<Interface> {
             // The detail struct is variable length: a u32 size and the path's UTF-16.
             let mut needed = 0u32;
             let _ = SetupDiGetDeviceInterfaceDetailW(set, &data, None, 0, Some(&mut needed), None);
+            // A failed size query (say, the device went away) leaves `needed` unset.
+            if (needed as usize) < size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() {
+                continue;
+            }
             let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
             let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
             (*detail).cbSize = size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
@@ -192,13 +196,16 @@ impl RevLights {
                 .ok_or_else(|| error("G923 (Xbox) HID++ collection not found"))
         };
         let (command, reply) = (find(USAGE_COMMAND)?, find(USAGE_REPLY)?);
+        // Built one handle at a time so an early return drops (closes) what's open so far.
         let mut lights = RevLights {
             command: open(&command.path, false)?,
-            reply: open(&reply.path, true)?,
+            reply: HANDLE::default(),
             reply_len: reply.input_len.max(LONG_LEN),
-            event: unsafe { CreateEventW(None, true, false, PCWSTR::null())? },
+            event: HANDLE::default(),
             feature: 0,
         };
+        lights.reply = open(&reply.path, true)?;
+        lights.event = unsafe { CreateEventW(None, true, false, PCWSTR::null())? };
         // Root feature (index 0), fn0 getFeature(0x807A): the reply's first param is its index.
         let [hi, lo] = FEATURE_RPM.to_be_bytes();
         let index = lights.request(0, 0, &[hi, lo])?[0];
@@ -284,11 +291,16 @@ impl RevLights {
 
 impl Drop for RevLights {
     fn drop(&mut self) {
-        let _ = self.set(0);
-        unsafe {
-            let _ = CloseHandle(self.command);
-            let _ = CloseHandle(self.reply);
-            let _ = CloseHandle(self.event);
+        // Feature 0 is the root: `open` failed before finding 0x807A, so nothing was lit.
+        if self.feature != 0 {
+            let _ = self.set(0);
+        }
+        for handle in [self.command, self.reply, self.event] {
+            if !handle.is_invalid() {
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+            }
         }
     }
 }

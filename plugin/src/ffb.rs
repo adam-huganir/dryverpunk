@@ -282,8 +282,6 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
     rear_slip.signum() * amount
 }
 
-/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
-/// frequency, Hz.
 /// The minimum-force curve on a request `t` in -1..=1: past [`MIN_FORCE_RAMP`],
 /// `m + (1 - m)|t|` (small forces lifted past the weak zone, full scale unchanged); below
 /// it, a straight line from 0 to that value, so the curve is continuous through center.
@@ -298,6 +296,8 @@ fn shape(t: f32, m: f32) -> f32 {
     t.signum() * v
 }
 
+/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
+/// frequency, Hz.
 fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
     let t = rpm_fraction.clamp(0.0, 1.0);
     (

@@ -11,7 +11,11 @@ $ErrorActionPreference = "Stop"
 
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Out
 New-Item -ItemType Directory -Force -Path "$Out/cache", "$Out/scripts" | Out-Null
-Copy-Item "$GameDir/r6/cache/final.redscripts" "$Out/cache/"
+# The base game's scripts: final.redscripts.bk is the pristine copy once redscript has compiled
+# mods (Dryverpunk's HUD among them) into final.redscripts.
+$base = "$GameDir/r6/cache/final.redscripts.bk"
+if (-not (Test-Path $base)) { $base = "$GameDir/r6/cache/final.redscripts" }
+Copy-Item $base "$Out/cache/final.redscripts"
 Copy-Item -Recurse "$GameDir/red4ext/plugins/Codeware/Scripts" "$Out/scripts/Codeware"
 Copy-Item -Recurse "redscript/dryverpunk" "$Out/scripts/"
 
