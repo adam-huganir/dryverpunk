@@ -68,10 +68,11 @@ generated:
 
 # CI and releases
 
-The repo is on GitHub (private) at `adam-huganir/dryverpunk`. Work happens on feature branches merged into `main` through pull requests.
+The repo is public on GitHub at `adam-huganir/dryverpunk`. Work happens on feature branches merged into `main` through pull requests.
 
 - **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests, on `windows-latest`, which has MSVC, CMake and LLVM. It runs fmt, clippy (`-D warnings`), the tests and a release build of the plugin. The fmt step is advisory (`continue-on-error`) because the code has never been run through rustfmt. Formatting it on `main` would conflict with the open FFB branch. Once that branch is merged, run `task fmt` in one commit and make the step blocking.
 - **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
+- **Docs site** (`.github/workflows/docs.yaml`) builds this wiki with `scripts/okf_site.py` (the same build as `task docs`) and publishes it to GitHub Pages at <https://adam-huganir.github.io/dryverpunk/>. It runs on pushes to `main` that touch `docs/`, the build script or the workflow, and by hand from the Actions tab.
 - **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin and publishes a GitHub release with notes generated from the commits. It attaches `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. To cut a release, bump `version` under `[workspace.package]` in the root `Cargo.toml`, commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow fails if the tag isn't `v` + that version, or if the built DLL doesn't report exactly that version (a clean build at the tag; see [Versions](#versions)).
 
 # Versions
