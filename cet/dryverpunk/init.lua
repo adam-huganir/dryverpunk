@@ -13,7 +13,9 @@
 -- from the plugin (Dryverpunk_Setting): debug.enabled, and gearbox.manual for the game option
 -- gearbox.lua sets.
 --
--- Data is fetched in onUpdate (game thread) and only drawn in onDraw.
+-- Data is fetched in onUpdate (game thread) and only drawn in onDraw. The window follows the
+-- overlay through onOverlayOpen/onOverlayClose, so after "Reload all mods" (clicked with the
+-- overlay open) it shows once the overlay is closed and opened again.
 --
 -- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/.
 -- version.lua is not in the repo: deploy and the release write it from the plugin DLL's
@@ -34,12 +36,13 @@ local overlayOpen = false
 local statusText = "Dryverpunk: waiting for the plugin"
 local wheelText = nil
 local telemetryError = nil
+local debug = false -- debug.enabled, read each tick in onUpdate
 
 registerForEvent("onOverlayOpen", function() overlayOpen = true end)
 registerForEvent("onOverlayClose", function() overlayOpen = false end)
 
--- Whether the debug tools are on (the plugin setting debug.enabled).
-local function debugOn()
+-- Whether the debug tools are on (the plugin setting debug.enabled). Game thread only.
+local function readDebug()
     local ok, value = pcall(function() return Game.Dryverpunk_Setting("debug.enabled") end)
     return ok and value == "1"
 end
@@ -57,7 +60,7 @@ local function pollPluginKeys()
 
     if type(record) ~= "number" then return end
     -- The plugin only counts F6 with the debug tools on.
-    if seenRecordPresses and record > seenRecordPresses and debugOn() then Telemetry.toggleRecording() end
+    if seenRecordPresses and record > seenRecordPresses and debug then Telemetry.toggleRecording() end
     seenRecordPresses = record
 end
 
@@ -84,7 +87,10 @@ registerForEvent("onUpdate", function(deltaTime)
         wheelText = okWheel and w or nil
     end
 
-    local debug = debugOn()
+    debug = readDebug()
+    -- The manual gearbox follows its setting whatever telemetry does, so it can always be
+    -- turned off (which unblocks the automatic).
+    local followed, followErr = pcall(Gearbox.follow)
     local updated, err = pcall(Telemetry.update, deltaTime, debug)
     telemetryError = (not updated) and tostring(err) or nil
     if updated then
@@ -96,6 +102,7 @@ registerForEvent("onUpdate", function(deltaTime)
         -- The gear table may be stale: no gear count, so the plugin gearbox writes nothing.
         pcall(function() return Game.Dryverpunk_SetGearCount(0) end)
     end
+    if not followed then telemetryError = "gearbox: " .. tostring(followErr) end
     pcall(pollPluginKeys)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
     -- script blackboards itself and ignores the flag if this stops arriving.
@@ -119,7 +126,7 @@ registerForEvent("onDraw", function()
         if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
         ImGui.TextWrapped("Settings: game menu, Mod Settings, Dryverpunk.")
         ImGui.Separator()
-        if debugOn() then
+        if debug then
             Telemetry.drawControls()
             ExportTelemetry.draw(Telemetry)
         else

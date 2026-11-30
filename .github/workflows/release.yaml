@@ -43,9 +43,12 @@ jobs:
         run: |
           $plugin = "stage/red4ext/plugins/dryverpunk"
           $cet = "stage/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk"
-          New-Item -ItemType Directory -Force -Path $plugin, $cet | Out-Null
+          $reds = "stage/r6/scripts/dryverpunk"
+          New-Item -ItemType Directory -Force -Path $plugin, $cet, $reds | Out-Null
           Copy-Item target/release/dryverpunk_plugin.dll $plugin/
           Copy-Item cet/dryverpunk/*.lua $cet/
+          # The settings page (Mod Settings) and the HUD widgets.
+          Copy-Item redscript/dryverpunk/*.reds $reds/
           # build.rs stamps a clean build at the tag as exactly the crate version.
           $version = ./scripts/stamp_cet_version.ps1 -Dll target/release/dryverpunk_plugin.dll -CetDir $cet
           if ("v$version" -ne $env:TAG) { throw "DLL version $version does not match tag $env:TAG" }

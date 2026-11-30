@@ -11,6 +11,12 @@ enum DryverpunkInputMode {
   direct = 2,
 }
 
+enum DryverpunkShiftMode {
+  shifter = 0,
+  paddles = 1,
+  both = 2,
+}
+
 public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Wheel")
@@ -28,7 +34,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Steering axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis. On this page every number is 1 higher than in the plugin log, so 0 = profile.")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
@@ -39,7 +45,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Throttle axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis. On this page every number is 1 higher than in the plugin log, so 0 = profile.")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
@@ -50,7 +56,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Brake axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis. On this page every number is 1 higher than in the plugin log, so 0 = profile.")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
@@ -61,7 +67,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "4")
   @runtimeProperty("ModSettings.displayName", "Clutch axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis. On this page every number is 1 higher than in the plugin log, so 0 = profile.")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "8")
   @runtimeProperty("ModSettings.step", "1")
@@ -88,7 +94,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "7")
   @runtimeProperty("ModSettings.displayName", "Shifter reverse button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them. On this page every number is 1 higher than in the plugin log, so 0 = profile.")
+  @runtimeProperty("ModSettings.description", "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "121")
   @runtimeProperty("ModSettings.step", "1")
@@ -99,7 +105,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "8")
   @runtimeProperty("ModSettings.displayName", "Handbrake button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "The wheel button that holds the game's handbrake key (Space). On this page every number is 1 higher than in the plugin log, so 0 = profile.")
+  @runtimeProperty("ModSettings.description", "The wheel button that holds the game's handbrake (the pad's A button). On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "128")
   @runtimeProperty("ModSettings.step", "1")
@@ -109,6 +115,50 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "Wheel")
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "9")
+  @runtimeProperty("ModSettings.displayName", "Upshift paddle button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox (Gearbox: shift with), otherwise the pad's right bumper. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let upshift_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "0")
+  @runtimeProperty("ModSettings.order", "10")
+  @runtimeProperty("ModSettings.displayName", "Downshift paddle button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let downshift_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "0")
+  @runtimeProperty("ModSettings.order", "11")
+  @runtimeProperty("ModSettings.displayName", "FFB on button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Turns force feedback back on (ends the F8 kill switch). The G923's + button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let ffb_on_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "0")
+  @runtimeProperty("ModSettings.order", "12")
+  @runtimeProperty("ModSettings.displayName", "FFB off button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Turns force feedback off (the F8 kill switch). The G923's - button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let ffb_off_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "0")
+  @runtimeProperty("ModSettings.order", "13")
   @runtimeProperty("ModSettings.displayName", "Rev lights")
   @runtimeProperty("ModSettings.description", "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.")
   public let rev_lights: Bool = true;
@@ -120,6 +170,14 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.displayName", "Input mode")
   @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).")
   public let input_mode: DryverpunkInputMode = DryverpunkInputMode.direct;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Input")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Wheel buttons as pad buttons")
+  @runtimeProperty("ModSettings.description", "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.")
+  public let pad_buttons: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Steering")
@@ -322,14 +380,22 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "Gearbox")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "Manual gearbox (H-shifter)")
-  @runtimeProperty("ModSettings.description", "The H-shifter's gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).")
+  @runtimeProperty("ModSettings.displayName", "Manual gearbox")
+  @runtimeProperty("ModSettings.description", "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).")
   public let gearbox_manual: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Shift with")
+  @runtimeProperty("ModSettings.description", "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.")
+  public let shift_mode: DryverpunkShiftMode = DryverpunkShiftMode.both;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Gearbox")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Strict clutch")
   @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.")
   public let strict_clutch: Bool = false;
@@ -337,7 +403,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
   @runtimeProperty("ModSettings.category.order", "5")
-  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Clutch pedal counts as in past")
   @runtimeProperty("ModSettings.description", "Clutch pedal travel (0..1) past which the gear is disengaged.")
   @runtimeProperty("ModSettings.min", "0.05")
@@ -348,7 +414,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
   @runtimeProperty("ModSettings.category.order", "5")
-  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.order", "4")
   @runtimeProperty("ModSettings.displayName", "Stall share of the gear's minimum speed")
   @runtimeProperty("ModSettings.description", "Without strict clutch, a gear stalls below this share of its minimum speed.")
   @runtimeProperty("ModSettings.min", "0")
@@ -357,8 +423,79 @@ public class DryverpunkSettings extends ScriptableService {
   public let stall_share: Float = 0.5;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "HUD")
+  @runtimeProperty("ModSettings.category", "External handbrake")
   @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "External handbrake")
+  @runtimeProperty("ModSettings.description", "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.")
+  public let lever_enabled: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Device VID (0 = find by name)")
+  @runtimeProperty("ModSettings.description", "The lever's USB vendor ID as a decimal number (the log shows it). 0 picks the first controller whose name contains \"handbrake\".")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "65535")
+  @runtimeProperty("ModSettings.step", "1")
+  public let lever_vid: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Device PID (0 = any)")
+  @runtimeProperty("ModSettings.description", "The lever's USB product ID as a decimal number (the log shows it).")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "65535")
+  @runtimeProperty("ModSettings.step", "1")
+  public let lever_pid: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Axis (0 = button)")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: a button instead (the setting below, for levers in button mode), then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.step", "1")
+  public let lever_axis: Int32 = 1;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Button (when axis is -1)")
+  @runtimeProperty("ModSettings.description", "The lever's button, for levers in button mode.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "127")
+  @runtimeProperty("ModSettings.step", "1")
+  public let lever_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "5")
+  @runtimeProperty("ModSettings.displayName", "On past")
+  @runtimeProperty("ModSettings.description", "Lever travel (0..1) past which the handbrake is on; it turns off 0.1 lower, so a lever at the line doesn't flicker.")
+  @runtimeProperty("ModSettings.min", "0.05")
+  @runtimeProperty("ModSettings.max", "0.95")
+  @runtimeProperty("ModSettings.step", "0.001")
+  public let lever_on_at: Float = 0.3;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Invert lever")
+  @runtimeProperty("ModSettings.description", "For levers that read high when released.")
+  public let lever_invert: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "HUD")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "FFB meter")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.")
@@ -366,7 +503,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Drivetrain")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: gear, RPM, stall and the pedals.")
@@ -374,7 +511,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Steering wheel")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.")
@@ -382,7 +519,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Widget scale")
   @runtimeProperty("ModSettings.description", "Size of the in-game widgets.")
@@ -393,14 +530,23 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Debug tools")
-  @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.")
+  @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model, plots and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
   public let debug: Bool = false;
 
+  // Whether Mod Settings is there and this registered with it.
+  private let registered: Bool;
+
   private cb func OnInitialize() {
-    if DryverpunkSettings_Register(this) {
+    this.registered = DryverpunkSettings_Register(this);
+    this.Resend();
+  }
+
+  // Send every value again (DryverpunkSettingsResend), if Mod Settings is there.
+  public func Resend() {
+    if this.registered {
       this.Send();
     }
   }
@@ -424,8 +570,13 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";
     text = text + "wheel.shifter_reverse_button=" + ToString(this.shifter_reverse_button - 1) + "\n";
     text = text + "wheel.handbrake_button=" + ToString(this.handbrake_button - 1) + "\n";
+    text = text + "wheel.upshift_button=" + ToString(this.upshift_button - 1) + "\n";
+    text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
+    text = text + "wheel.ffb_on_button=" + ToString(this.ffb_on_button - 1) + "\n";
+    text = text + "wheel.ffb_off_button=" + ToString(this.ffb_off_button - 1) + "\n";
     text = text + "wheel.rev_lights=" + ToString(this.rev_lights) + "\n";
     text = text + "input.mode=" + ToString(EnumInt(this.input_mode)) + "\n";
+    text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
     text = text + "steer.range_deg=" + ToString(this.steer_range_deg) + "\n";
     text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
     text = text + "steer.xinput_deadzone=" + ToString(this.xinput_deadzone) + "\n";
@@ -449,9 +600,17 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "ffb.fx.shift=" + ToString(this.fx_shift) + "\n";
     text = text + "ffb.fx.limiter=" + ToString(this.fx_limiter) + "\n";
     text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
+    text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
     text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
     text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
     text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
+    text = text + "handbrake.enabled=" + ToString(this.lever_enabled) + "\n";
+    text = text + "handbrake.vid=" + ToString(this.lever_vid) + "\n";
+    text = text + "handbrake.pid=" + ToString(this.lever_pid) + "\n";
+    text = text + "handbrake.axis=" + ToString(this.lever_axis - 1) + "\n";
+    text = text + "handbrake.button=" + ToString(this.lever_button) + "\n";
+    text = text + "handbrake.on_at=" + ToString(this.lever_on_at) + "\n";
+    text = text + "handbrake.invert=" + ToString(this.lever_invert) + "\n";
     text = text + "hud.ffb=" + ToString(this.hud_ffb) + "\n";
     text = text + "hud.drivetrain=" + ToString(this.hud_drivetrain) + "\n";
     text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
@@ -459,6 +618,17 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "debug.enabled=" + ToString(this.debug) + "\n";
     // Errors are in the plugin's log.
     Dryverpunk_SetNativeSettings(text);
+  }
+}
+
+// Mod Settings may fill in the saved values only after the service registers, so
+// they're sent again once the player is attached (a save loaded), when they're in place.
+public class DryverpunkSettingsResend extends ScriptableSystem {
+  private func OnPlayerAttach(request: ref<PlayerAttachRequest>) -> Void {
+    let service = GameInstance.GetScriptableServiceContainer().GetService(n"DryverpunkSettings") as DryverpunkSettings;
+    if IsDefined(service) {
+      service.Resend();
+    }
   }
 }
 

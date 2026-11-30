@@ -26,6 +26,9 @@ A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
 | Pedals released at | +max | +max |
 | Shifter reverse button (gears 1–6 follow it) | 11 | none |
 | Handbrake button | 22 | none |
+| Paddles (up, down) | 4, 5 | none |
+| FFB on, off | 18 (+), 19 (−) | none |
+| Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
 
 Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile with the G923's values, which is how every Logitech wheel was driven before profiles; unverified.
 
@@ -33,7 +36,7 @@ Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter reverse and handbrake buttons, and inversions of the pedal direction and the force sign. A value of -1 (or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
+Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter reverse, handbrake and paddle buttons, and inversions of the pedal direction and the force sign. A value of -1 (or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 

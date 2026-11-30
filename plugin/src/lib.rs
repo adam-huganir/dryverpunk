@@ -7,8 +7,9 @@
 //!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default);
 //! - computes force feedback (`ffb.rs`: safety gate, aligning torque, base effects, slip
 //!   vibration, impacts) and sends it to the wheel;
-//! - optionally drives a manual gearbox from the H-shifter (`gearbox.rs`);
-//! - the accept button holds the game's handbrake key (`wheel_keys.rs`);
+//! - optionally drives a manual gearbox from the H-shifter or the paddles (`gearbox.rs`);
+//! - passes the wheel's buttons and D-pad, and an external handbrake lever (`handbrake.rs`),
+//!   to the game as Xbox pad buttons (`pad_buttons.rs`, through `xinput.rs`);
 //! - records memory scans and holds or watches test values (`memscan.rs`);
 //! - reads the car's per-wheel physics from memory for the CSV (`wheel_phys.rs`);
 //! - publishes a status text and values for the CET mod through global native functions
@@ -20,12 +21,13 @@
 
 mod ffb;
 mod gearbox;
+mod handbrake;
 mod memscan;
+mod pad_buttons;
 mod rev_lights;
 mod settings;
 mod triage;
 mod vehicle_input;
-mod wheel_keys;
 mod wheel_phys;
 mod xinput;
 
@@ -256,23 +258,25 @@ fn setting(key: RedString) -> RedString {
     )
 }
 
-/// Whether the Mod Settings page has sent the settings yet (the first set is logged).
-static NATIVE_SETTINGS: AtomicBool = AtomicBool::new(false);
+/// The last set the Mod Settings page sent, so a set that differs is logged.
+static NATIVE_SETTINGS: Mutex<String> = Mutex::new(String::new());
 
 /// `Dryverpunk_SetNativeSettings(text: String) -> String`: every setting as `key=value`
-/// lines from the Mod Settings page (redscript/dryverpunk/settings.reds), at start and after
-/// each change. Returns the errors, or "".
+/// lines from the Mod Settings page (redscript/dryverpunk/settings.reds), when it starts,
+/// again once a save loads (the saved values are surely in place by then), and after each
+/// change. Returns the errors, or "".
 fn set_native_settings(text: RedString) -> RedString {
     let text = text.to_string();
-    let first = !NATIVE_SETTINGS.swap(true, Ordering::Relaxed);
     let errors = settings::apply(&text);
-    if first {
+    let mut last = NATIVE_SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
+    if *last != text {
         // What arrived, to check the page's saved values reached the plugin.
         info!(
             Dryverpunk::env(),
             "settings from the Mod Settings page: {}",
             text.lines().collect::<Vec<_>>().join(" ")
         );
+        *last = text;
     }
     if !errors.is_empty() {
         warn!(Dryverpunk::env(), "Mod Settings page: {errors}");
@@ -664,8 +668,13 @@ struct Probe {
     f6_down: bool,
     f8_down: bool,
     ffb: ffb::Ffb,
-    /// The handbrake button as the game's handbrake key.
-    keys: wheel_keys::WheelKeys,
+    /// The game's handbrake is held through the pad (the wheel's button or the lever), while
+    /// focused and driving.
+    handbrake: bool,
+    /// The external handbrake lever (handbrake.rs).
+    lever: handbrake::Handbrake,
+    /// The paddles' sequential gear (gearbox.rs).
+    paddles: gearbox::Sequential,
     /// Memory scan recorder and poke (memscan.rs).
     memscan: memscan::Memscan,
     /// Manual gearbox (gearbox.rs).
@@ -685,12 +694,10 @@ static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
 fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
-    // Let go of any key we hold, then drop the wheel (which stops and unloads every effect).
-    if let Some(probe) = probe.as_mut() {
-        probe.keys.release();
-    }
+    // Drop the wheel (which stops and unloads every effect) and let go of the pad's buttons.
     *probe = None;
     xinput::deactivate();
+    xinput::deactivate_buttons();
     vehicle_input::deactivate();
     set_steer(f32::NAN);
     set_pedals([f32::NAN; 3]);
@@ -745,6 +752,12 @@ struct Mapping {
     force_sign: f32,
     shifter_reverse_button: Option<usize>,
     handbrake_button: Option<usize>,
+    upshift_button: Option<usize>,
+    downshift_button: Option<usize>,
+    ffb_on_button: Option<usize>,
+    ffb_off_button: Option<usize>,
+    /// Wheel buttons passed to the pad as they are (the profile's).
+    pad_buttons: &'static [(usize, u16)],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
     /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°; ±180° ran out of lock in
     /// corners, task 4). Also the soft-lock wall in direct mode.
@@ -775,6 +788,11 @@ impl Mapping {
             force_sign: p.force_sign * flip,
             shifter_reverse_button: pick(s.shifter_reverse_button, p.shifter_reverse_button),
             handbrake_button: pick(s.handbrake_button, p.handbrake_button),
+            upshift_button: pick(s.upshift_button, p.upshift_button),
+            downshift_button: pick(s.downshift_button, p.downshift_button),
+            ffb_on_button: pick(s.ffb_on_button, p.ffb_on_button),
+            ffb_off_button: pick(s.ffb_off_button, p.ffb_off_button),
+            pad_buttons: p.pad_buttons,
             steer_range: (s.steer_range_deg / rotation_deg).clamp(0.05, 1.0),
         }
     }
@@ -794,7 +812,7 @@ impl Mapping {
         let axis = |a: usize| profile::AXIS_NAMES[a];
         let button = |b: Option<usize>| b.map_or("none".to_string(), |b| b.to_string());
         format!(
-            "profile {}\n{:.0}° lock to lock; axes: steering {}, throttle {}, brake {}, clutch {}; pedals released at {}; force sign {:+}; buttons: shifter reverse {}, handbrake {}",
+            "profile {}\n{:.0}° lock to lock; axes: steering {}, throttle {}, brake {}, clutch {}; pedals released at {}; force sign {:+}; buttons: shifter reverse {}, handbrake {}, paddles {}/{}",
             self.profile,
             self.rotation_deg,
             axis(self.steer_axis),
@@ -805,6 +823,8 @@ impl Mapping {
             self.force_sign,
             button(self.shifter_reverse_button),
             button(self.handbrake_button),
+            button(self.upshift_button),
+            button(self.downshift_button),
         )
     }
 }
@@ -862,7 +882,9 @@ impl Probe {
             f6_down: false,
             f8_down: false,
             ffb: ffb::Ffb::new(),
-            keys: wheel_keys::WheelKeys::default(),
+            handbrake: false,
+            lever: handbrake::Handbrake::default(),
+            paddles: gearbox::Sequential::default(),
             memscan: memscan::Memscan::default(),
             gearbox: gearbox::Gearbox::default(),
             gear_written: None,
@@ -1002,6 +1024,15 @@ impl Probe {
                 Err(e) => failure = Some(format!("poll failed: {e}")),
             }
         }
+        // The wheel's FFB on/off buttons set the kill switch (F8 toggles it), while focused.
+        if let Some(state) = input.as_ref().filter(|_| focused) {
+            let held = |b: Option<usize>| b.and_then(|b| state.buttons.get(b)).is_some_and(|&h| h);
+            if held(map.ffb_off_button) {
+                self.ffb.set_killed(true);
+            } else if held(map.ffb_on_button) {
+                self.ffb.set_killed(false);
+            }
+        }
 
         let (paused, photo_mode, menu) = (
             vehicle_input::paused(),
@@ -1091,27 +1122,70 @@ impl Probe {
             set_pedals([f32::NAN; 3]);
         }
 
-        // The handbrake button, as the game's key, while focused and driving.
-        self.keys.update(
-            input.as_ref(),
-            map.handbrake_button,
-            focused && vehicle_input::driving(),
-        );
+        // The wheel's buttons and D-pad, and the external handbrake lever, as pad buttons
+        // (pad_buttons.rs), while focused. The paddles shift gears with the manual gearbox
+        // (unless it's set to the H-shifter only), and are the bumpers otherwise. With the pad
+        // buttons off, only the handbrake still goes through.
+        let manual = MANUAL_GEARBOX.load(Ordering::Relaxed);
+        let paddle_shift = manual && settings.shift_mode != 0;
+        let lever = self.lever.update(env, self.window, &settings);
+        let pad = match &input {
+            Some(state) if focused => pad_buttons::from_wheel(
+                state,
+                &pad_buttons::PadMap {
+                    pass: if settings.pad_buttons {
+                        map.pad_buttons
+                    } else {
+                        &[]
+                    },
+                    dpad: settings.pad_buttons,
+                    handbrake: map.handbrake_button,
+                    bumpers: (settings.pad_buttons && !paddle_shift)
+                        .then_some((map.upshift_button, map.downshift_button)),
+                },
+                lever,
+            ),
+            _ => 0,
+        };
+        if input.is_some() {
+            xinput::publish_buttons(pad);
+        } else {
+            xinput::deactivate_buttons();
+        }
+        self.handbrake = vehicle_input::driving() && pad & profile::pad::HANDBRAKE != 0;
 
-        // Manual gearbox: the H-shifter's gear into the transmission, while focused.
+        // Manual gearbox: the H-shifter's or the paddles' gear into the transmission, while
+        // focused.
         let vehicle = vehicle_input::player_vehicle_ptr();
         let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
+        let now = Instant::now();
+        let shifter = input.as_ref().map(|s| {
+            if !paddle_shift {
+                return map.gear(s);
+            }
+            let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
+            self.paddles.update(
+                held(map.upshift_button),
+                held(map.downshift_button),
+                // "both": the H-shifter's moves set the gear too.
+                (settings.shift_mode == 2).then(|| map.gear(s)),
+                if gear_count > 0 { gear_count } else { 6 },
+                vehicle_input::speed(),
+                now,
+            )
+        });
         // Borrowed (no copy each tick) and released right after the gearbox update.
         let min_speeds = GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner());
         self.gear_written = self.gearbox.update(
-            MANUAL_GEARBOX.load(Ordering::Relaxed) && focused,
+            manual && focused,
             vehicle,
             &gearbox::Inputs {
-                shifter: input.as_ref().map(|s| map.gear(s)),
+                shifter,
+                shift_dip: paddle_shift && self.paddles.dip(now),
                 clutch: pedal(2),
                 brake: pedal(1),
                 throttle: pedal(0),
-                handbrake: self.keys.handbrake(),
+                handbrake: self.handbrake,
                 speed: vehicle_input::speed(),
                 forward_gears: (gear_count > 0).then_some(gear_count),
                 min_speeds: &min_speeds,
@@ -1183,7 +1257,7 @@ impl Probe {
             pedal(0),
             pedal(1),
             steer,
-            if self.keys.handbrake() { 1.0 } else { 0.0 },
+            if self.handbrake { 1.0 } else { 0.0 },
             shifter,
         ]);
         *MEMSCAN_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = self.memscan.status();
@@ -1259,9 +1333,11 @@ impl Probe {
             InputMode::Direct => format!(": {}", vehicle_input::status()),
         };
         text += &format!(
-            "\ninput {}{path}  |  handbrake {}",
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}",
             mode.name(),
-            if self.keys.handbrake() { "ON" } else { "off" }
+            profile::pad::text(pad),
+            if self.handbrake { "ON" } else { "off" },
+            self.lever.text(&settings),
         );
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {

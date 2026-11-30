@@ -94,9 +94,18 @@ macro_rules! settings {
                 }
             }
 
-            /// Each value as text, in schema order (the schema's default column).
+            /// Each value as text, in schema order (the page generator's defaults).
+            #[cfg_attr(not(test), allow(dead_code))]
             fn values(&self) -> Vec<String> {
                 vec![ $( Value::from(self.$field).text(), )* ]
+            }
+
+            /// One value as text, by key; `None` for an unknown key.
+            fn value_of(&self, key: &str) -> Option<String> {
+                match key {
+                    $( $key => Some(Value::from(self.$field).text()), )*
+                    _ => None,
+                }
             }
         }
     };
@@ -112,16 +121,16 @@ settings! {
         "The wheel's full rotation as its driver reports it (G HUB's operating range). Below 90 uses the wheel profile's value.";
     steer_axis: Int { -1, 7 } = -1,
         "wheel.steer_axis", "Wheel", "Steering axis (-1 = profile)",
-        "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis.";
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
     throttle_axis: Int { -1, 7 } = -1,
         "wheel.throttle_axis", "Wheel", "Throttle axis (-1 = profile)",
-        "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis.";
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
     brake_axis: Int { -1, 7 } = -1,
         "wheel.brake_axis", "Wheel", "Brake axis (-1 = profile)",
-        "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis.";
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
     clutch_axis: Int { -1, 7 } = -1,
         "wheel.clutch_axis", "Wheel", "Clutch axis (-1 = profile)",
-        "0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. -1 uses the wheel profile's axis.";
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
     invert_pedals: Bool = false,
         "wheel.invert_pedals", "Wheel", "Invert pedals",
         "Flip the profile's pedal direction (for pedals that read low when released).";
@@ -133,13 +142,28 @@ settings! {
         "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them.";
     handbrake_button: Int { -1, 127 } = -1,
         "wheel.handbrake_button", "Wheel", "Handbrake button (-1 = profile)",
-        "The wheel button that holds the game's handbrake key (Space).";
+        "The wheel button that holds the game's handbrake (the pad's A button).";
+    upshift_button: Int { -1, 127 } = -1,
+        "wheel.upshift_button", "Wheel", "Upshift paddle button (-1 = profile)",
+        "Shifts up with the manual gearbox (Gearbox: shift with), otherwise the pad's right bumper.";
+    downshift_button: Int { -1, 127 } = -1,
+        "wheel.downshift_button", "Wheel", "Downshift paddle button (-1 = profile)",
+        "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
+    ffb_on_button: Int { -1, 127 } = -1,
+        "wheel.ffb_on_button", "Wheel", "FFB on button (-1 = profile)",
+        "Turns force feedback back on (ends the F8 kill switch). The G923's + button.";
+    ffb_off_button: Int { -1, 127 } = -1,
+        "wheel.ffb_off_button", "Wheel", "FFB off button (-1 = profile)",
+        "Turns force feedback off (the F8 kill switch). The G923's - button.";
     rev_lights: Bool = true,
         "wheel.rev_lights", "Wheel", "Rev lights",
         "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.";
     input_mode: Choice { "off", "xinput", "direct" } = 2,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
+    pad_buttons: Bool = true,
+        "input.pad_buttons", "Input", "Wheel buttons as pad buttons",
+        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
     steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
@@ -207,8 +231,11 @@ settings! {
         "ffb.fx.limiter", "Force feedback effects", "Rev limiter shudder",
         "On/off, for testing effects one at a time.";
     gearbox_manual: Bool = false,
-        "gearbox.manual", "Gearbox", "Manual gearbox (H-shifter)",
-        "The H-shifter's gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
+        "gearbox.manual", "Gearbox", "Manual gearbox",
+        "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
+    shift_mode: Choice { "shifter", "paddles", "both" } = 2,
+        "gearbox.shift_mode", "Gearbox", "Shift with",
+        "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Gearbox", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
@@ -218,6 +245,27 @@ settings! {
     stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Gearbox", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    lever_enabled: Bool = false,
+        "handbrake.enabled", "External handbrake", "External handbrake",
+        "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.";
+    lever_vid: Int { 0, 65535 } = 0,
+        "handbrake.vid", "External handbrake", "Device VID (0 = find by name)",
+        "The lever's USB vendor ID as a decimal number (the log shows it). 0 picks the first controller whose name contains \"handbrake\".";
+    lever_pid: Int { 0, 65535 } = 0,
+        "handbrake.pid", "External handbrake", "Device PID (0 = any)",
+        "The lever's USB product ID as a decimal number (the log shows it).";
+    lever_axis: Int { -1, 7 } = 0,
+        "handbrake.axis", "External handbrake", "Axis (-1 = button)",
+        "In order from the lowest value: a button instead (the setting below, for levers in button mode), then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
+    lever_button: Int { 0, 127 } = 0,
+        "handbrake.button", "External handbrake", "Button (when axis is -1)",
+        "The lever's button, for levers in button mode.";
+    lever_on_at: Float { 0.05, 0.95 } = 0.3,
+        "handbrake.on_at", "External handbrake", "On past",
+        "Lever travel (0..1) past which the handbrake is on; it turns off 0.1 lower, so a lever at the line doesn't flicker.";
+    lever_invert: Bool = false,
+        "handbrake.invert", "External handbrake", "Invert lever",
+        "For levers that read high when released.";
     hud_ffb: Bool = true,
         "hud.ffb", "HUD", "FFB meter",
         "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";
@@ -232,7 +280,7 @@ settings! {
         "Size of the in-game widgets.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model, plots and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
 }
 
 /// A parsed value.
@@ -366,11 +414,7 @@ pub fn apply(text: &str) -> String {
 /// One setting's current value as text (`1`/`0` for a bool, a choice's index), by key, for
 /// `Dryverpunk_Setting`; `None` for an unknown key.
 pub fn value(key: &str) -> Option<String> {
-    let values = get().values();
-    SCHEMA
-        .iter()
-        .position(|d| d.key == key)
-        .map(|i| values[i].clone())
+    get().value_of(key)
 }
 
 impl Settings {
@@ -498,7 +542,7 @@ pub fn reds() -> String {
             prop(
                 "description",
                 &format!(
-                    "{} On this page every number is {offset} higher than in the plugin log, so 0 = profile.",
+                    "{} On this page every number is {offset} higher than in the plugin log.",
                     d.help
                 ),
             );
@@ -534,8 +578,17 @@ pub fn reds() -> String {
     }
     lines.extend(
         [
+            "  // Whether Mod Settings is there and this registered with it.",
+            "  private let registered: Bool;",
+            "",
             "  private cb func OnInitialize() {",
-            "    if DryverpunkSettings_Register(this) {",
+            "    this.registered = DryverpunkSettings_Register(this);",
+            "    this.Resend();",
+            "  }",
+            "",
+            "  // Send every value again (DryverpunkSettingsResend), if Mod Settings is there.",
+            "  public func Resend() {",
+            "    if this.registered {",
             "      this.Send();",
             "    }",
             "  }",
@@ -570,6 +623,17 @@ pub fn reds() -> String {
         [
             "    // Errors are in the plugin's log.",
             "    Dryverpunk_SetNativeSettings(text);",
+            "  }",
+            "}",
+            "",
+            "// Mod Settings may fill in the saved values only after the service registers, so",
+            "// they're sent again once the player is attached (a save loaded), when they're in place.",
+            "public class DryverpunkSettingsResend extends ScriptableSystem {",
+            "  private func OnPlayerAttach(request: ref<PlayerAttachRequest>) -> Void {",
+            "    let service = GameInstance.GetScriptableServiceContainer().GetService(n\"DryverpunkSettings\") as DryverpunkSettings;",
+            "    if IsDefined(service) {",
+            "      service.Resend();",
+            "    }",
             "  }",
             "}",
             "",
@@ -656,19 +720,35 @@ mod tests {
     }
 
     #[test]
-    fn effect_switches_cover_every_category() {
-        let mut s = Settings::default();
-        assert_eq!(s.ffb_enabled(), crate::ffb::Category::ALL_ON);
-        apply_to(
-            &mut s,
-            "ffb.fx.engine=0
-ffb.fx.aligning=0",
-        );
-        assert_eq!(
-            s.ffb_enabled(),
-            crate::ffb::Category::ALL_ON
-                & !(1 << crate::ffb::Category::Engine as u32)
-                & !(1 << crate::ffb::Category::Aligning as u32)
-        );
+    fn each_effect_switch_clears_its_own_category() {
+        use crate::ffb::Category as C;
+        let switches = [
+            ("ffb.fx.aligning", C::Aligning),
+            ("ffb.fx.soft_lock", C::SoftLock),
+            ("ffb.fx.impact", C::Impact),
+            ("ffb.fx.spring", C::Spring),
+            ("ffb.fx.damper", C::Damper),
+            ("ffb.fx.friction", C::Friction),
+            ("ffb.fx.front_buzz", C::FrontBuzz),
+            ("ffb.fx.rear_rumble", C::RearRumble),
+            ("ffb.fx.wheelspin", C::Wheelspin),
+            ("ffb.fx.thump", C::Thump),
+            ("ffb.fx.road", C::Road),
+            ("ffb.fx.stall", C::Stall),
+            ("ffb.fx.engine", C::Engine),
+            ("ffb.fx.shift", C::Shift),
+            ("ffb.fx.limiter", C::Limiter),
+        ];
+        assert_eq!(Settings::default().ffb_enabled(), C::ALL_ON);
+        assert_eq!(switches.len() as u32, C::ALL_ON.count_ones());
+        for (key, category) in switches {
+            let mut s = Settings::default();
+            assert_eq!(apply_to(&mut s, &format!("{key}=0")), "");
+            assert_eq!(
+                s.ffb_enabled(),
+                C::ALL_ON & !(1 << category as u32),
+                "{key}"
+            );
+        }
     }
 }

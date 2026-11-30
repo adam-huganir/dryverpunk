@@ -395,15 +395,16 @@ impl Gate {
             Gate::Unfocused => "unfocused",
             Gate::NotDriving => "not driving",
             Gate::Watchdog => "watchdog (car not updated)",
-            Gate::Killed => "killed (F8)",
+            Gate::Killed => "killed (F8 or the FFB off button)",
             Gate::Paused => "menu / slowed / photo mode",
         }
     }
 }
 
 /// A switchable FFB category, for testing effects one at a time (settings `ffb.fx.*`).
-/// The discriminant is the bit in `Conditions::enabled`; the CET mod gets the labels from
-/// `Category::labels`, so the order here is the order there.
+/// The discriminant is the bit in `Conditions::enabled`. `Settings::ffb_enabled` (settings.rs)
+/// lists one switch per category in this order; its test pairs each switch with its category,
+/// so adding or reordering one here fails there until both agree.
 #[derive(Clone, Copy)]
 pub enum Category {
     Aligning,
@@ -606,6 +607,11 @@ impl Ffb {
     /// Kill switch: toggles; while killed the force stays zero.
     pub fn toggle_kill(&mut self) {
         self.killed = !self.killed;
+    }
+
+    /// Kill switch set directly (the wheel's FFB on/off buttons).
+    pub fn set_killed(&mut self, killed: bool) {
+        self.killed = killed;
     }
 
     fn gate(&mut self, c: &Conditions, now: Instant) -> Gate {
@@ -1025,11 +1031,6 @@ mod tests {
             axles: None,
             two_wheels: false,
         }
-    }
-
-    #[test]
-    fn every_category_has_a_bit() {
-        assert_eq!(Category::ALL_ON.count_ones(), 15);
     }
 
     #[test]

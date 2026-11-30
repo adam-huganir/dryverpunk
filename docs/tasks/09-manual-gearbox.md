@@ -1,8 +1,8 @@
 ---
 type: Task
 title: "Task 9: Manual gearbox"
-description: "Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal choosing the gear through the transmission state found in memory?"
-tags: [task, gearbox, transmission, memory, shifter]
+description: "Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal (or the paddles) choosing the gear through the transmission state found in memory?"
+tags: [task, gearbox, transmission, memory, shifter, paddles]
 status: draft
 task_result: pass
 generated:
@@ -64,7 +64,18 @@ Left for later, outside this task (decided 2026-11-27: no serious penalties for 
 - A real stall (engine off until restarted), gear grind, or refusing a shift without the clutch.
 - RPM: does the game compute RPM from the speed's place in the gear band? Then RPM below a gear's band may be wrong.
 - Engine braking, the post-shift RPM and shift timer (`+0x1d0`, `+0x1ac`) for a realistic shift.
-- The paddles as a sequential alternative.
+- ~~The paddles as a sequential alternative.~~ Added 2026-11-30, below.
+
+# Paddle shifting
+
+Added 2026-11-30 (`gearbox::Sequential`). An earlier try tapped the arrow keys for MANUAL TRANSMISSION V10 and went with it; now the paddles feed this gearbox's `Inputs::shifter`, and everything after that (gear clamp, hold, stall, pedal routing) is unchanged.
+
+- **Mode** (`gearbox.shift_mode`, [Settings](../settings.md)): shifter (the H-shifter only), paddles, or both (the default). In both, each change of the H-shifter's position, neutral included, sets the gear, and the paddles go on from there. So the lever in 3rd plus an upshift is 4th, and moving the lever to neutral is neutral. With H-shifter only, or with the manual gearbox off, the paddles are the pad's RB and LB ([Input mappings](../input-mappings.md)).
+- **Sequence:** R ↔ N ↔ 1 ↔ … ↔ the car's top gear, one step per press (holding doesn't repeat). Up from the top and down from R do nothing. N ↔ R only under 1 m/s, so a missed downshift while rolling can't pick reverse.
+- **Clutch:** none needed. Each paddle shift holds the gear out for 150 ms (`SHIFT_DIP`, added to the clutch), like the game's own shift. Stall, the automatic clutch and strict clutch otherwise work as with the H-shifter.
+- Buttons: the profile's `upshift_button` / `downshift_button` (G923 4 / 5), or `wheel.upshift_button` / `wheel.downshift_button`.
+
+To check in game: paddles only, pull away in 1st, up through the gears, back down to 1, N, then R at a stop; R not reachable while rolling; the shift kick plays on each paddle shift. Both: lever in 3rd gives 3; then an upshift gives 4; lever to neutral gives N. Unit tests cover the sequence (`paddle_tests`).
 
 # Result
 

@@ -29,9 +29,90 @@ pub struct WheelProfile {
     pub pedals_released_at_max: bool,
     /// Shifter button for reverse; gears 1-6 are the next six buttons.
     pub shifter_reverse_button: Option<usize>,
-    /// Button the plugin turns into the game's handbrake key.
+    /// Button that holds the game's handbrake (the pad's A, [`pad::HANDBRAKE`]).
     pub handbrake_button: Option<usize>,
+    /// Paddles: gear up and down with the manual gearbox, else the pad's right and left
+    /// bumpers.
+    pub upshift_button: Option<usize>,
+    pub downshift_button: Option<usize>,
+    /// Force feedback on and off (the plugin's kill switch, like F8).
+    pub ffb_on_button: Option<usize>,
+    pub ffb_off_button: Option<usize>,
+    /// Wheel buttons passed to the virtual Xbox pad as they are (wheel button, pad button).
+    /// The D-pad (POV hat) always goes to the pad's D-pad.
+    pub pad_buttons: &'static [(usize, u16)],
 }
+
+/// Xbox pad buttons (`XINPUT_GAMEPAD_*` bits), for [`WheelProfile::pad_buttons`].
+pub mod pad {
+    pub const DPAD_UP: u16 = 0x0001;
+    pub const DPAD_DOWN: u16 = 0x0002;
+    pub const DPAD_LEFT: u16 = 0x0004;
+    pub const DPAD_RIGHT: u16 = 0x0008;
+    pub const START: u16 = 0x0010;
+    pub const BACK: u16 = 0x0020;
+    pub const LEFT_THUMB: u16 = 0x0040;
+    pub const RIGHT_THUMB: u16 = 0x0080;
+    pub const LEFT_SHOULDER: u16 = 0x0100;
+    pub const RIGHT_SHOULDER: u16 = 0x0200;
+    pub const A: u16 = 0x1000;
+    pub const B: u16 = 0x2000;
+    pub const X: u16 = 0x4000;
+    pub const Y: u16 = 0x8000;
+    /// The game's handbrake on the pad (`Vehicle_Handbrake`, game 2.5).
+    pub const HANDBRAKE: u16 = A;
+
+    /// Every button with its name, for the log.
+    pub const NAMES: [(u16, &str); 14] = [
+        (DPAD_UP, "up"),
+        (DPAD_DOWN, "down"),
+        (DPAD_LEFT, "left"),
+        (DPAD_RIGHT, "right"),
+        (START, "start"),
+        (BACK, "back"),
+        (LEFT_THUMB, "LS"),
+        (RIGHT_THUMB, "RS"),
+        (LEFT_SHOULDER, "LB"),
+        (RIGHT_SHOULDER, "RB"),
+        (A, "A"),
+        (B, "B"),
+        (X, "X"),
+        (Y, "Y"),
+    ];
+
+    /// The held buttons as text ("up+A"), or "-".
+    pub fn text(buttons: u16) -> String {
+        let held: Vec<&str> = NAMES
+            .iter()
+            .filter(|(bit, _)| buttons & bit != 0)
+            .map(|(_, name)| *name)
+            .collect();
+        if held.is_empty() {
+            "-".into()
+        } else {
+            held.join("+")
+        }
+    }
+}
+
+/// The G923's own buttons as the pad buttons they're labeled with (measured with `task probe`,
+/// 2026-11-30; docs/hardware/g923.md). + 18 and − 19 are FFB on/off instead; the dial (20 / 21)
+/// is free.
+const G923_PAD: [(usize, u16); 10] = [
+    (0, pad::A),
+    (1, pad::B),
+    (2, pad::X),
+    (3, pad::Y),
+    (6, pad::START),
+    (7, pad::BACK),
+    (8, pad::RIGHT_THUMB),
+    (9, pad::LEFT_THUMB),
+    // The accept button (red dial press) also works as A, the game's handbrake.
+    (22, pad::A),
+    // Xbox button as RB: the game's pad radio in the car (`VehicleInsideWheel_Button`), so
+    // the radio still works while the paddles shift gears.
+    (10, pad::RIGHT_SHOULDER),
+];
 
 /// Logitech G923 (Xbox and PC), measured in tasks 3 and 4 (docs/hardware/g923.md).
 pub const G923: WheelProfile = WheelProfile {
@@ -50,6 +131,12 @@ pub const G923: WheelProfile = WheelProfile {
     shifter_reverse_button: Some(11),
     // Accept button (user-mapped 2026-11-25).
     handbrake_button: Some(22),
+    // Right paddle up, left paddle down (user-mapped 2026-11-25).
+    upshift_button: Some(4),
+    downshift_button: Some(5),
+    ffb_on_button: Some(18),
+    ffb_off_button: Some(19),
+    pad_buttons: &G923_PAD,
 };
 
 /// Any other Logitech wheel (G29, G920, G27...): the G923's values, as before profiles
@@ -79,6 +166,11 @@ pub const GENERIC: WheelProfile = WheelProfile {
     pedals_released_at_max: true,
     shifter_reverse_button: None,
     handbrake_button: None,
+    upshift_button: None,
+    downshift_button: None,
+    ffb_on_button: None,
+    ffb_off_button: None,
+    pad_buttons: &[],
 };
 
 impl WheelProfile {
@@ -112,6 +204,12 @@ mod tests {
         assert_eq!(g29.name, LOGITECH.name);
         assert_eq!(g29.force_sign, G923.force_sign);
         assert_eq!(g29.shifter_reverse_button, G923.shifter_reverse_button);
+    }
+
+    #[test]
+    fn pad_text_names_held_buttons() {
+        assert_eq!(pad::text(0), "-");
+        assert_eq!(pad::text(pad::A | pad::DPAD_UP), "up+A");
     }
 
     #[test]

@@ -123,6 +123,7 @@ fn main() -> Result<()> {
     let mut level = 0.2_f32;
     let (mut up, mut dn) = (false, false);
     let mut last_print = Instant::now();
+    let mut seen = [false; 128];
     while !QUIT.load(Ordering::SeqCst) && !down(VK_ESCAPE) {
         if pressed(VK_UP, &mut up) {
             level = (level + STEP).min(MAX_LEVEL);
@@ -137,9 +138,16 @@ fn main() -> Result<()> {
         };
         wheel.set_force(force)?;
         let state = wheel.poll()?;
+        // Latch every button seen since the last print, so a press shorter than the print
+        // interval (a dial click is a brief pulse) still shows.
+        for b in state.pressed() {
+            seen[b] = true;
+        }
 
         if last_print.elapsed() >= Duration::from_millis(50) {
             last_print = Instant::now();
+            let mut state = state;
+            state.buttons = std::mem::replace(&mut seen, [false; 128]);
             let axes: Vec<String> = state
                 .axes
                 .iter()

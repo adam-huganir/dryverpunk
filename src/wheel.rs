@@ -90,6 +90,28 @@ impl State {
         (self.pov & 0xFFFF != 0xFFFF).then_some(self.pov / 100)
     }
 
+    /// The D-pad as Xbox pad D-pad bits ([`pad`](crate::profile::pad)); a diagonal sets two.
+    pub fn dpad_pad_bits(&self) -> u16 {
+        use crate::profile::pad;
+        let Some(d) = self.dpad_degrees() else {
+            return 0;
+        };
+        // Each direction covers its 90° quarter plus the diagonals either side.
+        let near = |center: u32| {
+            let off = (d + 360 - center) % 360;
+            off <= 45 || off >= 315
+        };
+        [
+            (0, pad::DPAD_UP),
+            (90, pad::DPAD_RIGHT),
+            (180, pad::DPAD_DOWN),
+            (270, pad::DPAD_LEFT),
+        ]
+        .iter()
+        .filter(|(center, _)| near(*center))
+        .fold(0, |bits, (_, bit)| bits | bit)
+    }
+
     /// The D-pad direction as text: "up", "up-right", …, or "-" when centered.
     pub fn dpad(&self) -> &'static str {
         const NAMES: [&str; 8] = [
@@ -534,29 +556,7 @@ impl Wheel {
 
     /// Read the current state, re-acquiring once if the device was lost.
     pub fn poll(&mut self) -> Result<State> {
-        let mut raw = RawState {
-            axes: [0; 6],
-            sliders: [0; 2],
-            pov: [0; 4],
-            buttons: [0; 128],
-        };
-        let read = |raw: &mut RawState| unsafe {
-            let _ = self.device.Poll();
-            self.device
-                .GetDeviceState(size_of::<RawState>() as u32, raw as *mut _ as *mut c_void)
-        };
-        if read(&mut raw).is_err() {
-            unsafe { self.device.Acquire()? };
-            read(&mut raw)?;
-        }
-        let mut axes = [0; 8];
-        axes[..6].copy_from_slice(&raw.axes);
-        axes[6..].copy_from_slice(&raw.sliders);
-        Ok(State {
-            axes,
-            pov: raw.pov[0],
-            buttons: raw.buttons.map(|b| b & 0x80 != 0),
-        })
+        read_state(&self.device)
     }
 
     /// Set the constant force: positive pushes the wheel right, negative left, full scale at
@@ -604,6 +604,89 @@ impl Drop for Wheel {
     }
 }
 
+/// Read a device's current state, re-acquiring once if the device was lost.
+fn read_state(device: &IDirectInputDevice8W) -> Result<State> {
+    let mut raw = RawState {
+        axes: [0; 6],
+        sliders: [0; 2],
+        pov: [0; 4],
+        buttons: [0; 128],
+    };
+    let read = |raw: &mut RawState| unsafe {
+        let _ = device.Poll();
+        device.GetDeviceState(size_of::<RawState>() as u32, raw as *mut _ as *mut c_void)
+    };
+    if read(&mut raw).is_err() {
+        unsafe { device.Acquire()? };
+        read(&mut raw)?;
+    }
+    let mut axes = [0; 8];
+    axes[..6].copy_from_slice(&raw.axes);
+    axes[6..].copy_from_slice(&raw.sliders);
+    Ok(State {
+        axes,
+        pov: raw.pov[0],
+        buttons: raw.buttons.map(|b| b & 0x80 != 0),
+    })
+}
+
+/// An input-only game controller, such as a standalone handbrake: no force feedback, and
+/// opened non-exclusively so other programs (SimHub) can still read it.
+pub struct InputDevice {
+    info: DeviceInfo,
+    device: IDirectInputDevice8W,
+    _di: IDirectInput8W,
+}
+
+impl InputDevice {
+    /// Open the first attached game controller that `pick` accepts.
+    pub fn open(window: HWND, pick: impl Fn(&DeviceInfo) -> bool) -> Result<Self> {
+        let di = direct_input()?;
+        let info = enumerate(&di)?
+            .into_iter()
+            .find(|d| pick(d))
+            .ok_or_else(|| {
+                windows::core::Error::new(
+                    windows::Win32::Foundation::E_FAIL,
+                    "no matching device attached",
+                )
+            })?;
+        let mut device = None;
+        unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
+        let device: IDirectInputDevice8W = device.expect("CreateDevice succeeded without a device");
+        set_data_format(&device)?;
+        unsafe {
+            device.SetCooperativeLevel(window, DISCL_NONEXCLUSIVE | DISCL_BACKGROUND)?;
+            let mut range = DIPROPRANGE {
+                diph: header::<DIPROPRANGE>(DIPH_DEVICE),
+                lMin: AXIS_MIN,
+                lMax: AXIS_MAX,
+            };
+            device.SetProperty(make_diprop(DIPROP_RANGE_ID), &mut range.diph)?;
+            device.Acquire()?;
+        }
+        Ok(InputDevice {
+            info,
+            device,
+            _di: di,
+        })
+    }
+
+    pub fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+
+    pub fn poll(&mut self) -> Result<State> {
+        read_state(&self.device)
+    }
+}
+
+impl Drop for InputDevice {
+    fn drop(&mut self) {
+        let _ = unsafe { self.device.Unacquire() };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,6 +701,21 @@ mod tests {
             pov: u32::MAX,
             buttons,
         }
+    }
+
+    #[test]
+    fn dpad_bits_from_the_pov_angle() {
+        use crate::profile::pad;
+        let at = |pov: u32| State {
+            pov,
+            ..with_buttons(&[])
+        };
+        assert_eq!(at(u32::MAX).dpad_pad_bits(), 0);
+        assert_eq!(at(0).dpad_pad_bits(), pad::DPAD_UP);
+        assert_eq!(at(9000).dpad_pad_bits(), pad::DPAD_RIGHT);
+        assert_eq!(at(4500).dpad_pad_bits(), pad::DPAD_UP | pad::DPAD_RIGHT);
+        assert_eq!(at(31500).dpad_pad_bits(), pad::DPAD_UP | pad::DPAD_LEFT);
+        assert_eq!(at(18000).dpad_pad_bits(), pad::DPAD_DOWN);
     }
 
     #[test]

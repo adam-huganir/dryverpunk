@@ -6,11 +6,16 @@
 //!   use whichever of pad and pedal is pressed further;
 //! - with no real pad, controller 0 reports as connected while injection is active.
 //!
+//! Buttons are separate from the axes ([`publish_buttons`]), so they work in every input mode:
+//! the wheel's buttons are ORed onto controller 0's (docs/input-mappings.md). With only
+//! buttons on, the sticks and triggers are the real pad's (or zero).
+//!
 //! The game loop publishes values with [`publish`]; the detour only reads atomics, so it
 //! never blocks whichever thread the game polls input on.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
+use dryverpunk_core::profile::pad;
 use red4ext_rs::log::{error, info};
 use red4ext_rs::{hooks, SdkEnv};
 use windows::core::{s, w, PCWSTR};
@@ -55,6 +60,8 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static STEER: AtomicI32 = AtomicI32::new(0);
 static THROTTLE: AtomicU32 = AtomicU32::new(0);
 static BRAKE: AtomicU32 = AtomicU32::new(0);
+static BUTTONS_ACTIVE: AtomicBool = AtomicBool::new(false);
+static BUTTONS: AtomicU32 = AtomicU32::new(0);
 /// Bumped whenever the published values change, so the packet number changes too.
 static PACKET: AtomicU32 = AtomicU32::new(0);
 
@@ -125,16 +132,33 @@ pub fn publish(values: Injected) {
     ACTIVE.store(true, Ordering::Release);
 }
 
-/// Stop injecting; controller 0 is the real pad (or absent) again.
+/// Stop injecting the axes; controller 0's sticks and triggers are the real pad's again.
 pub fn deactivate() {
     ACTIVE.store(false, Ordering::Release);
+    PACKET.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Publish the held pad buttons (`XINPUT_GAMEPAD_*` bits) and turn button injection on.
+/// Keep it on (with 0) rather than turning it off and on, so a controller 0 that exists
+/// only through us doesn't disconnect and reconnect.
+pub fn publish_buttons(buttons: u16) {
+    if BUTTONS.swap(u32::from(buttons), Ordering::Relaxed) != u32::from(buttons) {
+        PACKET.fetch_add(1, Ordering::Relaxed);
+    }
+    BUTTONS_ACTIVE.store(true, Ordering::Release);
+}
+
+/// Stop injecting buttons.
+pub fn deactivate_buttons() {
+    BUTTONS.store(0, Ordering::Relaxed);
+    BUTTONS_ACTIVE.store(false, Ordering::Release);
     PACKET.fetch_add(1, Ordering::Relaxed);
 }
 
 /// One status line for the overlay.
 pub fn status() -> String {
     format!(
-        "hook {}  calls {}  real pad {}",
+        "hook {}  calls {}  real pad {}  buttons {}",
         if INSTALLED.load(Ordering::Relaxed) {
             "on"
         } else {
@@ -142,6 +166,11 @@ pub fn status() -> String {
         },
         CALLS.load(Ordering::Relaxed),
         REAL_PAD.load(Ordering::Relaxed),
+        if BUTTONS_ACTIVE.load(Ordering::Relaxed) {
+            pad::text(BUTTONS.load(Ordering::Relaxed) as u16)
+        } else {
+            "off".into()
+        },
     )
 }
 
@@ -156,7 +185,9 @@ unsafe extern "C" fn detour(
     }
     CALLS.fetch_add(1, Ordering::Relaxed);
     REAL_PAD.store(result == ERROR_SUCCESS, Ordering::Relaxed);
-    if !ACTIVE.load(Ordering::Acquire) || state.is_null() {
+    let axes = ACTIVE.load(Ordering::Acquire);
+    let buttons = BUTTONS_ACTIVE.load(Ordering::Acquire);
+    if !(axes || buttons) || state.is_null() {
         return result;
     }
     let state = unsafe { &mut *state };
@@ -164,11 +195,16 @@ unsafe extern "C" fn detour(
         *state = XInputState::default();
     }
     let pad = &mut state.gamepad;
-    pad.thumb_lx = STEER.load(Ordering::Relaxed) as i16;
-    pad.right_trigger = pad
-        .right_trigger
-        .max(THROTTLE.load(Ordering::Relaxed) as u8);
-    pad.left_trigger = pad.left_trigger.max(BRAKE.load(Ordering::Relaxed) as u8);
+    if axes {
+        pad.thumb_lx = STEER.load(Ordering::Relaxed) as i16;
+        pad.right_trigger = pad
+            .right_trigger
+            .max(THROTTLE.load(Ordering::Relaxed) as u8);
+        pad.left_trigger = pad.left_trigger.max(BRAKE.load(Ordering::Relaxed) as u8);
+    }
+    if buttons {
+        pad.buttons |= BUTTONS.load(Ordering::Relaxed) as u16;
+    }
     // The game treats an unchanged packet number as unchanged input.
     state.packet_number = state
         .packet_number
