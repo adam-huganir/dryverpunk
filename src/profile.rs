@@ -35,9 +35,10 @@ pub struct WheelProfile {
     /// bumpers.
     pub upshift_button: Option<usize>,
     pub downshift_button: Option<usize>,
-    /// Force feedback on and off (the plugin's kill switch, like F8).
-    pub ffb_on_button: Option<usize>,
-    pub ffb_off_button: Option<usize>,
+    /// Toggles force feedback (the plugin's kill switch, like F8).
+    pub ffb_toggle_button: Option<usize>,
+    /// Toggles the manual gearbox (the `gearbox.manual` setting).
+    pub gearbox_toggle_button: Option<usize>,
     /// Wheel buttons passed to the virtual Xbox pad as they are (wheel button, pad button).
     /// The D-pad (POV hat) always goes to the pad's D-pad.
     pub pad_buttons: &'static [(usize, u16)],
@@ -134,8 +135,8 @@ pub const G923: WheelProfile = WheelProfile {
     // Right paddle up, left paddle down (user-mapped 2026-11-25).
     upshift_button: Some(4),
     downshift_button: Some(5),
-    ffb_on_button: Some(18),
-    ffb_off_button: Some(19),
+    ffb_toggle_button: Some(18),
+    gearbox_toggle_button: Some(19),
     pad_buttons: &G923_PAD,
 };
 
@@ -168,8 +169,8 @@ pub const GENERIC: WheelProfile = WheelProfile {
     handbrake_button: None,
     upshift_button: None,
     downshift_button: None,
-    ffb_on_button: None,
-    ffb_off_button: None,
+    ffb_toggle_button: None,
+    gearbox_toggle_button: None,
     pad_buttons: &[],
 };
 

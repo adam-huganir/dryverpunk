@@ -72,6 +72,7 @@ Added 2026-11-30 (`gearbox::Sequential`). An earlier try tapped the arrow keys f
 
 - **Mode** (`gearbox.shift_mode`, [Settings](../settings.md)): shifter (the H-shifter only), paddles, or both (the default). In both, each change of the H-shifter's position, neutral included, sets the gear, and the paddles go on from there. So the lever in 3rd plus an upshift is 4th, and moving the lever to neutral is neutral. With H-shifter only, or with the manual gearbox off, the paddles are the pad's RB and LB ([Input mappings](../input-mappings.md)).
 - **Sequence:** R ↔ N ↔ 1 ↔ … ↔ the car's top gear, one step per press (holding doesn't repeat). Up from the top and down from R do nothing. N ↔ R only under 1 m/s, so a missed downshift while rolling can't pick reverse.
+- **Reset:** the paddles' gear starts again from neutral when the player's car changes or paddle shifting is turned on, so a new car doesn't get the last car's gear (say 4th) written while stopped (2026-11-30, review fix).
 - **Clutch:** none needed. Each paddle shift holds the gear out for 150 ms (`SHIFT_DIP`, added to the clutch), like the game's own shift. Stall, the automatic clutch and strict clutch otherwise work as with the H-shifter.
 - Buttons: the profile's `upshift_button` / `downshift_button` (G923 4 / 5), or `wheel.upshift_button` / `wheel.downshift_button`.
 

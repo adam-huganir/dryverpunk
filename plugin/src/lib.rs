@@ -675,6 +675,12 @@ struct Probe {
     lever: handbrake::Handbrake,
     /// The paddles' sequential gear (gearbox.rs).
     paddles: gearbox::Sequential,
+    /// The car and paddle-shift state the paddles' gear belongs to; when either changes the
+    /// paddles start again from neutral, so a new car (or paddle shifting turned back on)
+    /// doesn't get the last car's gear written while stopped.
+    paddles_for: (usize, bool),
+    /// The FFB and manual gearbox toggle buttons as held last tick (they act on a press).
+    toggles_held: (bool, bool),
     /// Memory scan recorder and poke (memscan.rs).
     memscan: memscan::Memscan,
     /// Manual gearbox (gearbox.rs).
@@ -754,8 +760,8 @@ struct Mapping {
     handbrake_button: Option<usize>,
     upshift_button: Option<usize>,
     downshift_button: Option<usize>,
-    ffb_on_button: Option<usize>,
-    ffb_off_button: Option<usize>,
+    ffb_toggle_button: Option<usize>,
+    gearbox_toggle_button: Option<usize>,
     /// Wheel buttons passed to the pad as they are (the profile's).
     pad_buttons: &'static [(usize, u16)],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
@@ -790,8 +796,8 @@ impl Mapping {
             handbrake_button: pick(s.handbrake_button, p.handbrake_button),
             upshift_button: pick(s.upshift_button, p.upshift_button),
             downshift_button: pick(s.downshift_button, p.downshift_button),
-            ffb_on_button: pick(s.ffb_on_button, p.ffb_on_button),
-            ffb_off_button: pick(s.ffb_off_button, p.ffb_off_button),
+            ffb_toggle_button: pick(s.ffb_toggle_button, p.ffb_toggle_button),
+            gearbox_toggle_button: pick(s.gearbox_toggle_button, p.gearbox_toggle_button),
             pad_buttons: p.pad_buttons,
             steer_range: (s.steer_range_deg / rotation_deg).clamp(0.05, 1.0),
         }
@@ -885,6 +891,8 @@ impl Probe {
             handbrake: false,
             lever: handbrake::Handbrake::default(),
             paddles: gearbox::Sequential::default(),
+            paddles_for: (0, false),
+            toggles_held: (false, false),
             memscan: memscan::Memscan::default(),
             gearbox: gearbox::Gearbox::default(),
             gear_written: None,
@@ -1024,15 +1032,29 @@ impl Probe {
                 Err(e) => failure = Some(format!("poll failed: {e}")),
             }
         }
-        // The wheel's FFB on/off buttons set the kill switch (F8 toggles it), while focused.
-        if let Some(state) = input.as_ref().filter(|_| focused) {
-            let held = |b: Option<usize>| b.and_then(|b| state.buttons.get(b)).is_some_and(|&h| h);
-            if held(map.ffb_off_button) {
-                self.ffb.set_killed(true);
-            } else if held(map.ffb_on_button) {
-                self.ffb.set_killed(false);
-            }
+        // Toggle buttons, on each press while focused: force feedback (the kill switch, like
+        // F8) and the manual gearbox (the gearbox.manual setting, which the CET mod follows).
+        let held = |b: Option<usize>| {
+            input
+                .as_ref()
+                .filter(|_| focused)
+                .and_then(|s| b.and_then(|b| s.buttons.get(b)))
+                .is_some_and(|&h| h)
+        };
+        let toggles = (held(map.ffb_toggle_button), held(map.gearbox_toggle_button));
+        if toggles.0 && !self.toggles_held.0 {
+            self.ffb.toggle_kill();
         }
+        if toggles.1 && !self.toggles_held.1 {
+            let on = !settings.gearbox_manual;
+            settings::apply(&format!("gearbox.manual={}", u8::from(on)));
+            info!(
+                env,
+                "manual gearbox {} (wheel button)",
+                if on { "on" } else { "off" }
+            );
+        }
+        self.toggles_held = toggles;
 
         let (paused, photo_mode, menu) = (
             vehicle_input::paused(),
@@ -1157,6 +1179,10 @@ impl Probe {
         // Manual gearbox: the H-shifter's or the paddles' gear into the transmission, while
         // focused.
         let vehicle = vehicle_input::player_vehicle_ptr();
+        if self.paddles_for != (vehicle, paddle_shift) {
+            self.paddles_for = (vehicle, paddle_shift);
+            self.paddles = gearbox::Sequential::default();
+        }
         let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
         let now = Instant::now();
         let shifter = input.as_ref().map(|s| {

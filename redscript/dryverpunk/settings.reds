@@ -137,23 +137,23 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "Wheel")
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "11")
-  @runtimeProperty("ModSettings.displayName", "FFB on button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Turns force feedback back on (ends the F8 kill switch). The G923's + button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "128")
   @runtimeProperty("ModSettings.step", "1")
-  public let ffb_on_button: Int32 = 0;
+  public let ffb_toggle_button: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Wheel")
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "12")
-  @runtimeProperty("ModSettings.displayName", "FFB off button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Turns force feedback off (the F8 kill switch). The G923's - button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "128")
   @runtimeProperty("ModSettings.step", "1")
-  public let ffb_off_button: Int32 = 0;
+  public let gearbox_toggle_button: Int32 = 0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Wheel")
@@ -572,8 +572,8 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "wheel.handbrake_button=" + ToString(this.handbrake_button - 1) + "\n";
     text = text + "wheel.upshift_button=" + ToString(this.upshift_button - 1) + "\n";
     text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
-    text = text + "wheel.ffb_on_button=" + ToString(this.ffb_on_button - 1) + "\n";
-    text = text + "wheel.ffb_off_button=" + ToString(this.ffb_off_button - 1) + "\n";
+    text = text + "wheel.ffb_toggle_button=" + ToString(this.ffb_toggle_button - 1) + "\n";
+    text = text + "wheel.gearbox_toggle_button=" + ToString(this.gearbox_toggle_button - 1) + "\n";
     text = text + "wheel.rev_lights=" + ToString(this.rev_lights) + "\n";
     text = text + "input.mode=" + ToString(EnumInt(this.input_mode)) + "\n";
     text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";

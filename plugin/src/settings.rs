@@ -149,12 +149,12 @@ settings! {
     downshift_button: Int { -1, 127 } = -1,
         "wheel.downshift_button", "Wheel", "Downshift paddle button (-1 = profile)",
         "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
-    ffb_on_button: Int { -1, 127 } = -1,
-        "wheel.ffb_on_button", "Wheel", "FFB on button (-1 = profile)",
-        "Turns force feedback back on (ends the F8 kill switch). The G923's + button.";
-    ffb_off_button: Int { -1, 127 } = -1,
-        "wheel.ffb_off_button", "Wheel", "FFB off button (-1 = profile)",
-        "Turns force feedback off (the F8 kill switch). The G923's - button.";
+    ffb_toggle_button: Int { -1, 127 } = -1,
+        "wheel.ffb_toggle_button", "Wheel", "FFB on/off button (-1 = profile)",
+        "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button.";
+    gearbox_toggle_button: Int { -1, 127 } = -1,
+        "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
+        "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
     rev_lights: Bool = true,
         "wheel.rev_lights", "Wheel", "Rev lights",
         "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.";

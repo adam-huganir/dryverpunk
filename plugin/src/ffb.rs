@@ -395,7 +395,7 @@ impl Gate {
             Gate::Unfocused => "unfocused",
             Gate::NotDriving => "not driving",
             Gate::Watchdog => "watchdog (car not updated)",
-            Gate::Killed => "killed (F8 or the FFB off button)",
+            Gate::Killed => "killed (F8 or the FFB button)",
             Gate::Paused => "menu / slowed / photo mode",
         }
     }
@@ -607,11 +607,6 @@ impl Ffb {
     /// Kill switch: toggles; while killed the force stays zero.
     pub fn toggle_kill(&mut self) {
         self.killed = !self.killed;
-    }
-
-    /// Kill switch set directly (the wheel's FFB on/off buttons).
-    pub fn set_killed(&mut self, killed: bool) {
-        self.killed = killed;
     }
 
     fn gate(&mut self, c: &Conditions, now: Instant) -> Gate {
