@@ -29,7 +29,7 @@ task check    # format, clippy and tests, as CI runs them
 
 ## Docs
 
-The design, hardware notes, test results and the memory layout are in [`docs/`](docs/index.md). Start with the [overview](docs/overview.md) and [development](docs/development.md).
+The design, hardware notes, test results and the memory layout are in the docs wiki, published at **<https://adam-huganir.github.io/dryverpunk/>** (source in [`docs/`](docs/index.md)). Start with the [overview](docs/overview.md) and [development](docs/development.md).
 
 ## License
 
