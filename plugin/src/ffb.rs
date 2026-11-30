@@ -2,11 +2,12 @@
 //! 08.9). Every force request goes through [`Ffb::update`] before it reaches the wheel.
 //!
 //! Gate (docs/ffb/safety.md): the force is zero unless the wheel is open, the game window
-//! is focused, the player drives a car, the kill switch is off, the game isn't paused, in a
-//! menu, slowed down (radial menu, scanner) or in photo mode, and the game updated that car's driving inputs within
+//! is focused, the player drives a car, the kill switch is off, the game isn't in a menu,
+//! slowed down (radial menu, scanner) or in photo mode, and the game updated that car's driving inputs within
 //! [`WATCHDOG`]. The watchdog uses the `UpdateVehicleCameraInput` detour (vehicle_input.rs),
 //! which stops in the pause menu and while loading but not in photo mode or the hub menus
-//! (map, inventory...) or slowed time, hence the separate paused / menu / photo mode check. After any closed state the force fades back
+//! (map, inventory...) or slowed time, hence the separate menu / slowed / photo mode check (the time system's paused state
+//! isn't used: it reads true while driving). After any closed state the force fades back
 //! in over [`FADE_IN`].
 //!
 //! Shaping (docs/ffb/model-v1.md#output-shaping): clamp to ±1 (counted as clipping), lift
@@ -234,7 +235,7 @@ const LIMITER_VIB: f32 = 0.2;
 const LIMITER_HZ: f32 = 18.0;
 /// Engine buzz (task 08.8): strength and frequency at idle and at max RPM, linear in the RPM
 /// fraction between; times the `ffb.engine_buzz` setting.
-const ENGINE_VIB: (f32, f32) = (0.03, 0.07);
+const ENGINE_VIB: (f32, f32) = (0.02, 0.05);
 const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
 /// Shift kick (task 08.8): least speed (m/s; selecting a gear at a standstill gives none), the
 /// pulse's strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
@@ -393,7 +394,7 @@ impl Gate {
             Gate::NotDriving => "not driving",
             Gate::Watchdog => "watchdog (car not updated)",
             Gate::Killed => "killed (F8)",
-            Gate::Paused => "paused / menu / slowed / photo mode",
+            Gate::Paused => "menu / slowed / photo mode",
         }
     }
 }

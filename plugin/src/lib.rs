@@ -1020,10 +1020,10 @@ impl Probe {
             wheel: self.wheel.is_some(),
             focused,
             driving: vehicle_input::driving(),
-            paused: paused == Some(true)
-                || photo_mode == Some(true)
-                || menu == Some(true)
-                || slowed,
+            // Not the time system's paused state: it reads true while driving (2026-11-30,
+            // for 18 s to a whole drive at up to 20 m/s). The pause menu still closes the
+            // gate through the watchdog (the car's input update stops).
+            paused: photo_mode == Some(true) || menu == Some(true) || slowed,
             player_updates: vehicle_input::player_updates(),
             position: input.as_ref().map(|s| map.steer(s)),
             speed: vehicle_input::speed(),
@@ -1261,6 +1261,11 @@ impl Probe {
         if let Some(state) = &input {
             if report {
                 info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), map.gear(state), state.dpad(), axes_text(state), buttons_text(state));
+                // Which pause signal closed the gate (they share one gate state); the time
+                // system's state is logged but no longer closes it.
+                if ffb_out.gate == ffb::Gate::Paused || paused == Some(true) {
+                    info!(env, "paused by: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}");
+                }
             }
         } else if report {
             info!(
