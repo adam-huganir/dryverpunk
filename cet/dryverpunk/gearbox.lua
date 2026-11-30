@@ -5,13 +5,21 @@
 -- count, from the TweakDB gear table (telemetry.lua; the first record is reverse).
 -- Turning it off, or the mod unloading, sets the option back to false, the game's default.
 -- It isn't restored to the value found at start: after a crash with the box on, that value
--- would be our own block, and the automatic would stay blocked. The switch is in the settings
--- window (settings.lua), which saves it; strict clutch and the other gearbox values are
--- plugin settings.
+-- would be our own block, and the automatic would stay blocked. The switch is the plugin
+-- setting gearbox.manual (the Mod Settings page): each tick this follows it, and only tells the
+-- plugin's gearbox to run (Dryverpunk_SetManualGearbox) once the block is set.
 
 local Gearbox = {}
 
-local state = { enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "" }
+local state = {
+    enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "",
+    wanted = false, tries = 0, nextTry = 0, -- following the gearbox.manual setting
+}
+
+-- Turning the box on retries a block that can't be set (early in loading) once a second,
+-- up to MAX_TRIES, then gives up until the setting changes.
+local RETRY_EVERY = 1.0
+local MAX_TRIES = 30
 
 local function try(f)
     local ok, result = pcall(f)
@@ -43,7 +51,28 @@ function Gearbox.setEnabled(on)
     try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
 end
 
--- Each tick (game thread): the current car's forward gear count for the plugin.
+-- Each tick (game thread), whatever telemetry does: follow the gearbox.manual setting.
+-- Turning off always applies at once; turning on is retried with a limit (MAX_TRIES).
+function Gearbox.follow()
+    local wanted = try(function() return Game.Dryverpunk_Setting("gearbox.manual") end) == "1"
+    if wanted ~= state.wanted then
+        state.wanted, state.tries, state.nextTry = wanted, 0, 0
+    end
+    if wanted == state.enabled then return end
+    if not wanted then
+        Gearbox.setEnabled(false)
+    elseif state.tries < MAX_TRIES and os.clock() >= state.nextTry then
+        state.tries = state.tries + 1
+        state.nextTry = os.clock() + RETRY_EVERY
+        Gearbox.setEnabled(true)
+        if not state.enabled and state.tries >= MAX_TRIES then
+            state.message = (state.message or "") .. " (gave up; switch the setting off and on to retry)"
+        end
+    end
+end
+
+-- Each tick (game thread), with telemetry: the current car's forward gear count and the
+-- gears' minimum speeds for the plugin.
 function Gearbox.update(Telemetry)
     local gears = Telemetry.inVehicle() and Telemetry.gears() or nil
     local forward = (type(gears) == "table" and #gears > 1) and (#gears - 1) or 0
@@ -66,10 +95,9 @@ function Gearbox.enabled()
     return state.enabled
 end
 
-function Gearbox.draw()
-    local on = ImGui.Checkbox("Manual gearbox (H-shifter; blocks the automatic)", state.enabled)
-    if on ~= state.enabled then Gearbox.setEnabled(on) end
-    if state.message then ImGui.TextWrapped(state.message) end
+-- An error setting the game option, or nil.
+function Gearbox.message()
+    return state.message
 end
 
 function Gearbox.shutdown()

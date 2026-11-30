@@ -13,7 +13,7 @@
 -- memory scan together (F6), and the memory scan controls (pasted poke lines). The plugin's physics readout
 -- (Dryverpunk_Phys: per-wheel runtime data from memory) is added to the CSV as "phys ..."
 -- columns. Files are written to this mod's folder.
--- With the debug tools off (settings.lua, debug.enabled) only what the plugin and the gearbox
+-- With the debug tools off (the plugin setting debug.enabled) only what the plugin and the gearbox
 -- need is read: the blackboard gear and RPM, the full lock and the gear table. No CSV, plots,
 -- wheel preset files or method dump.
 
@@ -442,7 +442,7 @@ local function stopCsv()
     state.csv = nil
 end
 
--- `debug`: the debug tools are on (settings.lua); off, only what the plugin and the gearbox
+-- `debug`: the debug tools are on (the plugin setting debug.enabled); off, only what the plugin and the gearbox
 -- need is read, and a CSV being recorded is closed.
 function Telemetry.update(dt, debug)
     if state.csv and not debug then stopCsv() end

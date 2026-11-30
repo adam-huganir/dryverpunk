@@ -34,6 +34,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks) | GPL-3.0 | Runs our Lua mod (`cet/dryverpunk/`). The mod calls CET's API; no CET code is copied. |
 | [TweakXL](https://github.com/psiberx/cp2077-tweak-xl) (psiberx) | MIT | Used on 2026-11-25 only, for task 4's drive-model tests (`.yaml` at game start). Not a dependency now: `cet/dryverpunk/startup_tweaks.lua` sets the flats instead. |
 | [Codeware](https://github.com/psiberx/cp2077-codeware) (psiberx) | MIT | `Reflection` API used by the telemetry explorer's blackboard listing and class dump; the HUD layer (`GetInkSystem`, `inkWidget.Reparent`) for the HUD widgets, following its wiki's User Interface section ([task 11](../tasks/11-hud-widgets.md)) |
+| [Mod Settings](https://github.com/jackhumbert/mod_settings) (jackhumbert) | MIT | The game-menu settings page: our generated `redscript/dryverpunk/settings.reds` declares its fields with Mod Settings' `@runtimeProperty("ModSettings.*")` annotations and calls its listener API (`RegisterListenerToClass`, `RegisterListenerToModifications`), following its readme and the annotations other installed mods use. Required for the settings; v0.2.32 checked |
 | [redscript](https://github.com/jac3km4/redscript) (jac3km4) | MIT | Compiles our HUD script (`redscript/`) at game start; `task reds` runs its `scc` on a scratch copy |
 | [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port) (dariulone) | MIT | VR target (Phase 4); not integrated yet |
 

@@ -1,7 +1,7 @@
 -- Dryverpunk export telemetry: the values an external dashboard, sim-racing telemetry app
 -- or HUD overlay would want (speed, RPM, gear, pedals, steering, g-forces, flags).
 --
--- For now it only shows them in a CET window. Each channel has a stable id (snake_case)
+-- For now it only shows them, as a section of the Dryverpunk window (debug tools). Each channel has a stable id (snake_case)
 -- and a unit, so a later exporter (UDP, shared memory, file) can send the same list.
 -- Most values come from the telemetry explorer (telemetry.lua), which reads the vehicle
 -- every tick; the wheel's own pedals come from the plugin (Dryverpunk_Pedal).
@@ -13,7 +13,6 @@ local Export = {}
 local wheelRotationDeg = 900
 
 local state = {
-    visible = true,
     recordKey = nil,
     rpmMax = nil, rpmIdle = nil, gearCount = nil,
     channels = {}, -- { id, value, unit } in display order, rebuilt each update
@@ -54,7 +53,7 @@ local function add(id, value, unit)
     table.insert(state.channels, { id = id, value = value, unit = unit or "" })
 end
 
--- `debug`: the debug tools are on (settings.lua). Off, only the RPM range goes to the plugin
+-- `debug`: the debug tools are on (the plugin setting debug.enabled). Off, only the RPM range goes to the plugin
 -- and no channels are built.
 function Export.update(Telemetry, debug)
     state.channels = {}
@@ -109,10 +108,6 @@ function Export.update(Telemetry, debug)
     add("collision", (num(v("collision |F|")) or 0) > 0, "")
 end
 
-function Export.toggle()
-    state.visible = not state.visible
-end
-
 local function format(value)
     if value == nil then return "n/a" end
     if type(value) == "boolean" then return value and "yes" or "no" end
@@ -133,9 +128,9 @@ local function bar(label, fraction)
     ImGui.ProgressBar(math.max(0, math.min(1, fraction or 0)), -1, 0, text)
 end
 
-function Export.draw(Telemetry, debug)
-    if not (debug and state.visible) then return end
-    if ImGui.Begin("Dryverpunk export telemetry") then
+-- The "Export telemetry" section of the Dryverpunk window (init.lua; debug tools only).
+function Export.draw(Telemetry)
+    if ImGui.CollapsingHeader("Export telemetry") then
         if #state.channels == 0 then
             ImGui.Text("Not in a vehicle.")
         else
@@ -154,7 +149,6 @@ function Export.draw(Telemetry, debug)
             ImGui.Columns(1)
         end
     end
-    ImGui.End()
 end
 
 return Export

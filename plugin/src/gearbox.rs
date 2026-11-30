@@ -58,6 +58,8 @@
 //! Game 2.5 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
 
+use std::time::{Duration, Instant};
+
 use dryverpunk_core::wheel::Gear;
 
 use crate::memscan::{looks_like_pointer, read, write};
@@ -105,6 +107,98 @@ pub struct Inputs<'a> {
     /// `gearbox.stall_share`): some room to pull away or lug in a high gear. Between this and
     /// the full minimum the game's minimum-speed hold still pushes the car up.
     pub stall_share: f32,
+    /// A paddle shift just happened ([`Sequential::dip`]): the gear is out for a moment,
+    /// like the clutch.
+    pub shift_dip: bool,
+}
+
+/// How long a paddle shift holds the gear out (the clutch the paddles don't need).
+const SHIFT_DIP: Duration = Duration::from_millis(150);
+/// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
+/// can't select reverse.
+const PADDLE_REVERSE_SPEED: f32 = 1.0;
+
+/// Paddle shifting (docs/tasks/09-manual-gearbox.md): a sequential gear, R ↔ N ↔ 1 ↔ … ↔ the
+/// car's top gear, moved one step per paddle press. With the H-shifter in use too, every
+/// change of the H-shifter's position (neutral included) sets this gear, and the paddles go
+/// on from there.
+pub struct Sequential {
+    gear: Gear,
+    up_held: bool,
+    down_held: bool,
+    /// The H-shifter position last tick, to follow its changes.
+    last_h: Option<Gear>,
+    shifted_at: Option<Instant>,
+}
+
+impl Default for Sequential {
+    fn default() -> Self {
+        Sequential {
+            gear: Gear::Neutral,
+            up_held: false,
+            down_held: false,
+            last_h: None,
+            shifted_at: None,
+        }
+    }
+}
+
+impl Sequential {
+    /// This tick's gear. `up`/`down`: the paddles held; `h`: the H-shifter's position, or
+    /// `None` when it's ignored; `forward`: the car's forward gears; `speed` in m/s.
+    pub fn update(
+        &mut self,
+        up: bool,
+        down: bool,
+        h: Option<Gear>,
+        forward: i32,
+        speed: f32,
+        now: Instant,
+    ) -> Gear {
+        if let Some(h) = h
+            && self.last_h != Some(h)
+        {
+            self.gear = h;
+        }
+        self.last_h = h;
+        let before = self.gear;
+        if up && !self.up_held {
+            self.gear = next_up(self.gear, forward, speed);
+        }
+        if down && !self.down_held {
+            self.gear = next_down(self.gear, speed);
+        }
+        (self.up_held, self.down_held) = (up, down);
+        if self.gear != before {
+            self.shifted_at = Some(now);
+        }
+        self.gear
+    }
+
+    /// A paddle shift happened within [`SHIFT_DIP`].
+    pub fn dip(&self, now: Instant) -> bool {
+        self.shifted_at
+            .is_some_and(|t| now.saturating_duration_since(t) < SHIFT_DIP)
+    }
+}
+
+fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
+    match gear {
+        Gear::Reverse if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Neutral,
+        Gear::Reverse => Gear::Reverse,
+        Gear::Neutral => Gear::Forward(1),
+        Gear::Forward(n) if i32::from(n) < forward => Gear::Forward(n + 1),
+        g => g,
+    }
+}
+
+fn next_down(gear: Gear, speed: f32) -> Gear {
+    match gear {
+        Gear::Forward(n) if n > 1 => Gear::Forward(n - 1),
+        Gear::Forward(_) => Gear::Neutral,
+        Gear::Neutral if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Reverse,
+        g => g,
+    }
 }
 
 impl Inputs<'_> {
@@ -321,7 +415,7 @@ impl Gearbox {
         let braking = input.brake > CLUTCH_STOP_BRAKE || input.handbrake;
         let auto_clutch =
             !input.strict_clutch && clutch_assist(input.brake, input.handbrake, input.speed);
-        let clutch_in = input.clutch > input.clutch_bite || auto_clutch;
+        let clutch_in = input.clutch > input.clutch_bite || auto_clutch || input.shift_dip;
         // Strict clutch: stopping in gear without the clutch stalls (module doc).
         let stopped_in_gear = input.strict_clutch
             && stop_stalls(
@@ -437,6 +531,84 @@ mod tests {
         assert!(!stalls(Some(3), true, 0.0, &MIN, 0.5));
         assert!(!stalls(Some(4), false, 0.0, &MIN, 0.5));
         assert!(!stalls(Some(2), false, 0.0, &[1.4, f32::NAN], 0.5));
+    }
+}
+
+#[cfg(test)]
+mod paddle_tests {
+    use super::{Sequential, SHIFT_DIP};
+    use dryverpunk_core::wheel::Gear;
+    use std::time::{Duration, Instant};
+
+    /// Press and release one paddle; returns the gear after the press.
+    fn tap(s: &mut Sequential, up: bool, h: Option<Gear>, speed: f32, now: Instant) -> Gear {
+        let gear = s.update(up, !up, h, 5, speed, now);
+        s.update(false, false, h, 5, speed, now);
+        gear
+    }
+
+    #[test]
+    fn paddles_step_through_the_gears() {
+        let now = Instant::now();
+        let mut s = Sequential::default();
+        assert_eq!(tap(&mut s, true, None, 0.0, now), Gear::Forward(1));
+        assert_eq!(tap(&mut s, true, None, 5.0, now), Gear::Forward(2));
+        // Held: one shift per press, not per tick.
+        assert_eq!(s.update(true, false, None, 5, 5.0, now), Gear::Forward(3));
+        assert_eq!(s.update(true, false, None, 5, 5.0, now), Gear::Forward(3));
+        s.update(false, false, None, 5, 5.0, now);
+        for _ in 0..5 {
+            tap(&mut s, true, None, 20.0, now);
+        }
+        // The top gear stays.
+        assert_eq!(s.update(false, false, None, 5, 20.0, now), Gear::Forward(5));
+        for _ in 0..4 {
+            tap(&mut s, false, None, 5.0, now);
+        }
+        assert_eq!(tap(&mut s, false, None, 5.0, now), Gear::Neutral);
+    }
+
+    #[test]
+    fn reverse_only_near_a_stop() {
+        let now = Instant::now();
+        let mut s = Sequential::default();
+        assert_eq!(tap(&mut s, false, None, 3.0, now), Gear::Neutral);
+        assert_eq!(tap(&mut s, false, None, 0.2, now), Gear::Reverse);
+        // Down from R does nothing; up to N only near a stop.
+        assert_eq!(tap(&mut s, false, None, 0.0, now), Gear::Reverse);
+        assert_eq!(tap(&mut s, true, None, -2.0, now), Gear::Reverse);
+        assert_eq!(tap(&mut s, true, None, -0.5, now), Gear::Neutral);
+    }
+
+    #[test]
+    fn the_h_shifter_sets_the_gear_when_it_moves() {
+        let now = Instant::now();
+        let mut s = Sequential::default();
+        let third = Some(Gear::Forward(3));
+        assert_eq!(
+            s.update(false, false, third, 5, 10.0, now),
+            Gear::Forward(3)
+        );
+        // A paddle goes on from the H-shifter's gear, though the lever still sits in 3rd.
+        assert_eq!(tap(&mut s, true, third, 10.0, now), Gear::Forward(4));
+        // Moving the lever to neutral is a change: neutral.
+        let n = Some(Gear::Neutral);
+        assert_eq!(s.update(false, false, n, 5, 10.0, now), Gear::Neutral);
+        assert_eq!(tap(&mut s, true, n, 10.0, now), Gear::Forward(1));
+    }
+
+    #[test]
+    fn a_paddle_shift_dips_the_clutch_briefly() {
+        let now = Instant::now();
+        let mut s = Sequential::default();
+        assert!(!s.dip(now));
+        tap(&mut s, true, None, 0.0, now);
+        assert!(s.dip(now + Duration::from_millis(50)));
+        assert!(!s.dip(now + SHIFT_DIP));
+        // An H-shifter move isn't a paddle shift.
+        let mut h = Sequential::default();
+        h.update(false, false, Some(Gear::Forward(2)), 5, 0.0, now);
+        assert!(!h.dip(now));
     }
 }
 

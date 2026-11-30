@@ -13,6 +13,11 @@ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Out
 New-Item -ItemType Directory -Force -Path "$Out/cache", "$Out/scripts" | Out-Null
 Copy-Item "$GameDir/r6/cache/final.redscripts" "$Out/cache/"
 Copy-Item -Recurse "$GameDir/red4ext/plugins/Codeware/Scripts" "$Out/scripts/Codeware"
+# Mod Settings, when installed, so the settings page compiles against its real API.
+if (Test-Path "$GameDir/red4ext/plugins/mod_settings") {
+    New-Item -ItemType Directory -Force -Path "$Out/scripts/mod_settings" | Out-Null
+    Copy-Item "$GameDir/red4ext/plugins/mod_settings/*.reds" "$Out/scripts/mod_settings/"
+}
 Copy-Item -Recurse "redscript/dryverpunk" "$Out/scripts/"
 
 $scc = Start-Process -FilePath "$GameDir/engine/tools/scc.exe" -PassThru -NoNewWindow `
