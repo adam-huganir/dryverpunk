@@ -15,3 +15,4 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work. Each task an
 - [08-ffb/](08-ffb/index.md) - Task 8 subtasks, one per effect.
 - [Task 9: Manual gearbox](09-manual-gearbox.md) - Can the H-shifter and clutch pedal drive a real manual gearbox through the transmission state found in memory?
 - [Task 10: Wheel physics from memory](10-wheel-physics.md) - Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory?
+- [Task 11: HUD widgets](11-hud-widgets.md) - Can Dryverpunk draw its own in-game HUD widgets (FFB meter, steering wheel, drivetrain) with the game's UI system while driving?

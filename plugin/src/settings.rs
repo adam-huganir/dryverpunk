@@ -130,6 +130,9 @@ settings! {
     handbrake_button: Int { -1, 127 } = -1,
         "wheel.handbrake_button", "Wheel", "Handbrake button (-1 = profile)",
         "The wheel button that holds the game's handbrake key (Space).";
+    rev_lights: Bool = true,
+        "wheel.rev_lights", "Wheel", "Rev lights",
+        "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.";
     input_mode: Choice { "off", "xinput", "direct" } = 2,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
@@ -160,6 +163,18 @@ settings! {
     stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Gearbox", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    hud_ffb: Bool = true,
+        "hud.ffb", "HUD", "FFB meter",
+        "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";
+    hud_drivetrain: Bool = true,
+        "hud.drivetrain", "HUD", "Drivetrain",
+        "In-game widget while driving: gear, RPM, stall and the pedals.";
+    hud_wheel: Bool = true,
+        "hud.wheel", "HUD", "Steering wheel",
+        "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.";
+    hud_scale: Float { 0.5, 2.0 } = 1.0,
+        "hud.scale", "HUD", "Widget scale",
+        "Size of the in-game widgets.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and plots in the Dryverpunk window, the export telemetry window, and the triage and wheel preset files. Off, none of them run or write files.";

@@ -22,10 +22,12 @@ generated:
 | `plugin/src/wheel_phys.rs` | Car physics read from memory each tick (per-wheel runtime data, rigid body) for the FFB and the CSV ([task 10](tasks/10-wheel-physics.md)). |
 | `plugin/src/memscan.rs`, `scripts/memscan.py` | Memory scan: record memory around the player's car with reference values, rank offsets, hold a test value ([Memory scan](memory-scan.md)). |
 | `plugin/src/triage.rs` | Triage file: things found in game that need a decision (for now, a surface material the road texture has no value for) are appended once per session to `triage.txt` in the CET mod folder, as `<unix time>  <key>  <message>`, while the debug tools are on (`debug.enabled`). Check it after a drive. |
+| `src/leds.rs`, `plugin/src/rev_lights.rs`, `examples/rev_lights.rs` | G923 (Xbox) rev lights over HID++ 0x807A: the protocol in the shared library, the plugin's writer thread fed from the RPM, and a probe that sweeps them (`task leds`) ([G923 rev lights](hardware/g923.md#rev-lights)). |
 | `plugin/src/wheel_keys.rs` | Testing aid: the wheel's accept button holds Space (the game's default handbrake) through `SendInput` scan codes, only while the game is focused and the player drives. |
 | `cet/dryverpunk/` | CET mod with three ImGui windows. **Dryverpunk** shows the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path) and the Settings button; with the debug tools on ([settings](settings.md) `debug.enabled`, off by default) also the input mode, recording (F6: the CSV and the memory scan together), the memory scan controls, the vehicle method dump, the drive model and a few plots. **Dryverpunk export telemetry** (`export_telemetry.lua`, debug tools only) shows the dashboard values. **Dryverpunk settings** (`settings.lua`, open from the Settings button or the "Toggle Dryverpunk settings" binding) shows the wheel and its mapping and holds the [settings](settings.md): the plugin's settings (wheel mapping, input mode, steering, FFB master gain, gearbox values), the manual gearbox switch and an on/off switch for each FFB category (`ffb::Category`: aligning torque, soft lock, impact jolt, spring, damper, friction, the four vibration cues, road texture and the stall shudder) for testing them one at a time; all are saved in `settings.txt` in the mod folder. `telemetry.lua` reads the vehicle every tick for both windows and the CSV, and `startup_tweaks.lua` sets drive-model steering for every car at startup. Bind "Toggle Dryverpunk window" and "Toggle Dryverpunk export telemetry" in CET's Bindings tab to hide them. |
+| `redscript/dryverpunk/` | In-game HUD widgets in redscript (`hud.reds`): the FFB meter, a steering wheel that turns with the rim, and the drivetrain, drawn on the HUD layer while driving with values from `Dryverpunk_Hud` and `Dryverpunk_Ffb`. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](tasks/11-hud-widgets.md)). |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
-| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`) and the CET version stamp (`stamp_cet_version.ps1`) |
+| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`) and the redscript compile check (`reds_check.ps1`) |
 
 # Conventions
 
@@ -57,6 +59,7 @@ generated:
 | `task start` | Start the game (`bin/x64/Cyberpunk2077.exe` in the game folder) without waiting for it; game arguments go after `--` |
 | `task plugin:log` | Show the end of the newest dryverpunk log written by RED4ext |
 | `task probe` | Run the standalone wheel probe |
+| `task leds` | Sweep and blink the G923 (Xbox) rev lights |
 | `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](memory-scan.md)) |
 | `task docs` | Build this wiki as a static site |
 | `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, and the tests |

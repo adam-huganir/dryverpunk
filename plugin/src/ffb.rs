@@ -53,7 +53,7 @@
 //!
 //! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
 //! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, off by
-//! default), played only when no other vibration cue is; and a short pulse when the engaged
+//! default), played when no other vibration cue is, or over a weaker road texture; and a short pulse when the engaged
 //! gear changes while moving (setting `ffb.shift_kick`). Neutral in between doesn't count, so
 //! 2-N-3 on the H-shifter is one shift.
 //!
@@ -175,19 +175,28 @@ const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
 /// 0..1 of the road cue's full scale, fading in over `SURFACE_SPEEDS` (m/s). Names without
 /// `.physmat`. A material not listed gets `SURFACE_UNKNOWN` and is written to the triage
 /// file (triage.rs) to be given a value here.
-const SURFACES: [(&str, f32); 17] = [
-    ("asphalt", 0.0),
+const SURFACES: [(&str, f32); 25] = [
+    // A light floor so smooth roads aren't dead (2026-11-29; was 0).
+    ("asphalt", 0.08),
     // Running people over: the impact cues cover it.
     ("character_flesh", 0.0),
     // Most of a drive, including roads at speed.
-    ("default_material", 0.0),
+    ("default_material", 0.08),
     ("concrete", 0.1),
     ("fabrics", 0.1),
+    ("tiles", 0.15),
     ("cardboard", 0.2),
     ("plastic", 0.2),
+    ("plastic_electronics", 0.2),
+    // Seen around a wall crash: probably scraping along a wall.
+    ("plaster", 0.2),
+    ("trash", 0.2),
     ("metal", 0.25),
+    ("metal_heavypiercable", 0.25),
+    ("metal_hollow", 0.25),
     ("metal_painted", 0.25),
     ("metal_techpiercable", 0.25),
+    ("metal_transparent", 0.25),
     // Probably driving over other cars.
     ("metal_car", 0.3),
     ("vehicle_chassis", 0.3),
@@ -195,6 +204,7 @@ const SURFACES: [(&str, f32); 17] = [
     ("stone", 0.4),
     ("dirt", 0.45),
     ("metal_catwalk", 0.5),
+    ("mud", 0.5),
     ("sand", 0.55),
 ];
 const SURFACE_UNKNOWN: f32 = 0.2;
@@ -225,7 +235,7 @@ const LIMITER_VIB: f32 = 0.2;
 const LIMITER_HZ: f32 = 18.0;
 /// Engine buzz (task 08.8): strength and frequency at idle and at max RPM, linear in the RPM
 /// fraction between; times the `ffb.engine_buzz` setting.
-const ENGINE_VIB: (f32, f32) = (0.02, 0.06);
+const ENGINE_VIB: (f32, f32) = (0.03, 0.07);
 const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
 /// Shift kick (task 08.8): least speed (m/s; selecting a gear at a standstill gives none), the
 /// pulse's strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
@@ -330,6 +340,21 @@ fn soft_lock(position: f32, lock: f32, rotation_deg: f32) -> f32 {
     -position.signum()
         * SOFT_LOCK_FORCE
         * (past / (SOFT_LOCK_RAMP_DEG / (rotation_deg / 2.0))).min(1.0)
+}
+
+/// The vibration cue playing (one at a time), for the HUD: its number is exported.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cue {
+    None = 0,
+    FrontBuzz,
+    RearRumble,
+    Wheelspin,
+    Thump,
+    Stall,
+    Limiter,
+    Road,
+    Shift,
+    Engine,
 }
 
 /// Why the gate is closed, or [`Gate::Open`].
@@ -495,6 +520,8 @@ pub struct Output {
     /// an impact thump when that's stronger.
     pub vibration: f32,
     pub vibration_hz: f32,
+    /// Which cue `vibration` is (None when nothing plays).
+    pub cue: Cue,
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
@@ -814,11 +841,11 @@ impl Ffb {
         } else {
             0.0
         };
-        let (mut vibration, mut vibration_hz) = [
-            (front, FRONT_VIB_HZ),
-            (rear, REAR_VIB_HZ),
-            (spin_cue, SPIN_HZ),
-            (self.thump * level(Category::Thump), THUMP_HZ),
+        let (mut vibration, mut vibration_hz, mut cue) = [
+            (front, FRONT_VIB_HZ, Cue::FrontBuzz),
+            (rear, REAR_VIB_HZ, Cue::RearRumble),
+            (spin_cue, SPIN_HZ, Cue::Wheelspin),
+            (self.thump * level(Category::Thump), THUMP_HZ, Cue::Thump),
             (
                 if c.stall_shudder {
                     STALL_VIB * level(Category::Stall)
@@ -826,8 +853,9 @@ impl Ffb {
                     0.0
                 },
                 STALL_HZ,
+                Cue::Stall,
             ),
-            (limiter, LIMITER_HZ),
+            (limiter, LIMITER_HZ, Cue::Limiter),
             // Only when no slip cue is active, so it can't hide their onsets.
             (
                 if !on(Category::Road) || front > 0.0 || rear > 0.0 || spin_cue > 0.0 {
@@ -836,25 +864,31 @@ impl Ffb {
                     ROAD_VIB * road
                 },
                 ROAD_HZ,
+                Cue::Road,
             ),
-            (shift, SHIFT_HZ),
+            (shift, SHIFT_HZ, Cue::Shift),
         ]
         .into_iter()
-        .fold(
-            (0.0, FRONT_VIB_HZ),
-            |best, cue| if cue.0 > best.0 { cue } else { best },
-        );
-        // Engine buzz: the background, only when no other cue plays (a steady buzz would
-        // otherwise hide light road texture); none when stalled or the engine is off.
+        .fold((0.0, FRONT_VIB_HZ, Cue::None), |best, cue| {
+            if cue.0 > best.0 {
+                cue
+            } else {
+                best
+            }
+        });
+        // Engine buzz: the background. It replaces only the road texture, and only when
+        // stronger, so smooth roads' light floor doesn't silence it; any other cue wins.
+        // None when stalled or the engine is off.
         let mut engine = 0.0;
-        if vibration < CUE_FLOOR
+        if (vibration < CUE_FLOOR || cue == Cue::Road)
             && !c.stalled
             && let Some(rpm) = c.rpm_fraction
         {
             let (strength, hz) = engine_buzz(rpm);
-            engine = strength * c.engine_buzz * level(Category::Engine);
-            if engine > 0.0 {
-                (vibration, vibration_hz) = (engine, hz);
+            let buzz = strength * c.engine_buzz * level(Category::Engine);
+            if buzz > 0.0 && buzz >= vibration {
+                engine = buzz;
+                (vibration, vibration_hz, cue) = (engine, hz, Cue::Engine);
             }
         }
         let grip_limit = GRIP_LIMIT / LAT_ACCEL_FULL;
@@ -884,6 +918,7 @@ impl Ffb {
                 oversteer: oversteer_out,
                 vibration: 0.0,
                 vibration_hz,
+                cue: Cue::None,
                 road: road_out,
                 surface: surface_out,
                 impact: 0.0,
@@ -951,6 +986,11 @@ impl Ffb {
             oversteer: oversteer_out,
             vibration: vibration * fade,
             vibration_hz,
+            cue: if vibration * fade > 0.0 {
+                cue
+            } else {
+                Cue::None
+            },
             road: road_out,
             surface: surface_out,
             impact,
@@ -1011,7 +1051,7 @@ mod tests {
             ..chassis(damper, true)
         };
         let surfaces = ["asphalt.physmat".to_string(), "sand.physmat".to_string()];
-        assert_eq!(front_surface(&surfaces, Some(bike([0.0; 2]))), 0.0);
+        assert_eq!(front_surface(&surfaces, Some(bike([0.0; 2]))), 0.08);
 
         let mut ffb = Ffb::new();
         ffb.update_road(Some(bike([10_000.0, 10_000.0])), 0.016);
@@ -1106,6 +1146,29 @@ mod tests {
     }
 
     #[test]
+    fn engine_buzz_plays_over_a_light_road_floor() {
+        let on_road = |surface: &str| Conditions {
+            speed: 20.0,
+            chassis: Some(chassis([0.0; 2], true)),
+            surfaces: [format!("{surface}.physmat"), format!("{surface}.physmat")],
+            ..engine_conditions(2)
+        };
+        // Smooth asphalt's floor (0.08 of the road cue) is under the buzz: the buzz plays.
+        // Gate opened long ago, so the fade-in is over.
+        let mut ffb = Ffb::new();
+        ffb.opened_at = Some(Instant::now() - FADE_IN);
+        ffb.surface_level = 0.08;
+        let out = ffb.update(0.0, &on_road("asphalt"));
+        assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
+        // Sand's texture is stronger than the buzz: the road plays.
+        let mut ffb = Ffb::new();
+        ffb.opened_at = Some(Instant::now() - FADE_IN);
+        ffb.surface_level = 0.55;
+        let out = ffb.update(0.0, &on_road("sand"));
+        assert!(out.cue == Cue::Road && out.engine == 0.0, "{out:?}");
+    }
+
+    #[test]
     fn engine_buzz_returns_after_a_shift_kick() {
         let mut ffb = Ffb::new();
         ffb.update(0.0, &engine_conditions(2));
@@ -1182,7 +1245,7 @@ mod tests {
 
     #[test]
     fn surface_texture_by_name() {
-        assert_eq!(surface_texture("asphalt.physmat"), Some(0.0));
+        assert_eq!(surface_texture("asphalt.physmat"), Some(0.08));
         assert_eq!(surface_texture("dirt"), Some(0.45));
         assert_eq!(surface_texture("gravel.physmat"), None);
         let surfaces = ["dirt.physmat".to_string(), "sand.physmat".to_string()];

@@ -34,6 +34,7 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Wheel | `wheel.invert_pedals` | off | the fixed direction in `pedal_value` | Flips the profile's pedal direction. |
 | Wheel | `wheel.invert_force` | off | `wheel::FORCE_SIGN` | Flips the profile's force sign. |
 | Wheel | `wheel.shifter_reverse_button`, `wheel.handbrake_button` | -1 (profile) | `SHIFTER_REVERSE_BUTTON`, `wheel_keys::HANDBRAKE_BUTTON` | Button numbers as the plugin log prints them. Gears 1–6 are the six buttons after reverse. |
+| Wheel | `wheel.rev_lights` | on | `rev_lights::update` | The G923 (Xbox) rev LEDs follow the RPM: dark below 60% of the range, all lit at 93%, blinking above ([G923 rev lights](hardware/g923.md#rev-lights)). Turn off if G HUB fights it. |
 | Input | `input.mode` | direct | the **Input** cycle button | off, xinput or direct ([task 4](tasks/04-xinput-steering-linearity.md)). |
 | Steering | `steer.range_deg` | 540 | `DIRECT_STEER_RANGE`, `STEER_RANGE` (0.6 of 900°) | Wheel degrees lock to lock that give the car's full lock. Also sets where the soft-lock wall sits ([08.4](tasks/08-ffb/08.4-soft-lock.md)). |
 | Steering | `steer.curve` | 1.4 | `STEER_CURVE_EXP` | Direct mode sends wheel^(1/curve). |
@@ -44,6 +45,8 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | No automatic clutch: braking to a stop in gear without the clutch stalls (mild: the clutch, neutral or releasing the brake ends it), and a gear stalls below its full minimum speed instead of the stall share of it. See [task 9](tasks/09-manual-gearbox.md). |
 | Gearbox | `gearbox.clutch_bite` | 0.5 | `gearbox::CLUTCH_PEDAL` | Clutch pedal travel past which the gear is disengaged. |
 | Gearbox | `gearbox.stall_share` | 0.5 | `gearbox::STALL_SHARE` | Without strict clutch, a gear stalls below this share of its minimum speed. |
+| HUD | `hud.ffb`, `hud.drivetrain`, `hud.wheel` | on | new ([task 11](tasks/11-hud-widgets.md)) | The in-game widgets while driving: the FFB meter, the drivetrain panel and the steering wheel. |
+| HUD | `hud.scale` | 1 | new | The widgets' size, 0.5–2. |
 | Debug | `debug.enabled` | off | new | The developer tools. Off, the Dryverpunk window shows only the version, the plugin status and the Settings button; the export telemetry window is hidden; F6 (recording the CSV and the memory scan) does nothing, and a running CSV, memory scan or poke is stopped; no `triage.txt` lines or `wheel-presets-*.txt` files are written; the CET mod reads only what the plugin and the gearbox need (blackboard gear and RPM, the full lock, the gear table, the RPM range). F8 (FFB kill) and F10/F11 (test push) work either way. |
 
 FFB tuning is paused (2026-11-26). The master gain and the strengths of the newer cues (engine buzz, shift kick) are settings; the other FFB constants stay in `plugin/src/ffb.rs` until tuning resumes.
