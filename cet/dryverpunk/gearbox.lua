@@ -5,9 +5,9 @@
 -- count, from the TweakDB gear table (telemetry.lua; the first record is reverse).
 -- Turning it off, or the mod unloading, sets the option back to false, the game's default.
 -- It isn't restored to the value found at start: after a crash with the box on, that value
--- would be our own block, and the automatic would stay blocked. The switch is in the settings
--- window (settings.lua), which saves it; strict clutch and the other gearbox values are
--- plugin settings.
+-- would be our own block, and the automatic would stay blocked. The switch is the plugin
+-- setting gearbox.manual (the Mod Settings page): each tick this follows it, and only tells the
+-- plugin's gearbox to run (Dryverpunk_SetManualGearbox) once the block is set.
 
 local Gearbox = {}
 
@@ -43,8 +43,12 @@ function Gearbox.setEnabled(on)
     try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
 end
 
--- Each tick (game thread): the current car's forward gear count for the plugin.
+-- Each tick (game thread): follow the gearbox.manual setting, and the current car's forward
+-- gear count for the plugin. A block that can't be set yet (early in loading) is retried
+-- each tick.
 function Gearbox.update(Telemetry)
+    local wanted = try(function() return Game.Dryverpunk_Setting("gearbox.manual") end) == "1"
+    if wanted ~= state.enabled then Gearbox.setEnabled(wanted) end
     local gears = Telemetry.inVehicle() and Telemetry.gears() or nil
     local forward = (type(gears) == "table" and #gears > 1) and (#gears - 1) or 0
     try(function() return Game.Dryverpunk_SetGearCount(forward) end)
@@ -66,10 +70,9 @@ function Gearbox.enabled()
     return state.enabled
 end
 
-function Gearbox.draw()
-    local on = ImGui.Checkbox("Manual gearbox (H-shifter; blocks the automatic)", state.enabled)
-    if on ~= state.enabled then Gearbox.setEnabled(on) end
-    if state.message then ImGui.TextWrapped(state.message) end
+-- An error setting the game option, or nil.
+function Gearbox.message()
+    return state.message
 end
 
 function Gearbox.shutdown()

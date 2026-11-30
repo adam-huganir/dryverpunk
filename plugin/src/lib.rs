@@ -2,8 +2,8 @@
 //!
 //! - reads the wheel (opened with the game's window, mapped by its profile and the settings)
 //!   and the player car's state (`vehicle_input.rs`);
-//! - feeds the wheel and pedals to the game in one of three modes, chosen in the CET
-//!   settings window (`settings.rs`): off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
+//! - feeds the wheel and pedals to the game in one of three modes, chosen in the settings
+//!   (`settings.rs`, the Mod Settings page): off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
 //!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default);
 //! - computes force feedback (`ffb.rs`: safety gate, aligning torque, base effects, slip
 //!   vibration, impacts) and sends it to the wheel;
@@ -124,12 +124,13 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_Steer", steer)),
             GlobalExport(global!(c"Dryverpunk_Pedal", pedal)),
             GlobalExport(global!(c"Dryverpunk_Ffb", ffb_value)),
-            GlobalExport(global!(c"Dryverpunk_SetFfbEnabled", set_ffb_enabled)),
-            GlobalExport(global!(c"Dryverpunk_FfbCategories", ffb_categories)),
             GlobalExport(global!(c"Dryverpunk_RecordPresses", record_presses)),
             GlobalExport(global!(c"Dryverpunk_InputMode", get_input_mode)),
-            GlobalExport(global!(c"Dryverpunk_SettingsSchema", settings_schema)),
-            GlobalExport(global!(c"Dryverpunk_SetSettings", set_settings)),
+            GlobalExport(global!(c"Dryverpunk_Setting", setting)),
+            GlobalExport(global!(
+                c"Dryverpunk_SetNativeSettings",
+                set_native_settings
+            )),
             GlobalExport(global!(c"Dryverpunk_Wheel", wheel_text)),
             GlobalExport(global!(c"Dryverpunk_WheelRotation", wheel_rotation)),
             GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
@@ -244,18 +245,42 @@ fn get_input_mode() -> i32 {
     settings::get().input_mode
 }
 
-/// `Dryverpunk_SettingsSchema() -> String`: the settings the CET window shows (settings.rs).
-fn settings_schema() -> RedString {
-    RedString::from(settings::schema().as_str())
+/// `Dryverpunk_Setting(key: String) -> String`: one setting's current value as text (`1`/`0`
+/// for a bool), or "" for an unknown key. The CET mod reads `debug.enabled` and
+/// `gearbox.manual` with it.
+fn setting(key: RedString) -> RedString {
+    RedString::from(
+        settings::value(&key.to_string())
+            .unwrap_or_default()
+            .as_str(),
+    )
 }
 
-/// `Dryverpunk_SetSettings(text: String) -> String`: `key=value` lines from the CET window.
-/// Returns the errors (unknown keys, bad values), or "" when everything applied.
-fn set_settings(text: RedString) -> RedString {
-    RedString::from(settings::apply(&text.to_string()).as_str())
+/// Whether the Mod Settings page has sent the settings yet (the first set is logged).
+static NATIVE_SETTINGS: AtomicBool = AtomicBool::new(false);
+
+/// `Dryverpunk_SetNativeSettings(text: String) -> String`: every setting as `key=value`
+/// lines from the Mod Settings page (redscript/dryverpunk/settings.reds), at start and after
+/// each change. Returns the errors, or "".
+fn set_native_settings(text: RedString) -> RedString {
+    let text = text.to_string();
+    let first = !NATIVE_SETTINGS.swap(true, Ordering::Relaxed);
+    let errors = settings::apply(&text);
+    if first {
+        // What arrived, to check the page's saved values reached the plugin.
+        info!(
+            Dryverpunk::env(),
+            "settings from the Mod Settings page: {}",
+            text.lines().collect::<Vec<_>>().join(" ")
+        );
+    }
+    if !errors.is_empty() {
+        warn!(Dryverpunk::env(), "Mod Settings page: {errors}");
+    }
+    RedString::from(errors.as_str())
 }
 
-/// The wheel in use and its resolved mapping, as text for the settings window, and its
+/// The wheel in use and its resolved mapping, as text for the CET window, and its
 /// rotation (degrees lock to lock, f32 bits), written every tick.
 static WHEEL_TEXT: Mutex<String> = Mutex::new(String::new());
 static WHEEL_ROTATION: AtomicU32 = AtomicU32::new(0x4461_0000); // 900.0
@@ -345,8 +370,8 @@ static MEMSCAN_POKE_TEXT: Mutex<String> = Mutex::new(String::new());
 static REF_GEAR: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 static REF_RPM: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 
-/// Manual gearbox (gearbox.rs) switch, set by the CET mod (which also blocks the game's
-/// automatic), and the current car's forward gear count (0 = unknown), pushed each tick.
+/// Manual gearbox (gearbox.rs) switch, set by the CET mod once it has blocked the game's
+/// automatic for the `gearbox.manual` setting, and the current car's forward gear count (0 = unknown), pushed each tick.
 static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
 static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
 
@@ -557,22 +582,6 @@ fn set_ffb_values(out: &ffb::Output) {
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
     }
-}
-
-/// The FFB categories that are on (`ffb::Category` bits), set by the CET settings window.
-static FFB_ENABLED: AtomicU32 = AtomicU32::new(ffb::Category::ALL_ON);
-
-/// `Dryverpunk_SetFfbEnabled(mask: Int32)`: which FFB categories are on, a bitmask in the order of
-/// `Dryverpunk_FfbCategories`. The CET mod sends it every tick, so a reloaded mod resends it at
-/// once. If the mod stops sending (disabled, or a CET error), the last mask stays until the game
-/// restarts: categories switched off then stay off.
-fn set_ffb_enabled(mask: i32) {
-    FFB_ENABLED.store(mask as u32 & ffb::Category::ALL_ON, Ordering::Relaxed);
-}
-
-/// `Dryverpunk_FfbCategories() -> String`: the category labels, one per line, bit 0 first.
-fn ffb_categories() -> RedString {
-    RedString::from(ffb::Category::labels().as_str())
 }
 
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: 0 requested, 1 output, 2 gate, 3 fade, 4 clipped,
@@ -1010,10 +1019,7 @@ impl Probe {
         let refs = fresh_refs();
         let conditions = ffb::Conditions {
             // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
-            enabled: ffb::Category::for_vehicle(
-                FFB_ENABLED.load(Ordering::Relaxed),
-                vehicle_input::bike(),
-            ),
+            enabled: ffb::Category::for_vehicle(settings.ffb_enabled(), vehicle_input::bike()),
             gain: settings.ffb_gain,
             min_force: settings.ffb_min_force,
             rotation_deg: map.rotation_deg,

@@ -1,19 +1,19 @@
--- Dryverpunk overlays for Cyber Engine Tweaks.
+-- Dryverpunk for Cyber Engine Tweaks: the game-side work the plugin can't do itself, and one
+-- window, shown only while the CET overlay is open.
 --
--- 1. "Dryverpunk": the RED4ext plugin's status (Dryverpunk_Status: wheel, FFB, input path,
---    gearbox) and the settings button. With the debug tools on (the settings' Debug group,
---    debug.enabled) also the input mode, recording (F6: the CSV and the memory scan
---    together), the memory scan and poke,
---    the vehicle method dump, the drive model and gear table, and a few plots. Vehicle values
---    are read by telemetry.lua.
--- 2. "Dryverpunk export telemetry" (debug tools only): dashboard values with stable ids
---    (export_telemetry.lua).
--- 3. "Dryverpunk settings" (settings.lua): the wheel and its mapping, the plugin's settings
---    (input mode, steering, FFB gain, gearbox values), the manual gearbox switch
---    (gearbox.lua) and on/off switches for each FFB category; saved in settings.txt.
+-- The window shows the RED4ext plugin's status (Dryverpunk_Status: wheel, FFB, input path,
+-- gearbox) and the wheel and its mapping (Dryverpunk_Wheel). With the debug tools on
+-- (debug.enabled) also the input mode, recording (F6: the CSV and the memory scan together),
+-- the memory scan and poke, the vehicle method dump, the drive model and gear table, a few
+-- plots and the export telemetry section (export_telemetry.lua). Vehicle values are read by
+-- telemetry.lua.
 --
--- Data is fetched in onUpdate (game thread) and only drawn in onDraw. Both windows show
--- even with the CET overlay closed; bind the toggles in CET's Bindings tab to hide them.
+-- The settings are on the Dryverpunk page of Mod Settings in the game menu
+-- (redscript/dryverpunk/settings.reds, docs/settings.md); this mod reads the two it needs
+-- from the plugin (Dryverpunk_Setting): debug.enabled, and gearbox.manual for the game option
+-- gearbox.lua sets.
+--
+-- Data is fetched in onUpdate (game thread) and only drawn in onDraw.
 --
 -- Installed by `task deploy` to bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/.
 -- version.lua is not in the repo: deploy and the release write it from the plugin DLL's
@@ -23,7 +23,6 @@ local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
 local Gearbox = require("gearbox")
-local Settings = require("settings")
 
 local okVersion, modVersion = pcall(require, "version")
 if not okVersion or type(modVersion) ~= "string" then
@@ -31,21 +30,19 @@ if not okVersion or type(modVersion) ~= "string" then
 end
 local pluginVersion = nil -- Dryverpunk_Version(), read once the plugin answers
 
-local statusVisible = true
+local overlayOpen = false
 local statusText = "Dryverpunk: waiting for the plugin"
+local wheelText = nil
 local telemetryError = nil
 
-registerHotkey("toggle_status", "Toggle Dryverpunk window", function()
-    statusVisible = not statusVisible
-end)
+registerForEvent("onOverlayOpen", function() overlayOpen = true end)
+registerForEvent("onOverlayClose", function() overlayOpen = false end)
 
-registerHotkey("toggle_settings", "Toggle Dryverpunk settings", function()
-    Settings.toggle()
-end)
-
-registerHotkey("toggle_export_telemetry", "Toggle Dryverpunk export telemetry", function()
-    ExportTelemetry.toggle()
-end)
+-- Whether the debug tools are on (the plugin setting debug.enabled).
+local function debugOn()
+    local ok, value = pcall(function() return Game.Dryverpunk_Setting("debug.enabled") end)
+    return ok and value == "1"
+end
 
 -- F6 (record the CSV and the memory scan together) is read by the plugin, because CET
 -- hotkeys can't have default keys. There is deliberately no CET hotkey for it: binding one to
@@ -60,7 +57,7 @@ local function pollPluginKeys()
 
     if type(record) ~= "number" then return end
     -- The plugin only counts F6 with the debug tools on.
-    if seenRecordPresses and record > seenRecordPresses and Settings.debug() then Telemetry.toggleRecording() end
+    if seenRecordPresses and record > seenRecordPresses and debugOn() then Telemetry.toggleRecording() end
     seenRecordPresses = record
 end
 
@@ -82,7 +79,12 @@ registerForEvent("onUpdate", function(deltaTime)
         statusText = "Dryverpunk plugin not reachable: " .. tostring(result)
     end
 
-    local debug = Settings.debug()
+    if overlayOpen then
+        local okWheel, w = pcall(function() return Game.Dryverpunk_Wheel() end)
+        wheelText = okWheel and w or nil
+    end
+
+    local debug = debugOn()
     local updated, err = pcall(Telemetry.update, deltaTime, debug)
     telemetryError = (not updated) and tostring(err) or nil
     if updated then
@@ -95,7 +97,6 @@ registerForEvent("onUpdate", function(deltaTime)
         pcall(function() return Game.Dryverpunk_SetGearCount(0) end)
     end
     pcall(pollPluginKeys)
-    pcall(Settings.update)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
     -- script blackboards itself and ignores the flag if this stops arriving.
     pcall(function()
@@ -105,31 +106,30 @@ registerForEvent("onUpdate", function(deltaTime)
 end)
 
 registerForEvent("onDraw", function()
-    if statusVisible then
-        ImGui.SetNextWindowSize(380, 420, ImGuiCond.FirstUseEver)
-        if ImGui.Begin("Dryverpunk") then
-            ImGui.TextWrapped("Dryverpunk " .. modVersion)
-            if pluginVersion and pluginVersion ~= modVersion then
-                ImGui.TextWrapped("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
-            end
-            ImGui.TextWrapped(statusText)
-            if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
-            ImGui.Separator()
-            if ImGui.Button("Settings...") then Settings.toggle() end
-            if Settings.debug() then
-                Telemetry.drawControls()
-            else
-                ImGui.TextWrapped("Debug tools are off (Settings, Debug).")
-            end
+    if not overlayOpen then return end
+    ImGui.SetNextWindowSize(420, 520, ImGuiCond.FirstUseEver)
+    if ImGui.Begin("Dryverpunk") then
+        ImGui.TextWrapped("Dryverpunk " .. modVersion)
+        if pluginVersion and pluginVersion ~= modVersion then
+            ImGui.TextWrapped("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
         end
-        ImGui.End()
+        ImGui.TextWrapped(statusText)
+        ImGui.TextWrapped("Wheel: " .. tostring(wheelText or "waiting for the plugin"))
+        if Gearbox.message() then ImGui.TextWrapped(Gearbox.message()) end
+        if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
+        ImGui.TextWrapped("Settings: game menu, Mod Settings, Dryverpunk.")
+        ImGui.Separator()
+        if debugOn() then
+            Telemetry.drawControls()
+            ExportTelemetry.draw(Telemetry)
+        else
+            ImGui.TextWrapped("Debug tools are off (Mod Settings, Dryverpunk, Debug).")
+        end
     end
-    ExportTelemetry.draw(Telemetry, Settings.debug())
-    Settings.draw()
+    ImGui.End()
 end)
 
 registerForEvent("onShutdown", function()
-    Settings.shutdown()
     Gearbox.shutdown()
     Telemetry.shutdown()
 end)

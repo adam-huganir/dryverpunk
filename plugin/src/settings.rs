@@ -1,12 +1,11 @@
-//! Settings (docs/settings.md): values the CET settings window changes, saved by the CET mod
-//! in `settings.txt`. The plugin is the source of truth for what exists: one list below
-//! generates the [`Settings`] struct, its defaults and the schema the window builds its
-//! controls from (`Dryverpunk_SettingsSchema`). The window sends `key=value` lines
-//! (`Dryverpunk_SetSettings`) when it loads and on every change.
+//! Settings (docs/settings.md): values set on the Dryverpunk page of Mod Settings in the game
+//! menu, which saves them. The plugin is the source of truth for what exists: one list below
+//! generates the [`Settings`] struct and its defaults, and (as a test, `task settings:reds`)
+//! the page, `redscript/dryverpunk/settings.reds`. The page sends `key=value` lines
+//! (`Dryverpunk_SetNativeSettings`) at start and after every change.
 //!
-//! The defaults are the values the code used before they were settings, so without the CET
-//! mod the plugin behaves as before. To add a setting, add a line here and read it where it's
-//! used; the window picks it up from the schema.
+//! The defaults are the values the code used before they were settings. To add a setting, add
+//! a line here, read it where it's used, and run `task settings:reds`.
 
 use std::sync::RwLock;
 
@@ -26,9 +25,13 @@ pub enum Kind {
     Choice(&'static [&'static str]),
 }
 
-/// One setting's description, as the CET window sees it.
+/// One setting's description. Read by the Mod Settings page generator (`reds`, run as a
+/// test), so outside tests only the key and kind are used.
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct Def {
     pub key: &'static str,
+    /// The Rust field name, also the variable name on the Mod Settings page (`reds`).
+    pub field: &'static str,
     pub group: &'static str,
     pub label: &'static str,
     pub kind: Kind,
@@ -70,6 +73,7 @@ macro_rules! settings {
         pub const SCHEMA: &[Def] = &[
             $( Def {
                 key: $key,
+                field: stringify!($field),
                 group: $group,
                 label: $label,
                 kind: settings!(@kind $kind $({ $($range)* })?),
@@ -157,6 +161,54 @@ settings! {
     ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
         "ffb.shift_kick", "Force feedback", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";
+    fx_aligning: Bool = true,
+        "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
+        "On/off, for testing effects one at a time.";
+    fx_soft_lock: Bool = true,
+        "ffb.fx.soft_lock", "Force feedback effects", "Soft lock wall",
+        "On/off, for testing effects one at a time.";
+    fx_impact: Bool = true,
+        "ffb.fx.impact", "Force feedback effects", "Impact jolt",
+        "On/off, for testing effects one at a time.";
+    fx_spring: Bool = true,
+        "ffb.fx.spring", "Force feedback effects", "Centering spring",
+        "On/off, for testing effects one at a time.";
+    fx_damper: Bool = true,
+        "ffb.fx.damper", "Force feedback effects", "Damper",
+        "On/off, for testing effects one at a time.";
+    fx_friction: Bool = true,
+        "ffb.fx.friction", "Force feedback effects", "Friction",
+        "On/off, for testing effects one at a time.";
+    fx_front_buzz: Bool = true,
+        "ffb.fx.front_buzz", "Force feedback effects", "Front grip buzz",
+        "On/off, for testing effects one at a time.";
+    fx_rear_rumble: Bool = true,
+        "ffb.fx.rear_rumble", "Force feedback effects", "Rear slide rumble",
+        "On/off, for testing effects one at a time.";
+    fx_wheelspin: Bool = true,
+        "ffb.fx.wheelspin", "Force feedback effects", "Wheelspin buzz",
+        "On/off, for testing effects one at a time.";
+    fx_thump: Bool = true,
+        "ffb.fx.thump", "Force feedback effects", "Impact thump",
+        "On/off, for testing effects one at a time.";
+    fx_road: Bool = true,
+        "ffb.fx.road", "Force feedback effects", "Road texture",
+        "On/off, for testing effects one at a time.";
+    fx_stall: Bool = true,
+        "ffb.fx.stall", "Force feedback effects", "Stall shudder",
+        "On/off, for testing effects one at a time.";
+    fx_engine: Bool = true,
+        "ffb.fx.engine", "Force feedback effects", "Engine buzz",
+        "On/off, for testing effects one at a time.";
+    fx_shift: Bool = true,
+        "ffb.fx.shift", "Force feedback effects", "Gear shift kick",
+        "On/off, for testing effects one at a time.";
+    fx_limiter: Bool = true,
+        "ffb.fx.limiter", "Force feedback effects", "Rev limiter shudder",
+        "On/off, for testing effects one at a time.";
+    gearbox_manual: Bool = false,
+        "gearbox.manual", "Gearbox", "Manual gearbox (H-shifter)",
+        "The H-shifter's gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
     strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Gearbox", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
@@ -276,7 +328,7 @@ fn parse(def: &Def, text: &str) -> Option<Value> {
 
 static SETTINGS: RwLock<Option<Settings>> = RwLock::new(None);
 
-/// The current settings (the defaults until the CET mod sends some).
+/// The current settings (the defaults until the Mod Settings page sends some).
 pub fn get() -> Settings {
     SETTINGS
         .read()
@@ -301,8 +353,8 @@ fn apply_to(settings: &mut Settings, text: &str) -> String {
     errors.join("\n")
 }
 
-/// `Dryverpunk_SetSettings`: apply `key=value` lines to the current settings. Returns the
-/// errors, or "" when everything applied.
+/// `Dryverpunk_SetNativeSettings`: apply `key=value` lines to the current settings. Returns
+/// the errors, or "" when everything applied.
 pub fn apply(text: &str) -> String {
     let mut lock = SETTINGS.write().unwrap_or_else(|e| e.into_inner());
     let mut settings = lock.unwrap_or_default();
@@ -311,35 +363,273 @@ pub fn apply(text: &str) -> String {
     errors
 }
 
-/// `Dryverpunk_SettingsSchema`: one line per setting,
-/// `key|group|label|kind|default|min|max|choices|help` (choices comma-separated; empty
-/// fields where they don't apply).
-pub fn schema() -> String {
-    let defaults = Settings::default().values();
+/// One setting's current value as text (`1`/`0` for a bool, a choice's index), by key, for
+/// `Dryverpunk_Setting`; `None` for an unknown key.
+pub fn value(key: &str) -> Option<String> {
+    let values = get().values();
     SCHEMA
         .iter()
-        .zip(defaults)
-        .map(|(d, default)| {
-            let (kind, min, max, choices) = match d.kind {
-                Kind::Float { min, max } => {
-                    ("float", min.to_string(), max.to_string(), String::new())
-                }
-                Kind::Int { min, max } => ("int", min.to_string(), max.to_string(), String::new()),
-                Kind::Bool => ("bool", String::new(), String::new(), String::new()),
-                Kind::Choice(names) => ("choice", String::new(), String::new(), names.join(",")),
-            };
-            format!(
-                "{}|{}|{}|{kind}|{default}|{min}|{max}|{choices}|{}",
-                d.key, d.group, d.label, d.help
-            )
+        .position(|d| d.key == key)
+        .map(|i| values[i].clone())
+}
+
+impl Settings {
+    /// The FFB effects switched on, as an `ffb::Category` bitmask.
+    pub fn ffb_enabled(&self) -> u32 {
+        [
+            self.fx_aligning,
+            self.fx_soft_lock,
+            self.fx_impact,
+            self.fx_spring,
+            self.fx_damper,
+            self.fx_friction,
+            self.fx_front_buzz,
+            self.fx_rear_rumble,
+            self.fx_wheelspin,
+            self.fx_thump,
+            self.fx_road,
+            self.fx_stall,
+            self.fx_engine,
+            self.fx_shift,
+            self.fx_limiter,
+        ]
+        .iter()
+        .enumerate()
+        .fold(0, |mask, (bit, on)| mask | u32::from(*on) << bit)
+    }
+}
+
+// Generator code: only `task settings:reds` (a test) runs it.
+#[cfg(test)]
+/// Quote text as a redscript string literal.
+fn reds_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(test)]
+/// `input_mode` -> `InputMode`.
+fn camel(field: &str) -> String {
+    field
+        .split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+                .unwrap_or_default()
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect()
+}
+
+#[cfg(test)]
+/// How far the Mod Settings page shifts an int setting up so its range starts at 0 (0 for
+/// anything else).
+fn int_offset(def: &Def) -> i32 {
+    match def.kind {
+        Kind::Int { min, .. } if min < 0 => -min,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+/// A slider step of about a hundredth of the range, rounded down to a power of ten.
+fn slider_step(min: f32, max: f32) -> f32 {
+    10f32.powi((max - min).log10().floor() as i32 - 2)
+}
+
+#[cfg(test)]
+/// The Mod Settings page (docs/settings.md#how-it-works): a redscript class with one
+/// annotated field per setting, generated from `SCHEMA` into
+/// `redscript/dryverpunk/settings.reds` (`task settings:reds`; a test checks it's current).
+/// Mod Settings shows the fields in the game's menu and saves them in its `user.ini`; the
+/// class sends every value to the plugin (`Dryverpunk_SetNativeSettings`) at start and after
+/// each change. Without Mod Settings installed it does nothing (the plugin keeps its
+/// defaults).
+pub fn reds() -> String {
+    let defaults = Settings::default().values();
+    let mut groups: Vec<&str> = Vec::new();
+    for d in SCHEMA {
+        if !groups.contains(&d.group) {
+            groups.push(d.group);
+        }
+    }
+
+    let mut lines: Vec<String> = vec![
+        "// GENERATED from plugin/src/settings.rs by `task settings:reds`; don't edit.".into(),
+        "// The Dryverpunk page in Mod Settings (docs/settings.md#how-it-works). Each".into(),
+        "// field is one plugin setting; the class sends them all to the plugin at start and"
+            .into(),
+        "// after each change. Without Mod Settings installed it does nothing.".into(),
+        String::new(),
+        "native func Dryverpunk_SetNativeSettings(text: String) -> String;".into(),
+    ];
+    for d in SCHEMA {
+        if let Kind::Choice(names) = d.kind {
+            lines.push(String::new());
+            lines.push(format!("enum Dryverpunk{} {{", camel(d.field)));
+            for (i, n) in names.iter().enumerate() {
+                lines.push(format!("  {n} = {i},"));
+            }
+            lines.push("}".into());
+        }
+    }
+    lines.push(String::new());
+    lines.push("public class DryverpunkSettings extends ScriptableService {".into());
+    for (i, (d, default)) in SCHEMA.iter().zip(&defaults).enumerate() {
+        let group = groups.iter().position(|g| *g == d.group).unwrap_or(0);
+        let order = SCHEMA[..i].iter().filter(|e| e.group == d.group).count();
+        let mut prop = |name: &str, value: &str| {
+            lines.push(format!(
+                "  @runtimeProperty(\"ModSettings.{name}\", {})",
+                reds_string(value)
+            ));
+        };
+        prop("mod", "Dryverpunk");
+        prop("category", d.group);
+        prop("category.order", &group.to_string());
+        prop("order", &order.to_string());
+        // redscript takes no negative field defaults, so an int that can go below zero is
+        // shown shifted up to start at 0 (`int_offset`) and shifted back when sent.
+        let offset = int_offset(d);
+        if offset == 0 {
+            prop("displayName", d.label);
+            prop("description", d.help);
+        } else {
+            prop("displayName", &d.label.replace("(-1 = ", "(0 = "));
+            prop(
+                "description",
+                &format!(
+                    "{} On this page every number is {offset} higher than in the plugin log, so 0 = profile.",
+                    d.help
+                ),
+            );
+        }
+        let (ty, value) = match d.kind {
+            Kind::Float { min, max } => {
+                prop("min", &min.to_string());
+                prop("max", &max.to_string());
+                prop("step", &slider_step(min, max).to_string());
+                let v: f32 = default.parse().unwrap_or(0.0);
+                ("Float".to_string(), format!("{v:?}"))
+            }
+            Kind::Int { min, max } => {
+                prop("min", &(min + offset).to_string());
+                prop("max", &(max + offset).to_string());
+                prop("step", "1");
+                let v: i32 = default.parse().unwrap_or(0);
+                ("Int32".to_string(), (v + offset).to_string())
+            }
+            Kind::Bool => (
+                "Bool".to_string(),
+                (default == "1" || default == "true").to_string(),
+            ),
+            Kind::Choice(names) => {
+                let ty = format!("Dryverpunk{}", camel(d.field));
+                let index: usize = default.parse().unwrap_or(0);
+                let value = format!("{ty}.{}", names.get(index).unwrap_or(&names[0]));
+                (ty, value)
+            }
+        };
+        lines.push(format!("  public let {}: {ty} = {value};", d.field));
+        lines.push(String::new());
+    }
+    lines.extend(
+        [
+            "  private cb func OnInitialize() {",
+            "    if DryverpunkSettings_Register(this) {",
+            "      this.Send();",
+            "    }",
+            "  }",
+            "",
+            "  private cb func OnUninitialize() {",
+            "    DryverpunkSettings_Unregister(this);",
+            "  }",
+            "",
+            "  public cb func OnModSettingsChange() -> Void {",
+            "    this.Send();",
+            "  }",
+            "",
+            "  private func Send() {",
+            "    let text = \"\";",
+        ]
+        .map(String::from),
+    );
+    for d in SCHEMA {
+        let value = match d.kind {
+            Kind::Choice(_) => format!("ToString(EnumInt(this.{}))", d.field),
+            Kind::Int { .. } if int_offset(d) != 0 => {
+                format!("ToString(this.{} - {})", d.field, int_offset(d))
+            }
+            _ => format!("ToString(this.{})", d.field),
+        };
+        lines.push(format!(
+            "    text = text + \"{}=\" + {value} + \"\\n\";",
+            d.key
+        ));
+    }
+    lines.extend(
+        [
+            "    // Errors are in the plugin's log.",
+            "    Dryverpunk_SetNativeSettings(text);",
+            "  }",
+            "}",
+            "",
+            "@if(ModuleExists(\"ModSettingsModule\"))",
+            "func DryverpunkSettings_Register(self: ref<IScriptable>) -> Bool {",
+            "  ModSettings.RegisterListenerToClass(self);",
+            "  ModSettings.RegisterListenerToModifications(self);",
+            "  return true;",
+            "}",
+            "",
+            "@if(!ModuleExists(\"ModSettingsModule\"))",
+            "func DryverpunkSettings_Register(self: ref<IScriptable>) -> Bool {",
+            "  return false;",
+            "}",
+            "",
+            "@if(ModuleExists(\"ModSettingsModule\"))",
+            "func DryverpunkSettings_Unregister(self: ref<IScriptable>) {",
+            "  ModSettings.UnregisterListenerToClass(self);",
+            "  ModSettings.UnregisterListenerToModifications(self);",
+            "}",
+            "",
+            "@if(!ModuleExists(\"ModSettingsModule\"))",
+            "func DryverpunkSettings_Unregister(self: ref<IScriptable>) {}",
+        ]
+        .map(String::from),
+    );
+    lines.join("\n") + "\n"
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `redscript/dryverpunk/settings.reds` matches `reds()`. With `DRYVERPUNK_WRITE_REDS`
+    /// set (`task settings:reds`) it's rewritten first.
+    #[test]
+    fn settings_reds_is_current() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../redscript/dryverpunk/settings.reds"
+        );
+        let generated = reds();
+        if std::env::var_os("DRYVERPUNK_WRITE_REDS").is_some() {
+            std::fs::write(path, &generated).expect("write settings.reds");
+        }
+        let on_disk = std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        assert!(
+            on_disk == generated,
+            "redscript/dryverpunk/settings.reds is out of date: run `task settings:reds`"
+        );
+    }
+
+    #[test]
+    fn slider_steps() {
+        assert_eq!(slider_step(0.0, 1.0), 0.01);
+        assert_eq!(slider_step(0.0, 0.2), 0.001);
+        assert_eq!(slider_step(90.0, 3600.0), 10.0);
+    }
 
     #[test]
     fn defaults_match_the_old_constants() {
@@ -366,12 +656,19 @@ mod tests {
     }
 
     #[test]
-    fn schema_has_one_line_per_setting_with_nine_fields() {
-        let text = schema();
-        assert_eq!(text.lines().count(), SCHEMA.len());
-        for line in text.lines() {
-            assert_eq!(line.split('|').count(), 9, "{line}");
-        }
-        assert!(text.contains("input.mode|Input|Input mode|choice|2|||off,xinput,direct|"));
+    fn effect_switches_cover_every_category() {
+        let mut s = Settings::default();
+        assert_eq!(s.ffb_enabled(), crate::ffb::Category::ALL_ON);
+        apply_to(
+            &mut s,
+            "ffb.fx.engine=0
+ffb.fx.aligning=0",
+        );
+        assert_eq!(
+            s.ffb_enabled(),
+            crate::ffb::Category::ALL_ON
+                & !(1 << crate::ffb::Category::Engine as u32)
+                & !(1 << crate::ffb::Category::Aligning as u32)
+        );
     }
 }

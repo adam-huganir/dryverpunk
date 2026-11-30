@@ -28,6 +28,13 @@ tasks:
     cmds:
       - cargo run --example ffb_probe -- {{.CLI_ARGS}}
 
+  settings:reds:
+    desc: "Regenerate redscript/dryverpunk/settings.reds (the Mod Settings page) from plugin/src/settings.rs"
+    env:
+      DRYVERPUNK_WRITE_REDS: "1"
+    cmds:
+      - cargo test -p dryverpunk-plugin --lib settings_reds_is_current
+
   leds:
     desc: "Rev-light probe: sweep and blink the G923 (Xbox) rev lights over HID++"
     cmds:

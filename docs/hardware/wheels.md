@@ -33,7 +33,7 @@ Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) window's **Wheel** group: the rotation, each axis, the shifter reverse and handbrake buttons, and inversions of the pedal direction and the force sign. A value of -1 (or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
+Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter reverse and handbrake buttons, and inversions of the pedal direction and the force sign. A value of -1 (or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 

@@ -31,7 +31,7 @@ One RED4ext plugin, loaded into the game process. Running in-process gives the g
      │          │                                            │                                            │
      │          │   XInputSetState hook ──► rumble ──────────┘ (texture layer, Phase 3)                   │
      │          │                                            └──► UDP out to SimHub (Phase 6)             │
-     │          │ Config: CET settings window → plugin settings (settings.txt)                           │
+     │          │ Config: Mod Settings page (game menu) → plugin settings                               │
      └──────────┴────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -47,7 +47,7 @@ One RED4ext plugin, loaded into the game process. Running in-process gives the g
 | Rumble capture | Hook `XInputSetState` | Two motor intensities (0–65535), no direction. Texture only. See [task 6](tasks/06-rumble-source.md). |
 | Manual gearbox | H-shifter and clutch choose the gear | `plugin/src/gearbox.rs` writes the transmission state found in memory, with the game's automatic blocked from CET. Game 2.5 only. See [task 9](tasks/09-manual-gearbox.md). |
 | Memory scan | Find state scripts can't see | `plugin/src/memscan.rs` and `scripts/memscan.py`. See [Memory scan](memory-scan.md). |
-| Config | Settings | The CET settings window, which builds its controls from the plugin's schema (`plugin/src/settings.rs`) and saves them in `settings.txt`. Covers the wheel mapping, input mode, steering, the FFB master gain and the gearbox; other tuning is still constants in the code. See [Settings](settings.md). The kill-FFB hotkey is F8. |
+| Config | Settings | The Dryverpunk page of Mod Settings in the game menu, generated from the plugin's settings list (`plugin/src/settings.rs`) and saved by Mod Settings. Covers the wheel mapping, input mode, steering, the FFB master gain and the gearbox; other tuning is still constants in the code. See [Settings](settings.md). The kill-FFB hotkey is F8. |
 
 # Language
 

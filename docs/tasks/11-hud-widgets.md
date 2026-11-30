@@ -22,7 +22,7 @@ CET stays for the settings and the debug tools for now.
 
 # Pass
 
-While driving, the three widgets show at the bottom center and follow the plugin's values every frame, without a hitch. They hide out of the car and in menus, each can be switched off in the settings window (`hud.ffb`, `hud.drivetrain`, `hud.wheel`), and `hud.scale` resizes them.
+While driving, the three widgets show at the bottom center and follow the plugin's values every frame, without a hitch. They hide out of the car and in menus, each can be switched off in the settings (`hud.ffb`, `hud.drivetrain`, `hud.wheel`), and `hud.scale` resizes them.
 
 # Approach
 

@@ -1,8 +1,8 @@
 ---
 type: Reference
 title: Settings
-description: The settings in the CET settings window, how they reach the plugin and are saved, and how to add one.
-tags: [settings, config, cet, plugin]
+description: The plugin's settings on the Mod Settings page in the game menu, how they reach the plugin and are saved, and how to add one.
+tags: [settings, config, cet, plugin, mod-settings]
 status: draft
 generated:
   by: claude-code/claude-opus-5-5
@@ -11,19 +11,20 @@ generated:
 
 # How it works
 
-The **Dryverpunk settings** CET window (`cet/dryverpunk/settings.lua`) is where the plugin is configured. It replaces the earlier plan of a TOML file with hot reload. Open it with the **Settings...** button in the Dryverpunk window or the "Toggle Dryverpunk settings" binding.
+The settings are on the **Dryverpunk** page of [Mod Settings](references/credits.md) (jackhumbert, MIT; v0.2.32 checked; works on game 2.5) in the game's own menu: Mod Settings, in the main and pause menus. Mod Settings is required; without it the plugin runs on its defaults. Until 2026-11-30 they were in a CET settings window (`settings.lua`, saved in `settings.txt`), which is gone. Values set there aren't carried over.
 
-- **The plugin defines the settings.** `plugin/src/settings.rs` has one list, and a macro generates three things from it: the `Settings` struct, its defaults and the schema. The window reads the schema (`Dryverpunk_SettingsSchema()`, one line per setting: `key|group|label|kind|default|min|max|choices|help`) and builds a control for each setting, grouped. Floats get a slider, ints an input box, bools a checkbox and choices a combo box. The help text shows on hover, and each group has a **Defaults** button.
-- **Values go to the plugin as text.** The window sends every value as `key=value` lines (`Dryverpunk_SetSettings(text)`) once the schema arrives and again on each change. The plugin clamps each value to its range, skips unknown keys and returns the errors, which the window shows. The plugin reads the settings once at the start of each tick.
-- **The defaults are the values used before.** Each default equals the constant it replaced, so without the CET mod the plugin behaves as it did before.
-- **Saved in `settings.txt`** in the CET mod folder, one `key=value` line each. A file is written at most once a second while values change (slider drags) and again on shutdown, to `settings.txt.tmp` first and then moved over the old file, so a crash mid-save can't truncate it (if only the `.tmp` survives, it is read at start). A failed save is retried after a second. Lines this version doesn't know are kept.
+- **One list.** `plugin/src/settings.rs` has one list, and a macro generates the `Settings` struct and its defaults from it. The page, `redscript/dryverpunk/settings.reds`, is generated from the same list by `task settings:reds`; don't edit it. A test (`settings_reds_is_current`) fails when it's out of date, so `task check` catches a forgotten regeneration.
+- **How the page is built.** Each setting is a field of the `DryverpunkSettings` service (Codeware `ScriptableService`) with Mod Settings annotations: the group becomes the category (`category.order` in list order), the label `displayName`, the help `description`. Floats and ints get `min`, `max` and `step` (floats about 1/100 of the range, rounded to a power of ten), bools a switch, and a choice becomes an enum (`DryverpunkInputMode`).
+- **Ints that go below zero are shifted.** redscript doesn't accept a negative number as a field default, and the six "-1 = profile" settings (four axes, the reverse and handbrake buttons) default to -1. On the page they're shown one higher, so 0 = profile; the page subtracts it again when sending, and their labels and descriptions say so.
+- **Values reach the plugin as text.** The page sends every value as `key=value` lines through `Dryverpunk_SetNativeSettings(text)`: all of them when the service initializes and again after each change Mod Settings applies (`OnModSettingsChange`). The plugin clamps each value to its range, skips unknown keys, logs the first set it gets (`settings from the Mod Settings page: ...`) and any errors, and reads the settings once at the start of each tick.
+- **Saved by Mod Settings** in `red4ext/plugins/mod_settings/user.ini`.
+- **The defaults are the values used before.** Each default equals the constant it replaced.
+- **The CET mod reads two settings** from the plugin with `Dryverpunk_Setting(key)` (the value as text, `1`/`0` for a bool): `debug.enabled` for its debug tools, and `gearbox.manual`. The manual gearbox needs the game option `Vehicle/BlockChangeGear`, which only Lua sets: `gearbox.lua` follows the setting each tick, sets the option, and only then turns on the plugin's gearbox (`Dryverpunk_SetManualGearbox`); turning it off clears the option ([task 9](tasks/09-manual-gearbox.md)). A block that can't be set yet (early in loading) is retried each tick, and an error shows in the Dryverpunk window.
+- **FFB effect switches** (`ffb.fx.*`, group "Force feedback effects") turn each `ffb::Category` on or off, for testing effects one at a time (`Settings::ffb_enabled`). On a motorcycle the plugin also turns off aligning torque and the front grip buzz, whatever the switches say ([task 8](tasks/08-ffb.md#result)).
 
-The window also holds two things that aren't plugin settings:
+The wheel and the mapping in use (`Dryverpunk_Wheel()`: the profile, the rotation, the axes, the pedal direction, the force sign and the buttons; [Wheels](hardware/wheels.md)) show in the CET Dryverpunk window, which shows only while the CET overlay is open.
 
-- The **manual gearbox** switch ([task 9](tasks/09-manual-gearbox.md)) sets a game option from Lua, so it stays in `gearbox.lua`. It's saved as `gearbox.manual`. When saved on, it's turned back on at start and retried each tick for about 10 s if the game option can't be set yet; the saved choice only changes when you use the switch. Turning it off sets `Vehicle/BlockChangeGear` back to false.
-- The **FFB category** on/off switches (`ffb::Category`), for testing effects one at a time. They're saved by label (`label=0|1`), and the bitmask goes to the plugin every tick (`Dryverpunk_SetFfbEnabled`). On a motorcycle the plugin also turns off aligning torque and the front grip buzz, whatever the switches say ([task 8](tasks/08-ffb.md#result)).
-
-The top of the window shows the detected wheel and the mapping in use (`Dryverpunk_Wheel()`): the profile, the rotation, the axes, the pedal direction, the force sign and the buttons ([Wheels](hardware/wheels.md)).
+To check in game: the page shows with its groups in order; the values the plugin logs at start are the saved ones (Mod Settings loads `user.ini` when the service registers, which is assumed, not confirmed); a change applies right away; the manual gearbox switch blocks and unblocks the automatic.
 
 # Settings
 
@@ -43,6 +44,8 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Force feedback | `ffb.min_force` | 0.04 | `Conditions::min_force`, `ffb::shape` | 0–0.2. Lifts small forces past the wheel's weak zone; ramps in through center over requests up to 0.04 ([08.9](tasks/08-ffb/08.9-output-shaping.md)). 0 turns it off. |
 | Force feedback | `ffb.engine_buzz` | 1 | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Engine buzz strength, rising with RPM; 1 = the designed level. Was 0 (off) until 2026-11-30, which looked like a bug next to the Engine buzz on/off switch (on by default). |
 | Force feedback | `ffb.shift_kick` | 1 | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Gear-shift kick strength; 0 = off. |
+| Force feedback effects | `ffb.fx.aligning`, `soft_lock`, `impact`, `spring`, `damper`, `friction`, `front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter` | on | `Dryverpunk_SetFfbEnabled` (CET switches) | One switch per FFB effect (`ffb::Category`), for testing them one at a time. |
+| Gearbox | `gearbox.manual` | off | the CET switch (`gearbox.lua`) | The H-shifter's gear is written into the transmission and the automatic blocked ([task 9](tasks/09-manual-gearbox.md)). The CET mod sets the game option; the plugin's gearbox runs once it's set. |
 | Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | No automatic clutch: braking to a stop in gear without the clutch stalls (mild: the clutch, neutral or releasing the brake ends it), and a gear stalls below its full minimum speed instead of the stall share of it. See [task 9](tasks/09-manual-gearbox.md). |
 | Gearbox | `gearbox.clutch_bite` | 0.5 | `gearbox::CLUTCH_PEDAL` | Clutch pedal travel past which the gear is disengaged. |
 | Gearbox | `gearbox.stall_share` | 0.5 | `gearbox::STALL_SHARE` | Without strict clutch, a gear stalls below this share of its minimum speed. |
@@ -56,6 +59,5 @@ FFB tuning is paused (2026-11-26). The master gain and the strengths of the newe
 
 1. Add a line to the `settings!` list in `plugin/src/settings.rs`. It needs the field, kind, range, default, key, group, label and help. A new group name becomes a new header in the window.
 2. Read it in the plugin from the tick's `settings` value (`settings::get()`).
-3. Add it to the table above.
-
-The window needs no change.
+3. Run `task settings:reds` to regenerate the Mod Settings page (`task check` fails until you do).
+4. Add it to the table above.

@@ -77,8 +77,8 @@
 //! The device effects run in the wheel's firmware; we only set their strength each tick.
 //!
 //! Exploratory: constants in the code. Only the master gain (`Conditions::gain`) and the engine
-//! buzz and shift kick strengths are settings (from the CET settings window,
-//! docs/settings.md); tuning is paused.
+//! buzz and shift kick strengths are settings (the Mod Settings page,
+//! docs/settings.md), plus an on/off switch per [`Category`]; tuning is paused.
 
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};
@@ -175,7 +175,7 @@ const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
 /// 0..1 of the road cue's full scale, fading in over `SURFACE_SPEEDS` (m/s). Names without
 /// `.physmat`. A material not listed gets `SURFACE_UNKNOWN` and is written to the triage
 /// file (triage.rs) to be given a value here.
-const SURFACES: [(&str, f32); 25] = [
+const SURFACES: [(&str, f32); 27] = [
     // A light floor so smooth roads aren't dead (2026-11-29; was 0).
     ("asphalt", 0.08),
     // Running people over: the impact cues cover it.
@@ -184,6 +184,7 @@ const SURFACES: [(&str, f32); 25] = [
     ("default_material", 0.08),
     ("concrete", 0.1),
     ("fabrics", 0.1),
+    ("paper", 0.15),
     ("tiles", 0.15),
     ("cardboard", 0.2),
     ("plastic", 0.2),
@@ -191,6 +192,7 @@ const SURFACES: [(&str, f32); 25] = [
     // Seen around a wall crash: probably scraping along a wall.
     ("plaster", 0.2),
     ("trash", 0.2),
+    ("trash_bag", 0.2),
     ("metal", 0.25),
     ("metal_heavypiercable", 0.25),
     ("metal_hollow", 0.25),
@@ -399,7 +401,7 @@ impl Gate {
     }
 }
 
-/// A switchable FFB category, for testing effects one at a time (the CET settings window).
+/// A switchable FFB category, for testing effects one at a time (settings `ffb.fx.*`).
 /// The discriminant is the bit in `Conditions::enabled`; the CET mod gets the labels from
 /// `Category::labels`, so the order here is the order there.
 #[derive(Clone, Copy)]
@@ -422,26 +424,9 @@ pub enum Category {
 }
 
 impl Category {
-    const LABELS: [&'static str; 15] = [
-        "Aligning torque (cornering weight)",
-        "Soft lock wall",
-        "Impact jolt",
-        "Centering spring",
-        "Damper",
-        "Friction",
-        "Front grip buzz",
-        "Rear slide rumble",
-        "Wheelspin buzz",
-        "Impact thump",
-        "Road texture",
-        "Stall shudder",
-        "Engine buzz",
-        "Gear shift kick",
-        "Rev limiter shudder",
-    ];
-
-    /// Every category on.
-    pub const ALL_ON: u32 = (1 << Self::LABELS.len()) - 1;
+    /// Every category on (the settings' default; checked by tests).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub const ALL_ON: u32 = (1 << (Category::Limiter as u32 + 1)) - 1;
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
@@ -458,11 +443,6 @@ impl Category {
         } else {
             enabled
         }
-    }
-
-    /// The labels, one per line, in bit order.
-    pub fn labels() -> String {
-        Self::LABELS.join("\n")
     }
 }
 
@@ -1048,12 +1028,8 @@ mod tests {
     }
 
     #[test]
-    fn every_category_has_a_label_and_a_bit() {
-        assert_eq!(
-            Category::labels().lines().count(),
-            Category::ALL_ON.count_ones() as usize
-        );
-        assert_eq!(Category::Limiter as u32 + 1, Category::ALL_ON.count_ones());
+    fn every_category_has_a_bit() {
+        assert_eq!(Category::ALL_ON.count_ones(), 15);
     }
 
     #[test]
