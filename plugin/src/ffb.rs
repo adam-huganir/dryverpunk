@@ -10,8 +10,8 @@
 //! in over [`FADE_IN`].
 //!
 //! Shaping (docs/ffb/model-v1.md#output-shaping): clamp to ±1 (counted as clipping), lift
-//! forces above [`EPSILON`] past the G923's weak zone near zero ([`MIN_FORCE`]), limit the
-//! slew rate, then apply the master gain and the fade.
+//! small forces past the G923's weak zone near zero (setting `ffb.min_force`) with a ramp
+//! through center ([`shape`]), limit the slew rate, then apply the master gain and the fade.
 //!
 //! Car state (task 10): when the engine's chassis is readable (`wheel_phys::Chassis`), the
 //! yaw rate, the front road-wheel angle, the wheels' ground contact and the axle distances
@@ -88,11 +88,10 @@ use crate::vehicle_input::Motion;
 const WATCHDOG: Duration = Duration::from_millis(100);
 /// Time to fade from zero to full force after the gate opens.
 const FADE_IN: Duration = Duration::from_millis(500);
-/// Output offset for any force above [`EPSILON`], so small forces get past the G923's
-/// weak zone near zero (`m` in the FFB model).
-const MIN_FORCE: f32 = 0.04;
-/// Requests smaller than this are zero, so nothing buzzes at center (`eps`).
-const EPSILON: f32 = 0.01;
+/// Requests up to this size ramp linearly from zero up to the lifted force (see [`shape`]),
+/// so the minimum force (setting `ffb.min_force`, `m` in the FFB model) has no step at
+/// center: ±0.01 of noise gives ±0.02 out, not ±0.05 (2026-11-30; was a step at 0.01).
+const MIN_FORCE_RAMP: f32 = 0.04;
 /// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
 const SLEW_PER_SECOND: f32 = 9.0;
 
@@ -285,6 +284,20 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
 
 /// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
 /// frequency, Hz.
+/// The minimum-force curve on a request `t` in -1..=1: past [`MIN_FORCE_RAMP`],
+/// `m + (1 - m)|t|` (small forces lifted past the weak zone, full scale unchanged); below
+/// it, a straight line from 0 to that value, so the curve is continuous through center.
+fn shape(t: f32, m: f32) -> f32 {
+    let a = t.abs();
+    let lifted = |a: f32| m + (1.0 - m) * a;
+    let v = if a < MIN_FORCE_RAMP {
+        lifted(MIN_FORCE_RAMP) * a / MIN_FORCE_RAMP
+    } else {
+        lifted(a)
+    };
+    t.signum() * v
+}
+
 fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
     let t = rpm_fraction.clamp(0.0, 1.0);
     (
@@ -458,6 +471,8 @@ pub struct Conditions {
     pub enabled: u32,
     /// Master gain on the shaped force (`gain` in the FFB model; setting `ffb.gain`).
     pub gain: f32,
+    /// Minimum force lifting small requests past the weak zone (setting `ffb.min_force`).
+    pub min_force: f32,
     /// The wheel's lock-to-lock rotation, degrees (its profile or setting), for the soft lock.
     pub rotation_deg: f32,
     pub wheel: bool,
@@ -953,11 +968,7 @@ impl Ffb {
         } else {
             0.0
         };
-        let target = if t.abs() > EPSILON {
-            t.signum() * (MIN_FORCE + (1.0 - MIN_FORCE) * t.abs())
-        } else {
-            0.0
-        };
+        let target = shape(t, c.min_force);
         let step = SLEW_PER_SECOND * dt.max(0.001);
         self.shaped += (target - self.shaped).clamp(-step, step);
 
@@ -1096,6 +1107,7 @@ mod tests {
         Conditions {
             enabled: Category::ALL_ON,
             gain: 0.8,
+            min_force: 0.04,
             rotation_deg: 900.0,
             // Gate open: a wheel, and the car's inputs updated (the counter changed).
             wheel: true,
@@ -1143,6 +1155,22 @@ mod tests {
         assert_eq!(ffb.update(0.0, &engine_off).engine, 0.0);
         let out = ffb.update(0.0, &engine_conditions(3));
         assert!(out.shift > 0.0 && out.engine == 0.0, "{out:?}");
+    }
+
+    #[test]
+    fn min_force_ramps_through_center() {
+        assert_eq!(shape(0.0, 0.04), 0.0);
+        assert_eq!(shape(1.0, 0.04), 1.0);
+        assert_eq!(shape(-1.0, 0.04), -1.0);
+        // Continuous at the ramp's end, and small noise stays small.
+        let at = shape(MIN_FORCE_RAMP, 0.04);
+        assert!((shape(MIN_FORCE_RAMP - 1e-4, 0.04) - at).abs() < 0.01);
+        assert!(shape(0.01, 0.04).abs() < 0.025, "{}", shape(0.01, 0.04));
+        // Past the ramp: lifted by m.
+        assert!((shape(0.25, 0.04) - (0.04 + 0.96 * 0.25)).abs() < 1e-6);
+        // No minimum force: the request itself.
+        assert_eq!(shape(0.02, 0.0), 0.02);
+        assert_eq!(shape(-0.5, 0.0), -0.5);
     }
 
     #[test]

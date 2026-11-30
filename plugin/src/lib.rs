@@ -1015,6 +1015,7 @@ impl Probe {
                 vehicle_input::bike(),
             ),
             gain: settings.ffb_gain,
+            min_force: settings.ffb_min_force,
             rotation_deg: map.rotation_deg,
             wheel: self.wheel.is_some(),
             focused,

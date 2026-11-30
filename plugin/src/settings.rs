@@ -148,6 +148,9 @@ settings! {
     ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Force feedback", "Master gain",
         "Scales the force from the FFB model (not the soft-lock wall or impact jolts).";
+    ffb_min_force: Float { 0.0, 0.2 } = 0.04,
+        "ffb.min_force", "Force feedback", "Minimum force",
+        "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight.";
     ffb_engine_buzz: Float { 0.0, 2.0 } = 0.0,
         "ffb.engine_buzz", "Force feedback", "Engine buzz (0 = off)",
         "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays only when no other cue does.";

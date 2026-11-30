@@ -49,14 +49,15 @@ T = T_\text{align} + T_\text{low} + T_\text{jolt}
 ```
 
 ```math
-\text{out} = \begin{cases} \operatorname{sign}(T)\,\bigl(m + (1 - m)\min(|T|,\ 1)\bigr) & |T| > \varepsilon \\ 0 & \text{otherwise} \end{cases}
+t = \min(|T|,\ 1) \qquad
+\text{out} = \operatorname{sign}(T) \begin{cases} m + (1 - m)\,t & t \ge r \\ \bigl(m + (1 - m)\,r\bigr)\,t / r & \text{otherwise} \end{cases}
 ```
 
 ```math
 \text{out} \leftarrow \text{gain} \cdot \operatorname{slew\_limit}(\text{out},\ \text{out}_\text{prev},\ \text{slew})
 ```
 
-`m` is the deadband offset ([G923 center deadband](../hardware/g923.md)); `eps` keeps tiny forces from buzzing at center.
+`m` is the deadband offset ([G923 center deadband](../hardware/g923.md); setting `ffb.min_force`). Below `r` (0.04) the curve ramps linearly from zero, so it's continuous through center and tiny forces stay tiny. Until 2026-11-30 it was a step at `eps` = 0.01, which turned noise near center into ±0.05 steps ([08.9](../tasks/08-ffb/08.9-output-shaping.md)).
 
 # Tuning parameters
 

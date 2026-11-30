@@ -2,6 +2,7 @@
 
 ## 2026-11-30
 
+- **Update** Output shaping at center ([task 08.9](tasks/08-ffb/08.9-output-shaping.md), [FFB model v1](ffb/model-v1.md#output-shaping)): the minimum force no longer steps from 0 to 0.05 at a request of 0.01; it ramps linearly from 0 to the lifted force over requests up to 0.04, so near-center noise of ±0.01 gives about ±0.02 out instead of ±0.04–0.05. The minimum force is a new setting, `ffb.min_force` (0.04, 0–0.2; [Settings](settings.md)). New test. Not yet felt in game.
 - **Result** Rev lights ([G923](hardware/g923.md#rev-lights)): the owner confirmed the probe (`task leds`) lights the LEDs. Deployed; not yet driven in game.
 
 ## 2026-11-29

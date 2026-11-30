@@ -40,6 +40,7 @@ The top of the window shows the detected wheel and the mapping in use (`Dryverpu
 | Steering | `steer.curve` | 1.4 | `STEER_CURVE_EXP` | Direct mode sends wheel^(1/curve). |
 | Steering | `steer.xinput_deadzone` | 0.24 | `GAME_STICK_DEADZONE` | XInput mode only: the game's stick deadzone that the smallest wheel movement skips past. |
 | Force feedback | `ffb.gain` | 0.8 | `ffb::GAIN` | Master gain on the shaped force. The soft-lock wall and impact jolts aren't scaled by it. |
+| Force feedback | `ffb.min_force` | 0.04 | `Conditions::min_force`, `ffb::shape` | 0–0.2. Lifts small forces past the wheel's weak zone; ramps in through center over requests up to 0.04 ([08.9](tasks/08-ffb/08.9-output-shaping.md)). 0 turns it off. |
 | Force feedback | `ffb.engine_buzz` | 0 (off) | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Engine buzz strength, rising with RPM; 1 = the designed level. |
 | Force feedback | `ffb.shift_kick` | 1 | new ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md)) | Gear-shift kick strength; 0 = off. |
 | Gearbox | `gearbox.strict_clutch` | off | `Dryverpunk_SetStrictClutch` | No automatic clutch: braking to a stop in gear without the clutch stalls (mild: the clutch, neutral or releasing the brake ends it), and a gear stalls below its full minimum speed instead of the stall share of it. See [task 9](tasks/09-manual-gearbox.md). |
