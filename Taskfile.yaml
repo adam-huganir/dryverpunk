@@ -98,6 +98,12 @@ tasks:
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.REDS_DIR}}' | Out-Null; Copy-Item -Force 'redscript/dryverpunk/*.reds' '{{.REDS_DIR}}/'"
       - echo "deployed to {{.PLUGIN_DIR}}, {{.CET_MOD_DIR}} and {{.REDS_DIR}}"
 
+  undeploy:
+    desc: "Remove what deploy put in the game (game closed); keeps the CET mod's recordings and presets unless ALL=true"
+    preconditions: *game_dir
+    cmds:
+      - pwsh -NoProfile -File scripts/undeploy.ps1 -GameDir '{{.GAME_DIR}}' {{if eq .ALL "true"}}-All{{end}}
+
   start:
     desc: Start Cyberpunk 2077 (extra game arguments after --)
     preconditions: *game_dir

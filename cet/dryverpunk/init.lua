@@ -112,25 +112,40 @@ registerForEvent("onUpdate", function(deltaTime)
     end)
 end)
 
+-- The window's contents. Called inside pcall from onDraw, so an error here can't skip
+-- ImGui.End(): an unclosed window breaks the overlay for every window drawn after it.
+local drawError = nil
+local function drawWindow()
+    ImGui.TextWrapped("Dryverpunk " .. modVersion)
+    if pluginVersion and pluginVersion ~= modVersion then
+        ImGui.TextWrapped("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
+    end
+    ImGui.TextWrapped(statusText)
+    ImGui.TextWrapped("Wheel: " .. tostring(wheelText or "waiting for the plugin"))
+    if Gearbox.message() then ImGui.TextWrapped(Gearbox.message()) end
+    if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
+    ImGui.TextWrapped("Settings: game menu, Mod Settings, Dryverpunk.")
+    ImGui.Separator()
+    if debug then
+        Telemetry.drawControls()
+        ExportTelemetry.draw(Telemetry)
+    else
+        ImGui.TextWrapped("Debug tools are off (Mod Settings, Dryverpunk, Debug).")
+    end
+end
+
 registerForEvent("onDraw", function()
     if not overlayOpen then return end
     ImGui.SetNextWindowSize(420, 520, ImGuiCond.FirstUseEver)
     if ImGui.Begin("Dryverpunk") then
-        ImGui.TextWrapped("Dryverpunk " .. modVersion)
-        if pluginVersion and pluginVersion ~= modVersion then
-            ImGui.TextWrapped("plugin DLL is " .. pluginVersion .. ": redeploy so both match")
-        end
-        ImGui.TextWrapped(statusText)
-        ImGui.TextWrapped("Wheel: " .. tostring(wheelText or "waiting for the plugin"))
-        if Gearbox.message() then ImGui.TextWrapped(Gearbox.message()) end
-        if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
-        ImGui.TextWrapped("Settings: game menu, Mod Settings, Dryverpunk.")
-        ImGui.Separator()
-        if debug then
-            Telemetry.drawControls()
-            ExportTelemetry.draw(Telemetry)
+        local ok, err = pcall(drawWindow)
+        if not ok then
+            -- Logged once per distinct error (dryverpunk.log), shown while it lasts.
+            if tostring(err) ~= drawError then print("[dryverpunk] draw error: " .. tostring(err)) end
+            drawError = tostring(err)
+            ImGui.TextWrapped("draw error: " .. drawError)
         else
-            ImGui.TextWrapped("Debug tools are off (Mod Settings, Dryverpunk, Debug).")
+            drawError = nil
         end
     end
     ImGui.End()
