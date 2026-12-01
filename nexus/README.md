@@ -17,15 +17,13 @@ Nexus Mods' Upload API (`Nexus-Mods/upload-action` in `.github/workflows/release
 
 - **Main image (required):** 16:9 (e.g. `1920x1080`), PNG or JPG, clear title/visual with no clipped edges when cropped to thumbnail.
 - **Header banner (optional):** `2560x640` (or `1920x480`), dark/low-contrast lower area for page title legibility.
-- **Gallery screenshots:** In-game shots of the Mod Settings -> Dryverpunk page, optional HUD widgets (FFB meter, wheel, drivetrain), and the CET Dryverpunk status window.
+- **Gallery screenshots:** In-game shots of the Mod Settings -> Dryverpunk page, optional HUD widgets (wheel, tachometer, pedals, force feedback cue), and the CET Dryverpunk status window.
 
 ## Initial Publish Checklist
 
 1. Build or download a tagged release zip (`dryverpunk-v<version>.zip` from GitHub Releases).
 2. Create the mod page on [Nexus Mods (Cyberpunk 2077)](https://www.nexusmods.com/cyberpunk2077) using `metadata.yaml`, `description.bbcode`, `credits.bbcode`, and images from `media/`.
 3. Upload the initial zip manually as the **Main** file.
-4. Copy the resulting IDs into both `nexus/metadata.yaml` and `.github/workflows/release.yaml` (or GitHub repository variables):
-   - **`mod_id`**: the number at the end of the mod page URL (`.../cyberpunk2077/mods/<mod_id>`).
-   - **`file_id`**: open **Manage Files -> Advanced** on the uploaded file.
+4. Record the IDs, in `nexus/metadata.yaml` and the workflow: the **`mod_id`** is **40225**, the main file's **`file_id`** is **8502294** (Manage Files -> Advanced).
 5. Generate a Nexus Mods API key in your Nexus account settings and add it as the GitHub repository secret `NEXUSMODS_API_KEY`.
-6. Remove `if: false` from the `Upload to Nexus Mods` step in `.github/workflows/release.yaml`.
+6. Nothing to edit: the `Upload to Nexus Mods` step runs on every tag.

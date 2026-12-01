@@ -53,7 +53,7 @@ Example: `0xbc8 0x1c4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `max
 
 **Set 5** is built from the current car: the CET mod reads the car's wheel presets from TweakDB (listed in the Drive model section) and makes `findset` lines from their distinctive values, one search of the physics object and one sweep with `**`. Park before pressing it: the sweep reads a few thousand blocks once.
 
-**Planned sets:** when a test's pokes are known beforehand, they go in `POKE_PRESETS` at the top of `cet/dryverpunk/telemetry.lua`, one **Apply set** button each (it clears first). They're temporary and replaced per test.
+**Planned sets:** when a test's pokes are known beforehand, they go in `POKE_PRESETS` at the top of `cet/dryverpunk/telemetry.lua`, one **Apply set** button each (it clears first). They're temporary and replaced per test. The list was emptied on 2026-12-01 (the old sets are in git history); the TweakDB tire values button (set 5) is built from the car and stays.
 
 **Writes can crash the game** if a candidate is wrong; test in a throwaway save.
 

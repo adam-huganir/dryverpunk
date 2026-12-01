@@ -622,30 +622,38 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "HUD")
   @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "FFB meter")
-  @runtimeProperty("ModSettings.description", "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.")
-  public let hud_ffb: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
-  @runtimeProperty("ModSettings.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Drivetrain")
-  @runtimeProperty("ModSettings.description", "In-game widget while driving: gear, RPM, stall and the pedals.")
-  public let hud_drivetrain: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Steering wheel")
-  @runtimeProperty("ModSettings.description", "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.")
+  @runtimeProperty("ModSettings.displayName", "Show the HUD")
+  @runtimeProperty("ModSettings.description", "In-game panel while driving, against the right edge of the screen: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.")
   public let hud_wheel: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
   @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Tachometer")
+  @runtimeProperty("ModSettings.description", "The HUD's RPM bars, under the top row.")
+  public let hud_tach: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "HUD")
+  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Pedals")
+  @runtimeProperty("ModSettings.description", "The HUD's clutch, brake and throttle meters.")
+  public let hud_pedals: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "HUD")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Force feedback cue")
+  @runtimeProperty("ModSettings.description", "The HUD's name of the vibration cue playing.")
+  public let hud_cue: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "HUD")
+  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.order", "4")
   @runtimeProperty("ModSettings.displayName", "Widget scale")
   @runtimeProperty("ModSettings.description", "Size of the in-game widgets.")
   @runtimeProperty("ModSettings.min", "0.5")
@@ -658,7 +666,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Debug tools")
-  @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model, plots and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
+  @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
   public let debug: Bool = false;
 
   // Whether Mod Settings is there and this registered with it.
@@ -749,9 +757,10 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "pedals.enabled=" + ToString(this.pedals_enabled) + "\n";
     text = text + "pedals.vid=" + ToString(this.pedals_vid) + "\n";
     text = text + "pedals.pid=" + ToString(this.pedals_pid) + "\n";
-    text = text + "hud.ffb=" + ToString(this.hud_ffb) + "\n";
-    text = text + "hud.drivetrain=" + ToString(this.hud_drivetrain) + "\n";
     text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
+    text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";
+    text = text + "hud.pedals=" + ToString(this.hud_pedals) + "\n";
+    text = text + "hud.cue=" + ToString(this.hud_cue) + "\n";
     text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
     text = text + "debug.enabled=" + ToString(this.debug) + "\n";
     // Errors are in the plugin's log.

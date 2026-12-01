@@ -90,18 +90,16 @@ jobs:
             $eof
           ) | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      # Stubbed until the Nexus Mods page and initial file exist.
-      # To enable: add the NEXUSMODS_API_KEY repo secret, replace the stubbed file_id and mod_id
-      # below (or move them to repo vars), and remove `if: false`.
-      # To skip prereleases (tags with a hyphen), change `if: false` to:
-      #   if: ${{ !contains(github.ref_name, '-') }}
+      # Uploads each release as a new version of the main file (file ID 8502294, from Manage Files ->
+      # Advanced on Nexus), using the NEXUSMODS_API_KEY secret.
+      # Mod page: https://www.nexusmods.com/cyberpunk2077/mods/40225
+      # To skip prereleases (tags with a hyphen), add `if: ${{ !contains(github.ref_name, '-') }}`.
       - name: Upload to Nexus Mods
-        if: false
         uses: Nexus-Mods/upload-action@v1
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
-          file_id: "000000" # TODO: Nexus Mods file ID (Manage Files -> Advanced on the existing file)
-          mod_id: "000000"  # TODO: Nexus Mods mod ID (from the mod page URL; required for changelog)
+          file_id: "8502294"
+          mod_id: "40225"
           filename: dryverpunk-${{ env.TAG }}.zip
           version: ${{ env.VERSION }}
           display_name: Dryverpunk

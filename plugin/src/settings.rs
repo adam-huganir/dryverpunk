@@ -305,21 +305,24 @@ settings! {
     pedals_pid: Int { 0, 65535 } = 0,
         "pedals.pid", "Separate pedals", "Device PID (0 = any)",
         "The pedals' USB product ID as a decimal number (the log shows it).";
-    hud_ffb: Bool = false,
-        "hud.ffb", "HUD", "FFB meter",
-        "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";
-    hud_drivetrain: Bool = false,
-        "hud.drivetrain", "HUD", "Drivetrain",
-        "In-game widget while driving: gear, RPM, stall and the pedals.";
     hud_wheel: Bool = false,
-        "hud.wheel", "HUD", "Steering wheel",
-        "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.";
+        "hud.wheel", "HUD", "Show the HUD",
+        "In-game panel while driving, against the right edge of the screen: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.";
+    hud_tach: Bool = true,
+        "hud.tach", "HUD", "Tachometer",
+        "The HUD's RPM bars, under the top row.";
+    hud_pedals: Bool = false,
+        "hud.pedals", "HUD", "Pedals",
+        "The HUD's clutch, brake and throttle meters.";
+    hud_cue: Bool = true,
+        "hud.cue", "HUD", "Force feedback cue",
+        "The HUD's name of the vibration cue playing.";
     hud_scale: Float { 0.5, 2.0 } = 1.0,
         "hud.scale", "HUD", "Widget scale",
         "Size of the in-game widgets.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model, plots and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
 }
 
 /// A parsed value.

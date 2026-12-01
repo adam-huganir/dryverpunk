@@ -1,16 +1,16 @@
 # Nexus Mods page metadata for Dryverpunk.
-# Stubbed IDs ("000000") must be filled in after creating the mod page and uploading the first file.
+# The mod page is 40225; the main file is 8502294 (Manage Files -> Advanced).
 
 nexus:
   game: cyberpunk2077
-  mod_id: "000000"  # TODO: number from https://www.nexusmods.com/cyberpunk2077/mods/<mod_id>
-  file_id: "000000" # TODO: Manage Files -> Advanced on the main file
-  url: "https://www.nexusmods.com/cyberpunk2077/mods/000000"
+  mod_id: "40225"
+  file_id: "8502294"
+  url: "https://www.nexusmods.com/cyberpunk2077/mods/40225"
 
 mod:
   name: Dryverpunk
   # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
-  version: "0.1.0-alpha.3"
+  version: "0.2.0-alpha.0"
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
