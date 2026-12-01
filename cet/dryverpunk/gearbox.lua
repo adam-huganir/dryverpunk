@@ -12,7 +12,7 @@
 local Gearbox = {}
 
 local state = {
-    enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "",
+    enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "", maxSpeeds = "", maxRpms = "",
     wanted = false, tries = 0, nextTry = 0, -- following the gearbox.manual setting
 }
 
@@ -71,24 +71,32 @@ function Gearbox.follow()
     end
 end
 
--- Each tick (game thread), with telemetry: the current car's forward gear count and the
--- gears' minimum speeds for the plugin.
+-- Each tick (game thread), with telemetry: the current car's forward gear count, the gears'
+-- minimum and maximum speeds (stalls, and the H-shifter's gears past 6th) and their max engine
+-- RPMs (the rev lights' shift points) for the plugin.
 function Gearbox.update(Telemetry)
     local gears = Telemetry.inVehicle() and Telemetry.gears() or nil
     local forward = (type(gears) == "table" and #gears > 1) and (#gears - 1) or 0
     try(function() return Game.Dryverpunk_SetGearCount(forward) end)
-    -- Each forward gear's minSpeed (m/s), 1st first, for the plugin's stall check; rebuilt
-    -- when the gear table changes.
+    -- Each forward gear's minSpeed and maxSpeed (m/s: the plugin's stall check, and which gear
+    -- an H-shifter position means past 6th) and maxEngineRPM (the rev lights), 1st first;
+    -- rebuilt when the gear table changes.
     if gears ~= state.minSpeedsFor then
         state.minSpeedsFor = gears
-        local speeds = {}
+        local speeds, maxSpeeds, rpms = {}, {}, {}
+        local fmt = function(v, f) return type(v) == "number" and string.format(f, v) or "nan" end
         for i = 2, (type(gears) == "table" and #gears or 0) do
-            local v = gears[i].minSpeed
-            table.insert(speeds, type(v) == "number" and string.format("%.3f", v) or "nan")
+            table.insert(speeds, fmt(gears[i].minSpeed, "%.3f"))
+            table.insert(maxSpeeds, fmt(gears[i].maxSpeed, "%.3f"))
+            table.insert(rpms, fmt(gears[i].maxEngineRPM, "%.0f"))
         end
         state.minSpeeds = table.concat(speeds, ";")
+        state.maxSpeeds = table.concat(maxSpeeds, ";")
+        state.maxRpms = table.concat(rpms, ";")
     end
     try(function() return Game.Dryverpunk_SetGearMinSpeeds(state.minSpeeds) end)
+    try(function() return Game.Dryverpunk_SetGearMaxSpeeds(state.maxSpeeds) end)
+    try(function() return Game.Dryverpunk_SetGearMaxRpms(state.maxRpms) end)
 end
 
 function Gearbox.enabled()

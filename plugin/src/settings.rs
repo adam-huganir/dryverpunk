@@ -185,6 +185,9 @@ settings! {
     ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
         "ffb.shift_kick", "Force feedback", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";
+    ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
+        "ffb.mass_weight", "Force feedback", "Steering weight by car mass (0 = off)",
+        "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
     fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
         "On/off, for testing effects one at a time.";

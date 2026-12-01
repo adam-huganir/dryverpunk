@@ -45,8 +45,10 @@
 //!
 //! Road texture (docs/tasks/08-ffb/08.5): the front wheels' damper force, from the engine's
 //! wheel data, minus its 0.05 s average is the bumps. Over about 2,000 N a 30 Hz vibration starts
-//! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two plays; it only plays when no slip cue is
-//! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
+//! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a
+//! steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two
+//! plays; it only plays when no slip cue is active, and the impact thump replaces it. Off in the
+//! air (only wheels on the ground count).
 //!
 //! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
 //! (`STALL_VIB`) on the same vibration effect; a strict-clutch stop stall goes quiet once
@@ -147,6 +149,11 @@ const REAR_VIB_HZ: f32 = 15.0;
 const MECH_TRAIL: f32 = 0.1;
 /// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
+/// Steering weight by car mass (setting `ffb.mass_weight`, the exponent): the steering
+/// effects scale by (mass / `REFERENCE_MASS`)^exponent, within `MASS_WEIGHT_LIMITS`. The
+/// reference is about the middle of the cars measured in task 10 (960, 1,750 and 1,930 kg).
+const REFERENCE_MASS: f32 = 1500.0;
+const MASS_WEIGHT_LIMITS: (f32, f32) = (0.7, 1.4);
 /// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
 /// throttle reads 0.2-0.5, launches 0.75-1.0, real spin up to 5), the least throttle, and
 /// the vibration's strength and frequency.
@@ -314,6 +321,18 @@ fn wrap_angle(a: f32) -> f32 {
 }
 
 /// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
+/// The steering weight factor for a car of `mass` kg (see [`REFERENCE_MASS`]); 1 for an
+/// unknown mass or an exponent of 0. Heavier cars get heavier steering: aligning torque,
+/// centering spring, damper and friction scale by it.
+pub fn mass_weight(mass: f32, exponent: f32) -> f32 {
+    if !(mass.is_finite() && mass > 0.0 && exponent > 0.0) {
+        return 1.0;
+    }
+    (mass / REFERENCE_MASS)
+        .powf(exponent)
+        .clamp(MASS_WEIGHT_LIMITS.0, MASS_WEIGHT_LIMITS.1)
+}
+
 fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
     let t = ((speed.abs() - from) / (to - from)).clamp(0.0, 1.0);
     parked + (moving - parked) * t
@@ -494,6 +513,9 @@ pub struct Conditions {
     /// Engine buzz and shift kick strengths (settings `ffb.engine_buzz`, `ffb.shift_kick`).
     pub engine_buzz: f32,
     pub shift_kick: f32,
+    /// Steering weight for the car's mass ([`mass_weight`]; 1 = unchanged): scales aligning
+    /// torque, spring, damper and friction.
+    pub mass_weight: f32,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -810,7 +832,7 @@ impl Ffb {
             aligning = if front_off {
                 0.0
             } else {
-                ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in
+                ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in * c.mass_weight
             };
             if !on(Category::Aligning) {
                 aligning = 0.0;
@@ -1000,12 +1022,18 @@ impl Ffb {
             fade,
             clipped,
             soft_lock: lock,
-            spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade * level(Category::Spring),
+            spring: spring
+                * if in_air { AIR_SPRING } else { 1.0 }
+                * c.mass_weight
+                * fade
+                * level(Category::Spring),
             damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS)
                 + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS))
+                * c.mass_weight
                 * fade
                 * level(Category::Damper),
             friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS)
+                * c.mass_weight
                 * fade
                 * level(Category::Friction),
         }
@@ -1025,6 +1053,7 @@ mod tests {
             damper_force: [front[0], front[1], 0.0, 0.0],
             axles: None,
             two_wheels: false,
+            mass: 1500.0,
         }
     }
 
@@ -1102,7 +1131,48 @@ mod tests {
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,
             shift_kick: 1.0,
+            mass_weight: 1.0,
         }
+    }
+
+    #[test]
+    fn mass_weight_scales_and_clamps() {
+        assert_eq!(mass_weight(1500.0, 0.5), 1.0);
+        assert!((mass_weight(1930.0, 0.5) - 1.134).abs() < 0.001);
+        assert!((mass_weight(960.0, 0.5) - 0.8).abs() < 0.001);
+        // Clamped at both ends.
+        assert_eq!(mass_weight(200.0, 1.0), MASS_WEIGHT_LIMITS.0);
+        assert_eq!(mass_weight(9000.0, 1.0), MASS_WEIGHT_LIMITS.1);
+        // Off, or unknown mass: unchanged.
+        assert_eq!(mass_weight(1930.0, 0.0), 1.0);
+        assert_eq!(mass_weight(f32::NAN, 0.5), 1.0);
+        assert_eq!(mass_weight(0.0, 0.5), 1.0);
+    }
+
+    #[test]
+    fn mass_weight_scales_the_steering_conditions() {
+        let base = Conditions {
+            speed: 3.0,
+            ..engine_conditions(2)
+        };
+        // Gate opened long ago, so the fade-in is over.
+        let faded_in = || {
+            let mut ffb = Ffb::new();
+            ffb.opened_at = Some(Instant::now() - FADE_IN);
+            ffb
+        };
+        let light = faded_in().update(0.0, &base);
+        let heavy = faded_in().update(
+            0.0,
+            &Conditions {
+                mass_weight: 1.2,
+                ..base
+            },
+        );
+        assert!(light.spring > 0.0 && light.damper > 0.0 && light.friction > 0.0);
+        assert!((heavy.spring - light.spring * 1.2).abs() < 1e-6);
+        assert!((heavy.damper - light.damper * 1.2).abs() < 1e-6);
+        assert!((heavy.friction - light.friction * 1.2).abs() < 1e-6);
     }
 
     #[test]

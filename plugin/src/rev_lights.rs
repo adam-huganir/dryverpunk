@@ -15,8 +15,10 @@ use red4ext_rs::log::{info, warn};
 use crate::Dryverpunk;
 use red4ext_rs::PluginOps;
 
-/// RPM fraction (0 idle, 1 max) where the first light comes on, and where all are lit; at
-/// and over the second they blink. 0.93 is the limiter shudder's start (ffb.rs).
+/// RPM fraction (0 idle, 1 the gear's shift point: its TweakDB max engine RPM, else the
+/// engine's max; lib.rs `shift_fraction`) where the first light comes on, and where all are
+/// lit; at and over the second they blink. In top gear 0.93 is the limiter shudder's start
+/// (ffb.rs).
 const START: f32 = 0.6;
 const FULL: f32 = 0.93;
 /// The wanted level: 0..=MAX_LEVEL, or `BLINK`.

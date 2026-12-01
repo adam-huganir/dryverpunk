@@ -144,6 +144,8 @@ pub struct Chassis {
     pub axles: Option<(f32, f32)>,
     /// Two wheels (a motorcycle): wheels 2 and 3 sit at exactly (0, 0, 0).
     pub two_wheels: bool,
+    /// The rigid body's total mass, kg (docs/memory-layout.md#rigid-body).
+    pub mass: f32,
 }
 
 impl Chassis {
@@ -350,6 +352,7 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
                     damper_force,
                     axles: *axles,
                     two_wheels,
+                    mass,
                 });
             }
         }
@@ -416,6 +419,7 @@ mod tests {
             damper_force: [0.0; 4],
             axles: None,
             two_wheels,
+            mass: 1500.0,
         }
     }
 

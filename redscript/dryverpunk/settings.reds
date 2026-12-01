@@ -257,6 +257,17 @@ public class DryverpunkSettings extends ScriptableService {
   public let ffb_shift_kick: Float = 1.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Steering weight by car mass (0 = off)")
+  @runtimeProperty("ModSettings.description", "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "1")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_mass_weight: Float = 0.5;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Force feedback effects")
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.order", "0")
@@ -584,6 +595,7 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "ffb.min_force=" + ToString(this.ffb_min_force) + "\n";
     text = text + "ffb.engine_buzz=" + ToString(this.ffb_engine_buzz) + "\n";
     text = text + "ffb.shift_kick=" + ToString(this.ffb_shift_kick) + "\n";
+    text = text + "ffb.mass_weight=" + ToString(this.ffb_mass_weight) + "\n";
     text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
     text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
     text = text + "ffb.fx.impact=" + ToString(this.fx_impact) + "\n";

@@ -141,6 +141,8 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_SetRpmRange", set_rpm_range)),
             GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
             GlobalExport(global!(c"Dryverpunk_SetGearMinSpeeds", set_gear_min_speeds)),
+            GlobalExport(global!(c"Dryverpunk_SetGearMaxRpms", set_gear_max_rpms)),
+            GlobalExport(global!(c"Dryverpunk_SetGearMaxSpeeds", set_gear_max_speeds)),
             GlobalExport(global!(c"Dryverpunk_SetGearCount", set_gear_count)),
             GlobalExport(global!(c"Dryverpunk_MemscanToggle", memscan_toggle)),
             GlobalExport(global!(c"Dryverpunk_MemscanSet", memscan_set)),
@@ -396,13 +398,36 @@ static GEAR_MIN_SPEEDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
 /// TweakDB gear table (`minSpeed`); pushed each tick.
 fn set_gear_min_speeds(speeds: RedString) {
     *GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner()) =
-        parse_min_speeds(&speeds.to_string());
+        parse_gear_values(&speeds.to_string());
 }
 
-/// Min speeds from `Dryverpunk_SetGearMinSpeeds`. Every entry keeps its slot (an empty or
-/// unparsable one is NaN: that gear never stalls), so a gap can't shift later gears down;
-/// `;` separates, so a decimal comma (`1,400`, from a locale) reads as a decimal point.
-fn parse_min_speeds(text: &str) -> Vec<f32> {
+/// Each forward gear's max speed, m/s, 1st first (TweakDB `maxSpeed`; NaN if unknown): with
+/// the min speeds, the band each gear fits for the H-shifter's high gears
+/// (`gearbox::HighGears`).
+static GEAR_MAX_SPEEDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
+
+/// `Dryverpunk_SetGearMaxSpeeds(speeds: String)`: semicolon-separated, 1st first, from the
+/// car's TweakDB gear table (`maxSpeed`); pushed each tick.
+fn set_gear_max_speeds(speeds: RedString) {
+    *GEAR_MAX_SPEEDS.lock().unwrap_or_else(|e| e.into_inner()) =
+        parse_gear_values(&speeds.to_string());
+}
+
+/// Each forward gear's max engine RPM, 1st first (TweakDB `maxEngineRPM`; NaN if unknown):
+/// the rev lights' shift point per gear.
+static GEAR_MAX_RPMS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
+
+/// `Dryverpunk_SetGearMaxRpms(rpms: String)`: semicolon-separated, 1st first, from the car's
+/// TweakDB gear table (`maxEngineRPM`); pushed each tick.
+fn set_gear_max_rpms(rpms: RedString) {
+    *GEAR_MAX_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
+}
+
+/// Per-gear values from `Dryverpunk_SetGearMinSpeeds` and `Dryverpunk_SetGearMaxRpms`. Every
+/// entry keeps its slot (an empty or unparsable one is NaN: unknown for that gear, so a min
+/// speed never stalls), so a gap can't shift later gears down; `;` separates, so a decimal
+/// comma (`1,400`, from a locale) reads as a decimal point.
+fn parse_gear_values(text: &str) -> Vec<f32> {
     if text.trim().is_empty() {
         return Vec::new();
     }
@@ -446,6 +471,17 @@ const RPM_MAX_DEFAULT: f32 = 9000.0;
 fn set_rpm_range(idle: f32, max: f32) {
     RPM_IDLE.store(idle.to_bits(), Ordering::Relaxed);
     RPM_MAX.store(max.to_bits(), Ordering::Relaxed);
+}
+
+/// RPM as a fraction of idle..the gear's shift point, 0..1 (rev lights): the shift point is
+/// the gear's max engine RPM (`gear_max`, TweakDB `maxEngineRPM`) when the engine's range is
+/// known and the value lies above idle, capped at the engine's max; otherwise the engine's max.
+fn shift_fraction(rpm: f32, idle: f32, max: f32, gear_max: Option<f32>) -> Option<f32> {
+    let range_known = idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle;
+    let shift = gear_max
+        .filter(|g| range_known && g.is_finite() && *g > idle)
+        .map_or(max, |g| g.min(max));
+    rpm_fraction(rpm, idle, shift)
 }
 
 /// RPM as a fraction of idle..max, 0..1 (engine buzz, ffb.rs); `None` when the RPM is
@@ -592,7 +628,7 @@ fn set_ffb_values(out: &ffb::Output) {
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
 /// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
-/// 25 engine buzz, 26 shift kick, 27 rev limiter.
+/// 25 engine buzz, 26 shift kick, 27 rev limiter, 28 the vibration cue playing (`ffb::Cue`).
 /// The HUD widgets' values (redscript, `scripts/dryverpunk/hud.reds`), f32 bits, by index
 /// ([`Hud`]); NaN when unknown. Set each plugin tick.
 static HUD_VALUES: [AtomicU32; Hud::COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; Hud::COUNT];
@@ -630,10 +666,18 @@ enum Hud {
     Scale,
     /// Riding a motorcycle (0/1).
     Bike,
+    // Not shown on the HUD; read by the CET mod for the telemetry CSV.
+    /// The game's handbrake is held through the pad, from the wheel's button or the lever (0/1).
+    Handbrake,
+    /// The external handbrake lever, 0 (released) .. 1 (pulled); NaN in button mode or without one.
+    Lever,
+    /// The upshift and downshift paddles are held (0/1), whatever they do (shift or bumpers).
+    UpshiftPaddle,
+    DownshiftPaddle,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::Bike as usize + 1;
+    const COUNT: usize = Hud::DownshiftPaddle as usize + 1;
 
     fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value.to_bits(), Ordering::Relaxed);
@@ -675,6 +719,8 @@ struct Probe {
     lever: handbrake::Handbrake,
     /// The paddles' sequential gear (gearbox.rs).
     paddles: gearbox::Sequential,
+    /// The H-shifter's positions past six forward gears.
+    high_gears: gearbox::HighGears,
     /// The car and paddle-shift state the paddles' gear belongs to; when either changes the
     /// paddles start again from neutral, so a new car (or paddle shifting turned back on)
     /// doesn't get the last car's gear written while stopped.
@@ -891,6 +937,7 @@ impl Probe {
             handbrake: false,
             lever: handbrake::Handbrake::default(),
             paddles: gearbox::Sequential::default(),
+            high_gears: gearbox::HighGears::default(),
             paddles_for: (0, false),
             toggles_held: (false, false),
             memscan: memscan::Memscan::default(),
@@ -1119,6 +1166,10 @@ impl Probe {
                 .and_then(|(_, rpm)| rpm_fraction(rpm, load(&RPM_IDLE), load(&RPM_MAX))),
             engine_buzz: settings.ffb_engine_buzz,
             shift_kick: settings.ffb_shift_kick,
+            // Steering weight by the car's mass (memory, task 10); not on motorcycles.
+            mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
+                ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
+            }),
         };
         let ffb_out = self.ffb.update(requested, &conditions);
         set_ffb_values(&ffb_out);
@@ -1182,26 +1233,50 @@ impl Probe {
         if self.paddles_for != (vehicle, paddle_shift) {
             self.paddles_for = (vehicle, paddle_shift);
             self.paddles = gearbox::Sequential::default();
+            self.high_gears = gearbox::HighGears::default();
         }
         let gear_count = GEAR_COUNT.load(Ordering::Relaxed);
+        let forward = if gear_count > 0 { gear_count } else { 6 };
         let now = Instant::now();
+        // Borrowed (no copy each tick) and released right after the gearbox update.
+        let min_speeds = GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner());
+        let max_speeds = GEAR_MAX_SPEEDS.lock().unwrap_or_else(|e| e.into_inner());
+        let speeds = gearbox::GearSpeeds {
+            min: &min_speeds,
+            max: &max_speeds,
+            stall_share: if settings.strict_clutch {
+                1.0
+            } else {
+                settings.stall_share
+            },
+        };
         let shifter = input.as_ref().map(|s| {
+            // Past six forward gears, a lever position can stand for the gear six higher
+            // (gearbox::HighGears).
+            let mut h_gear = || {
+                self.high_gears.update(
+                    map.gear(s),
+                    forward,
+                    self.gearbox.last_gear(),
+                    vehicle_input::speed(),
+                    &speeds,
+                )
+            };
             if !paddle_shift {
-                return map.gear(s);
+                return h_gear();
             }
             let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
+            let h = (settings.shift_mode == 2).then(&mut h_gear);
             self.paddles.update(
                 held(map.upshift_button),
                 held(map.downshift_button),
                 // "both": the H-shifter's moves set the gear too.
-                (settings.shift_mode == 2).then(|| map.gear(s)),
-                if gear_count > 0 { gear_count } else { 6 },
+                h,
+                forward,
                 vehicle_input::speed(),
                 now,
             )
         });
-        // Borrowed (no copy each tick) and released right after the gearbox update.
-        let min_speeds = GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner());
         self.gear_written = self.gearbox.update(
             manual && focused,
             vehicle,
@@ -1220,7 +1295,7 @@ impl Probe {
                 stall_share: settings.stall_share,
             },
         );
-        drop(min_speeds);
+        drop((min_speeds, max_speeds));
 
         // The HUD widgets (hud.reds).
         let flag = |b: bool| if b { 1.0 } else { 0.0 };
@@ -1245,13 +1320,31 @@ impl Probe {
         );
         Hud::Scale.set(settings.hud_scale);
         Hud::Bike.set(flag(vehicle_input::bike()));
+        Hud::Handbrake.set(flag(self.handbrake));
+        Hud::Lever.set(self.lever.value);
+        let paddle = |b: Option<usize>| {
+            opt(input
+                .as_ref()
+                .map(|s| flag(b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h))))
+        };
+        Hud::UpshiftPaddle.set(paddle(map.upshift_button));
+        Hud::DownshiftPaddle.set(paddle(map.downshift_button));
 
-        // Rev lights: dark out of the car, when stalled, and with the engine off.
+        // Rev lights: toward the gear's shift point (its max engine RPM, else the engine's
+        // max); dark out of the car, when stalled, and with the engine off.
+        let gear_max_rpm = conditions.gear.filter(|g| *g >= 1).and_then(|g| {
+            GEAR_MAX_RPMS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(g as usize - 1)
+                .copied()
+        });
         rev_lights::update(
             settings.rev_lights,
-            conditions
-                .rpm_fraction
-                .filter(|_| conditions.driving && !self.gearbox.stalled),
+            refs.and_then(|(_, rpm)| {
+                shift_fraction(rpm, load(&RPM_IDLE), load(&RPM_MAX), gear_max_rpm)
+            })
+            .filter(|_| conditions.driving && !self.gearbox.stalled),
         );
 
         // Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
@@ -1407,6 +1500,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shift_fraction_uses_the_gear_shift_point() {
+        // 2nd shifts at 5,500 of 1,000..7,000: 5,500 is full scale.
+        assert_eq!(
+            shift_fraction(5500.0, 1000.0, 7000.0, Some(5500.0)),
+            Some(1.0)
+        );
+        assert_eq!(
+            shift_fraction(3250.0, 1000.0, 7000.0, Some(5500.0)),
+            Some(0.5)
+        );
+        // Above the engine's max, unknown, or not above idle: the engine's max.
+        assert_eq!(
+            shift_fraction(4000.0, 1000.0, 7000.0, Some(9000.0)),
+            Some(0.5)
+        );
+        assert_eq!(
+            shift_fraction(4000.0, 1000.0, 7000.0, Some(f32::NAN)),
+            Some(0.5)
+        );
+        assert_eq!(
+            shift_fraction(4000.0, 1000.0, 7000.0, Some(500.0)),
+            Some(0.5)
+        );
+        assert_eq!(shift_fraction(4000.0, 1000.0, 7000.0, None), Some(0.5));
+        // No engine range: the defaults, gear ignored.
+        assert_eq!(
+            shift_fraction(4000.0, f32::NAN, f32::NAN, Some(5000.0)),
+            rpm_fraction(4000.0, f32::NAN, f32::NAN)
+        );
+    }
+
+    #[test]
     fn rpm_fraction_falls_back_to_defaults() {
         assert_eq!(rpm_fraction(4000.0, 1000.0, 7000.0), Some(0.5));
         assert_eq!(rpm_fraction(9999.0, 1000.0, 7000.0), Some(1.0));
@@ -1420,14 +1545,17 @@ mod tests {
 
     #[test]
     fn min_speeds_keep_their_slots() {
-        assert!(parse_min_speeds("").is_empty());
-        assert_eq!(parse_min_speeds("1.400;7.800;12.000"), vec![1.4, 7.8, 12.0]);
+        assert!(parse_gear_values("").is_empty());
+        assert_eq!(
+            parse_gear_values("1.400;7.800;12.000"),
+            vec![1.4, 7.8, 12.0]
+        );
         // A gap is NaN in place, not a shift of the later gears.
-        let gap = parse_min_speeds("1.400;;12.000");
+        let gap = parse_gear_values("1.400;;12.000");
         assert_eq!((gap.len(), gap[0], gap[2]), (3, 1.4, 12.0));
         assert!(gap[1].is_nan());
         // A decimal comma reads as a point.
-        assert_eq!(parse_min_speeds("1,400;7,800"), vec![1.4, 7.8]);
+        assert_eq!(parse_gear_values("1,400;7,800"), vec![1.4, 7.8]);
     }
 
     #[test]

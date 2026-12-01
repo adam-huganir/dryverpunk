@@ -78,6 +78,17 @@ Added 2026-11-30 (`gearbox::Sequential`). An earlier try tapped the arrow keys f
 
 To check in game: paddles only, pull away in 1st, up through the gears, back down to 1, N, then R at a stop; R not reachable while rolling; the shift kick plays on each paddle shift. Both: lever in 3rd gives 3; then an upshift gives 4; lever to neutral gives N. Unit tests cover the sequence (`paddle_tests`).
 
+# More than six gears
+
+2026-11-30. The H-shifter has six forward positions, and how many forward gears the game's cars have at most isn't known yet: a CET console scan of every `gamedataVehicleEngineData_Record` (`GetGearsCount()` minus reverse) would tell. The paddles already step up to the car's top gear. For the H-shifter (`gearbox::HighGears`, used in the "shifter" and "both" shift modes):
+
+- When the lever moves into position $`p`$, it selects gear $`p + 6`$ instead if the car has that gear, the last gear was next to it (one below or one above), that gear fits the current speed, and gear $`p`$ doesn't. So 6 → "1" at motorway speed is 7th, "2" from there is 8th, and "1" from 8th is 7th again; 5 → "1" is always 1st, so the high gears can't be skipped into (owner's rule, 2026-11-30). The last gear is the gearbox's last real gear, kept through neutral and set by the paddles too.
+- A gear fits from the speed it would stall under (its TweakDB `minSpeed` times the stall share, all of it with strict clutch) up to its `maxSpeed`. An unknown value is no limit, so with no gear table the lever means its own gear.
+- It's decided once per move: the gear holds while the lever stays, whatever the speed does. A slow "1" after neutral is 1st again, since 1st fits.
+- The CET mod sends each forward gear's `maxSpeed` (`Dryverpunk_SetGearMaxSpeeds`, `gearbox.lua`) next to the min speeds. It assumes `maxSpeed` is in m/s, like `minSpeed` (unchecked).
+
+Unit tested; not yet tried in game, and only matters on a car with more than six forward gears.
+
 # Result
 
 **Pass** (2026-11-27). The H-shifter and clutch drive the game's transmission through memory: every gear and R shift in game, neutral and the clutch disengage, the standstill hold stops the car at exactly 0 (also downhill), and the handbrake wins over 1st (`telemetry-20261126-204428.csv`, `telemetry-20261126-213104.csv`). Still to check in game: the stall margin and strict clutch (both mild, see above). History:

@@ -13,8 +13,6 @@ local Export = {}
 local wheelRotationDeg = 900
 
 local state = {
-    recordKey = nil,
-    rpmMax = nil, rpmIdle = nil, gearCount = nil,
     channels = {}, -- { id, value, unit } in display order, rebuilt each update
 }
 
@@ -35,20 +33,6 @@ local function flag(v)
     return nil
 end
 
--- Engine limits from the vehicle record's engine data (TweakDB), once per vehicle record.
-local function readEngine(vehicle)
-    local recordId = try(function() return vehicle:GetRecordID() end)
-    local key = recordId and tostring(try(function() return recordId.hash end) or recordId)
-    if key == nil or key == state.recordKey then return end
-    state.recordKey = key
-    local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
-    local get = function(flat) return engine and try(function() return TweakDB:GetFlat(TweakDBID.new(engine, "." .. flat)) end) end
-    state.rpmMax = num(get("maxRPM"))
-    state.rpmIdle = num(get("minRPM"))
-    local gears = get("gears")
-    state.gearCount = type(gears) == "table" and #gears or nil
-end
-
 local function add(id, value, unit)
     table.insert(state.channels, { id = id, value = value, unit = unit or "" })
 end
@@ -58,39 +42,36 @@ end
 function Export.update(Telemetry, debug)
     state.channels = {}
     if not Telemetry.inVehicle() then return end
-    local player = Game.GetPlayer()
-    local vehicle = player and try(function() return Game.GetMountedVehicle(player) end)
-    if vehicle then readEngine(vehicle) end
-    -- The RPM range for the plugin's engine buzz (ffb.rs, task 08.8); nil sends NaN, and the
-    -- plugin falls back to its defaults.
-    try(function() return Game.Dryverpunk_SetRpmRange(state.rpmIdle or 0 / 0, state.rpmMax or 0 / 0) end)
+    -- The RPM range for the plugin's engine buzz (ffb.rs, task 08.8), read in telemetry.lua;
+    -- nil sends NaN, and the plugin falls back to its defaults.
+    local rpmIdle, rpmMax = Telemetry.rpmRange()
+    try(function() return Game.Dryverpunk_SetRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0) end)
     if not debug then return end
     local v = Telemetry.value
 
     local speed = num(v("|v|"))
     local rpm = num(v("bb RPMValue"))
     local wheel = num(v("wheel steer"))
-    local pedal = function(i) return num(try(function() return Game.Dryverpunk_Pedal(i) end)) end
 
     -- Drivetrain
     add("speed_kmh", speed and speed * 3.6, "km/h")
     add("speed_mph", speed and speed * 2.23694, "mph")
     add("speed_forward", num(v("v_x forward")), "m/s")
     add("rpm", rpm, "rpm")
-    add("rpm_max", state.rpmMax, "rpm")
-    add("rpm_idle", state.rpmIdle, "rpm")
-    add("rpm_fraction", rpm and state.rpmMax and state.rpmMax > 0 and rpm / state.rpmMax or nil, "")
+    add("rpm_max", rpmMax, "rpm")
+    add("rpm_idle", rpmIdle, "rpm")
+    add("rpm_fraction", rpm and rpmMax and rpmMax > 0 and rpm / rpmMax or nil, "")
     add("gear", num(v("bb GearValue")), "")
-    add("gear_count", state.gearCount, "")
+    add("gear_count", num(v("gear count")), "")
     add("reversing", flag(v("prop isReversing")), "")
     add("engine_on", flag(v("IsEngineTurnedOn")), "")
     -- Inputs: what the game applies, and the wheel itself
     add("throttle", num(v("prop acceleration")), "0..1")
     add("brake", num(v("prop deceleration")), "0..1")
     add("handbrake", flag(v("bb IsHandbraking")), "")
-    add("pedal_throttle", pedal(0), "0..1")
-    add("pedal_brake", pedal(1), "0..1")
-    add("pedal_clutch", pedal(2), "0..1")
+    add("pedal_throttle", num(v("pedal throttle")), "0..1")
+    add("pedal_brake", num(v("pedal brake")), "0..1")
+    add("pedal_clutch", num(v("pedal clutch")), "0..1")
     local rotation = try(function() return Game.Dryverpunk_WheelRotation() end)
     if type(rotation) == "number" and rotation > 0 then wheelRotationDeg = rotation end
     add("steering_wheel_deg", wheel and wheel * wheelRotationDeg / 2, "deg")
@@ -106,6 +87,9 @@ function Export.update(Telemetry, debug)
     add("in_air", flag(v("IsInAir")), "")
     -- The blackboard Collision flag is stuck true and DamageState stays 0 on cars (task 5).
     add("collision", (num(v("collision |F|")) or 0) > 0, "")
+    -- Damage (task 08.11), read in telemetry.lua: Health stat pool %, VehicleComponent.damageLevel.
+    add("health", num(v("health")), "%")
+    add("damage_level", num(v("damage level")), "")
 end
 
 local function format(value)
