@@ -1,5 +1,10 @@
-//! Force feedback output: the safety gate and output shaping (docs/tasks/08-ffb/08.10 and
-//! 08.9). Every force request goes through [`Ffb::update`] before it reaches the wheel.
+//! Force feedback: the effects, the safety gate and output shaping (docs/tasks/08-ffb/08.10
+//! and 08.9), in two stages (docs/ffb/model-v1.md#update-rate). [`Ffb::effects`] runs each
+//! game frame and computes the effects from the car into a [`Target`]; the device thread
+//! (device.rs) runs a [`Shaper`] on the latest target at its own rate, against the wheel's
+//! position read that device tick: the gate, the fade-in, the slew limit, the gain and the
+//! soft lock. Every force goes through the shaper before it reaches the wheel. A target older
+//! than [`WATCHDOG`] closes the gate, so a stopped or hung game loop can't leave a force on.
 //!
 //! Gate (docs/ffb/safety.md): the force is zero unless the wheel is open, the game window
 //! is focused, the player drives a car, the kill switch is off, the game isn't in a menu,
@@ -45,8 +50,10 @@
 //!
 //! Road texture (docs/tasks/08-ffb/08.5): the front wheels' damper force, from the engine's
 //! wheel data, minus its 0.05 s average is the bumps. Over about 2,000 N a 30 Hz vibration starts
-//! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two plays; it only plays when no slip cue is
-//! active, and the impact thump replaces it. Off in the air (only wheels on the ground count).
+//! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a
+//! steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two
+//! plays; it only plays when no slip cue is active, and the impact thump replaces it. Off in the
+//! air (only wheels on the ground count).
 //!
 //! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
 //! (`STALL_VIB`) on the same vibration effect; a strict-clutch stop stall goes quiet once
@@ -72,9 +79,25 @@
 //! - damping: the device damper, a little stronger at a standstill, and stronger again at
 //!   high speed (against the aligning torque's lag);
 //! - soft lock: a constant-force wall past the steering range, full force within
-//!   [`SOFT_LOCK_RAMP_DEG`], added after the gain (OpenFFBoard's endstop pattern) and not slewed.
+//!   [`SOFT_LOCK_RAMP_DEG`], added after the gain (OpenFFBoard's endstop pattern) and not slewed;
+//! - high-speed centering: a constant-force pull toward center from the rim position, computed
+//!   on the device thread (no game-frame lag). It fades in as the spring hands over to aligning
+//!   torque and saturates past [`CENTER_SAT_DEG`]. It stands in for real aligning torque's
+//!   small-angle part, which the lateral-acceleration torque misses (zero going straight, and
+//!   about 100 ms late). It doesn't fade with the grip in use: that reads 1 in a spin too
+//!   (yaw rate), and the first version let go of the wheel at 90 degrees there (08.2 result);
+//! - high-speed damper: a constant-force drag against the rim's speed, also on the device
+//!   thread (the speed from the 500/s positions), fading in with the centering. With the
+//!   centering and the late aligning torque, the released wheel otherwise swung past center
+//!   further each time (about 1 Hz, to 90 degrees at 29 m/s); the device damper alone was too
+//!   weak;
+//! - the frame's request (aligning torque, test push) fades while the rim turns fast
+//!   ([`ALIGN_FADE_SPEED`]): it's built from the car's yaw, about 100 ms behind the rim, so on
+//!   a fast swing it pushes with the rim, not against it. Device traces of released swerves
+//!   showed it doing positive work on every swing (08.2 result).
 //!
-//! The device effects run in the wheel's firmware; we only set their strength each tick.
+//! The device effects run in the wheel's firmware; we only set their strength each device
+//! tick.
 //!
 //! Exploratory: constants in the code. Only the master gain (`Conditions::gain`) and the engine
 //! buzz and shift kick strengths are settings (the Mod Settings page,
@@ -100,6 +123,24 @@ const SLEW_PER_SECOND: f32 = 9.0;
 const SOFT_LOCK_RAMP_DEG: f32 = 10.0;
 /// Wall force at the end of the ramp.
 const SOFT_LOCK_FORCE: f32 = 1.0;
+/// High-speed centering: the pull at saturation, at full strength (setting
+/// `ffb.centering` 1, mass weight 1, no grip in use).
+const CENTER_FORCE: f32 = 0.3;
+/// Speeds over which the centering fades in (m/s): the same as the spring handover.
+const CENTER_SPEEDS: (f32, f32) = (10.0, 20.0);
+/// Rim angle (degrees from center) where the centering is at 76% (tanh 1) of its pull; it
+/// is close to linear inside that.
+const CENTER_SAT_DEG: f32 = 40.0;
+/// High-speed damper: force per rim degree per second at full strength (setting
+/// `ffb.centering_damper` 1, mass weight 1), about 0.4 of critical damping for the centering
+/// on the G923's rim (inertia estimated from the 2026-11-30 release), and its cap.
+const SPEED_DAMPER: f32 = 0.0009;
+const SPEED_DAMPER_MAX: f32 = 0.8;
+/// Rim speed (deg/s) at which the frame's request is halved; a quarter at twice that.
+/// Ordinary steering stays well under it (median about 30 deg/s at speed).
+const ALIGN_FADE_SPEED: f32 = 200.0;
+/// Smoothing of the rim speed from the device positions, s.
+const RIM_SPEED_TAU: f32 = 0.015;
 
 /// Device effect strengths (0..1 of the device maximum) parked → moving, and the speeds
 /// (m/s) over which they blend. First guesses, to tune by feel.
@@ -147,6 +188,11 @@ const REAR_VIB_HZ: f32 = 15.0;
 const MECH_TRAIL: f32 = 0.1;
 /// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
+/// Steering weight by car mass (setting `ffb.mass_weight`, the exponent): the steering
+/// effects scale by (mass / `REFERENCE_MASS`)^exponent, within `MASS_WEIGHT_LIMITS`. The
+/// reference is about the middle of the cars measured in task 10 (960, 1,750 and 1,930 kg).
+const REFERENCE_MASS: f32 = 1500.0;
+const MASS_WEIGHT_LIMITS: (f32, f32) = (0.7, 1.4);
 /// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
 /// throttle reads 0.2-0.5, launches 0.75-1.0, real spin up to 5), the least throttle, and
 /// the vibration's strength and frequency.
@@ -314,6 +360,18 @@ fn wrap_angle(a: f32) -> f32 {
 }
 
 /// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
+/// The steering weight factor for a car of `mass` kg (see [`REFERENCE_MASS`]); 1 for an
+/// unknown mass or an exponent of 0. Heavier cars get heavier steering: aligning torque,
+/// centering spring, damper and friction scale by it.
+pub fn mass_weight(mass: f32, exponent: f32) -> f32 {
+    if !(mass.is_finite() && mass > 0.0 && exponent > 0.0) {
+        return 1.0;
+    }
+    (mass / REFERENCE_MASS)
+        .powf(exponent)
+        .clamp(MASS_WEIGHT_LIMITS.0, MASS_WEIGHT_LIMITS.1)
+}
+
 fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
     let t = ((speed.abs() - from) / (to - from)).clamp(0.0, 1.0);
     parked + (moving - parked) * t
@@ -358,6 +416,12 @@ fn soft_lock(position: f32, lock: f32, rotation_deg: f32) -> f32 {
         * (past / (SOFT_LOCK_RAMP_DEG / (rotation_deg / 2.0))).min(1.0)
 }
 
+/// High-speed centering for a wheel at `position` (±1 over the half rotation): a pull toward
+/// center of up to `strength`, near linear within [`CENTER_SAT_DEG`] of center.
+fn centering(position: f32, strength: f32, rotation_deg: f32) -> f32 {
+    -strength * (position * rotation_deg / 2.0 / CENTER_SAT_DEG).tanh()
+}
+
 /// The vibration cue playing (one at a time), for the HUD: its number is exported.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cue {
@@ -383,7 +447,7 @@ pub enum Gate {
     /// The game stopped updating the car's inputs (pause, menu, photo mode, loading...).
     Watchdog = 4,
     Killed = 5,
-    /// The time system says paused or slowed, the UI says a menu is open, or photo mode is on.
+    /// Time is slowed, the UI says a menu is open, or photo mode is on.
     Paused = 6,
 }
 
@@ -422,12 +486,13 @@ pub enum Category {
     Engine,
     Shift,
     Limiter,
+    Centering,
 }
 
 impl Category {
     /// Every category on (the settings' default; checked by tests).
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL_ON: u32 = (1 << (Category::Limiter as u32 + 1)) - 1;
+    pub const ALL_ON: u32 = (1 << (Category::Centering as u32 + 1)) - 1;
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
@@ -457,10 +522,14 @@ pub struct Conditions {
     pub min_force: f32,
     /// The wheel's lock-to-lock rotation, degrees (its profile or setting), for the soft lock.
     pub rotation_deg: f32,
+    /// The wheel is open and the game focused. Read only by [`Ffb::update`] (tests): the
+    /// device thread checks its own (device.rs).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub wheel: bool,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub focused: bool,
     pub driving: bool,
-    /// The game's paused state, a hub menu (via CET), slowed time or photo mode.
+    /// A hub menu (via CET), slowed time or photo mode (not the time system's paused state).
     pub paused: bool,
     /// `vehicle_input`'s player-vehicle update counter; the watchdog watches it change.
     pub player_updates: u32,
@@ -494,6 +563,13 @@ pub struct Conditions {
     /// Engine buzz and shift kick strengths (settings `ffb.engine_buzz`, `ffb.shift_kick`).
     pub engine_buzz: f32,
     pub shift_kick: f32,
+    /// High-speed centering and damper strengths (settings `ffb.centering`,
+    /// `ffb.centering_damper`; 1 = designed level).
+    pub centering: f32,
+    pub centering_damper: f32,
+    /// Steering weight for the car's mass ([`mass_weight`]; 1 = unchanged): scales aligning
+    /// torque, spring, damper and friction.
+    pub mass_weight: f32,
 }
 
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
@@ -546,19 +622,348 @@ pub struct Output {
     pub clipped: bool,
     /// The soft-lock part of `force` (after the fade).
     pub soft_lock: f32,
+    /// The high-speed centering's pull, after the gain and the fade (before the minimum-force
+    /// lift, which acts on the total).
+    pub centering: f32,
+    /// The high-speed damper's drag, after the gain and the fade (before the lift), and the
+    /// rim speed it worked from, deg/s (right positive).
+    pub speed_damper: f32,
+    pub rim_speed: f32,
     /// Device effect strengths, 0..1 (zero while the gate is closed).
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
 }
 
-pub struct Ffb {
+/// What the device stage ([`Shaper`]) needs from one game frame ([`Ffb::effects`]): the
+/// effects computed from the car, before the gate, the slew limit, the gain and the fade.
+/// The device thread (device.rs) shapes the latest one against the wheel's position at its
+/// own rate.
+#[derive(Clone, Copy, Debug)]
+pub struct Target {
+    /// Total requested force (test push plus aligning torque), full scale ±1, unclamped.
+    pub requested: f32,
+    pub gain: f32,
+    pub min_force: f32,
+    pub rotation_deg: f32,
+    /// Soft-lock wall position, `None` for no wall or the soft lock switched off.
+    pub lock: Option<f32>,
+    /// Impact jolt, after its switch.
+    pub impact: f32,
+    /// High-speed centering pull at saturation for this frame's speed, car mass and setting
+    /// (0 when off); the device stage applies it to the rim position.
+    pub center: f32,
+    /// High-speed damper, force per rim degree per second (0 when off); the device stage
+    /// applies it to the rim speed.
+    pub damping: f32,
+    /// The vibration cue playing, its strength and frequency, before the fade.
+    pub vibration: f32,
+    pub vibration_hz: f32,
+    pub cue: Cue,
+    /// Device effect strengths before the fade.
+    pub spring: f32,
+    pub damper: f32,
+    pub friction: f32,
+    pub gate: GateInputs,
+    /// When the frame was computed: a target older than [`WATCHDOG`] closes the gate (the
+    /// game loop stopped or hangs).
+    pub at: Instant,
+}
+
+/// The game frame's part of the gate.
+#[derive(Clone, Copy, Debug)]
+pub struct GateInputs {
+    pub driving: bool,
+    pub paused: bool,
+    pub player_updates: u32,
+}
+
+impl Conditions {
+    fn gate_inputs(&self) -> GateInputs {
+        GateInputs {
+            driving: self.driving,
+            paused: self.paused,
+            player_updates: self.player_updates,
+        }
+    }
+}
+
+/// The device stage's result: what goes to the wheel. Merged into the frame's [`Output`]
+/// for the CSV and the overlay ([`Output::apply`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Shaped {
+    pub force: f32,
+    pub gate: Gate,
+    pub fade: f32,
+    pub clipped: bool,
+    pub soft_lock: f32,
+    pub centering: f32,
+    pub speed_damper: f32,
+    pub rim_speed: f32,
+    /// How much of the frame's request is passed at this rim speed, 0..1.
+    pub align_fade: f32,
+    pub impact: f32,
+    pub vibration: f32,
+    pub vibration_hz: f32,
+    pub cue: Cue,
+    pub spring: f32,
+    pub damper: f32,
+    pub friction: f32,
+}
+
+impl Shaped {
+    /// Zero everything, with `gate` saying why.
+    pub fn closed(gate: Gate) -> Self {
+        Shaped {
+            force: 0.0,
+            gate,
+            fade: 0.0,
+            clipped: false,
+            soft_lock: 0.0,
+            centering: 0.0,
+            speed_damper: 0.0,
+            rim_speed: 0.0,
+            align_fade: 1.0,
+            impact: 0.0,
+            vibration: 0.0,
+            vibration_hz: FRONT_VIB_HZ,
+            cue: Cue::None,
+            spring: 0.0,
+            damper: 0.0,
+            friction: 0.0,
+        }
+    }
+}
+
+impl From<Shaped> for Output {
+    /// The device stage's values, every frame-stage value zero (NaN for the slip angles).
+    fn from(s: Shaped) -> Self {
+        let mut out = Output {
+            requested: 0.0,
+            slip_angle: f32::NAN,
+            aligning: 0.0,
+            grip_use: 0.0,
+            grip_limit: 0.0,
+            rear_slip: f32::NAN,
+            oversteer: 0.0,
+            vibration: 0.0,
+            vibration_hz: 0.0,
+            cue: Cue::None,
+            road: 0.0,
+            surface: 0.0,
+            impact: 0.0,
+            thump: 0.0,
+            in_air: false,
+            engine: 0.0,
+            shift: 0.0,
+            limiter: 0.0,
+            wheel_slip: 0.0,
+            wheelspin: 0.0,
+            yaw_rate: 0.0,
+            force: 0.0,
+            gate: Gate::Open,
+            fade: 0.0,
+            clipped: false,
+            soft_lock: 0.0,
+            centering: 0.0,
+            speed_damper: 0.0,
+            rim_speed: 0.0,
+            spring: 0.0,
+            damper: 0.0,
+            friction: 0.0,
+        };
+        out.apply(&s);
+        out
+    }
+}
+
+impl Output {
+    /// Take the device stage's values. While the gate is closed the engine buzz, shift kick
+    /// and limiter read 0 (not playing), like the vibration.
+    pub fn apply(&mut self, s: &Shaped) {
+        self.force = s.force;
+        self.gate = s.gate;
+        self.fade = s.fade;
+        self.clipped = s.clipped;
+        self.soft_lock = s.soft_lock;
+        self.centering = s.centering;
+        self.speed_damper = s.speed_damper;
+        self.rim_speed = s.rim_speed;
+        self.impact = s.impact;
+        self.vibration = s.vibration;
+        self.vibration_hz = s.vibration_hz;
+        self.cue = s.cue;
+        self.spring = s.spring;
+        self.damper = s.damper;
+        self.friction = s.friction;
+        if s.gate != Gate::Open {
+            (self.engine, self.shift, self.limiter) = (0.0, 0.0, 0.0);
+        }
+    }
+}
+
+/// The device stage: the gate, the fade-in, the slew limit, the gain and the soft lock, run
+/// each device tick against the wheel's latest position.
+pub struct Shaper {
     killed: bool,
     last_tick: Instant,
     last_player_updates: u32,
     last_update_seen: Option<Instant>,
     opened_at: Option<Instant>,
     shaped: f32,
+    /// The rim: last position (±1) and its smoothed speed, deg/s.
+    last_position: Option<f32>,
+    rim_speed: f32,
+}
+
+impl Shaper {
+    pub fn new() -> Self {
+        Shaper {
+            killed: false,
+            last_tick: Instant::now(),
+            last_player_updates: 0,
+            last_update_seen: None,
+            opened_at: None,
+            shaped: 0.0,
+            last_position: None,
+            rim_speed: 0.0,
+        }
+    }
+
+    /// Track the rim's speed, deg/s, from consecutive device positions (smoothed over
+    /// [`RIM_SPEED_TAU`]); zero without a position.
+    fn track_rim(&mut self, position: Option<f32>, rotation_deg: f32, dt: f32) -> f32 {
+        match (position, self.last_position) {
+            (Some(p), Some(last)) if dt > 0.0 => {
+                let raw = (p - last) * rotation_deg / 2.0 / dt;
+                self.rim_speed += (raw - self.rim_speed) * (dt / (RIM_SPEED_TAU + dt));
+            }
+            (None, _) => self.rim_speed = 0.0,
+            _ => {}
+        }
+        self.last_position = position;
+        self.rim_speed
+    }
+
+    /// The kill switch: while killed the force stays zero.
+    pub fn set_killed(&mut self, killed: bool) {
+        self.killed = killed;
+    }
+
+    fn gate(
+        &mut self,
+        g: &GateInputs,
+        wheel: bool,
+        focused: bool,
+        at: Instant,
+        now: Instant,
+    ) -> Gate {
+        if g.player_updates != self.last_player_updates {
+            self.last_player_updates = g.player_updates;
+            self.last_update_seen = Some(now);
+        }
+        let updated = self
+            .last_update_seen
+            .is_some_and(|t| now.saturating_duration_since(t) <= WATCHDOG);
+        let fresh = now.saturating_duration_since(at) <= WATCHDOG;
+        if self.killed {
+            Gate::Killed
+        } else if !wheel {
+            Gate::NoWheel
+        } else if !focused {
+            Gate::Unfocused
+        } else if !g.driving {
+            Gate::NotDriving
+        } else if g.paused {
+            Gate::Paused
+        } else if !updated || !fresh {
+            Gate::Watchdog
+        } else {
+            Gate::Open
+        }
+    }
+
+    /// Gate and shape `t` into the force to send, with the wheel's `position` (±1) read this
+    /// device tick.
+    pub fn shape(
+        &mut self,
+        t: &Target,
+        position: Option<f32>,
+        wheel: bool,
+        focused: bool,
+        now: Instant,
+    ) -> Shaped {
+        let dt = now.saturating_duration_since(self.last_tick).as_secs_f32();
+        self.last_tick = now;
+        // Tracked whether or not the gate is open, so opening it doesn't see a jump.
+        let rim_speed = self.track_rim(position, t.rotation_deg, dt);
+        let gate = self.gate(&t.gate, wheel, focused, t.at, now);
+        if gate != Gate::Open {
+            // Closed: zero at once (no slew down), and restart the fade-in.
+            self.opened_at = None;
+            self.shaped = 0.0;
+            return Shaped {
+                vibration_hz: t.vibration_hz,
+                rim_speed,
+                ..Shaped::closed(gate)
+            };
+        }
+        let opened = *self.opened_at.get_or_insert(now);
+        let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
+
+        let align_fade = 1.0 / (1.0 + (rim_speed / ALIGN_FADE_SPEED).powi(2));
+        let r = if t.requested.is_finite() {
+            t.requested.clamp(-1.0, 1.0) * align_fade
+        } else {
+            0.0
+        };
+        // The frame's request is slew-limited (it steps at the frame rate); the centering,
+        // from this device tick's position, isn't. The minimum-force lift then acts on their
+        // sum, so the centering still pulls inside the wheel's weak zone near center.
+        let step = SLEW_PER_SECOND * dt.max(0.001);
+        self.shaped += (r - self.shaped).clamp(-step, step);
+        let center = position.map_or(0.0, |p| centering(p, t.center, t.rotation_deg));
+        let drag = (-t.damping * rim_speed).clamp(-SPEED_DAMPER_MAX, SPEED_DAMPER_MAX);
+        let total = self.shaped + center + drag;
+        let clipped = t.requested.abs() > 1.0 || total.abs() > 1.0;
+        let lifted = shape(total.clamp(-1.0, 1.0), t.min_force);
+
+        let lock = match (position, t.lock) {
+            (Some(position), Some(lock)) => soft_lock(position, lock, t.rotation_deg) * fade,
+            _ => 0.0,
+        };
+        // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
+        let impact = t.impact * fade;
+        let force = (lifted * t.gain * fade + lock + impact).clamp(-1.0, 1.0);
+        let vibration = t.vibration * fade;
+        Shaped {
+            force,
+            gate,
+            fade,
+            clipped,
+            soft_lock: lock,
+            centering: center * t.gain * fade,
+            speed_damper: drag * t.gain * fade,
+            rim_speed,
+            align_fade,
+            impact,
+            vibration,
+            vibration_hz: t.vibration_hz,
+            cue: if vibration > 0.0 { t.cue } else { Cue::None },
+            spring: t.spring * fade,
+            damper: t.damper * fade,
+            friction: t.friction * fade,
+        }
+    }
+}
+
+/// The frame stage: the effects computed from the car each game frame (they only change when
+/// the game's data does). [`Ffb::update`] runs both stages at once, with a built-in
+/// [`Shaper`] (tests).
+pub struct Ffb {
+    last_tick: Instant,
+    #[cfg(test)]
+    shaper: Shaper,
     last_heading: Option<f32>,
     yaw_rate: f32,
     /// Impacts: last world velocity, the decaying jolt and thump, time in the air (s).
@@ -575,19 +980,14 @@ pub struct Ffb {
     /// Shift kick: the last engaged gear (neutral skipped) and the decaying pulse.
     last_gear: Option<i32>,
     shift: f32,
-    pub clipped_ticks: u64,
-    pub ticks: u64,
 }
 
 impl Ffb {
     pub fn new() -> Self {
         Ffb {
-            killed: false,
             last_tick: Instant::now(),
-            last_player_updates: 0,
-            last_update_seen: None,
-            opened_at: None,
-            shaped: 0.0,
+            #[cfg(test)]
+            shaper: Shaper::new(),
             last_heading: None,
             yaw_rate: 0.0,
             last_velocity: None,
@@ -599,39 +999,30 @@ impl Ffb {
             surface_level: 0.0,
             last_gear: None,
             shift: 0.0,
-            clipped_ticks: 0,
-            ticks: 0,
         }
     }
 
-    /// Kill switch: toggles; while killed the force stays zero.
-    pub fn toggle_kill(&mut self) {
-        self.killed = !self.killed;
+    #[cfg(test)]
+    fn toggle_kill(&mut self) {
+        self.shaper.killed = !self.shaper.killed;
     }
 
+    #[cfg(test)]
     fn gate(&mut self, c: &Conditions, now: Instant) -> Gate {
-        if c.player_updates != self.last_player_updates {
-            self.last_player_updates = c.player_updates;
-            self.last_update_seen = Some(now);
-        }
-        let updated = self
-            .last_update_seen
-            .is_some_and(|t| now.duration_since(t) <= WATCHDOG);
-        if self.killed {
-            Gate::Killed
-        } else if !c.wheel {
-            Gate::NoWheel
-        } else if !c.focused {
-            Gate::Unfocused
-        } else if !c.driving {
-            Gate::NotDriving
-        } else if c.paused {
-            Gate::Paused
-        } else if !updated {
-            Gate::Watchdog
-        } else {
-            Gate::Open
-        }
+        self.shaper
+            .gate(&c.gate_inputs(), c.wheel, c.focused, now, now)
+    }
+
+    /// Both stages at once: [`Ffb::effects`], then the built-in shaper with `c`'s position,
+    /// wheel and focus.
+    #[cfg(test)]
+    pub fn update(&mut self, requested: f32, c: &Conditions) -> Output {
+        let (mut out, target) = self.effects(requested, c);
+        let shaped = self
+            .shaper
+            .shape(&target, c.position, c.wheel, c.focused, target.at);
+        out.apply(&shaped);
+        out
     }
 
     /// Detect hits and landings from the car's world velocity and update the decaying jolt
@@ -736,14 +1127,15 @@ impl Ffb {
         self.road_level
     }
 
-    /// Gate and shape `requested` (full scale ±1, right positive) into the force to send.
-    pub fn update(&mut self, requested: f32, c: &Conditions) -> Output {
+    /// The frame stage: the effects from this frame's car state, as the frame's [`Output`]
+    /// (its device-stage fields still empty; see [`Output::apply`]) and the [`Target`] for the
+    /// device stage. `requested` is the test push, full scale ±1, right positive.
+    pub fn effects(&mut self, requested: f32, c: &Conditions) -> (Output, Target) {
         let on = |category: Category| c.enabled >> category as u32 & 1 == 1;
         let level = |category: Category| if on(category) { 1.0 } else { 0.0 };
         let now = Instant::now();
         let dt = now.duration_since(self.last_tick).as_secs_f32();
         self.last_tick = now;
-        self.ticks += 1;
 
         // Yaw rate: the engine's when read (task 10), else from the heading change, smoothed.
         // Tracked whether or not the gate is open.
@@ -810,7 +1202,7 @@ impl Ffb {
             aligning = if front_off {
                 0.0
             } else {
-                ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in
+                ALIGN_GAIN * aligning_torque(lat_accel, grip_use) * fade_in * c.mass_weight
             };
             if !on(Category::Aligning) {
                 aligning = 0.0;
@@ -867,11 +1259,7 @@ impl Ffb {
         ]
         .into_iter()
         .fold((0.0, FRONT_VIB_HZ, Cue::None), |best, cue| {
-            if cue.0 > best.0 {
-                cue
-            } else {
-                best
-            }
+            if cue.0 > best.0 { cue } else { best }
         });
         // Engine buzz: the background. It replaces only the road texture, and only when
         // stronger, so smooth roads' light floor doesn't silence it; any other cue wins.
@@ -900,76 +1288,44 @@ impl Ffb {
         let road_out = road * level(Category::Road);
         let surface_out = surface * level(Category::Road);
 
-        let gate = self.gate(c, now);
-        if gate != Gate::Open {
-            // Closed: zero at once (no slew down), and restart the fade-in.
-            self.opened_at = None;
-            self.shaped = 0.0;
-            return Output {
-                requested,
-                slip_angle,
-                aligning,
-                grip_use,
-                grip_limit,
-                rear_slip,
-                oversteer: oversteer_out,
-                vibration: 0.0,
-                vibration_hz,
-                cue: Cue::None,
-                road: road_out,
-                surface: surface_out,
-                impact: 0.0,
-                thump: thump_out,
-                in_air,
-                // Not playing while closed (the CSV reads 0, like `vibration`).
-                engine: 0.0,
-                shift: 0.0,
-                limiter: 0.0,
-                wheel_slip,
-                wheelspin: wheelspin_out,
-                yaw_rate,
-                force: 0.0,
-                gate,
-                fade: 0.0,
-                clipped: false,
-                soft_lock: 0.0,
-                spring: 0.0,
-                damper: 0.0,
-                friction: 0.0,
-            };
-        }
-        let opened = *self.opened_at.get_or_insert(now);
-        let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
-
-        let clipped = requested.abs() > 1.0;
-        if clipped {
-            self.clipped_ticks += 1;
-        }
-        let t = if requested.is_finite() {
-            requested.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        let target = shape(t, c.min_force);
-        let step = SLEW_PER_SECOND * dt.max(0.001);
-        self.shaped += (target - self.shaped).clamp(-step, step);
-
-        let lock = match (c.position, c.lock) {
-            (Some(position), Some(lock)) if on(Category::SoftLock) => {
-                soft_lock(position, lock, c.rotation_deg) * fade
-            }
-            _ => 0.0,
-        };
-        // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
-        let impact = if on(Category::Impact) {
-            self.jolt * fade
-        } else {
-            0.0
-        };
-        let force = (self.shaped * c.gain * fade + lock + impact).clamp(-1.0, 1.0);
         let spring = by_speed(c.speed, SPRING, SPRING_SPEEDS)
             - by_speed(c.speed, SPRING_HANDOVER, SPRING_HANDOVER_SPEEDS);
-        Output {
+        let target = Target {
+            requested,
+            gain: c.gain,
+            min_force: c.min_force,
+            rotation_deg: c.rotation_deg,
+            lock: c.lock.filter(|_| on(Category::SoftLock)),
+            impact: self.jolt * level(Category::Impact),
+            // Forward only.
+            center: CENTER_FORCE
+                * by_speed(c.speed.max(0.0), (0.0, 1.0), CENTER_SPEEDS)
+                * c.mass_weight
+                * c.centering
+                * level(Category::Centering),
+            damping: SPEED_DAMPER
+                * by_speed(c.speed.max(0.0), (0.0, 1.0), CENTER_SPEEDS)
+                * c.mass_weight
+                * c.centering_damper
+                * level(Category::Centering),
+            vibration,
+            vibration_hz,
+            cue,
+            spring: spring
+                * if in_air { AIR_SPRING } else { 1.0 }
+                * c.mass_weight
+                * level(Category::Spring),
+            damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS)
+                + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS))
+                * c.mass_weight
+                * level(Category::Damper),
+            friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS)
+                * c.mass_weight
+                * level(Category::Friction),
+            gate: c.gate_inputs(),
+            at: now,
+        };
+        let out = Output {
             requested,
             slip_angle,
             aligning,
@@ -977,16 +1333,8 @@ impl Ffb {
             grip_limit,
             rear_slip,
             oversteer: oversteer_out,
-            vibration: vibration * fade,
-            vibration_hz,
-            cue: if vibration * fade > 0.0 {
-                cue
-            } else {
-                Cue::None
-            },
             road: road_out,
             surface: surface_out,
-            impact,
             thump: thump_out,
             in_air,
             engine,
@@ -995,20 +1343,10 @@ impl Ffb {
             wheel_slip,
             wheelspin: wheelspin_out,
             yaw_rate,
-            force,
-            gate,
-            fade,
-            clipped,
-            soft_lock: lock,
-            spring: spring * if in_air { AIR_SPRING } else { 1.0 } * fade * level(Category::Spring),
-            damper: (by_speed(c.speed, DAMPER, DAMPER_SPEEDS)
-                + by_speed(c.speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS))
-                * fade
-                * level(Category::Damper),
-            friction: by_speed(c.speed, FRICTION, FRICTION_SPEEDS)
-                * fade
-                * level(Category::Friction),
-        }
+            // The device stage's values, until [`Output::apply`].
+            ..Output::from(Shaped::closed(Gate::Watchdog))
+        };
+        (out, target)
     }
 }
 
@@ -1025,6 +1363,7 @@ mod tests {
             damper_force: [front[0], front[1], 0.0, 0.0],
             axles: None,
             two_wheels: false,
+            mass: 1500.0,
         }
     }
 
@@ -1102,7 +1441,50 @@ mod tests {
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,
             shift_kick: 1.0,
+            centering: 1.0,
+            centering_damper: 1.0,
+            mass_weight: 1.0,
         }
+    }
+
+    #[test]
+    fn mass_weight_scales_and_clamps() {
+        assert_eq!(mass_weight(1500.0, 0.5), 1.0);
+        assert!((mass_weight(1930.0, 0.5) - 1.134).abs() < 0.001);
+        assert!((mass_weight(960.0, 0.5) - 0.8).abs() < 0.001);
+        // Clamped at both ends.
+        assert_eq!(mass_weight(200.0, 1.0), MASS_WEIGHT_LIMITS.0);
+        assert_eq!(mass_weight(9000.0, 1.0), MASS_WEIGHT_LIMITS.1);
+        // Off, or unknown mass: unchanged.
+        assert_eq!(mass_weight(1930.0, 0.0), 1.0);
+        assert_eq!(mass_weight(f32::NAN, 0.5), 1.0);
+        assert_eq!(mass_weight(0.0, 0.5), 1.0);
+    }
+
+    #[test]
+    fn mass_weight_scales_the_steering_conditions() {
+        let base = Conditions {
+            speed: 3.0,
+            ..engine_conditions(2)
+        };
+        // Gate opened long ago, so the fade-in is over.
+        let faded_in = || {
+            let mut ffb = Ffb::new();
+            ffb.shaper.opened_at = Some(Instant::now() - FADE_IN);
+            ffb
+        };
+        let light = faded_in().update(0.0, &base);
+        let heavy = faded_in().update(
+            0.0,
+            &Conditions {
+                mass_weight: 1.2,
+                ..base
+            },
+        );
+        assert!(light.spring > 0.0 && light.damper > 0.0 && light.friction > 0.0);
+        assert!((heavy.spring - light.spring * 1.2).abs() < 1e-6);
+        assert!((heavy.damper - light.damper * 1.2).abs() < 1e-6);
+        assert!((heavy.friction - light.friction * 1.2).abs() < 1e-6);
     }
 
     #[test]
@@ -1157,13 +1539,13 @@ mod tests {
         // Smooth asphalt's floor (0.08 of the road cue) is under the buzz: the buzz plays.
         // Gate opened long ago, so the fade-in is over.
         let mut ffb = Ffb::new();
-        ffb.opened_at = Some(Instant::now() - FADE_IN);
+        ffb.shaper.opened_at = Some(Instant::now() - FADE_IN);
         ffb.surface_level = 0.08;
         let out = ffb.update(0.0, &on_road("asphalt"));
         assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
         // Sand's texture is stronger than the buzz: the road plays.
         let mut ffb = Ffb::new();
-        ffb.opened_at = Some(Instant::now() - FADE_IN);
+        ffb.shaper.opened_at = Some(Instant::now() - FADE_IN);
         ffb.surface_level = 0.55;
         let out = ffb.update(0.0, &on_road("sand"));
         assert!(out.cue == Cue::Road && out.engine == 0.0, "{out:?}");
@@ -1403,6 +1785,143 @@ mod tests {
             ..c
         };
         assert_eq!(ffb.gate(&resumed, late), Gate::Open);
+    }
+
+    #[test]
+    fn centering_pulls_back_at_speed_from_the_device_position() {
+        let at = |speed: f32| Conditions {
+            speed,
+            motion: None,
+            ..engine_conditions(2)
+        };
+        let (_, slow) = Ffb::new().effects(0.0, &at(5.0));
+        let (_, fast) = Ffb::new().effects(0.0, &at(30.0));
+        assert_eq!(slow.center, 0.0);
+        assert!((fast.center - CENTER_FORCE).abs() < 1e-6);
+        let mut shaper = Shaper::new();
+        shaper.opened_at = Some(fast.at - FADE_IN);
+        // 10 degrees right on a 900-degree wheel: pulled left, and harder further out.
+        let ten = 10.0 / 450.0;
+        let near = shaper.shape(&fast, Some(ten), true, true, fast.at);
+        let far = shaper.shape(&fast, Some(4.0 * ten), true, true, fast.at);
+        assert!(near.force < 0.0 && near.centering < 0.0);
+        assert!(far.force < near.force);
+        // Inside the wheel's weak zone the minimum-force lift still gives a pull.
+        let tiny = shaper.shape(&fast, Some(1.0 / 450.0), true, true, fast.at);
+        assert!(tiny.force < 0.0);
+        let switched_off = Conditions {
+            enabled: Category::ALL_ON & !(1 << Category::Centering as u32),
+            ..at(30.0)
+        };
+        assert_eq!(Ffb::new().effects(0.0, &switched_off).1.center, 0.0);
+    }
+
+    #[test]
+    fn speed_damper_drags_against_the_rim() {
+        let at = |speed: f32| {
+            Ffb::new()
+                .effects(
+                    0.0,
+                    &Conditions {
+                        speed,
+                        ..engine_conditions(2)
+                    },
+                )
+                .1
+        };
+        assert_eq!(at(5.0).damping, 0.0);
+        // The centering off, to see the drag alone.
+        let t = Target {
+            center: 0.0,
+            ..at(30.0)
+        };
+        let mut shaper = Shaper::new();
+        shaper.opened_at = Some(t.at - FADE_IN);
+        // The rim turning right at 300 deg/s (2 ms ticks on a 900-degree wheel).
+        let step = 300.0 * 0.002 / 450.0;
+        let mut now = t.at;
+        let mut out = shaper.shape(&t, Some(0.0), true, true, now);
+        for i in 1..50 {
+            now += Duration::from_millis(2);
+            out = shaper.shape(&t, Some(step * i as f32), true, true, now);
+        }
+        assert!((out.rim_speed - 300.0).abs() < 5.0, "{}", out.rim_speed);
+        assert!(out.speed_damper < 0.0 && out.force < 0.0);
+        // Held still: the drag goes away.
+        for _ in 0..50 {
+            now += Duration::from_millis(2);
+            out = shaper.shape(&t, Some(step * 49.0), true, true, now);
+        }
+        assert!(out.speed_damper.abs() < 0.01);
+    }
+
+    #[test]
+    fn fast_rim_fades_the_frame_request() {
+        let (_, t) = Ffb::new().effects(
+            0.5,
+            &Conditions {
+                speed: 30.0,
+                ..engine_conditions(2)
+            },
+        );
+        let t = Target {
+            center: 0.0,
+            damping: 0.0,
+            ..t
+        };
+        let run = |deg_per_s: f32| {
+            let mut shaper = Shaper::new();
+            shaper.opened_at = Some(t.at - FADE_IN);
+            let step = deg_per_s * 0.002 / 450.0;
+            let mut now = t.at;
+            let mut out = shaper.shape(&t, Some(0.0), true, true, now);
+            for i in 1..200 {
+                now += Duration::from_millis(2);
+                // A fresh frame and car update each tick, so the watchdog stays open.
+                let t = Target {
+                    at: now,
+                    gate: GateInputs {
+                        player_updates: i,
+                        ..t.gate
+                    },
+                    ..t
+                };
+                out = shaper.shape(&t, Some(step * i as f32), true, true, now);
+            }
+            out
+        };
+        let still = run(0.0);
+        let fast = run(400.0);
+        assert!((still.align_fade - 1.0).abs() < 1e-3);
+        assert!((fast.align_fade - 0.2).abs() < 0.02, "{:?}", fast);
+        assert!(fast.force < still.force * 0.5);
+    }
+
+    #[test]
+    fn centering_pulls_toward_center_and_is_capped() {
+        assert_eq!(centering(0.0, 0.3, 900.0), 0.0);
+        assert!(centering(0.1, 0.3, 900.0) < 0.0 && centering(-0.1, 0.3, 900.0) > 0.0);
+        assert!(centering(1.0, 0.3, 900.0).abs() <= 0.3);
+    }
+
+    #[test]
+    fn stale_target_closes_the_gate() {
+        let (_, target) = Ffb::new().effects(0.5, &engine_conditions(2));
+        let mut shaper = Shaper::new();
+        let open = shaper.shape(&target, None, true, true, target.at);
+        assert_eq!(open.gate, Gate::Open);
+        // The car's inputs keep updating, but the game frame that made the target is old:
+        // the game loop stopped, so the device thread must not keep the force on.
+        let late = target.at + WATCHDOG + Duration::from_millis(1);
+        let still_updating = Target {
+            gate: GateInputs {
+                player_updates: 2,
+                ..target.gate
+            },
+            ..target
+        };
+        let stale = shaper.shape(&still_updating, None, true, true, late);
+        assert_eq!((stale.gate, stale.force), (Gate::Watchdog, 0.0));
     }
 
     #[test]

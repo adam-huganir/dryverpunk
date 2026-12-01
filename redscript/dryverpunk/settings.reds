@@ -11,6 +11,12 @@ enum DryverpunkInputMode {
   direct = 2,
 }
 
+enum DryverpunkFfbDeviceRate {
+  low_250 = 0,
+  normal_500 = 1,
+  high_1000 = 2,
+}
+
 enum DryverpunkShiftMode {
   shifter = 0,
   paddles = 1,
@@ -159,9 +165,9 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "Wheel")
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "13")
-  @runtimeProperty("ModSettings.displayName", "Rev lights")
-  @runtimeProperty("ModSettings.description", "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.")
-  public let rev_lights: Bool = true;
+  @runtimeProperty("ModSettings.displayName", "Rev lights (breaks force feedback)")
+  @runtimeProperty("ModSettings.description", "The G923 (Xbox) rev LEDs follow the RPM. Experimental: while the plugin writes them, the G923's force feedback stops following the plugin (the rim drifts, sticks off center or runs into its stop by itself; bench test 2026-11-30). Leave off while driving with force feedback.")
+  public let rev_lights_experimental: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Input")
@@ -175,6 +181,14 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "Input")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Pass the game's controller rumble")
+  @runtimeProperty("ModSettings.description", "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.")
+  public let game_rumble: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Input")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Wheel buttons as pad buttons")
   @runtimeProperty("ModSettings.description", "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.")
   public let pad_buttons: Bool = true;
@@ -195,11 +209,11 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Steering curve (1 = linear)")
-  @runtimeProperty("ModSettings.description", "Direct mode sends wheel^(1/curve): above 1 turns more near center.")
+  @runtimeProperty("ModSettings.description", "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "3")
   @runtimeProperty("ModSettings.step", "0.01")
-  public let steer_curve: Float = 1.4;
+  public let steer_curve: Float = 1.9;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Steering")
@@ -255,6 +269,47 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.max", "2")
   @runtimeProperty("ModSettings.step", "0.01")
   public let ffb_shift_kick: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "High-speed centering (0 = off)")
+  @runtimeProperty("ModSettings.description", "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "2")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_centering: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "5")
+  @runtimeProperty("ModSettings.displayName", "High-speed damper (0 = off)")
+  @runtimeProperty("ModSettings.description", "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "3")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_centering_damper: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Wheel update rate")
+  @runtimeProperty("ModSettings.description", "Updates per second: how often the plugin reads the wheel and sends it the force, apart from the game's frame rate. 500 is the default; 250 for slower machines (still several times the frame rate). The plugin log shows how busy the wheel thread is.")
+  public let ffb_device_rate: DryverpunkFfbDeviceRate = DryverpunkFfbDeviceRate.normal_500;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Steering weight by car mass (0 = off)")
+  @runtimeProperty("ModSettings.description", "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "1")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_mass_weight: Float = 0.5;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Force feedback effects")
@@ -375,6 +430,14 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.displayName", "Rev limiter shudder")
   @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
   public let fx_limiter: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "15")
+  @runtimeProperty("ModSettings.displayName", "High-speed centering")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_centering: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
@@ -499,7 +562,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "FFB meter")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.")
-  public let hud_ffb: Bool = true;
+  public let hud_ffb: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
@@ -507,7 +570,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Drivetrain")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: gear, RPM, stall and the pedals.")
-  public let hud_drivetrain: Bool = true;
+  public let hud_drivetrain: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
@@ -515,7 +578,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Steering wheel")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.")
-  public let hud_wheel: Bool = true;
+  public let hud_wheel: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
@@ -574,8 +637,9 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
     text = text + "wheel.ffb_toggle_button=" + ToString(this.ffb_toggle_button - 1) + "\n";
     text = text + "wheel.gearbox_toggle_button=" + ToString(this.gearbox_toggle_button - 1) + "\n";
-    text = text + "wheel.rev_lights=" + ToString(this.rev_lights) + "\n";
+    text = text + "wheel.rev_lights_experimental=" + ToString(this.rev_lights_experimental) + "\n";
     text = text + "input.mode=" + ToString(EnumInt(this.input_mode)) + "\n";
+    text = text + "input.game_rumble=" + ToString(this.game_rumble) + "\n";
     text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
     text = text + "steer.range_deg=" + ToString(this.steer_range_deg) + "\n";
     text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
@@ -584,6 +648,10 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "ffb.min_force=" + ToString(this.ffb_min_force) + "\n";
     text = text + "ffb.engine_buzz=" + ToString(this.ffb_engine_buzz) + "\n";
     text = text + "ffb.shift_kick=" + ToString(this.ffb_shift_kick) + "\n";
+    text = text + "ffb.centering=" + ToString(this.ffb_centering) + "\n";
+    text = text + "ffb.centering_damper=" + ToString(this.ffb_centering_damper) + "\n";
+    text = text + "ffb.device_rate=" + ToString(EnumInt(this.ffb_device_rate)) + "\n";
+    text = text + "ffb.mass_weight=" + ToString(this.ffb_mass_weight) + "\n";
     text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
     text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
     text = text + "ffb.fx.impact=" + ToString(this.fx_impact) + "\n";
@@ -599,6 +667,7 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "ffb.fx.engine=" + ToString(this.fx_engine) + "\n";
     text = text + "ffb.fx.shift=" + ToString(this.fx_shift) + "\n";
     text = text + "ffb.fx.limiter=" + ToString(this.fx_limiter) + "\n";
+    text = text + "ffb.fx.centering=" + ToString(this.fx_centering) + "\n";
     text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
     text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
     text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";

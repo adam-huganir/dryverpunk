@@ -29,3 +29,4 @@ Pending.
 # Findings
 
 - Event names or call sites that produce rumble:
+- 2026-11-30: the plugin detours `XInputSetState` for controller 0 (`plugin/src/xinput.rs`). The game's two motor levels are in the telemetry CSV (`game rumble left`, `game rumble right`) and the plugin log's tick line, and they're dropped by default (`input.game_rumble` off), because the G923 Xbox edition may turn them into rim torque ([08.2](08-ffb/08.2-centering.md#high-speed-centering)). The recorded levels are a start for tying rumble to events.

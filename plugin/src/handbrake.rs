@@ -9,9 +9,9 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::profile::AXIS_NAMES;
-use dryverpunk_core::wheel::{list_devices, DeviceInfo, InputDevice, AXIS_MAX, AXIS_MIN};
-use red4ext_rs::log::{info, warn};
+use dryverpunk_core::wheel::{AXIS_MAX, AXIS_MIN, DeviceInfo, InputDevice, list_devices};
 use red4ext_rs::SdkEnv;
+use red4ext_rs::log::{info, warn};
 use windows::Win32::Foundation::HWND;
 
 use crate::settings::Settings;
@@ -45,11 +45,7 @@ fn picks(d: &DeviceInfo, s: &Settings) -> bool {
 /// An axis as 0..1 over its range, flipped if `invert`.
 fn lever_value(raw: i32, invert: bool) -> f32 {
     let v = ((raw - AXIS_MIN) as f32 / (AXIS_MAX - AXIS_MIN) as f32).clamp(0.0, 1.0);
-    if invert {
-        1.0 - v
-    } else {
-        v
-    }
+    if invert { 1.0 - v } else { v }
 }
 
 /// On past `on_at`; once on, off only below `on_at - HYSTERESIS`.

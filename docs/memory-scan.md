@@ -21,7 +21,7 @@ Some game state isn't reachable from scripts. The transmission's live gear is th
 
 ## Recorder
 
-- **Regions:** at the start of a recording, the vehicle object (`0x1000` bytes) is scanned for pointers; each pointer's target (`0x400` bytes) becomes a region, and so on down 2 levels, up to 400 regions. Each region is named by its path, for example `vehicle -> +0x2a0 -> +0x58`. The addresses found at the start are re-read every frame.
+- **Regions:** at the start of a recording, the vehicle object (`0x1000` bytes) is scanned for pointers; each pointer's target (`0x400` bytes; `0x1000` for the wheeled physics at `[vehicle+0x2D0]`, `LARGE_CHILDREN` in `memscan.rs`) becomes a region, and so on down 2 levels, up to 400 regions. Each region is named by its path, for example `vehicle -> +0x2a0 -> +0x58`. The addresses found at the start are re-read every frame.
 - **Safe reads:** `ReadProcessMemory` on the game's own process, so a stale pointer fails the read (stored as zeros, valid byte 0) instead of crashing.
 - **Reference values per frame:** `gear` and `rpm` (vehicle blackboard, pushed by CET with `Dryverpunk_SetRefs`), `speed`, `throttle`, `brake` (pedals), `steer` (wheel), `handbrake` (button held), `shifter` (H-shifter position in the game's numbering: 0 reverse, −1 neutral, 1–6).
 - **Frame layout** (in the JSON header): f64 seconds, the reference values as f32, then per region a valid byte and its bytes.

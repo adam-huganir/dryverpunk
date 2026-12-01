@@ -21,7 +21,7 @@ Decided 2026-11-30. A wheel button can reach the game in three ways:
 
 **B is the main path**, in every input mode (the buttons are separate from the injected axes). **C** only where B can't: the gears (the H-shifter and the paddles, [task 9](tasks/09-manual-gearbox.md)), and later the mod's own controls. **A** only as a fallback for keyboard-only actions, if any are added.
 
-How it works (`plugin/src/pad_buttons.rs`): each tick, while the game is focused, the held wheel buttons become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Setting `input.pad_buttons` (on) turns the pass-through off; the handbrake still goes through then.
+How it works (`plugin/src/pad_buttons.rs`): each tick, while the game is focused, the held wheel buttons become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
 
 # G923 buttons
 

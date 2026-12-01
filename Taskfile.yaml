@@ -18,10 +18,25 @@ tasks:
     cmds:
       - uv run scripts/okf_site.py {{.CLI_ARGS}}
 
+  nativedb:
+    desc: Regenerate the vehicle API pages (docs/references/vehicle-api.md, vehicle-tweakdb.md) from NativeDB's RTTI dump
+    cmds:
+      - uv run --quiet scripts/nativedb_ref.py {{.CLI_ARGS}}
+
   memscan:
     desc: "Rank memory scan offsets against a reference value (pass -- --ref gear; see docs/memory-scan.md)"
     cmds:
       - uv run --quiet scripts/memscan.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
+
+  probe:release:
+    desc: "Release probe: the plugin's high-speed effects on the bench, released from +-60 degrees, parts switched off case by case (game closed, hands off the wheel)"
+    cmds:
+      - cargo run --release --example ffb_release
+
+  probe:latency:
+    desc: "FFB latency probe: times the wheel's response to force steps at 60-1000 writes/s (game closed, hands off the wheel)"
+    cmds:
+      - cargo run --release --example ffb_latency
 
   probe:
     desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
@@ -92,6 +107,12 @@ tasks:
       - pwsh -NoProfile -File scripts/stamp_cet_version.ps1 -Dll target/release/dryverpunk_plugin.dll -CetDir '{{.CET_MOD_DIR}}'
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.REDS_DIR}}' | Out-Null; Copy-Item -Force 'redscript/dryverpunk/*.reds' '{{.REDS_DIR}}/'"
       - echo "deployed to {{.PLUGIN_DIR}}, {{.CET_MOD_DIR}} and {{.REDS_DIR}}"
+
+  undeploy:
+    desc: "Remove what deploy put in the game (game closed); keeps the CET mod's recordings and presets unless ALL=true"
+    preconditions: *game_dir
+    cmds:
+      - pwsh -NoProfile -File scripts/undeploy.ps1 -GameDir '{{.GAME_DIR}}' {{if eq .ALL "true"}}-All{{end}}
 
   start:
     desc: Start Cyberpunk 2077 (extra game arguments after --)

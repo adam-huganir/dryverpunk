@@ -1,0 +1,97 @@
+# Nexus Mods page metadata for Dryverpunk.
+# Stubbed IDs ("000000") must be filled in after creating the mod page and uploading the first file.
+
+nexus:
+  game: cyberpunk2077
+  mod_id: "000000"  # TODO: number from https://www.nexusmods.com/cyberpunk2077/mods/<mod_id>
+  file_id: "000000" # TODO: Manage Files -> Advanced on the main file
+  url: "https://www.nexusmods.com/cyberpunk2077/mods/000000"
+
+mod:
+  name: Dryverpunk
+  # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
+  version: "0.1.0-alpha.3"
+  language: English
+  # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
+  category: Gameplay
+  # Max 250 characters on Nexus Mods.
+  summary: >-
+    [EARLY ALPHA] Drive Cyberpunk 2077 (2.5) with a steering wheel: real steering angle,
+    analog pedals, H-shifter/paddles, and physics-based FFB. Released for bug reports and
+    feature/wheel compatibility requests.
+  author: adam-huganir
+  source_url: https://github.com/adam-huganir/dryverpunk
+  docs_url: https://adam-huganir.github.io/dryverpunk/
+  issues_url: https://github.com/adam-huganir/dryverpunk/issues
+
+tags:
+  - Cyberpunk 2077 2.5
+  - Steering Wheel
+  - Force Feedback
+  - Manual Transmission
+  - Gameplay
+  - Immersion
+  - RED4ext
+  - Cyber Engine Tweaks
+  - redscript
+  - Mod Settings
+
+content_flags:
+  adult_content: false
+  nudity: false
+  sexualised_content: false
+  extreme_violence: false
+  profanity: false
+  # Disclose AI-assisted development in the Nexus Mods UI if prompted.
+  ai_assisted_development: true
+
+requirements:
+  nexus_mods:
+    - name: RED4ext
+      required: true
+      notes: Version for Cyberpunk 2077 2.5. Loads the native Rust plugin.
+      github_url: https://github.com/WopsS/RED4ext
+      nexus_mod_id: null # TODO: link in Nexus UI
+    - name: Cyber Engine Tweaks
+      required: true
+      notes: Runs the game-side Lua scripts (gearbox block, telemetry, Dryverpunk status window).
+      github_url: https://github.com/maximegmd/CyberEngineTweaks
+      nexus_mod_id: null # TODO: link in Nexus UI
+    - name: redscript
+      required: true
+      notes: Compiles the Mod Settings page and optional HUD widgets.
+      github_url: https://github.com/jac3km4/redscript
+      nexus_mod_id: null # TODO: link in Nexus UI
+    - name: Codeware
+      required: true
+      notes: Required for the Mod Settings service and HUD widgets.
+      github_url: https://github.com/psiberx/cp2077-codeware
+      nexus_mod_id: null # TODO: link in Nexus UI
+    - name: Mod Settings
+      required: false
+      notes: Strongly recommended. Provides the in-game Dryverpunk settings page; without it, the plugin runs on defaults.
+      github_url: https://github.com/jackhumbert/mod_settings
+      nexus_mod_id: null # TODO: link in Nexus UI
+  off_site:
+    - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
+      notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
+    - name: DirectInput Force-Feedback Steering Wheel
+      notes: Tested with Logitech G923 Xbox/PC (046D:C26E); vendor-wide Logitech and generic FFB wheel profiles included.
+
+# Mirrors the Nexus Mods "Permissions and credits" checkboxes (MIT license).
+permissions:
+  license: MIT
+  upload_to_other_sites: true
+  convert_or_modify: true
+  use_assets_in_other_mods: true
+  use_assets_with_credit: true
+  allow_monetisation: false
+
+# Defaults used by Nexus-Mods/upload-action in .github/workflows/release.yaml.
+file_defaults:
+  display_name: Dryverpunk
+  category: main
+  archive_existing_version: true
+  update_mod_version: true
+  allow_mod_manager_download: true
+  primary_mod_manager_download: true

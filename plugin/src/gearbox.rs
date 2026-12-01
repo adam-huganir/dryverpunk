@@ -182,6 +182,75 @@ impl Sequential {
     }
 }
 
+/// H-shifter positions on a car with more than six forward gears
+/// (docs/tasks/09-manual-gearbox.md#more-than-six-gears). The shifter only has 1–6, so when the
+/// lever moves into position `p` it selects gear `p + 6` instead if the car has that gear, the
+/// last gear was next to it (one below or one above: 6 → 7 → 8, never 5 → 7), it fits the
+/// speed and gear `p` doesn't: 6 → "1" at motorway speed is 7th. Decided once per move, so
+/// the gear holds while the lever stays, whatever the speed does.
+#[derive(Default)]
+pub struct HighGears {
+    last_h: Option<Gear>,
+    gear: Option<Gear>,
+}
+
+/// The speed band a gear fits, per forward gear, 1st first (TweakDB `minSpeed` and
+/// `maxSpeed`, m/s; NaN or missing is no limit). A gear fits from the speed it stalls under
+/// (`stall_share` of its minimum, as [`Inputs::stall_share`]) up to its maximum.
+pub struct GearSpeeds<'a> {
+    pub min: &'a [f32],
+    pub max: &'a [f32],
+    pub stall_share: f32,
+}
+
+impl GearSpeeds<'_> {
+    fn fits(&self, gear: i32, speed: f32) -> bool {
+        let at = |v: &[f32]| {
+            usize::try_from(gear - 1)
+                .ok()
+                .and_then(|i| v.get(i).copied())
+                .filter(|x| x.is_finite())
+        };
+        let v = speed.abs();
+        at(self.min).is_none_or(|m| v >= m * self.stall_share)
+            && at(self.max).is_none_or(|m| v <= m)
+    }
+}
+
+impl HighGears {
+    /// The gear for H-shifter position `h` this tick; `forward`: the car's forward gears;
+    /// `last`: the gearbox's last real gear ([`Gearbox::last_gear`], kept through neutral and
+    /// set by the paddles too).
+    pub fn update(
+        &mut self,
+        h: Gear,
+        forward: i32,
+        last: i32,
+        speed: f32,
+        speeds: &GearSpeeds,
+    ) -> Gear {
+        if self.last_h != Some(h) || self.gear.is_none() {
+            self.last_h = Some(h);
+            self.gear = Some(match h {
+                Gear::Forward(p) => {
+                    let high = i32::from(p) + 6;
+                    if high <= forward
+                        && (last - high).abs() == 1
+                        && speeds.fits(high, speed)
+                        && !speeds.fits(i32::from(p), speed)
+                    {
+                        Gear::Forward(p + 6)
+                    } else {
+                        h
+                    }
+                }
+                other => other,
+            });
+        }
+        self.gear.unwrap_or(h)
+    }
+}
+
 fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
     match gear {
         Gear::Reverse if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Neutral,
@@ -344,6 +413,11 @@ fn read_i32(addr: usize) -> Option<i32> {
 }
 
 impl Gearbox {
+    /// The last real gear selected (0 reverse, 1..), kept through neutral.
+    pub fn last_gear(&self) -> i32 {
+        self.last_gear
+    }
+
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
     ///
@@ -536,7 +610,7 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{Sequential, SHIFT_DIP};
+    use super::{SHIFT_DIP, Sequential};
     use dryverpunk_core::wheel::Gear;
     use std::time::{Duration, Instant};
 
@@ -677,5 +751,103 @@ mod pedal_tests {
         // Still rolling: the brake keeps braking, also during a hold (else it rolled away).
         assert_eq!(route_pedals(0.0, 0.9, false, 0.5), (0.0, 0.9));
         assert_eq!(route_pedals(0.0, 0.9, false, -0.5), (0.9, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod high_gear_tests {
+    use super::{GearSpeeds, HighGears};
+    use dryverpunk_core::wheel::Gear;
+
+    // An 8-speed car: 1st up to 15 m/s, 7th from 30 (stalls under 15 at half), 8th from 35.
+    const MIN: [f32; 8] = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0];
+    const MAX: [f32; 8] = [15.0, 22.0, 30.0, 38.0, 46.0, 55.0, 65.0, 80.0];
+
+    fn speeds() -> GearSpeeds<'static> {
+        GearSpeeds {
+            min: &MIN,
+            max: &MAX,
+            stall_share: 0.5,
+        }
+    }
+
+    /// Position `p` at `speed`, coming from gear `last`, on the 8-speed.
+    fn shift(h: &mut HighGears, p: Gear, last: i32, speed: f32) -> Gear {
+        h.update(p, 8, last, speed, &speeds())
+    }
+
+    #[test]
+    fn six_seven_eight_in_order() {
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(1), 6, 40.0), Gear::Forward(7));
+        // Held while the lever stays, even as the car slows into 1st's band.
+        assert_eq!(shift(&mut h, Gear::Forward(1), 7, 10.0), Gear::Forward(7));
+        // Through neutral (the last gear stays 7th) into "2": 8th.
+        assert_eq!(shift(&mut h, Gear::Neutral, 7, 40.0), Gear::Neutral);
+        assert_eq!(shift(&mut h, Gear::Forward(2), 7, 40.0), Gear::Forward(8));
+        // Down from 8th: "1" is 7th again.
+        assert_eq!(shift(&mut h, Gear::Forward(1), 8, 40.0), Gear::Forward(7));
+    }
+
+    #[test]
+    fn no_skipping_into_the_high_gears() {
+        // 5th to "1" is 1st, not 7th; 6th to "2" is 2nd, not 8th.
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(1), 5, 40.0), Gear::Forward(1));
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(2), 6, 40.0), Gear::Forward(2));
+    }
+
+    #[test]
+    fn literal_gear_when_it_fits_or_no_high_gear() {
+        // 1st fits a crawl.
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(1), 6, 3.0), Gear::Forward(1));
+        // A six-speed car never maps.
+        let mut h = HighGears::default();
+        assert_eq!(
+            h.update(Gear::Forward(1), 6, 6, 40.0, &speeds()),
+            Gear::Forward(1)
+        );
+        // 3rd's high gear (9th) doesn't exist on an 8-speed.
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(3), 8, 50.0), Gear::Forward(3));
+    }
+
+    #[test]
+    fn literal_gear_when_neither_fits_or_speeds_unknown() {
+        // At 20 m/s 1st is over its 15 m/s top. 7th fits from half its 30 m/s minimum
+        // (the default stall share), but with strict clutch it needs all 30: neither fits.
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(1), 6, 20.0), Gear::Forward(7));
+        let strict = GearSpeeds {
+            stall_share: 1.0,
+            ..speeds()
+        };
+        let mut h = HighGears::default();
+        assert_eq!(
+            h.update(Gear::Forward(1), 8, 6, 20.0, &strict),
+            Gear::Forward(1)
+        );
+        let unknown = GearSpeeds {
+            min: &[],
+            max: &[],
+            stall_share: 0.5,
+        };
+        let mut h = HighGears::default();
+        assert_eq!(
+            h.update(Gear::Forward(1), 8, 6, 40.0, &unknown),
+            Gear::Forward(1)
+        );
+    }
+
+    #[test]
+    fn slow_first_after_neutral_and_reverse() {
+        let mut h = HighGears::default();
+        assert_eq!(shift(&mut h, Gear::Forward(1), 6, 40.0), Gear::Forward(7));
+        assert_eq!(shift(&mut h, Gear::Neutral, 7, 5.0), Gear::Neutral);
+        // From 7th but slow: 1st fits, so 1st.
+        assert_eq!(shift(&mut h, Gear::Forward(1), 7, 5.0), Gear::Forward(1));
+        assert_eq!(shift(&mut h, Gear::Reverse, 1, 0.0), Gear::Reverse);
     }
 }

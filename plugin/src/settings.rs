@@ -155,21 +155,24 @@ settings! {
     gearbox_toggle_button: Int { -1, 127 } = -1,
         "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
-    rev_lights: Bool = true,
-        "wheel.rev_lights", "Wheel", "Rev lights",
-        "Light the G923 (Xbox edition) rev LEDs from the engine RPM, over HID++. Turn off if G HUB fights it.";
+    rev_lights_experimental: Bool = false,
+        "wheel.rev_lights_experimental", "Wheel", "Rev lights (breaks force feedback)",
+        "The G923 (Xbox) rev LEDs follow the RPM. Experimental: while the plugin writes them, the G923's force feedback stops following the plugin (the rim drifts, sticks off center or runs into its stop by itself; bench test 2026-11-30). Leave off while driving with force feedback.";
     input_mode: Choice { "off", "xinput", "direct" } = 2,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
+    game_rumble: Bool = false,
+        "input.game_rumble", "Input", "Pass the game's controller rumble",
+        "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
     pad_buttons: Bool = true,
         "input.pad_buttons", "Input", "Wheel buttons as pad buttons",
         "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
     steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
-    steer_curve: Float { 1.0, 3.0 } = 1.4,
+    steer_curve: Float { 1.0, 3.0 } = 1.9,
         "steer.curve", "Steering", "Steering curve (1 = linear)",
-        "Direct mode sends wheel^(1/curve): above 1 turns more near center.";
+        "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.";
     xinput_deadzone: Float { 0.0, 0.5 } = 0.24,
         "steer.xinput_deadzone", "Steering", "XInput stick deadzone compensation",
         "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.";
@@ -185,6 +188,18 @@ settings! {
     ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
         "ffb.shift_kick", "Force feedback", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";
+    ffb_centering: Float { 0.0, 2.0 } = 1.0,
+        "ffb.centering", "Force feedback", "High-speed centering (0 = off)",
+        "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.";
+    ffb_centering_damper: Float { 0.0, 3.0 } = 1.0,
+        "ffb.centering_damper", "Force feedback", "High-speed damper (0 = off)",
+        "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.";
+    ffb_device_rate: Choice { "low_250", "normal_500", "high_1000" } = 1,
+        "ffb.device_rate", "Force feedback", "Wheel update rate",
+        "Updates per second: how often the plugin reads the wheel and sends it the force, apart from the game's frame rate. 500 is the default; 250 for slower machines (still several times the frame rate). The plugin log shows how busy the wheel thread is.";
+    ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
+        "ffb.mass_weight", "Force feedback", "Steering weight by car mass (0 = off)",
+        "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
     fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
         "On/off, for testing effects one at a time.";
@@ -230,6 +245,9 @@ settings! {
     fx_limiter: Bool = true,
         "ffb.fx.limiter", "Force feedback effects", "Rev limiter shudder",
         "On/off, for testing effects one at a time.";
+    fx_centering: Bool = true,
+        "ffb.fx.centering", "Force feedback effects", "High-speed centering",
+        "On/off, for testing effects one at a time.";
     gearbox_manual: Bool = false,
         "gearbox.manual", "Gearbox", "Manual gearbox",
         "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
@@ -266,13 +284,13 @@ settings! {
     lever_invert: Bool = false,
         "handbrake.invert", "External handbrake", "Invert lever",
         "For levers that read high when released.";
-    hud_ffb: Bool = true,
+    hud_ffb: Bool = false,
         "hud.ffb", "HUD", "FFB meter",
         "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";
-    hud_drivetrain: Bool = true,
+    hud_drivetrain: Bool = false,
         "hud.drivetrain", "HUD", "Drivetrain",
         "In-game widget while driving: gear, RPM, stall and the pedals.";
-    hud_wheel: Bool = true,
+    hud_wheel: Bool = false,
         "hud.wheel", "HUD", "Steering wheel",
         "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.";
     hud_scale: Float { 0.5, 2.0 } = 1.0,
@@ -436,6 +454,7 @@ impl Settings {
             self.fx_engine,
             self.fx_shift,
             self.fx_limiter,
+            self.fx_centering,
         ]
         .iter()
         .enumerate()
@@ -738,6 +757,7 @@ mod tests {
             ("ffb.fx.engine", C::Engine),
             ("ffb.fx.shift", C::Shift),
             ("ffb.fx.limiter", C::Limiter),
+            ("ffb.fx.centering", C::Centering),
         ];
         assert_eq!(Settings::default().ffb_enabled(), C::ALL_ON);
         assert_eq!(switches.len() as u32, C::ALL_ON.count_ones());

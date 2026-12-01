@@ -31,6 +31,13 @@ enum DryverpunkHudValue {
     Widgets = 13,
     Scale = 14,
     Bike = 15,
+    // 16 handbrake, 17 lever, 18 and 19 paddles: for the CET telemetry CSV, not the HUD.
+    Handbrake = 16,
+    Lever = 17,
+    UpshiftPaddle = 18,
+    DownshiftPaddle = 19,
+    RumbleLeft = 20,
+    RumbleRight = 21,
 }
 
 // Dryverpunk_Ffb indices (lib.rs `set_ffb_values`).

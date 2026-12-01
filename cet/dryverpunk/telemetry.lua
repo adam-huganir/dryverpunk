@@ -396,6 +396,9 @@ local function readGearTable(recordId, name)
     end
 end
 
+-- The current car's idle and max RPM (nil if unknown).
+function Telemetry.rpmRange() return state.rpmIdle, state.rpmMax end
+
 -- The current car's gear table (nil until read): { record, minSpeed, maxSpeed, ... } per gear,
 -- in TweakDB order (the first is reverse, per the modding wiki).
 function Telemetry.gears() return state.gears end
@@ -411,6 +414,7 @@ local function readDriveModel(vehicle, debug)
     state.driveModelKey = key
     state.driveModel = {}
     state.gears = {}
+    state.rpmMax, state.rpmIdle = nil, nil
     state.wheelPresets, state.wheelFindLines = {}, {}
     if key == nil then
         table.insert(state.driveModel, "vehicle record not found")
@@ -433,6 +437,12 @@ local function readDriveModel(vehicle, debug)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
     readGearTable(recordId, name)
+    -- Engine limits (vehEngineData maxRPM, minRPM; names unconfirmed), for the plugin's engine
+    -- buzz and the CSV.
+    local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
+    local get = function(flat) return engine and try(function() return TweakDB:GetFlat(TweakDBID.new(engine, "." .. flat)) end) end
+    state.rpmMax = type(get("maxRPM")) == "number" and get("maxRPM") or nil
+    state.rpmIdle = type(get("minRPM")) == "number" and get("minRPM") or nil
     if debug then readWheelPresets(recordId, model, name) end
 end
 
@@ -509,6 +519,16 @@ function Telemetry.update(dt, debug)
     put("IsLeaningOnOneWheel", try(function() return vehicle:IsLeaningOnOneWheel() end))
     put("AreFrontWheelsCentered", try(function() return vehicle:AreFrontWheelsCentered() end))
     put("GetTotalMass", try(function() return vehicle:GetTotalMass() end), "kg")
+    -- Damage (task 08.11; NativeDB "Vehicle damage"): the vehicle's Health stat pool as a
+    -- percentage, and VehicleComponent.damageLevel (likely the smoke and fire stage).
+    put("health", try(function()
+        return Game.GetStatPoolsSystem():GetStatPoolValue(vehicle:GetEntityID(), gamedataStatPoolType.Health, true)
+    end), "%")
+    put("damage level", try(function() return vehicle:GetVehicleComponent().damageLevel end))
+    -- Per-car constants: the engine's RPM range and the gear table's length (TweakDB).
+    put("rpm max", state.rpmMax, "rpm")
+    put("rpm idle", state.rpmIdle, "rpm")
+    put("gear count", state.gears and #state.gears or nil)
     -- Script properties of vehicleBaseObject (found in the method dump).
     put("prop acceleration", try(function() return vehicle.acceleration end))
     put("prop deceleration", try(function() return vehicle.deceleration end))
@@ -559,6 +579,28 @@ function Telemetry.update(dt, debug)
 
     -- The physical wheel, from the plugin (normalized -1..1, right positive).
     put("wheel steer", try(function() return Game.Dryverpunk_Steer() end))
+    -- The wheel's own pedals, 0..1 (the game's applied throttle and brake are the props above).
+    local pedal = function(i) return try(function() return Game.Dryverpunk_Pedal(i) end) end
+    put("pedal throttle", pedal(0))
+    put("pedal brake", pedal(1))
+    put("pedal clutch", pedal(2))
+    -- The plugin's view (lib.rs Hud): its gearbox, steering, handbrake and paddles.
+    local hud = function(i) return try(function() return Game.Dryverpunk_Hud(i) end) end
+    put("plugin gear", hud(1)) -- the manual gearbox's gear, else the game's: -1 N, 0 R
+    put("manual gearbox", hud(2))
+    put("stalled", hud(3))
+    put("rim deg", hud(5), "deg")
+    put("wheel rotation deg", hud(6), "deg")
+    put("steer range deg", hud(7), "deg")
+    put("plugin road wheel deg", hud(8), "deg")
+    put("plugin full lock deg", hud(9), "deg")
+    put("bike", hud(15))
+    put("handbrake held", hud(16))
+    put("handbrake lever", hud(17))
+    put("paddle up", hud(18))
+    put("paddle down", hud(19))
+    put("game rumble left", hud(20))
+    put("game rumble right", hud(21))
     -- Force feedback after the safety gate and output shaping (plugin ffb.rs). Gate: 0 open,
     -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 menu / slowed / photo mode.
     local ffb = function(i) return try(function() return Game.Dryverpunk_Ffb(i) end) end
@@ -590,6 +632,12 @@ function Telemetry.update(dt, debug)
     put("ffb engine", ffb(25))
     put("ffb shift", ffb(26))
     put("ffb limiter", ffb(27))
+    -- The vibration cue playing (ffb::Cue): 0 none, 1 front buzz, 2 rear rumble, 3 wheelspin,
+    -- 4 thump, 5 stall, 6 limiter, 7 road, 8 shift, 9 engine.
+    put("ffb cue", ffb(28))
+    put("ffb centering", ffb(29))
+    put("ffb speed damper", ffb(30))
+    put("rim speed", ffb(31))
 
     -- The car's physics read from memory by the plugin (wheel_phys.rs, task 10): the drive
     -- model's maxWheelTurnDeg (should equal "max wheel turn deg" above), the rigid body, and

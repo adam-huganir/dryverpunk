@@ -97,7 +97,7 @@ pub mod pad {
 }
 
 /// The G923's own buttons as the pad buttons they're labeled with (measured with `task probe`,
-/// 2026-11-30; docs/hardware/g923.md). + 18 and − 19 are FFB on/off instead; the dial (20 / 21)
+/// 2026-11-30; docs/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the dial (20 / 21)
 /// is free.
 const G923_PAD: [(usize, u16); 10] = [
     (0, pad::A),

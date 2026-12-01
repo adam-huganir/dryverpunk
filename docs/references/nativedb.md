@@ -35,6 +35,21 @@ Read with `vehicle:GetBlackboard()` and `GetAllBlackboardDefs().Vehicle`, as in 
 
 Measured on a car in game 2.5 ([task 5](../tasks/05-vehicle-telemetry.md), 2026-11-24): `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at 0. `Collision` stayed true. Only `DeclutchTimer`, `HandlingPenalty` and `BikeTilt` changed. These entries exist, but the game doesn't keep them updated for cars; they may serve bikes, other vehicle types or UI.
 
+# Vehicle damage
+
+Searched 2026-11-30 for health, damage, destruction and tire names on vehicle classes, for [task 08.11](../tasks/08-ffb/08.11-damage.md). None of these has been read in game yet.
+
+| Source | What it holds | Notes |
+| --- | --- | --- |
+| Health stat pool: `GameInstance.GetStatPoolsSystem():GetStatPoolValue(vehicle:GetEntityID(), gamedataStatPoolType.Health, true)` | Vehicle health; with `perc` true, likely 0–100 | Most likely source of an overall damage level. Vehicles have a Health pool: `VehicleComponent` holds a `healthStatPoolListener` (`VehicleHealthStatPoolListener.OnStatPoolValueChanged(oldValue, newValue, percToPoints)`) and `ReactToHPChange(destruction)`. `gameStatPoolsSystem.GetStatPoolMaxPointValue` gives the max. |
+| `VehicleComponent.damageLevel` (Int32, +0x30), `healthDecayThreshold` (Float, +0x44) | Damage stage, set by `EvaluateDamageLevel(destruction)` | Probably the stage behind the smoke and fire effects (`UpdateDamageEngineEffects`). Reach it with `vehicle:GetVehicleComponent()`. Coarse steps rather than a smooth value. |
+| `vehiclePersistentDataPS.destruction` (`vehicleDestructionPSData`, +0x100) | `gridValues: [Float; 30]` (two layers of 15 cells: the deformation grid), `brokenGlass`, `brokenLights` (bitmasks), `flatTire` (Uint8), `windshieldShattered`, `detachedParts` | Per-area body damage. The grid has a side: the audio side (`audioVehicleDestructionGridLayer`) names cells `frontLeft`, `frontRight`, `centerForwardLeft`… `backRight`, so a pull to the damaged side could come from here. No script getter for the component found; the plugin could read it from memory. |
+| `vehicleWheeledBaseObject.GetFlatTireIndex()` (Int32), `VehicleComponent.HasFlatTire(gi, vehicleID)` (static, Bool) | Which tire is flat | A flat tire also changes handling: TweakDB `vehicleFlatTireSimParams` has `LateralFrictionDecimation`, `LongitudinalFrictionDecimation`, `RotationResistanceTorque` and `BlowOutImpulse`. |
+| `vehicleBaseObject.IsDestroyed()`, `VehicleComponentPS.GetIsDestroyed()` | Wrecked (Bool) | End state only. |
+| Events: `vehicleGridDestructionEvent` (`state`, `rawChange`, `desiredChange` as `[Float; 16]`, `damageMultiplier`, `impactPoint`), `gameeventsVehicleDestructionEvent` (`hitPosition`, `hitDirection`), `vehicleVehicleTirePuncturedEvent` | Per-hit changes | Need a script hook to catch; the polled values above are simpler. |
+| `vehicleUnlockedVehicle.health` (Float, +0x10, persistent) | Stored health of an owned car | Garage data; may only update on save or despawn. |
+| TweakDB `vehicleDestruction` (`DamageThreshold`, `DamageExponent`, `VelocityValueMinDamage`, `VelocityValueMaxDamage`) | How collisions turn into damage | Context only. |
+
 # Steering pipeline (TweakDB `vehicleDriveModelData`)
 
 Each vehicle record's `.vehDriveModelData` points to a drive model whose flats describe how the game turns steering input into a road-wheel angle. This is the smoothing and speed-dependent limit that [task 4](../tasks/04-xinput-steering-linearity.md) tests for:
@@ -58,6 +73,37 @@ Related records: `vehicleWheelDimensionsPreset` (`rimRadius`, `tireRadius`, `tir
 - `vehiclePersistentDataPS.wheelRuntimeData: array<vehicleWheelRuntimePSData>`. Each entry has `previousDampedSpringForce`, `previousLogicalSpringCompression`, `previousSwaybarDisplacement`, `previousTouchedMaterial` (CName) and `previousVisualDisplacement`. Per-wheel spring force would be tire load, and the touched material is the road surface. But this is persistent (save/restore) state, and the "previous" names suggest it isn't updated every tick. Untested.
 - `VehicleWheelPressureEvent { contactPoint: Vector3, impulse: Vector3 }`: an event carrying a wheel's contact impulse.
 - `animAnimFeature_VehiclePassenger { longitudinalForce, transversalForce }`: the forces the game sends to passenger animation.
+
+# Vehicle lights
+
+Found 2026-11-30 in NativeDB (`classes.json`, `enums.json`), the CET vehicle method dump (`vehicle-methods.txt`, Dump vehicle methods in the Dryverpunk window) and the game's input files. Nothing here is tested in game yet.
+
+- **Player control today:** the input action `CycleLights` (mapping `Vehicle_CycleLights`: keyboard V, pad D-pad left) in the vehicle contexts of `r6/config/inputContexts.xml`, with a 0.25 s hold rule. D-pad left is also `Vehicle_Siren`. The wheel's D-pad reaches it through the pad pass-through ([Input mappings](../input-mappings.md)).
+- **Head light mode:** enum `vehicleELightMode` (Off 0, On 1, HighBeams 2). `vehicleControllerPS` holds it (`lightMode`, offset 504) with `GetHeadLightMode()`, `SetHeadLightMode(lightMode)` and `CycleHeadLightMode(opt isPlayer)`, likely what the button ends in. The `VehicleDef` blackboard also has `HeadLightMode` (Int32). Scripts reach it with `VehicleComponent.GetVehicleControllerPS()`; the component is on the vehicle.
+- **Events:** `VehicleComponent.OnVehicleCycleHeadLightsEvent(VehicleCycleLightsEvent)` handles the cycle; `vehicleChangeHeadLightModeEvent` also exists (no fields). Queuing a `VehicleCycleLightsEvent` on the vehicle should do what the button does. Whether setting the mode on the PS alone changes the lights isn't known.
+- **Lights by type:** `vehicleController` (`VehicleComponent.GetVehicleController()`) has `ToggleLights(on, lightType, inTime, lerpCurve, loop)`, `AreDefaultLightsToggled()`, and `Set`/`Reset` `LightColor`, `LightStrength` and `LightParameters`. `vehicleELightType` is a bit set: Head 1, Brake 2, LeftBlinker 4, RightBlinker 8, Reverse 16, Interior 32, Utility 64, Blinkers 12, Default 47.
+- **Blinkers** have a light type but no player input action; `ToggleLights(true, LeftBlinker, …, loop = true)` may blink them (untested). `vehicleLightComponent` has the high-beam pitch, radius and cone multipliers.
+- **Sirens:** `VehicleComponent.ToggleLightsAndSirens(lights, sirens)` and `ToggleSiren(lights, sounds)`.
+
+# Feature ideas
+
+From reading [Vehicle API](vehicle-api.md) and [Vehicle TweakDB records](vehicle-tweakdb.md) (2026-11-30). Nothing here is tested; each is a candidate, with the engine hooks that would carry it.
+
+| Idea | Engine hooks | Notes |
+| --- | --- | --- |
+| **Bike lean from the wheel** | `vehicleBikeBaseObject.EnableTiltControl(enable)`, `SetCustomTargetTilt(targetTilt)`, `GetCustomTargetTilt()`; blackboard `VehicleDef.BikeTilt` | Lean is on the left stick's Y today, which the wheel doesn't drive ([Input mappings](../input-mappings.md#not-mapped-yet)). Could map lean to a pedal or the steering at speed |
+| **Real stall and engine start** | `vehicleBaseObject.TurnEngineOn(on)`, `IsEngineTurnedOn()`; events `gameEngineTurnedOnEvent`, `gameEngineTurnedOffEvent` | The stall today only cuts throttle and disengages ([task 9](../tasks/09-manual-gearbox.md)); it could turn the engine off and need a start button |
+| **Impact direction and size from the game** | `vehicleBaseObject.GetCollisionForce()`; events `vehicleVehicleBumpEvent` (`impactVelocityChange`, `hitNormal`, `hitVehicle`), `vehicleNotifyPassengersOfCollision` (`hitDirection`), `gameeventsVehicleHitEvent` | Could replace or check the velocity-change estimate in [08.6](../tasks/08-ffb/08.6-impacts.md) |
+| **Flat tire pull** | `VehicleComponent.HasFlatTire()`, `vehicleWheeledBaseObject.GetFlatTireIndex()`, `ToggleBrokenTire(tireID, toggle)`; event `vehicleVehicleTirePuncturedEvent`; record `VehicleFlatTireSimParams` (friction decimation, rotation resistance) | A steady pull toward the flat front wheel, a rumble for a flat rear |
+| **Wheelie, endo, two wheels** | `vehicleBikeBaseObject.IsPerformingAWheelieOrEndo(minCOMOffset, minPitchAngle)`, `vehicleBaseObject.IsLeaningOnOneWheel()` | Light steering on a wheelie; a cue when a car tips onto two wheels |
+| **Flipped over** | `IsFlippedOver()`, `IsVehicleUpsideDown()`, event `vehicleFlippedOverEvent` | Close the FFB gate ([Safety rules](../ffb/safety.md)) |
+| **Pavement vs road** | `vehicleBaseObject.IsOnPavement()`; records `VehicleSurfaceType`, `VehicleSurfaceBinding` | A second surface signal next to the wheel materials ([08.5](../tasks/08-ffb/08.5-road-suspension.md)) |
+| **Per-car FFB scale** | `GetTotalMass()`; record `VehicleEngineData` (`EngineMaxTorque`, `MaxRPM`, `MinRPM`, `FlyWheelMomentOfInertia`, `ResistanceTorque`, `GearChangeTime`); `VehicleGear.maxEngineRPM` | **Built 2026-11-30:** steering weight by mass (from memory; [task 8](../tasks/08-ffb.md#per-car-steering-weight)) and the rev lights' per-gear shift point ([G923](../hardware/g923.md#per-car-and-per-gear-shift-point)). Open: shift kick length from `GearChangeTime` |
+| **Lights and blinkers** | [Vehicle lights](#vehicle-lights) | Direct high-beam flash; blinkers on the dial |
+| **Radio on the dial** | `vehicleBaseObject.SetRadioReceiverStation(stationIndex)`, `ToggleRadioReceiver(toggle)`, `GetCurrentRadioIndex()`; event `VehicleRadioEvent` | The dial turns are the only free buttons; station up and down fits them |
+| **Horn, windows, hood, doors** | `ToggleHorn(toggle)`, `VehicleComponent.PlayHonkForDuration`, `ToggleVehicleWindow`; events `VehicleWindowOpen`, `VehicleOpenHood`, `VehicleDoorOpen` | Fun buttons; the horn already works through X |
+| **Air control off** | `vehicleBaseObject.EnableAirControl(toggle)`, `IsAirControlEnabled()`; record `VehicleAirControl` | A sim option: no steering the car in mid-air |
+| **Damage feel** | `vehicleGridDestructionEvent` (`state`, `rawChange` per grid cell), `vehiclePersistentDataPS.destruction`; blackboard `VehicleDef.HandlingPenalty` | A steering pull or shake after a hard front-corner hit |
 
 # Not found
 

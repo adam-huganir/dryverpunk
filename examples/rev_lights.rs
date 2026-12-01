@@ -5,7 +5,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use dryverpunk::leds::{RevLights, MAX_LEVEL};
+use dryverpunk::leds::{MAX_LEVEL, RevLights};
 
 fn main() -> windows::core::Result<()> {
     let mut lights = RevLights::open()?;

@@ -26,7 +26,7 @@ A progressive handbrake (partial braking) would need the game's handbrake value 
 1. Turn on **External handbrake** (`handbrake.enabled`, off by default: looking for the device enumerates every game controller, retried every 5 s until found).
 2. Start the game and look in the plugin log (`task plugin:log`) for the `game controller:` lines: each attached controller with its VID:PID in hex and decimal.
 3. If the lever's name contains "handbrake" it's found by itself. Otherwise set **Device VID** (and **PID**) to its decimal numbers.
-4. Pick the **Axis** (0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1), or -1 and a **Button** for a lever in button mode. The CET window's status line shows the lever's value (`lever <name>: 0.42 (on at 0.30) ON`), so you can find the axis by pulling it.
+4. Pick the **Axis** (0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1), or -1 (0 on the page, which shows these numbers one higher) and a **Button** for a lever in button mode. The CET window's status line shows the lever's value (`lever <name>: 0.42 (on at 0.30) ON`), so you can find the axis by pulling it.
 5. Turn on **Invert lever** if it reads 1 released.
 
 Unplugging it mid-drive releases the handbrake and starts the search again.
