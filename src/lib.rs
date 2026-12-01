@@ -2,7 +2,6 @@
 //! Logitech G923).
 
 #[cfg(windows)]
-pub mod leds;
 pub mod profile;
 #[cfg(windows)]
 pub mod wheel;

@@ -134,6 +134,18 @@ settings! {
     invert_pedals: Bool = false,
         "wheel.invert_pedals", "Wheel", "Invert pedals",
         "Flip the profile's pedal direction (for pedals that read low when released).";
+    invert_throttle: Bool = false,
+        "wheel.invert_throttle", "Wheel", "Invert throttle",
+        "Flip the throttle only, on top of Invert pedals.";
+    invert_brake: Bool = false,
+        "wheel.invert_brake", "Wheel", "Invert brake",
+        "Flip the brake only, on top of Invert pedals.";
+    invert_clutch: Bool = false,
+        "wheel.invert_clutch", "Wheel", "Invert clutch",
+        "Flip the clutch only, on top of Invert pedals.";
+    clutch_as_brake: Bool = false,
+        "wheel.clutch_as_brake", "Wheel", "Clutch pedal brakes",
+        "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
     invert_force: Bool = false,
         "wheel.invert_force", "Wheel", "Invert force direction",
         "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).";
@@ -156,8 +168,8 @@ settings! {
         "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
     rev_lights_experimental: Bool = false,
-        "wheel.rev_lights_experimental", "Wheel", "Rev lights (breaks force feedback)",
-        "The G923 (Xbox) rev LEDs follow the RPM. Experimental: while the plugin writes them, the G923's force feedback stops following the plugin (the rim drifts, sticks off center or runs into its stop by itself; bench test 2026-11-30). Leave off while driving with force feedback.";
+        "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
+        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
     input_mode: Choice { "off", "xinput", "direct" } = 2,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
@@ -284,6 +296,15 @@ settings! {
     lever_invert: Bool = false,
         "handbrake.invert", "External handbrake", "Invert lever",
         "For levers that read high when released.";
+    pedals_enabled: Bool = false,
+        "pedals.enabled", "Separate pedals", "Pedals on their own device",
+        "Read throttle, brake and clutch from a separate USB pedal set instead of the wheel. The Wheel group's axis settings then pick the pedal device's axes (by default X, Y, Z), and the pedals count as released at the low end (Invert pedals flips it). The plugin log lists every game controller with its VID and PID.";
+    pedals_vid: Int { 0, 65535 } = 0,
+        "pedals.vid", "Separate pedals", "Device VID (0 = find by name)",
+        "The pedals' USB vendor ID as a decimal number (the log shows it). 0 picks the first controller without force feedback whose name contains \"pedal\".";
+    pedals_pid: Int { 0, 65535 } = 0,
+        "pedals.pid", "Separate pedals", "Device PID (0 = any)",
+        "The pedals' USB product ID as a decimal number (the log shows it).";
     hud_ffb: Bool = false,
         "hud.ffb", "HUD", "FFB meter",
         "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";

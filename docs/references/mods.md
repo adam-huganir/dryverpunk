@@ -27,6 +27,8 @@ sources:
     title: Immersive Driving (ArthurHub)
   - resource: https://github.com/natpoh/cp2077-wheel-mod-moza
     title: Direct wheel / Moza support (natpoh)
+  - resource: https://github.com/clevergrant/cp2077-wheel-mod
+    title: Logitech G-series wheel mod (clevergrant)
 ---
 
 # Mods
@@ -42,4 +44,5 @@ sources:
 | [Cyber Vehicle Overhaul](https://www.nexusmods.com/cyberpunk2077/mods/3016) | Handling base; pick it or CYBERDRIVE, not both |
 | [Slope Traction and Driving Friction Fix](https://www.nexusmods.com/cyberpunk2077/mods/17209) | Removes hidden traction assists that would make the FFB misleading |
 | [Immersive Driving (ArthurHub)](https://github.com/ArthurHub/Cyberpunk2077-Immersive-Driving) | C++ RED4ext plugin, actively maintained (pushed 2026-11-18). It's the reference for **Option B**: it detours `vehicle::BaseObject::UpdateVehicleCameraInput` (address hash `501486464`; present in `bin/x64/cyberpunk2077_addresses.json` on this install) and rewrites the per-tick driving inputs there. Its documented `vehicle::BaseObject` offsets for game 2.5 (exe 3.0.88.46235, unchanged since 2.31): Accelerate `0x264`, Decelerate `0x268`, Handbrake `0x26C`, forward axis `0x270`, **TurnX `0x278`** (-1..1, right positive), LeanFB `0x27C`. Order per tick: the input update zeroes these and writes them from the input actions, then calls the hooked function, then the vehicle consumes them. See [task 4](../tasks/04-xinput-steering-linearity.md). |
-| [Direct wheel / Moza support (natpoh)](https://github.com/natpoh/cp2077-wheel-mod-moza) | C++ RED4ext wheel plugin with a CET part. It scans `vehicle::BaseObject` for physics pointers (`rtti_offsets.cpp` mentions physics around `0x2C8`/`0x2D0`). Worth studying for native wheel and physics state. Last pushed 2026-06-01. |
+| [Direct wheel / Moza support (natpoh)](https://github.com/natpoh/cp2077-wheel-mod-moza) | **An existing wheel and FFB mod that covers much of Phases 1–2**: a C++ RED4ext plugin with redscript and Mod Settings that uses the same hook and offsets as Option B, DirectInput FFB, and a Let There Be Flight bridge. Game 2.31; released on Nexus; v3.3.1, 2026-06-01. Its physics pointers (`+0x2C8`/`+0x2D0` on 2.31) are `+0x2D0`/`+0x2D8` on 2.5. See [Direct Wheel comparison](direct-wheel-comparison.md). |
+| [Logitech G-series wheel mod (clevergrant)](https://github.com/clevergrant/cp2077-wheel-mod) | The upstream of the above, for Logitech G923/G920 through the Logitech Steering Wheel SDK, with rev LEDs and a music visualizer. Game 2.31, v2.31.0, 2026-04-25. MIT. See [Direct Wheel comparison](direct-wheel-comparison.md). |

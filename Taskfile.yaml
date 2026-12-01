@@ -31,7 +31,7 @@ tasks:
   probe:release:
     desc: "Release probe: the plugin's high-speed effects on the bench, released from +-60 degrees, parts switched off case by case (game closed, hands off the wheel)"
     cmds:
-      - cargo run --release --example ffb_release
+      - cargo run --release --example ffb_release -- {{.CLI_ARGS}}
 
   probe:latency:
     desc: "FFB latency probe: times the wheel's response to force steps at 60-1000 writes/s (game closed, hands off the wheel)"
@@ -51,9 +51,9 @@ tasks:
       - cargo test -p dryverpunk-plugin --lib settings_reds_is_current
 
   leds:
-    desc: "Rev-light probe: sweep and blink the G923 (Xbox) rev lights over HID++"
+    desc: "Rev-light probe: sweep and blink the rev lights through the Logitech driver (G HUB running; plays no force)"
     cmds:
-      - cargo run --example rev_lights
+      - cargo run --example rev_lights -- {{.CLI_ARGS}}
 
   check:
     desc: Run the CI checks locally (format, clippy, tests)
