@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
 use crate::ffb::{Gate, Shaped, Shaper, Target};
+use crate::rev_lights;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
 const RATES: [u32; 3] = [250, 500, 1000];
@@ -245,6 +246,8 @@ fn run(window: HWND) {
     let mut last_open: Option<Instant> = None;
     let mut error: Option<String> = None;
     let mut shaper = Shaper::new();
+    // Rev lights through the driver (rev_lights.rs): sent here, where the wheel is owned.
+    let mut leds = rev_lights::DriverPacer::default();
     let (mut ticks, mut last_report, mut rate) = (0_u32, Instant::now(), 0.0);
     let (mut busy_time, mut write_max, mut busy, mut write_max_ms) =
         (Duration::ZERO, Duration::ZERO, 0.0, 0.0);
@@ -272,6 +275,7 @@ fn run(window: HWND) {
                     );
                     shared().snapshot.device = Some((i.clone(), w.profile()));
                     wheel = Some(w);
+                    leds.reset();
                     error = None;
                 }
                 Err(e) => {
@@ -378,6 +382,15 @@ fn run(window: HWND) {
                 failure = Some(format!("force feedback failed: {e}"));
             }
             write_max = write_max.max(sent_at.elapsed());
+            if let Some(rpm) = leds.due(rev_lights::driver_rpm(), now)
+                && let Err(e) = w.play_leds(rpm, rev_lights::START, rev_lights::FULL)
+            {
+                warn!(
+                    env,
+                    "rev lights (driver) write failed: {e}; stopped until the setting is turned off and on"
+                );
+                leds.failed();
+            }
             // Logged when it changes, not every tick.
             if failure.is_some() && failure != error {
                 error!(env, "{}", failure.as_deref().unwrap_or_default());

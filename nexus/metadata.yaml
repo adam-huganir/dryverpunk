@@ -76,7 +76,9 @@ requirements:
     - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
       notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
     - name: DirectInput Force-Feedback Steering Wheel
-      notes: Tested with Logitech G923 Xbox/PC (046D:C26E); vendor-wide Logitech and generic FFB wheel profiles included.
+      notes: Tested with Logitech G923 Xbox/PC (046D:C26E); vendor-wide Logitech and generic FFB wheel profiles included. Separate USB pedal sets supported (untested).
+    - name: Logitech G HUB
+      notes: Logitech wheels only; must be running for the rev lights (lit through the Logitech driver).
 
 # Mirrors the Nexus Mods "Permissions and credits" checkboxes (MIT license).
 permissions:

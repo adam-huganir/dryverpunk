@@ -2,6 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## Unreleased
+
+- **Separate pedals:** read throttle, brake and clutch from a pedal set on its own USB device (`wheel.pedals_*`), with per-pedal inversion and clutch-as-brake. Untested on real hardware.
+- **Rev lights through the Logitech driver:** the lights are lit by a DirectInput escape on the wheel device (G HUB running) and blinked by the plugin over the red line. It passed the force feedback bench test and a drive. The HID++ way, which broke force feedback, and its `wheel.rev_lights_hidpp` setting are removed.
+- **Physics pointers found at runtime:** if the vehicle's physics pointers aren't at the known offsets, the plugin searches for them by their back-pointer.
+- Docs: comparison with the Moza / Logitech wheel mod, and attribution.
+
 ## v0.1.0-alpha.3 — 500 Hz FFB, high-speed centering & per-car feel (2026-12-01)
 
 ### Highlights

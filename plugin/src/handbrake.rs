@@ -57,6 +57,31 @@ fn pulled(was_on: bool, value: f32, on_at: f32) -> bool {
     }
 }
 
+/// Log every attached game controller with its VID and PID, for the device settings.
+pub fn log_controllers(env: &SdkEnv) {
+    match list_devices() {
+        Ok(devices) => {
+            for d in devices {
+                info!(
+                    env,
+                    "game controller: {} ({:04X}:{:04X} = VID {} PID {}){}",
+                    d.name,
+                    d.vid,
+                    d.pid,
+                    d.vid,
+                    d.pid,
+                    if d.force_feedback {
+                        ", force feedback"
+                    } else {
+                        ""
+                    }
+                );
+            }
+        }
+        Err(e) => warn!(env, "could not list game controllers: {e}"),
+    }
+}
+
 impl Handbrake {
     /// Read the lever; true while pulled. Opens (and re-opens) the device as needed.
     pub fn update(&mut self, env: &SdkEnv, window: Option<HWND>, s: &Settings) -> bool {
@@ -120,27 +145,7 @@ impl Handbrake {
         let Some(window) = window else { return };
         if !self.listed {
             self.listed = true;
-            match list_devices() {
-                Ok(devices) => {
-                    for d in devices {
-                        info!(
-                            env,
-                            "game controller: {} ({:04X}:{:04X} = VID {} PID {}){}",
-                            d.name,
-                            d.vid,
-                            d.pid,
-                            d.vid,
-                            d.pid,
-                            if d.force_feedback {
-                                ", force feedback"
-                            } else {
-                                ""
-                            }
-                        );
-                    }
-                }
-                Err(e) => warn!(env, "could not list game controllers: {e}"),
-            }
+            log_controllers(env);
         }
         // A failure is quiet: it retries every few seconds until the lever is plugged in.
         if let Ok(device) = InputDevice::open(window, |d| picks(d, s)) {

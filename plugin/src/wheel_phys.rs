@@ -26,12 +26,24 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
+use red4ext_rs::PluginOps;
+use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::CName;
 
+use crate::Dryverpunk;
 use crate::memscan::{looks_like_pointer, read};
 
-const PHYSICS: usize = 0x2D0;
+/// Where the rigid body pointer is on 2.5; `locate` checks it and searches when it's wrong.
 const PHYSICS_DATA: usize = 0x2D8;
+/// The wheeled physics pointer sits just before the rigid body's: `+0x2C8`/`+0x2D0` on 2.31
+/// (Direct Wheel's fallbacks), `+0x2D0`/`+0x2D8` on 2.5.
+const PHYSICS_BEFORE_DATA: usize = 8;
+/// Where `locate` searches the vehicle for the rigid body pointer, as Direct Wheel's probe
+/// does (`rtti_offsets.cpp`, MIT; docs/references/direct-wheel-comparison.md).
+const SEARCH: std::ops::Range<usize> = 0x200..0x400;
+/// While nothing is found (physics not set up yet on mount, or the layout moved), search
+/// again only every this many ticks.
+const SEARCH_EVERY: u32 = 60;
 /// In `WheeledPhysics` (2.5).
 const MAX_WHEEL_TURN: usize = 0xC50;
 const WHEELS: usize = 0x5E0;
@@ -240,6 +252,76 @@ const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
 static VALUES: [AtomicU32; COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; COUNT];
 
+/// The vehicle `locate` last found the rigid body pointer for, and its offset.
+static LOCATED: Mutex<(usize, usize)> = Mutex::new((0, PHYSICS_DATA));
+/// Ticks until the next search while nothing is found.
+static SEARCH_WAIT: AtomicU32 = AtomicU32::new(0);
+/// Searches in a row that found nothing; a warning at `WARN_AFTER` (about 5 s at 60 fps).
+static FAILED_SEARCHES: AtomicU32 = AtomicU32::new(0);
+const WARN_AFTER: u32 = 5;
+
+/// Whether `[vehicle+offset]` is a rigid body pointing back at `vehicle` (its `+0x180`).
+fn points_back(vehicle: usize, offset: usize) -> bool {
+    let Some(data) = ptr_at(vehicle + offset) else {
+        return false;
+    };
+    let mut b = [0u8; 8];
+    read(data + DATA_VEHICLE, &mut b) && usize::from_le_bytes(b) == vehicle
+}
+
+/// The offsets of the wheeled physics and rigid body pointers in `vehicle`: 2.5's when the
+/// rigid body there points back at the vehicle, else the first pointer in `SEARCH` whose
+/// target does, with the wheeled physics 8 bytes before it. Found once per vehicle and
+/// logged when it isn't 2.5's, so a patch that moves them by a few fields keeps working.
+/// The fields inside the two objects are still fixed offsets.
+fn locate(vehicle: usize) -> (usize, usize) {
+    let mut located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
+    let as_pair = |data: usize| (data - PHYSICS_BEFORE_DATA, data);
+    if located.0 == vehicle {
+        return as_pair(located.1);
+    }
+    if points_back(vehicle, PHYSICS_DATA) {
+        FAILED_SEARCHES.store(0, Ordering::Relaxed);
+        *located = (vehicle, PHYSICS_DATA);
+        return as_pair(PHYSICS_DATA);
+    }
+    if SEARCH_WAIT
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |w| w.checked_sub(1))
+        .is_ok()
+    {
+        return as_pair(PHYSICS_DATA);
+    }
+    SEARCH_WAIT.store(SEARCH_EVERY, Ordering::Relaxed);
+    match SEARCH
+        .step_by(8)
+        .find(|&offset| points_back(vehicle, offset))
+    {
+        Some(offset) => {
+            FAILED_SEARCHES.store(0, Ordering::Relaxed);
+            info!(
+                Dryverpunk::env(),
+                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/memory-layout.md)",
+                offset - PHYSICS_BEFORE_DATA,
+                PHYSICS_DATA - PHYSICS_BEFORE_DATA
+            );
+            *located = (vehicle, offset);
+            as_pair(offset)
+        }
+        None => {
+            // Normal for a tick or two on mount, before the physics is set up.
+            if FAILED_SEARCHES.fetch_add(1, Ordering::Relaxed) + 1 == WARN_AFTER {
+                warn!(
+                    Dryverpunk::env(),
+                    "no rigid body pointing back at the vehicle in +{:#X}..+{:#X}; physics reads will fail (has the game been patched? docs/memory-layout.md)",
+                    SEARCH.start,
+                    SEARCH.end
+                );
+            }
+            as_pair(PHYSICS_DATA)
+        }
+    }
+}
+
 fn f32_at(addr: usize) -> f32 {
     let mut b = [0u8; 4];
     if read(addr, &mut b) {
@@ -283,7 +365,8 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
     let mut chassis = None;
     let mut surfaces: [(String, u64); 4] = Default::default();
     if vehicle != 0 {
-        if let Some(physics) = ptr_at(vehicle + PHYSICS) {
+        let (physics_at, data_at) = locate(vehicle);
+        if let Some(physics) = ptr_at(vehicle + physics_at) {
             v[0] = f32_at(physics + MAX_WHEEL_TURN);
             for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
                 v[PHYS_START + i] = f32_at(physics + off);
@@ -297,7 +380,7 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
             }
         }
         if let (Some(physics), Some(data)) =
-            (ptr_at(vehicle + PHYSICS), ptr_at(vehicle + PHYSICS_DATA))
+            (ptr_at(vehicle + physics_at), ptr_at(vehicle + data_at))
         {
             let wheel = |w: usize, i: usize| v[WHEEL_START + w * WHEEL_FIELDS.len() + i];
             let yaw_rate = f32_at(data + DATA_YAW_RATE);
@@ -352,7 +435,7 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
                 });
             }
         }
-        if let Some(data) = ptr_at(vehicle + PHYSICS_DATA) {
+        if let Some(data) = ptr_at(vehicle + data_at) {
             let mut b = [0u8; 8];
             v[1] = if read(data + DATA_VEHICLE, &mut b) && usize::from_le_bytes(b) == vehicle {
                 1.0

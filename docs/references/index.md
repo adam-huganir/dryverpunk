@@ -1,6 +1,7 @@
 # References
 
 - [Mods](mods.md) - Cyberpunk 2077 mods to study, work alongside, or replace.
+- [Direct Wheel comparison](direct-wheel-comparison.md) - Dryverpunk compared with Direct Wheel, the existing MIT wheel and FFB mod for Cyberpunk 2077 (natpoh's Moza fork of clevergrant's Logitech mod): features, design, FFB model, safety, and what to take from it.
 - [Tools and SDKs](tools.md) - Plugin loaders, SDKs, bindings and integration targets used by the project.
 - [Credits and attribution](credits.md) - Every outside project, dataset and write-up this project uses or learned from, with what was used, where, and under which license, for attribution at release.
 - [NativeDB vehicle findings](nativedb.md) - Vehicle types in the game's RTTI (NativeDB, game 2.5) that matter for steering, telemetry and FFB, with what each could be used for.

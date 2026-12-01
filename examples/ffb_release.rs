@@ -14,8 +14,11 @@
 //! - the device's spring 0.15, damper 0.30 and friction 0.05;
 //! - the vibration, a 0.04 sine at 50 Hz.
 //!
-//! Options: `--rev-lights` (and `--rev-lights-every MS`) writes the rev lights meanwhile, as
-//! the plugin did; `--restart` restarts every effect after each of those writes.
+//! Options: `--rev-lights` (and `--rev-lights-every MS`, default 50) writes the rev lights
+//! meanwhile, as the plugin does: through the Logitech driver, as a DirectInput escape on
+//! the probe's own wheel device (`Wheel::play_leds`), sweeping the RPM. `--restart` restarts
+//! every effect after each write. (Until 2026-12-01 `--rev-lights` wrote them over HID++,
+//! which broke the force feedback; that way was removed.)
 //!
 //! Cases switch parts off, so a wrong sign or a bad part shows as the one case that swings,
 //! drifts or runs away. Prints where the rim went (overshoot past center, where it settled)
@@ -173,6 +176,10 @@ struct Rig {
     speed: f32,
     last: Instant,
     next: Instant,
+    /// `--rev-lights`: the gap between escape writes, the last write and the step.
+    driver_leds: Option<Duration>,
+    led_at: Instant,
+    led_step: u32,
 }
 
 impl Rig {
@@ -180,6 +187,20 @@ impl Rig {
     /// restarted after each rev-light write (it helps, but not reliably).
     fn read(&mut self) -> Result<f32> {
         let now = Instant::now();
+        // The driver path runs here, on the thread that owns the wheel: an RPM sweep from
+        // idle past the red line (where the lights stay all lit) and back to idle.
+        if let Some(gap) = self.driver_leds
+            && now.duration_since(self.led_at) >= gap
+        {
+            self.led_at = now;
+            self.led_step = (self.led_step + 1) % 24;
+            let rpm = self.led_step as f32 / 20.0;
+            if let Err(e) = self.wheel.play_leds(rpm, 0.1, 0.9) {
+                println!("rev lights (driver) write failed: {e}; stopping them");
+                self.driver_leds = None;
+            }
+            LIGHT_WRITES.fetch_add(1, Ordering::SeqCst);
+        }
         let writes = LIGHT_WRITES.load(Ordering::SeqCst);
         if self.restart && writes != self.seen_writes {
             self.seen_writes = writes;
@@ -359,37 +380,28 @@ fn main() -> Result<()> {
         speed: 0.0,
         last: now,
         next: now,
+        driver_leds: None,
+        led_at: now,
+        led_step: 0,
     };
     let _ = rig.start;
     std::thread::sleep(Duration::from_secs(2));
-    // --rev-lights: drive the G923's rev lights from another thread the way the plugin does
-    // (a new level every 50 ms, sweeping). They break the force feedback (2026-11-30).
+    // --rev-lights (or --rev-lights-driver, its old name): write the rev lights through the
+    // driver from the probe's loop, a new RPM every --rev-lights-every MS (default 50).
     let args: Vec<String> = std::env::args().collect();
-    // --rev-lights-every MS: the gap between rev-light writes (default 50).
     let gap = args
         .iter()
         .position(|a| a == "--rev-lights-every")
         .and_then(|i| args.get(i + 1)?.parse().ok())
         .unwrap_or(50u64);
     if args.iter().any(|a| a.starts_with("--rev-lights")) {
-        std::thread::spawn(move || {
-            let mut lights = match dryverpunk::leds::RevLights::open() {
-                Ok(l) => l,
-                Err(e) => {
-                    println!("rev lights unavailable: {e}");
-                    return;
-                }
-            };
-            println!("rev lights on, a new level every {gap} ms");
-            let mut level = 0u8;
-            loop {
-                level = (level + 1) % (dryverpunk::leds::MAX_LEVEL + 1);
-                let _ = lights.set(level);
-                LIGHT_WRITES.fetch_add(1, Ordering::SeqCst);
-                std::thread::sleep(Duration::from_millis(gap));
+        match rig.wheel.play_leds(0.0, 0.1, 0.9) {
+            Ok(()) => {
+                println!("rev lights on through the driver, a new RPM every {gap} ms");
+                rig.driver_leds = Some(Duration::from_millis(gap));
             }
-        });
-        std::thread::sleep(Duration::from_millis(500));
+            Err(e) => println!("rev lights (driver) unavailable: {e}"),
+        }
     }
     let travel = rig.sign_check()?;
     if travel <= 2.0 {
@@ -420,6 +432,9 @@ fn main() -> Result<()> {
     }
     rig.wheel.set_force(0.0)?;
     rig.effects(0.0, 0.0, 0.0, 0.0)?;
+    if rig.driver_leds.is_some() {
+        let _ = rig.wheel.play_leds(0.0, 0.1, 0.9);
+    }
     rig.csv.flush().ok();
     println!("force released; samples in target/ffb_release.csv");
     Ok(())

@@ -25,6 +25,7 @@ mod gearbox;
 mod handbrake;
 mod memscan;
 mod pad_buttons;
+mod pedals;
 mod rev_lights;
 mod settings;
 mod triage;
@@ -731,6 +732,7 @@ struct Probe {
     handbrake: bool,
     /// The external handbrake lever (handbrake.rs).
     lever: handbrake::Handbrake,
+    pedals: pedals::Pedals,
     /// The paddles' sequential gear (gearbox.rs).
     paddles: gearbox::Sequential,
     /// The H-shifter's positions past six forward gears.
@@ -819,7 +821,12 @@ struct Mapping {
     throttle_axis: usize,
     brake_axis: usize,
     clutch_axis: Option<usize>,
-    pedals_released_at_max: bool,
+    /// Per pedal (throttle, brake, clutch): released at +max, else at -max.
+    pedals_released_at_max: [bool; 3],
+    /// The clutch pedal brakes too and isn't a clutch (`wheel.clutch_as_brake`).
+    clutch_as_brake: bool,
+    /// The pedal axes are on the separate pedal device (`pedals.rs`), not the wheel.
+    separate_pedals: bool,
     force_sign: f32,
     shifter_reverse_button: Option<usize>,
     handbrake_button: Option<usize>,
@@ -836,7 +843,9 @@ struct Mapping {
 }
 
 impl Mapping {
-    fn resolve(p: &'static WheelProfile, s: &settings::Settings) -> Self {
+    /// `separate_pedals`: the pedal axes are read from the separate pedal device, which
+    /// defaults to X, Y, Z, released at the low end.
+    fn resolve(p: &'static WheelProfile, s: &settings::Settings, separate_pedals: bool) -> Self {
         // -1 (any negative) means the profile's value.
         let axis = |v: i32, profile: usize| usize::try_from(v).unwrap_or(profile);
         let pick = |v: i32, profile: Option<usize>| usize::try_from(v).ok().or(profile);
@@ -848,14 +857,31 @@ impl Mapping {
             p.rotation_deg
         };
         let flip = if s.invert_force { -1.0 } else { 1.0 };
+        let (throttle_axis, brake_axis, clutch_axis, released_at_max) = if separate_pedals {
+            (0, 1, Some(2), false)
+        } else {
+            (
+                p.throttle_axis,
+                p.brake_axis,
+                p.clutch_axis,
+                p.pedals_released_at_max,
+            )
+        };
+        let released = released_at_max != s.invert_pedals;
         Mapping {
             profile: p.name,
             rotation_deg,
             steer_axis: axis(s.steer_axis, p.steer_axis),
-            throttle_axis: axis(s.throttle_axis, p.throttle_axis),
-            brake_axis: axis(s.brake_axis, p.brake_axis),
-            clutch_axis: pick(s.clutch_axis, p.clutch_axis),
-            pedals_released_at_max: p.pedals_released_at_max != s.invert_pedals,
+            throttle_axis: axis(s.throttle_axis, throttle_axis),
+            brake_axis: axis(s.brake_axis, brake_axis),
+            clutch_axis: pick(s.clutch_axis, clutch_axis),
+            pedals_released_at_max: [
+                released != s.invert_throttle,
+                released != s.invert_brake,
+                released != s.invert_clutch,
+            ],
+            clutch_as_brake: s.clutch_as_brake,
+            separate_pedals,
             force_sign: p.force_sign * flip,
             shifter_reverse_button: pick(s.shifter_reverse_button, p.shifter_reverse_button),
             handbrake_button: pick(s.handbrake_button, p.handbrake_button),
@@ -883,17 +909,25 @@ impl Mapping {
         let axis = |a: usize| profile::AXIS_NAMES[a];
         let button = |b: Option<usize>| b.map_or("none".to_string(), |b| b.to_string());
         format!(
-            "profile {}\n{:.0}° lock to lock; axes: steering {}, throttle {}, brake {}, clutch {}; pedals released at {}; force sign {:+}; buttons: shifter reverse {}, handbrake {}, paddles {}/{}",
+            "profile {}\n{:.0}° lock to lock; axes: steering {}, {}throttle {}, brake {}, clutch {}; pedals released at {}{}; force sign {:+}; buttons: shifter reverse {}, handbrake {}, paddles {}/{}",
             self.profile,
             self.rotation_deg,
             axis(self.steer_axis),
+            if self.separate_pedals {
+                "on the pedal device: "
+            } else {
+                ""
+            },
             axis(self.throttle_axis),
             axis(self.brake_axis),
             self.clutch_axis.map_or("none", axis),
-            if self.pedals_released_at_max {
-                "+max"
+            self.pedals_released_at_max
+                .map(|m| if m { "+max" } else { "-max" })
+                .join("/"),
+            if self.clutch_as_brake {
+                " (clutch brakes)"
             } else {
-                "-max"
+                ""
             },
             self.force_sign,
             button(self.shifter_reverse_button),
@@ -959,6 +993,7 @@ impl Probe {
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: handbrake::Handbrake::default(),
+            pedals: pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
             paddles_for: (0, false),
@@ -1002,12 +1037,17 @@ impl Probe {
         map: &Mapping,
         s: &settings::Settings,
     ) -> xinput::Injected {
+        // The separate pedal device's axes when it's in use, else the wheel's.
+        let pedals = match (&self.pedals.state, map.separate_pedals) {
+            (Some(p), true) => p,
+            _ => state,
+        };
         let mut pedal = |slot: usize, axis: Option<usize>| {
             let Some(axis) = axis else { return 0.0 };
-            let raw = state.axes[axis];
+            let raw = pedals.axes[axis];
             self.pedal_seen[slot] |= raw != 0;
             if self.pedal_seen[slot] {
-                pedal_value(raw, map.pedals_released_at_max)
+                pedal_value(raw, map.pedals_released_at_max[slot])
             } else {
                 0.0
             }
@@ -1015,6 +1055,12 @@ impl Probe {
         let throttle = pedal(0, Some(map.throttle_axis));
         let brake = pedal(1, Some(map.brake_axis));
         let clutch = pedal(2, map.clutch_axis);
+        // Clutch as brake: the harder-pressed pedal brakes, and there's no clutch.
+        let (brake, clutch) = if map.clutch_as_brake {
+            (brake.max(clutch), 0.0)
+        } else {
+            (brake, clutch)
+        };
         set_pedals([throttle, brake, clutch]);
         xinput::Injected {
             steer: stick_from_wheel(map.steer(state), map.steer_range, s.xinput_deadzone),
@@ -1057,6 +1103,13 @@ impl Probe {
             (false, true) => TEST_FORCE,
             _ => 0.0,
         };
+        // The separate pedal device, if enabled: its axes replace the wheel's pedals.
+        let had_pedals = self.pedals.state.is_some();
+        self.pedals.update(env, self.window, &settings);
+        if self.pedals.state.is_some() != had_pedals {
+            // Another device: its axes report afresh.
+            self.pedal_seen = [false; 3];
+        }
         // The wheel's mapping: its profile with the settings' overrides.
         let map = Mapping::resolve(
             self.device
@@ -1064,6 +1117,7 @@ impl Probe {
                 .as_ref()
                 .map_or(&profile::GENERIC, |(_, p)| p),
             &settings,
+            self.pedals.state.is_some(),
         );
         WHEEL_ROTATION.store(map.rotation_deg.to_bits(), Ordering::Relaxed);
         *WHEEL_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = match &self.device.device {
@@ -1458,11 +1512,12 @@ impl Probe {
             InputMode::Direct => format!(": {}", vehicle_input::status()),
         };
         text += &format!(
-            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}",
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  |  pedals {}",
             mode.name(),
             profile::pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
             self.lever.text(&settings),
+            self.pedals.text(&settings),
         );
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {
@@ -1582,7 +1637,7 @@ mod tests {
 
     #[test]
     fn g923_defaults_keep_the_old_mapping() {
-        let map = Mapping::resolve(&profile::G923, &settings::Settings::default());
+        let map = Mapping::resolve(&profile::G923, &settings::Settings::default(), false);
         // The old constants: ±0.6 of the wheel (540° of 900°), curve 1.4, deadzone 0.24.
         assert!((map.steer_range - 0.6).abs() < 1e-6);
         assert_eq!(
@@ -1613,11 +1668,11 @@ mod tests {
             handbrake_button: 3,
             ..Default::default()
         };
-        let map = Mapping::resolve(&profile::G923, &s);
+        let map = Mapping::resolve(&profile::G923, &s, false);
         assert_eq!(map.rotation_deg, 1080.0);
         assert!((map.steer_range - 0.5).abs() < 1e-6);
         assert_eq!(map.steer_axis, 2);
-        assert!(!map.pedals_released_at_max);
+        assert_eq!(map.pedals_released_at_max, [false; 3]);
         assert_eq!(map.force_sign, 1.0);
         assert_eq!(map.handbrake_button, Some(3));
         assert_eq!(pedal_value(AXIS_MAX, false), 1.0);
@@ -1628,9 +1683,38 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            Mapping::resolve(&profile::G923, &near_zero).rotation_deg,
+            Mapping::resolve(&profile::G923, &near_zero, false).rotation_deg,
             900.0
         );
+    }
+
+    #[test]
+    fn separate_pedals_and_per_pedal_inversion() {
+        // A separate pedal device: X, Y, Z, released at the low end.
+        let map = Mapping::resolve(&profile::G923, &settings::Settings::default(), true);
+        assert_eq!(
+            (map.throttle_axis, map.brake_axis, map.clutch_axis),
+            (0, 1, Some(2))
+        );
+        assert_eq!(map.pedals_released_at_max, [false; 3]);
+        // The steering stays on the wheel's axis.
+        assert_eq!(map.steer_axis, 0);
+        // Per-pedal inversion flips one pedal, on top of the all-pedals switch.
+        let s = settings::Settings {
+            invert_brake: true,
+            throttle_axis: 4,
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, true);
+        assert_eq!(map.pedals_released_at_max, [false, true, false]);
+        assert_eq!(map.throttle_axis, 4);
+        let s = settings::Settings {
+            invert_pedals: true,
+            invert_clutch: true,
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, false);
+        assert_eq!(map.pedals_released_at_max, [false, false, true]);
     }
 
     #[test]
