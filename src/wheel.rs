@@ -181,6 +181,10 @@ pub struct Wheel {
     force_sign: f32,
     device: IDirectInputDevice8W,
     effect: Option<IDirectInputEffect>,
+    /// The constant force's magnitude last sent, to skip unchanged updates.
+    last_magnitude: Option<i32>,
+    /// Times `poll` re-acquired the device (another program took it).
+    reacquires: u32,
     /// Spring, damper, friction (in [`Condition::ALL`] order); `None` if the device refused
     /// to create one. With the coefficient last sent, to skip unchanged updates.
     conditions: [Option<(IDirectInputEffect, i32)>; 3],
@@ -342,7 +346,7 @@ fn create_effect<T>(
     type_params: &mut T,
 ) -> Result<IDirectInputEffect> {
     let mut axes = [0u32];
-    let mut directions = [0i32];
+    let mut directions = [1i32]; // +1 or -1 on one axis; 0 is undefined
     let mut params = DIEFFECT {
         dwSize: size_of::<DIEFFECT>() as u32,
         dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
@@ -435,6 +439,8 @@ impl Wheel {
             force_sign: profile.force_sign,
             device,
             effect: None,
+            last_magnitude: None,
+            reacquires: 0,
             conditions: [None, None, None],
             vibration: None,
             _di: di,
@@ -470,7 +476,8 @@ impl Wheel {
 
     fn create_constant_force(&self) -> Result<IDirectInputEffect> {
         let mut axes = [0u32]; // X axis offset in our data format
-        let mut directions = [0i32];
+                               // A one-axis direction must be +1 or -1; 0 is undefined (see `set_force`).
+        let mut directions = [1i32];
         let mut force = DICONSTANTFORCE { lMagnitude: 0 };
         let mut params = DIEFFECT {
             dwSize: size_of::<DIEFFECT>() as u32,
@@ -554,28 +561,78 @@ impl Wheel {
         Ok(())
     }
 
-    /// Read the current state, re-acquiring once if the device was lost.
+    /// Read the current state, re-acquiring once if the device was lost. After a
+    /// re-acquire every effect is started again and the force re-sent: losing the device
+    /// (to another program taking it exclusively) stops all effects, and updates alone don't
+    /// restart them. Counted in [`Wheel::reacquires`].
     pub fn poll(&mut self) -> Result<State> {
-        read_state(&self.device)
+        let (state, reacquired) = read_state_reacquired(&self.device)?;
+        if reacquired {
+            self.reacquires += 1;
+            self.restart_effects();
+        }
+        Ok(state)
+    }
+
+    /// How many times [`Wheel::poll`] had to re-acquire the device.
+    pub fn reacquires(&self) -> u32 {
+        self.reacquires
+    }
+
+    /// Start every effect again and forget the values last sent, so the next updates send
+    /// them all.
+    pub fn restart_effects(&mut self) {
+        unsafe {
+            if let Some(effect) = &self.effect {
+                let _ = effect.Start(1, 0);
+            }
+            for (effect, last) in self.conditions.iter_mut().flatten() {
+                let _ = effect.Start(1, 0);
+                *last = -1;
+            }
+            if let Some((effect, last)) = &mut self.vibration {
+                let _ = effect.Start(1, 0);
+                *last = (u32::MAX, 0);
+            }
+        }
+        self.last_magnitude = None;
     }
 
     /// Set the constant force: positive pushes the wheel right, negative left, full scale at
     /// ±1.0. Values are clamped. The force sign maps this onto the device's DirectInput sign.
+    /// An unchanged magnitude isn't sent again.
+    ///
+    /// The device gets the size as a non-negative magnitude and the side as the effect's
+    /// direction (+1 or -1 on X), both on every update. Until 2026-11-30 the effect had a
+    /// direction of 0, which DirectInput leaves undefined on one axis, and the side came
+    /// from the magnitude's sign. (That wasn't shown to cause the drift, which was the rev
+    /// lights; this is the documented form.)
     pub fn set_force(&mut self, force: f32) -> Result<()> {
         let Some(effect) = &self.effect else {
             return Ok(());
         };
-        let magnitude = self.force_sign * force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32;
+        let magnitude = (self.force_sign * force.clamp(-1.0, 1.0) * DI_FFNOMINALMAX as f32) as i32;
+        if self.last_magnitude == Some(magnitude) {
+            return Ok(());
+        }
         let mut constant = DICONSTANTFORCE {
-            lMagnitude: magnitude as i32,
+            lMagnitude: magnitude.abs(),
         };
+        let mut axes = [0u32];
+        let mut directions = [if magnitude < 0 { -1i32 } else { 1 }];
         let mut params = DIEFFECT {
             dwSize: size_of::<DIEFFECT>() as u32,
+            dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
+            cAxes: 1,
+            rgdwAxes: axes.as_mut_ptr(),
+            rglDirection: directions.as_mut_ptr(),
             cbTypeSpecificParams: size_of::<DICONSTANTFORCE>() as u32,
             lpvTypeSpecificParams: &mut constant as *mut _ as *mut c_void,
             ..Default::default()
         };
-        unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS) }
+        unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS | DIEP_DIRECTION)? };
+        self.last_magnitude = Some(magnitude);
+        Ok(())
     }
 }
 
@@ -606,6 +663,11 @@ impl Drop for Wheel {
 
 /// Read a device's current state, re-acquiring once if the device was lost.
 fn read_state(device: &IDirectInputDevice8W) -> Result<State> {
+    read_state_reacquired(device).map(|(state, _)| state)
+}
+
+/// [`read_state`], and whether it had to re-acquire the device.
+fn read_state_reacquired(device: &IDirectInputDevice8W) -> Result<(State, bool)> {
     let mut raw = RawState {
         axes: [0; 6],
         sliders: [0; 2],
@@ -616,18 +678,23 @@ fn read_state(device: &IDirectInputDevice8W) -> Result<State> {
         let _ = device.Poll();
         device.GetDeviceState(size_of::<RawState>() as u32, raw as *mut _ as *mut c_void)
     };
+    let mut reacquired = false;
     if read(&mut raw).is_err() {
         unsafe { device.Acquire()? };
         read(&mut raw)?;
+        reacquired = true;
     }
     let mut axes = [0; 8];
     axes[..6].copy_from_slice(&raw.axes);
     axes[6..].copy_from_slice(&raw.sliders);
-    Ok(State {
-        axes,
-        pov: raw.pov[0],
-        buttons: raw.buttons.map(|b| b & 0x80 != 0),
-    })
+    Ok((
+        State {
+            axes,
+            pov: raw.pov[0],
+            buttons: raw.buttons.map(|b| b & 0x80 != 0),
+        },
+        reacquired,
+    ))
 }
 
 /// An input-only game controller, such as a standalone handbrake: no force feedback, and

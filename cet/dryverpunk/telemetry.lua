@@ -599,6 +599,8 @@ function Telemetry.update(dt, debug)
     put("handbrake lever", hud(17))
     put("paddle up", hud(18))
     put("paddle down", hud(19))
+    put("game rumble left", hud(20))
+    put("game rumble right", hud(21))
     -- Force feedback after the safety gate and output shaping (plugin ffb.rs). Gate: 0 open,
     -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 menu / slowed / photo mode.
     local ffb = function(i) return try(function() return Game.Dryverpunk_Ffb(i) end) end
@@ -633,6 +635,9 @@ function Telemetry.update(dt, debug)
     -- The vibration cue playing (ffb::Cue): 0 none, 1 front buzz, 2 rear rumble, 3 wheelspin,
     -- 4 thump, 5 stall, 6 limiter, 7 road, 8 shift, 9 engine.
     put("ffb cue", ffb(28))
+    put("ffb centering", ffb(29))
+    put("ffb speed damper", ffb(30))
+    put("rim speed", ffb(31))
 
     -- The car's physics read from memory by the plugin (wheel_phys.rs, task 10): the drive
     -- model's maxWheelTurnDeg (should equal "max wheel turn deg" above), the rigid body, and

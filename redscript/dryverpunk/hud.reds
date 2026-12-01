@@ -36,6 +36,8 @@ enum DryverpunkHudValue {
     Lever = 17,
     UpshiftPaddle = 18,
     DownshiftPaddle = 19,
+    RumbleLeft = 20,
+    RumbleRight = 21,
 }
 
 // Dryverpunk_Ffb indices (lib.rs `set_ffb_values`).

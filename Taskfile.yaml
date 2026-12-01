@@ -28,6 +28,16 @@ tasks:
     cmds:
       - uv run --quiet scripts/memscan.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
+  probe:release:
+    desc: "Release probe: the plugin's high-speed effects on the bench, released from +-60 degrees, parts switched off case by case (game closed, hands off the wheel)"
+    cmds:
+      - cargo run --release --example ffb_release
+
+  probe:latency:
+    desc: "FFB latency probe: times the wheel's response to force steps at 60-1000 writes/s (game closed, hands off the wheel)"
+    cmds:
+      - cargo run --release --example ffb_latency
+
   probe:
     desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
     cmds:

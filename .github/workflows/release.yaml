@@ -19,7 +19,10 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
     steps:
+      # Full history is needed so release_notes.ps1 can find the previous v* tag and commit log.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # The tag must name the version in Cargo.toml, or the DLL would carry a different one.
       - name: Check tag matches the crate version
@@ -28,6 +31,7 @@ jobs:
           $crate = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
             Where-Object name -eq 'dryverpunk-plugin' | Select-Object -ExpandProperty version
           if ("v$crate" -ne $env:TAG) { throw "tag $env:TAG does not match the Cargo.toml version $crate" }
+          "VERSION=$crate" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Install toolchain
         run: rustup toolchain install
@@ -58,13 +62,53 @@ jobs:
           Copy-Item target/release/dryverpunk_plugin.pdb "dryverpunk_plugin-$env:TAG.pdb"
 
       # Tags with a hyphen (v0.2.0-rc1) become prereleases.
+      # Title, release notes and Nexus changelog come from CHANGELOG.md (when a matching section
+      # exists), an annotated tag message, and the commit log since the previous v* tag.
       - name: Create release
+        id: github_release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ./scripts/release_notes.ps1 `
+            -Tag $env:TAG `
+            -Repo $env:GITHUB_REPOSITORY `
+            -TitleOut release-title.txt `
+            -BodyOut release-notes.md `
+            -NexusOut nexus-changelog.txt
+          $title = (Get-Content -Path release-title.txt -Raw -Encoding utf8).Trim()
           $ghArgs = @("release", "create", $env:TAG,
             "dryverpunk-$env:TAG.zip", "dryverpunk_plugin-$env:TAG.pdb",
-            "--title", "Dryverpunk $env:TAG", "--generate-notes")
+            "--title", $title, "--notes-file", "release-notes.md")
           if ($env:TAG -match '-') { $ghArgs += "--prerelease" }
           gh @ghArgs
+          $nexusNotes = (Get-Content -Path nexus-changelog.txt -Raw -Encoding utf8).Trim()
+          $eof = "EOF_$([guid]::NewGuid().ToString('N'))"
+          @(
+            "notes<<$eof"
+            $nexusNotes
+            $eof
+          ) | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # Stubbed until the Nexus Mods page and initial file exist.
+      # To enable: add the NEXUSMODS_API_KEY repo secret, replace the stubbed file_id and mod_id
+      # below (or move them to repo vars), and remove `if: false`.
+      # To skip prereleases (tags with a hyphen), change `if: false` to:
+      #   if: ${{ !contains(github.ref_name, '-') }}
+      - name: Upload to Nexus Mods
+        if: false
+        uses: Nexus-Mods/upload-action@v1
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: "000000" # TODO: Nexus Mods file ID (Manage Files -> Advanced on the existing file)
+          mod_id: "000000"  # TODO: Nexus Mods mod ID (from the mod page URL; required for changelog)
+          filename: dryverpunk-${{ env.TAG }}.zip
+          version: ${{ env.VERSION }}
+          display_name: Dryverpunk
+          description: "Dryverpunk ${{ env.TAG }} (Cyberpunk 2077)"
+          category: main
+          changelog: ${{ steps.github_release.outputs.notes }}
+          archive_existing_version: true
+          update_mod_version: true
+          allow_mod_manager_download: true
+          primary_mod_manager_download: true

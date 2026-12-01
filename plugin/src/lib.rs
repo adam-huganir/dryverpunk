@@ -19,6 +19,7 @@
 //! here, toggled by CET), F8 FFB kill switch, F10/F11 test push. Every effect is released when `Running`
 //! exits or the plugin unloads.
 
+mod device;
 mod ffb;
 mod gearbox;
 mod handbrake;
@@ -36,7 +37,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::profile::{self, WheelProfile};
-use dryverpunk_core::wheel::{Condition, Gear, State, Wheel, AXIS_MAX};
+use dryverpunk_core::wheel::{Gear, State, AXIS_MAX};
 use red4ext_rs::log::{error, info, warn};
 use red4ext_rs::types::RedString;
 use red4ext_rs::{
@@ -329,9 +330,10 @@ fn in_menu() -> Option<bool> {
 }
 
 /// Direct-mode steering: ±`range` of wheel (`Mapping::steer_range`) is full lock, with the
-/// response curve wheel^(1/`curve`) (setting `steer.curve`, default 1.4: with the startup
-/// tweaks the game responds linearly; 1.65 felt twitchy, linear felt slow near center,
-/// task 4). No deadzone compensation (there's no stick for the game to apply one to).
+/// response curve wheel^(1/`curve`) (setting `steer.curve`, default 1.9: the game turns the
+/// front wheels by about TurnX^1.86, so this makes the wheel near linear; 1.4 left the first
+/// 3 degrees dead, task 4). No deadzone compensation (there's no stick for the game to apply
+/// one to).
 fn direct_steer(wheel: f32, range: f32, curve: f32) -> f32 {
     let s = (wheel / range).clamp(-1.0, 1.0);
     if s.abs() < CENTER_EPSILON {
@@ -583,9 +585,11 @@ fn max_wheel_turn() -> Option<f32> {
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
 /// impact jolt, thump, in air (0/1), wheel slip, wheelspin, road, surface, engine buzz, shift
-/// kick, rev limiter, the vibration cue playing (`ffb::Cue` number). Read by the CET mod for
+/// kick, rev limiter, the vibration cue playing (`ffb::Cue` number), high-speed centering,
+/// high-speed damper, rim speed (deg/s).
+/// Read by the CET mod for
 /// the CSV and by the HUD (redscript).
-static FFB_VALUES: [AtomicU32; 29] = [const { AtomicU32::new(0) }; 29];
+static FFB_VALUES: [AtomicU32; 32] = [const { AtomicU32::new(0) }; 32];
 
 fn set_ffb_values(out: &ffb::Output) {
     let values = [
@@ -618,6 +622,9 @@ fn set_ffb_values(out: &ffb::Output) {
         out.shift,
         out.limiter,
         out.cue as i32 as f32,
+        out.centering,
+        out.speed_damper,
+        out.rim_speed,
     ];
     for (slot, value) in FFB_VALUES.iter().zip(values) {
         slot.store(value.to_bits(), Ordering::Relaxed);
@@ -628,7 +635,8 @@ fn set_ffb_values(out: &ffb::Output) {
 /// 5 soft lock, 6 spring, 7 damper, 8 friction, 9 slip angle, 10 aligning, 11 yaw rate,
 /// 12 grip use, 13 grip limit, 14 rear slip, 15 rear slide, 16 vibration, 17 vibration Hz,
 /// 18 impact, 19 thump, 20 in air, 21 wheel slip, 22 wheelspin, 23 road, 24 surface,
-/// 25 engine buzz, 26 shift kick, 27 rev limiter, 28 the vibration cue playing (`ffb::Cue`).
+/// 25 engine buzz, 26 shift kick, 27 rev limiter, 28 the vibration cue playing (`ffb::Cue`),
+/// 29 high-speed centering, 30 high-speed damper, 31 rim speed (deg/s).
 /// The HUD widgets' values (redscript, `scripts/dryverpunk/hud.reds`), f32 bits, by index
 /// ([`Hud`]); NaN when unknown. Set each plugin tick.
 static HUD_VALUES: [AtomicU32; Hud::COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; Hud::COUNT];
@@ -674,10 +682,14 @@ enum Hud {
     /// The upshift and downshift paddles are held (0/1), whatever they do (shift or bumpers).
     UpshiftPaddle,
     DownshiftPaddle,
+    /// The game's last rumble request for controller 0, left and right motor, 0..1 (whether or
+    /// not it was passed on, setting `input.game_rumble`).
+    RumbleLeft,
+    RumbleRight,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::DownshiftPaddle as usize + 1;
+    const COUNT: usize = Hud::RumbleRight as usize + 1;
 
     fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value.to_bits(), Ordering::Relaxed);
@@ -702,13 +714,15 @@ fn ffb_value(index: i32) -> f32 {
 /// Plugin state, touched from the game's state callbacks.
 struct Probe {
     window: Option<HWND>,
-    wheel: Option<Wheel>,
+    /// The last search for the game window (the device thread starts once it is found).
     last_open_attempt: Option<Instant>,
     last_error: Option<String>,
     ticks: u64,
     ticks_since_report: u32,
     last_report: Instant,
     rate: f32,
+    /// The device thread's wheel and latest state, taken each frame (device.rs).
+    device: device::Snapshot,
     f6_down: bool,
     f8_down: bool,
     ffb: ffb::Ffb,
@@ -735,18 +749,23 @@ struct Probe {
     gear_written: Option<i32>,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
+    /// The pause signals last logged (time system, photo mode, menu, slowed): logged when
+    /// they change, not every report.
+    pause_logged: (Option<bool>, Option<bool>, Option<bool>, bool),
 }
 
-// SAFETY: the state callbacks run on the game's main thread; `on_unload` only drops the
-// wheel. The mutex serializes every access, and DirectInput tolerates use from the
-// thread that didn't create it for these calls.
+// SAFETY: the state callbacks run on the game's main thread, and `on_unload` only drops the
+// state; the mutex serializes every access. The wheel itself lives on the device thread
+// (device.rs), which alone touches it.
 unsafe impl Send for Probe {}
 
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
 fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
-    // Drop the wheel (which stops and unloads every effect) and let go of the pad's buttons.
+    // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
+    // let go of the pad's buttons.
+    device::stop();
     *probe = None;
     xinput::deactivate();
     xinput::deactivate_buttons();
@@ -924,13 +943,13 @@ impl Probe {
     fn new() -> Self {
         Probe {
             window: None,
-            wheel: None,
             last_open_attempt: None,
             last_error: None,
             ticks: 0,
             ticks_since_report: 0,
             last_report: Instant::now(),
             rate: 0.0,
+            device: device::snapshot(),
             f6_down: false,
             f8_down: false,
             ffb: ffb::Ffb::new(),
@@ -944,12 +963,8 @@ impl Probe {
             gearbox: gearbox::Gearbox::default(),
             gear_written: None,
             pedal_seen: [false; 3],
+            pause_logged: (None, None, None, false),
         }
-    }
-
-    fn fail(&mut self, env: &SdkEnv, message: String) {
-        error!(env, "{message}");
-        self.last_error = Some(message);
     }
 
     fn try_open(&mut self, env: &SdkEnv) {
@@ -971,21 +986,7 @@ impl Probe {
             class_name(window)
         );
         self.window = Some(window);
-        match Wheel::open(window) {
-            Ok(wheel) => {
-                let i = wheel.info();
-                info!(env, "opened {} ({:04X}:{:04X}), profile {}; hold F10/F11 with the game focused to push left/right", i.name, i.vid, i.pid, wheel.profile().name);
-                self.wheel = Some(wheel);
-                self.last_error = None;
-            }
-            Err(e) => self.fail(
-                env,
-                format!(
-                    "could not open the wheel: {e} (retrying every {}s)",
-                    RETRY_OPEN_EVERY.as_secs()
-                ),
-            ),
-        }
+        device::start(window);
     }
 
     /// What to inject into controller 0: steering (as an XInput stick), and the pedals as
@@ -1022,9 +1023,11 @@ impl Probe {
         let settings = settings::get();
         self.ticks += 1;
         self.ticks_since_report += 1;
-        if self.wheel.is_none() {
+        if self.window.is_none() {
             self.try_open(env);
         }
+        self.device = device::snapshot();
+        self.last_error.clone_from(&self.device.error);
 
         let focused = self
             .window
@@ -1038,7 +1041,7 @@ impl Probe {
         // F8 toggles the FFB kill switch.
         let f8 = focused && down(VK_F8);
         if f8 && !self.f8_down {
-            self.ffb.toggle_kill();
+            device::toggle_kill();
         }
         (self.f6_down, self.f8_down) = (f6, f8);
 
@@ -1052,33 +1055,20 @@ impl Probe {
         };
         // The wheel's mapping: its profile with the settings' overrides.
         let map = Mapping::resolve(
-            self.wheel
+            self.device
+                .device
                 .as_ref()
-                .map_or(&profile::GENERIC, |w| w.profile()),
+                .map_or(&profile::GENERIC, |(_, p)| p),
             &settings,
         );
         WHEEL_ROTATION.store(map.rotation_deg.to_bits(), Ordering::Relaxed);
-        *WHEEL_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = match &self.wheel {
-            Some(w) => format!(
-                "{} ({:04X}:{:04X}), {}",
-                w.info().name,
-                w.info().vid,
-                w.info().pid,
-                map.text()
-            ),
+        *WHEEL_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = match &self.device.device {
+            Some((i, _)) => format!("{} ({:04X}:{:04X}), {}", i.name, i.vid, i.pid, map.text()),
             None => "no wheel".into(),
         };
 
-        // Read the wheel first: the soft lock needs its position this tick.
-        let mut input = None;
-        let mut failure = None;
-        if let Some(wheel) = &mut self.wheel {
-            wheel.set_force_sign(map.force_sign);
-            match wheel.poll() {
-                Ok(state) => input = Some(state),
-                Err(e) => failure = Some(format!("poll failed: {e}")),
-            }
-        }
+        // The wheel's latest state, read by the device thread.
+        let input = self.device.input.clone();
         // Toggle buttons, on each press while focused: force feedback (the kill switch, like
         // F8) and the manual gearbox (the gearbox.manual setting, which the CET mod follows).
         let held = |b: Option<usize>| {
@@ -1090,7 +1080,7 @@ impl Probe {
         };
         let toggles = (held(map.ffb_toggle_button), held(map.gearbox_toggle_button));
         if toggles.0 && !self.toggles_held.0 {
-            self.ffb.toggle_kill();
+            device::toggle_kill();
         }
         if toggles.1 && !self.toggles_held.1 {
             let on = !settings.gearbox_manual;
@@ -1110,6 +1100,13 @@ impl Probe {
         );
         let dilation = vehicle_input::time_dilation();
         let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
+        // Which pause signals are up, when they change. The time system's state is logged
+        // but doesn't close the gate (it reads true while driving).
+        let pause = (paused, photo_mode, menu, slowed);
+        if pause != self.pause_logged {
+            self.pause_logged = pause;
+            info!(env, "pause signals: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}");
+        }
         let mode = InputMode::from_i32(settings.input_mode);
         // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
         // state the FFB uses this tick.
@@ -1123,7 +1120,7 @@ impl Probe {
             gain: settings.ffb_gain,
             min_force: settings.ffb_min_force,
             rotation_deg: map.rotation_deg,
-            wheel: self.wheel.is_some(),
+            wheel: self.device.device.is_some(),
             focused,
             driving: vehicle_input::driving(),
             // Not the time system's paused state: it reads true while driving (2026-11-30,
@@ -1166,30 +1163,29 @@ impl Probe {
                 .and_then(|(_, rpm)| rpm_fraction(rpm, load(&RPM_IDLE), load(&RPM_MAX))),
             engine_buzz: settings.ffb_engine_buzz,
             shift_kick: settings.ffb_shift_kick,
+            centering: settings.ffb_centering,
+            centering_damper: settings.ffb_centering_damper,
             // Steering weight by the car's mass (memory, task 10); not on motorcycles.
             mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
                 ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
             }),
         };
-        let ffb_out = self.ffb.update(requested, &conditions);
+        // The effects from this frame; the device thread gates and shapes them and sends them
+        // to the wheel at its own rate (device.rs). Its latest result goes in the CSV.
+        let (mut ffb_out, target) = self.ffb.effects(requested, &conditions);
+        device::publish(device::Frame {
+            target,
+            force_sign: map.force_sign,
+            steer_axis: map.steer_axis,
+            rate: settings.ffb_device_rate,
+            debug: settings.debug,
+        });
+        if let Some(shaped) = &self.device.shaped {
+            ffb_out.apply(shaped);
+        }
         set_ffb_values(&ffb_out);
         let force = ffb_out.force;
 
-        if let Some(wheel) = &mut self.wheel {
-            let mut send = || -> windows::core::Result<()> {
-                wheel.set_force(force)?;
-                wheel.set_condition(Condition::Spring, ffb_out.spring)?;
-                wheel.set_condition(Condition::Damper, ffb_out.damper)?;
-                wheel.set_condition(Condition::Friction, ffb_out.friction)?;
-                wheel.set_vibration(ffb_out.vibration, ffb_out.vibration_hz)
-            };
-            if let Err(e) = send() {
-                failure = Some(format!("force feedback failed: {e}"));
-            }
-        }
-        if let Some(message) = failure {
-            self.fail(env, message);
-        }
         set_steer(input.as_ref().map_or(f32::NAN, |s| map.steer(s)));
         if input.is_none() {
             set_pedals([f32::NAN; 3]);
@@ -1329,6 +1325,10 @@ impl Probe {
         };
         Hud::UpshiftPaddle.set(paddle(map.upshift_button));
         Hud::DownshiftPaddle.set(paddle(map.downshift_button));
+        xinput::set_pass_rumble(settings.game_rumble);
+        let (rumble_left, rumble_right, _) = xinput::rumble();
+        Hud::RumbleLeft.set(rumble_left);
+        Hud::RumbleRight.set(rumble_right);
 
         // Rev lights: toward the gear's shift point (its max engine RPM, else the engine's
         // max); dark out of the car, when stalled, and with the engine off.
@@ -1340,7 +1340,7 @@ impl Probe {
                 .copied()
         });
         rev_lights::update(
-            settings.rev_lights,
+            settings.rev_lights_experimental,
             refs.and_then(|(_, rpm)| {
                 shift_fraction(rpm, load(&RPM_IDLE), load(&RPM_MAX), gear_max_rpm)
             })
@@ -1428,19 +1428,18 @@ impl Probe {
             self.last_report = Instant::now();
         }
 
-        let device = match &self.wheel {
-            Some(wheel) => format!(
-                "{} ({:04X}:{:04X}, {})",
-                wheel.info().name,
-                wheel.info().vid,
-                wheel.info().pid,
-                map.profile
-            ),
+        let device = match &self.device.device {
+            Some((i, _)) => format!("{} ({:04X}:{:04X}, {})", i.name, i.vid, i.pid, map.profile),
             None => "no wheel".into(),
         };
         // Short: the per-effect values are in the CSV, the wheel, pedals and car values in the
         // export telemetry window, and the raw axes and buttons in the log.
-        let mut text = format!("{device}\n{:.0} ticks/s  focused {focused}", self.rate);
+        let mut text = format!(
+            "{device}\n{:.0} frames/s, device {:.0}/s ({:.0}% busy)  focused {focused}",
+            self.rate,
+            self.device.rate,
+            self.device.busy * 100.0
+        );
         text += &format!(
             "\nffb: gate {}  out {force:+.2}{}  (F10/F11 test push, F8 kill)",
             ffb_out.gate.name(),
@@ -1461,12 +1460,7 @@ impl Probe {
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {
             if report {
-                info!(env, "tick {} ({:.0}/s) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, ffb_out.gate.name(), map.gear(state), state.dpad(), axes_text(state), buttons_text(state));
-                // Which pause signal closed the gate (they share one gate state); the time
-                // system's state is logged but no longer closes it.
-                if ffb_out.gate == ffb::Gate::Paused || paused == Some(true) {
-                    info!(env, "paused by: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}");
-                }
+                info!(env, "tick {} ({:.0}/s, device {:.0}/s busy {:.1}% write max {:.2} ms) rumble={:.2}/{:.2} ({} calls, {}) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, self.device.rate, self.device.busy * 100.0, self.device.write_max_ms, xinput::rumble().0, xinput::rumble().1, xinput::rumble().2, if settings.game_rumble { "passed" } else { "dropped" }, ffb_out.gate.name(), map.gear(state), state.dpad(), axes_text(state), buttons_text(state));
             }
         } else if report {
             info!(

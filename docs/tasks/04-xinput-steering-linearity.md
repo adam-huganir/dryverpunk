@@ -226,3 +226,11 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 
 - Decision (A or B): **B**, direct injection (the default). A stays as a selectable mode.
 - Steering input field / call site: TurnX at `vehicle::BaseObject + 0x278`, written in the `UpdateVehicleCameraInput` detour.
+
+**Center response with the engine's wheel angle** (`telemetry-20261130-221131.csv`, 241 s, Villefort Cortes, mostly 8–33 m/s, raining; user: "a lot of sloppiness around the center"). The road-wheel angle is now read from the engine ([task 10](10-wheel-physics.md)), not estimated from motion:
+
+- **The game turns the front wheels by about the square of TurnX.** Over 2,674 steady samples, the angle as a fraction of full lock fits 0.81 · TurnX^1.86, at every speed band from 0 to 40 m/s (so it isn't the speed lock). A second drive (`telemetry-20261130-215100.csv`, 35 samples) fits TurnX^2.03. The startup tweaks remove the smoothing and the speed lock, not this curve.
+- **With `steer.curve` 1.4 the net mapping is still convex** (about wheel^1.33): under 3° of rim the front wheels don't move, 10° of rim gives about 0.4°, 40° about 3°. That's the dead-feeling center. A curve near 1.9 would cancel it (net about wheel^0.98).
+- The engine's wheel angle follows the rim within the same frame (r 0.97). Yaw rate lags by about 90 ms, and the aligning torque (built on yaw rate) and the force output by about 90–110 ms. The front slip angle from the engine's wheel angle lags by one frame (r 0.94).
+- Nothing in the CSV marks rain or wet roads (`bb IsInWater` 0, no surface names), so its share can't be split out. Lateral acceleration still reached 1.37 g (p99).
+- **Default changed to `steer.curve` 1.9** (2026-11-30). A value saved by Mod Settings stays, so set it on the page. Next drive: same car, dry if possible, with the new high-speed centering ([08.2](08-ffb/08.2-centering.md#high-speed-centering)).

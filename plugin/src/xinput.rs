@@ -12,6 +12,12 @@
 //!
 //! The game loop publishes values with [`publish`]; the detour only reads atomics, so it
 //! never blocks whichever thread the game polls input on.
+//!
+//! Rumble: `XInputSetState` for controller 0 is detoured too. The game's two motor levels are
+//! recorded ([`rumble`]) and, unless the setting `input.game_rumble` is on, dropped (the call
+//! reports success). On the G923 Xbox edition the rim moved with no hands and against our
+//! force while driving, and only in the game (docs/tasks/08-ffb/08.2-centering.md); the
+//! game's rumble reaching the wheel is the suspect.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
@@ -55,6 +61,24 @@ const MODULES: [PCWSTR; 3] = [
 hooks! {
     static XINPUT_GET_STATE: fn(index: u32, state: *mut XInputState) -> u32;
 }
+
+hooks! {
+    static XINPUT_SET_STATE: fn(index: u32, vibration: *mut XInputVibration) -> u32;
+}
+
+/// `XINPUT_VIBRATION`: left (low-frequency) and right (high-frequency) motor, 0..65535.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct XInputVibration {
+    pub left: u16,
+    pub right: u16,
+}
+
+/// The game's last rumble request for controller 0 (left << 16 | right), how many it sent,
+/// and whether it's passed on.
+static RUMBLE: AtomicU32 = AtomicU32::new(0);
+static RUMBLE_CALLS: AtomicU32 = AtomicU32::new(0);
+static PASS_RUMBLE: AtomicBool = AtomicBool::new(false);
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static STEER: AtomicI32 = AtomicI32::new(0);
@@ -113,6 +137,22 @@ pub fn install(env: &SdkEnv) {
         } else {
             error!(env, "could not hook XInputGetState in {name}");
         }
+        match unsafe { GetProcAddress(module, s!("XInputSetState")) } {
+            Some(proc) => {
+                // SAFETY: XInputSetState is `DWORD WINAPI (DWORD, XINPUT_VIBRATION*)`.
+                let target: unsafe extern "C" fn(u32, *mut XInputVibration) -> u32 =
+                    unsafe { std::mem::transmute(proc) };
+                if unsafe { env.attach_hook(XINPUT_SET_STATE, target, set_state_detour) } {
+                    info!(
+                        env,
+                        "hooked XInputSetState in {name} at {:p}", proc as *const ()
+                    );
+                } else {
+                    error!(env, "could not hook XInputSetState in {name}");
+                }
+            }
+            None => error!(env, "no XInputSetState in {name}"),
+        }
         return;
     }
     error!(env, "no XInput module loaded; wheel input injection is off");
@@ -153,6 +193,46 @@ pub fn deactivate_buttons() {
     BUTTONS.store(0, Ordering::Relaxed);
     BUTTONS_ACTIVE.store(false, Ordering::Release);
     PACKET.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Pass the game's rumble on to controller 0 (setting `input.game_rumble`).
+pub fn set_pass_rumble(pass: bool) {
+    PASS_RUMBLE.store(pass, Ordering::Relaxed);
+}
+
+/// The game's last rumble request for controller 0, left and right motor as 0..1, and how
+/// many requests it has made.
+pub fn rumble() -> (f32, f32, u32) {
+    let v = RUMBLE.load(Ordering::Relaxed);
+    (
+        (v >> 16) as f32 / 65535.0,
+        (v & 0xFFFF) as f32 / 65535.0,
+        RUMBLE_CALLS.load(Ordering::Relaxed),
+    )
+}
+
+unsafe extern "C" fn set_state_detour(
+    index: u32,
+    vibration: *mut XInputVibration,
+    original: unsafe extern "C" fn(u32, *mut XInputVibration) -> u32,
+) -> u32 {
+    if index != 0 || vibration.is_null() {
+        return unsafe { original(index, vibration) };
+    }
+    let v = unsafe { *vibration };
+    RUMBLE.store(
+        u32::from(v.left) << 16 | u32::from(v.right),
+        Ordering::Relaxed,
+    );
+    RUMBLE_CALLS.fetch_add(1, Ordering::Relaxed);
+    if PASS_RUMBLE.load(Ordering::Relaxed) {
+        return unsafe { original(index, vibration) };
+    }
+    // Dropped: make sure the motors are off (a level sent before this one may still run),
+    // then report success as the real call would.
+    let mut off = XInputVibration::default();
+    let _ = unsafe { original(index, &mut off) };
+    ERROR_SUCCESS
 }
 
 /// One status line for the overlay.

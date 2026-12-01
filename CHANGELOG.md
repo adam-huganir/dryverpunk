@@ -1,0 +1,30 @@
+# Changelog
+
+Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
+
+## v0.1.0-alpha.3 — 500 Hz FFB, high-speed centering & per-car feel (2026-12-01)
+
+### Highlights
+- **500 Hz FFB device thread:** Force feedback reading, gating, shaping, and DirectInput output now run on a dedicated 500 Hz thread (`plugin/src/device.rs`) instead of game-frame rate, with a 100 ms stale-frame watchdog and unchanged-force deduplication.
+- **High-speed centering & steering feel:** Added rim-position centering on the device thread (fading in over 10–20 m/s, lighter near the grip limit; new `ffb.centering` and `ffb.fx.centering` settings), moved slew limiting ahead of minimum-force lift, and raised default `steer.curve` from `1.4` to `1.9`.
+- **FFB stability fixes:** Fixed DirectInput constant-force sign handling by sending magnitude + explicit direction (`±1`, `DIEP_DIRECTION`), restarted effects automatically after re-acquiring the wheel, detoured controller 0 `XInputSetState` rumble (`input.game_rumble`), and disabled G923 rev lights by default (renamed `wheel.rev_lights_experimental`) after bench testing showed HID++ rev-light writes causing wheel drift/runaway.
+- **Per-car steering weight & per-gear rev lights:** Aligning torque, spring, damper, and friction scale with vehicle mass from memory (`ffb.mass_weight`, default `0.5`, disabled on bikes); rev lights (when enabled) target each gear's TweakDB `maxEngineRPM` shift point.
+- **H-shifter past 6 gears:** Supports 7th+ gears on cars that have them by wrapping sequential shifts past 6th when speed fits.
+- **HUD & telemetry updates:** Driving HUD widgets (`hud.ffb`, `hud.drivetrain`, `hud.wheel`) now default to off; expanded telemetry CSV columns (`ffb centering`, game rumble, pedal/gearbox/steering/cue/handbrake/paddle state, and vehicle health/damage).
+- **Reliability & tooling:** Guarded the CET Dryverpunk window against ImGui draw errors, logged pause signals only on change, added `task undeploy`, and added Nexus Mods release metadata and workflow scaffolding.
+
+## v0.1.0-alpha.2 — Mod Settings page, wheel pad buttons & HUD widgets (2026-11-30)
+
+- Moved all plugin settings to the in-game **Mod Settings -> Dryverpunk** page (generated from `plugin/src/settings.rs`) and consolidated the CET UI into a single Dryverpunk window.
+- Mapped wheel buttons and D-pad to Xbox controller buttons through the `XInputGetState` hook, added paddle shifting (`gearbox.shift_mode`), G923 `+`/`−` FFB and manual gearbox toggles, and external USB handbrake support.
+- Added optional redscript HUD widgets (FFB meter, steering wheel, drivetrain panel), G923 Xbox HID++ rev lights, motorcycle two-wheel chassis support, debug-tools toggle (`debug.enabled`), and GitHub Pages docs publishing.
+
+## v0.1.0-alpha.1 — Manual gearbox, strict clutch & wheel profiles (2026-11-28)
+
+- Added direct memory-driven manual gearbox with H-shifter support, standstill hold, stall detection, and optional strict clutch.
+- Added engine buzz, gear-shift kick, rev-limiter shudder, and surface-based road texture FFB effects.
+- Added wheel profiles (Logitech G923, vendor-wide Logitech, generic FFB fallback) with per-setting overrides.
+
+## v0.1.0-alpha.0 — Initial alpha (2026-11-25)
+
+- Initial RED4ext + CET release with direct steering injection, analog pedals, and first-draft telemetry-driven force feedback for the Logitech G923 on Cyberpunk 2077 2.5.
