@@ -266,13 +266,13 @@ settings! {
     lever_invert: Bool = false,
         "handbrake.invert", "External handbrake", "Invert lever",
         "For levers that read high when released.";
-    hud_ffb: Bool = true,
+    hud_ffb: Bool = false,
         "hud.ffb", "HUD", "FFB meter",
         "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.";
-    hud_drivetrain: Bool = true,
+    hud_drivetrain: Bool = false,
         "hud.drivetrain", "HUD", "Drivetrain",
         "In-game widget while driving: gear, RPM, stall and the pedals.";
-    hud_wheel: Bool = true,
+    hud_wheel: Bool = false,
         "hud.wheel", "HUD", "Steering wheel",
         "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.";
     hud_scale: Float { 0.5, 2.0 } = 1.0,

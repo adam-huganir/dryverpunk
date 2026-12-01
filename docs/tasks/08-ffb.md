@@ -32,6 +32,7 @@ The Phase 2 check: the wheel self-centers with speed, goes light when the front 
 | [08.8](08-ffb/08.8-engine-drivetrain.md) | Engine and drivetrain | A faint engine buzz that rises with RPM, and a short kick on each gear change. |
 | [08.9](08-ffb/08.9-output-shaping.md) | Output shaping | Small forces are still felt, big ones don't clip into a flat wall, and nothing buzzes at center. |
 | [08.10](08-ffb/08.10-safety-gate.md) | Safety gate | No force in menus, on pause, in photo mode, while loading, on alt-tab or as a passenger; force fades back in rather than snapping. |
+| [08.11](08-ffb/08.11-damage.md) | Damage feel | A damaged car feels rougher and shakier through the wheel, more so the worse the damage. |
 
 Order: the safety gate (08.10) and output shaping (08.9) first, so every other effect is tested behind them. Then centering, damping and soft lock (08.2–08.4), which need no game data; then aligning torque (08.1), impacts (08.6) and slip (08.7); road feel (08.5) last, since it needs new data.
 
@@ -64,6 +65,7 @@ In progress (2026-11-25). Built in `plugin/src/ffb.rs` and `src/wheel.rs`; per e
 | 08.8 Engine and drivetrain | Built (engine buzz, off by default; shift kick; rev limiter shudder); not yet checked in game |
 | 08.9 Output shaping | Built and in use; not judged on its own |
 | 08.10 Safety gate | Pass |
+| 08.11 Damage feel | Not started (todo) |
 
 Strengths and frequencies are first values, to tune with the Phase 1 config.
 

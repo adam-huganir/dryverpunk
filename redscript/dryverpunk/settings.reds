@@ -499,7 +499,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "FFB meter")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: the left/right push and its parts, the vibration and its cue, the spring, damper and friction levels and the safety gate.")
-  public let hud_ffb: Bool = true;
+  public let hud_ffb: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
@@ -507,7 +507,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Drivetrain")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: gear, RPM, stall and the pedals.")
-  public let hud_drivetrain: Bool = true;
+  public let hud_drivetrain: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
@@ -515,7 +515,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Steering wheel")
   @runtimeProperty("ModSettings.description", "In-game widget while driving: a wheel at the bottom center that turns with the rim, with the car's front wheel angle.")
-  public let hud_wheel: Bool = true;
+  public let hud_wheel: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")

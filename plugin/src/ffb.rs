@@ -383,7 +383,7 @@ pub enum Gate {
     /// The game stopped updating the car's inputs (pause, menu, photo mode, loading...).
     Watchdog = 4,
     Killed = 5,
-    /// The time system says paused or slowed, the UI says a menu is open, or photo mode is on.
+    /// Time is slowed, the UI says a menu is open, or photo mode is on.
     Paused = 6,
 }
 
@@ -460,7 +460,7 @@ pub struct Conditions {
     pub wheel: bool,
     pub focused: bool,
     pub driving: bool,
-    /// The game's paused state, a hub menu (via CET), slowed time or photo mode.
+    /// A hub menu (via CET), slowed time or photo mode (not the time system's paused state).
     pub paused: bool,
     /// `vehicle_input`'s player-vehicle update counter; the watchdog watches it change.
     pub player_updates: u32,

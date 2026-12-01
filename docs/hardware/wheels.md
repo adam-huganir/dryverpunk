@@ -27,7 +27,7 @@ A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
 | Shifter reverse button (gears 1–6 follow it) | 11 | none |
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
-| FFB on, off | 18 (+), 19 (−) | none |
+| FFB toggle, manual gearbox toggle | 18 (+), 19 (−) | none |
 | Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
 
 Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile with the G923's values, which is how every Logitech wheel was driven before profiles; unverified.
@@ -36,7 +36,7 @@ Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter reverse, handbrake and paddle buttons, and inversions of the pedal direction and the force sign. A value of -1 (or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The settings window shows that mapping at the top.
+Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter reverse, handbrake and paddle buttons, and inversions of the pedal direction and the force sign. A value of -1 (shown as 0 on the page; or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/lib.rs`). The CET Dryverpunk window shows that mapping (`Dryverpunk_Wheel()`).
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 
@@ -51,5 +51,5 @@ Until then, the Wheel settings can do the same in game.
 # Not covered yet
 
 - Wheel-specific FFB quirks, such as the G923's minimum-force offset, are tuned for the G923; the minimum force is a setting (`ffb.min_force`), not a per-profile value.
-- A wheel without a shifter has no gear input. The manual gearbox needs the H-shifter.
-- Pedals on a separate USB device (common on direct-drive setups) aren't supported; the plugin reads one device.
+- A wheel without a shifter or paddles has no gear input. The manual gearbox needs the H-shifter or two buttons set as paddles (`gearbox.shift_mode`).
+- Pedals on a separate USB device (common on direct-drive setups) aren't supported; the plugin reads the pedals only from the wheel device (the [external handbrake](handbrake.md) is the one extra device).

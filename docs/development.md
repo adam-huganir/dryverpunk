@@ -13,7 +13,10 @@ generated:
 
 | Path | What it is |
 | --- | --- |
-| `src/` | `dryverpunk` library. Code shared by the plugin and the tools: the DirectInput8 device layer `src/wheel.rs` and the wheel profiles `src/profile.rs` ([Wheels](hardware/wheels.md)). |
+| `src/` | `dryverpunk` library (`src/lib.rs`). Code shared by the plugin and the tools: the DirectInput8 device layer `src/wheel.rs` and the wheel profiles `src/profile.rs` ([Wheels](hardware/wheels.md)). |
+| `plugin/src/lib.rs` | The plugin's entry: load and unload, the global natives (`Dryverpunk_*`) for CET and redscript, and the per-tick loop that reads the wheel, the settings and the car and drives everything else. |
+| `plugin/src/vehicle_input.rs`, `plugin/src/xinput.rs` | Input injection ([Architecture](architecture.md#components)): the `UpdateVehicleCameraInput` detour that writes steering and pedals and reads the car's state on the game thread (direct mode), and the `XInputGetState` detour (XInput mode, and the pad buttons in every mode). |
+| `plugin/src/ffb.rs` | The FFB model, output shaping and safety gate ([task 8](tasks/08-ffb.md)). |
 | `plugin/src/settings.rs` | The plugin's settings: the struct, the defaults, and the generator of the Mod Settings page ([Settings](settings.md)). |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](tasks/03-device-ffb-in-game.md)) |
 | `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](references/tools.md) `v0.11.2` and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
@@ -29,7 +32,7 @@ generated:
 | `redscript/dryverpunk/` | In-game HUD widgets in redscript (`hud.reds`): the FFB meter, a steering wheel that turns with the rim, and the drivetrain, drawn on the HUD layer while driving with values from `Dryverpunk_Hud` and `Dryverpunk_Ffb`. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](tasks/11-hud-widgets.md)). |
 | `redscript/dryverpunk/settings.reds` | The plugin's settings on a Mod Settings page in the game menu. **Generated** from `plugin/src/settings.rs` by `task settings:reds`; a test fails when it's stale ([Settings](settings.md#how-it-works)). |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
-| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`) and the redscript compile check (`reds_check.ps1`) |
+| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`), the redscript compile check (`reds_check.ps1`) and the vehicle API pages from NativeDB (`nativedb_ref.py`) |
 
 # Conventions
 
@@ -57,13 +60,14 @@ generated:
 | --- | --- |
 | `task plugin` | Build the plugin DLL (release) |
 | `task version` | Show the version stamped into the last built DLL |
-| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/dryverpunk/`, and the CET mod to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`. The game folder is found through Steam (`scripts/game_dir.ps1`: Steam's path from the registry, the library in `libraryfolders.vdf` that holds app 1091500, then the app manifest's `installdir`); override it with `GAME_DIR=...`. It also writes the DLL's version into the CET mod as `version.lua` ([Versions](#versions)). Close the game first, because the DLL is locked while the game runs. |
+| `task deploy` | Build and copy the DLL and PDB to `<game>/red4ext/plugins/dryverpunk/`, the CET mod to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/` and the redscript to `<game>/r6/scripts/dryverpunk/`. The game folder is found through Steam (`scripts/game_dir.ps1`: Steam's path from the registry, the library in `libraryfolders.vdf` that holds app 1091500, then the app manifest's `installdir`); override it with `GAME_DIR=...`. It also writes the DLL's version into the CET mod as `version.lua` ([Versions](#versions)). Close the game first, because the DLL is locked while the game runs. |
 | `task start` | Start the game (`bin/x64/Cyberpunk2077.exe` in the game folder) without waiting for it; game arguments go after `--` |
 | `task plugin:log` | Show the end of the newest dryverpunk log written by RED4ext |
 | `task probe` | Run the standalone wheel probe |
 | `task leds` | Sweep and blink the G923 (Xbox) rev lights |
 | `task settings:reds` | Regenerate the Mod Settings page (`redscript/dryverpunk/settings.reds`) from `plugin/src/settings.rs` |
 | `task reds` | Compile the redscript against the game's scripts, Codeware and (when installed) Mod Settings, in `target/reds-check` |
+| `task nativedb` | Regenerate the [Vehicle API](references/vehicle-api.md) and [Vehicle TweakDB records](references/vehicle-tweakdb.md) pages from NativeDB's dump (downloads it; `-- --source DIR` uses local copies) |
 | `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](memory-scan.md)) |
 | `task docs` | Build this wiki as a static site |
 | `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, and the tests |
@@ -74,7 +78,7 @@ generated:
 
 The repo is public on GitHub at `adam-huganir/dryverpunk`. Work happens on feature branches merged into `main` through pull requests.
 
-- **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests, on `windows-latest`, which has MSVC, CMake and LLVM. It runs fmt, clippy (`-D warnings`), the tests and a release build of the plugin. The fmt step is advisory (`continue-on-error`) because the code has never been run through rustfmt. Formatting it on `main` would conflict with the open FFB branch. Once that branch is merged, run `task fmt` in one commit and make the step blocking.
+- **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests, on `windows-latest`, which has MSVC, CMake and LLVM. It runs fmt (`cargo fmt --check`), clippy (`-D warnings`), the tests and a release build of the plugin; each step blocks. The fmt step was advisory until 2026-11-30, while the code hadn't had a rustfmt pass.
 - **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
 - **Docs site** (`.github/workflows/docs.yaml`) builds this wiki with `scripts/okf_site.py` (the same build as `task docs`) and publishes it to GitHub Pages at <https://adam-huganir.github.io/dryverpunk/>. It runs on pushes to `main` that touch `docs/`, the build script or the workflow, and by hand from the Actions tab.
 - **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin and publishes a GitHub release with notes generated from the commits. It attaches `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/`, the redscript under `r6/scripts/dryverpunk/` (the settings page and the HUD) and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. To cut a release, bump `version` under `[workspace.package]` in the root `Cargo.toml`, commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow fails if the tag isn't `v` + that version, or if the built DLL doesn't report exactly that version (a clean build at the tag; see [Versions](#versions)).

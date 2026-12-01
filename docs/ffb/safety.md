@@ -18,7 +18,7 @@ generated:
 
 # Implementation
 
-`plugin/src/ffb.rs` ([task 08.10](../tasks/08-ffb/08.10-safety-gate.md)): the gate and fade are in place, the kill switch is **F8**, and the watchdog watches the game's per-tick input update for the player's car. That update stops in the pause menu and while loading but keeps running in photo mode and the hub menus (map, inventory, progress), so the gate also asks the game's time system (paused) and photo mode system each tick (photo mode confirmed), takes the `UI_System` blackboard's `IsInMenu` from the CET mod for the hub menus (confirmed), and closes when the world's time dilation drops below 0.95 (radial menu, scanner; confirmed). Output is clamped and scaled by the master gain ([task 08.9](../tasks/08-ffb/08.9-output-shaping.md)).
+`plugin/src/ffb.rs` ([task 08.10](../tasks/08-ffb/08.10-safety-gate.md)): the gate and fade are in place, the kill switch is **F8**, and the watchdog watches the game's per-tick input update for the player's car. That update stops in the pause menu and while loading but keeps running in photo mode and the hub menus (map, inventory, progress), so the gate also asks the photo mode system each tick (confirmed; the time system's paused state isn't used since 2026-11-30, because it reads true while driving), takes the `UI_System` blackboard's `IsInMenu` from the CET mod for the hub menus (confirmed), and closes when the world's time dilation drops below 0.95 (radial menu, scanner; confirmed). Output is clamped and scaled by the master gain ([task 08.9](../tasks/08-ffb/08.9-output-shaping.md)).
 
 # Rationale
 

@@ -3,7 +3,7 @@ type: Task
 title: "Task 9: Manual gearbox"
 description: "Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal (or the paddles) choosing the gear through the transmission state found in memory?"
 tags: [task, gearbox, transmission, memory, shifter, paddles]
-status: draft
+status: stable
 task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
@@ -38,7 +38,7 @@ Can the G923's H-shifter and clutch pedal drive a real manual gearbox in game, w
   - **Handbrake wins over 1st** (2026-11-26): without strict clutch, the handbrake below 4 m/s disengages the gear like the brake's automatic clutch, so in 1st it holds the car instead of the gear pulling. Confirmed in game (user).
   - **Strict clutch** switch (setting `gearbox.strict_clutch`, before 2026-11-26 `Dryverpunk_SetStrictClutch`; finished 2026-11-27): no clutch assists, so the brake and handbrake never disengage the gear. Braking or the handbrake with the clutch out and no throttle stalls under the gear's full minimum speed, at least 1 m/s (1st about 1.4 m/s; R has none, so 1 m/s), in any gear, 1st and R included (status `STALLED (clutch in to stop)`), which also lets the hold start. Review fixes (2026-11-27): the stall first used the automatic clutch's flat 4 m/s, so a light brake while creeping in 1st at 3 m/s stalled; the throttle over 0.05 now keeps the engine running against the brakes, since the throttle cut made hill starts on the handbrake impossible; and once the car has stopped a stop stall is silent (engine off), since the 8 Hz shudder played for as long as the car waited at a light in gear; a gear also stalls below its full minimum speed (below). Hard braking at speed keeps the gear in. Kept mild on purpose (decided 2026-11-27): like every stall here nothing latches and there's no restart, so pressing the clutch, picking neutral or releasing the brake ends it at once. No grind, and shifting without the clutch still works. Not yet checked in game.
   - **Stall margin** (2026-11-26): without strict clutch a gear stalls below half its minimum speed, with it below the full minimum. Between the two the game's minimum-speed hold still pushes the car, which gives some room to pull away or lug in a high gear. Not yet checked in game.
-- **CET** `cet/dryverpunk/gearbox.lua`: the **Manual gearbox** checkbox in the [settings](../settings.md) window turns on `Vehicle/BlockChangeGear` (set back to false, the game's default, on uncheck or unload; not to the value found at start, which after a crash could be our own block) and the plugin side, which stays off if the option can't be set; pushes the car's forward gear count (TweakDB gear table entries minus the first, reverse). The gear table is cleared on every car change, and the count is 0 when there's no table or the telemetry update fails, so the plugin never writes with the previous car's count.
+- **CET** `cet/dryverpunk/gearbox.lua`: follows the `gearbox.manual` [setting](../settings.md) (`Dryverpunk_Setting`; a CET checkbox until 2026-11-30): on, it turns on `Vehicle/BlockChangeGear` (set back to false, the game's default, when turned off or on unload; not to the value found at start, which after a crash could be our own block) and the plugin side, which stays off if the option can't be set; pushes the car's forward gear count (TweakDB gear table entries minus the first, reverse). The gear table is cleared on every car change, and the count is 0 when there's no table or the telemetry update fails, so the plugin never writes with the previous car's count.
 - **Gear table readout** (`telemetry.lua`): the Drive model section and the methods dump list each gear's record, minSpeed, maxSpeed, min/max engine RPM and torque multiplier.
 
 # Test in game
@@ -53,7 +53,7 @@ Direct input mode, a throwaway save, F6 recording on.
 6. Brake to a stop in 2nd or higher without the clutch: the automatic clutch should let the car stop instead of the gear's minimum speed pushing it.
 7. Reverse: select R at a stop; the throttle drives backward, the brake stops it.
 8. Strict clutch on: brake to a stop in 1st and in 3rd without the clutch: `STALLED (clutch in to stop)`, a shudder while slowing that stops once the car is still, and the car stops and is held. Again with the clutch in: no stall. Creep in 1st at about 3 m/s with a light brake: no stall. Hill start: handbrake on, 1st, some throttle, release the clutch: no stall, the car pulls once the handbrake is released. Hard braking at speed keeps the gear in.
-9. Untick: the automatic should take over again.
+9. Turn `gearbox.manual` off: the automatic should take over again.
 
 # Open questions
 

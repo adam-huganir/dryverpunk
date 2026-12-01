@@ -18,11 +18,11 @@ Can Dryverpunk show what the wheel and car are doing while you play, as HUD widg
 - **Steering wheel:** a wheel in the bottom center that turns with the rim, with the car's front wheel angle.
 - **Drivetrain:** gear, manual or automatic, stall, RPM, and the three pedals.
 
-CET stays for the settings and the debug tools for now.
+CET stays for the debug tools for now (the settings moved to the Mod Settings page on 2026-11-30).
 
 # Pass
 
-While driving, the three widgets show at the bottom center and follow the plugin's values every frame, without a hitch. They hide out of the car and in menus, each can be switched off in the settings (`hud.ffb`, `hud.drivetrain`, `hud.wheel`), and `hud.scale` resizes them.
+While driving, the three widgets show at the bottom center and follow the plugin's values every frame, without a hitch. They hide out of the car and in menus, each can be switched on and off in the settings (`hud.ffb`, `hud.drivetrain`, `hud.wheel`; off by default since 2026-11-30), and `hud.scale` resizes them.
 
 # Approach
 

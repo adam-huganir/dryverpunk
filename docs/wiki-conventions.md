@@ -14,7 +14,7 @@ generated:
 `docs/` is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) v0.3 bundle. The bundle root is `docs/`; the root `index.md` declares `okf_version`.
 
 - **One concept per file.** Every `.md` file except `index.md` and `log.md` is a concept and starts with YAML frontmatter.
-- **`type` is required.** Types used here: `Project Plan`, `Architecture`, `Risk Register`, `Hardware Reference`, `Model Spec`, `Requirements`, `Task`, `Reference`, `Convention`. Add a new type when none of these fits.
+- **`type` is required.** Types used here: `Project Plan`, `Architecture`, `Risk Register`, `Hardware Reference`, `Model Spec`, `Requirements`, `Task`, `Reference`, `Convention`, `Guide`, `Audit Report`. Add a new type when none of these fits.
 - **Recommended keys:** `title`, `description` (one sentence, reused in `index.md`), `tags` (a YAML list), and `resource` when the page describes an external thing with a URL.
 - **Lifecycle:** `status: draft | stable | deprecated`. If it's missing, the page counts as `stable`. Open tasks and unmeasured tuning values stay `draft`. For a deprecated page, set `superseded_by` to the page that replaces it.
 - **Trust:** agent-written pages carry `generated: {by: <tool>/<model>, at: <date>}`. When a person checks a page, add `verified: [{by: "human:<id>", at: <date>}]`. Hardware facts aren't verified until they've been tested on the real device.
@@ -30,7 +30,7 @@ generated:
 
 # Indexes and log
 
-- Each directory has an `index.md`: no frontmatter (except the root), `#` headings, and bullets in the form `[Title](path) - description`. Subdirectories are listed with a trailing slash.
+- Each directory has an `index.md`: no frontmatter (except the root), `#` headings, and bullets in the form `[Title](path) - description`, where the description is the page's frontmatter `description`. A task index may follow it with the result in a few words ("Pass: ..."). Subdirectories are listed with a trailing slash.
 - When you add, rename or remove a page, update its directory's `index.md`.
 - `log.md` at the root records changes under `## YYYY-MM-DD` headings, newest first. Bold leading words name the kind of change: **Creation**, **Update**, **Deprecation**, **Result**.
 

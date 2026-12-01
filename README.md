@@ -11,7 +11,7 @@ Drive Cyberpunk 2077 with a Logitech G923: a real steering angle, analog pedals,
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, telemetry) and the Dryverpunk window (status and debug tools)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.
-- A Logitech G923. Tested only with the Xbox One and PC version (`046D:C26E`); the plugin opens the first Logitech force-feedback device, so other Logitech wheels may connect, but their axes and buttons may be mapped differently.
+- A Logitech G923. Tested only with the Xbox One and PC version (`046D:C26E`); the plugin opens a known wheel first, else the first force-feedback wheel it finds with a generic mapping, so other wheels may connect, but their axes and buttons may be mapped differently (fix them in the settings).
 
 ## Install
 
