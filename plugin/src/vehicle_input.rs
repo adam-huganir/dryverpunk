@@ -22,14 +22,14 @@
 //! (`player_vehicle_ptr`) for the memory scan and gearbox.
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use red4ext_rs::log::{error, info};
 use red4ext_rs::types::{
     CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef,
 };
-use red4ext_rs::{addr_hashes, call, hooks, NativeRepr, RttiSystem, SdkEnv};
+use red4ext_rs::{NativeRepr, RttiSystem, SdkEnv, addr_hashes, call, hooks};
 use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
 
 /// The engine's `Vector4` (world space, z up), for script call results. Ours, not

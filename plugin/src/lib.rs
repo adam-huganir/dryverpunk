@@ -32,28 +32,28 @@ mod vehicle_input;
 mod wheel_phys;
 mod xinput;
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::profile::{self, WheelProfile};
-use dryverpunk_core::wheel::{Gear, State, AXIS_MAX};
+use dryverpunk_core::wheel::{AXIS_MAX, Gear, State};
 use red4ext_rs::log::{error, info, warn};
 use red4ext_rs::types::RedString;
 use red4ext_rs::{
-    export_plugin_symbols, exports, global, wcstr, Exportable, GameApp, GlobalExport, Plugin,
-    PluginOps, SdkEnv, SemVer, StateHandlerResult, StateListener, StateType, U16CStr,
+    Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
+    StateListener, StateType, U16CStr, export_plugin_symbols, exports, global, wcstr,
 };
-use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_F10, VK_F11, VK_F6, VK_F8,
+    GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F8, VK_F10, VK_F11,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
-    IsWindowVisible, GW_OWNER,
+    EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
+    IsWindowVisible,
 };
+use windows::core::BOOL;
 
 /// Test force while F10/F11 is held, as a fraction of full scale.
 const TEST_FORCE: f32 = 0.25;
@@ -890,7 +890,11 @@ impl Mapping {
             axis(self.throttle_axis),
             axis(self.brake_axis),
             self.clutch_axis.map_or("none", axis),
-            if self.pedals_released_at_max { "+max" } else { "-max" },
+            if self.pedals_released_at_max {
+                "+max"
+            } else {
+                "-max"
+            },
             self.force_sign,
             button(self.shifter_reverse_button),
             button(self.handbrake_button),
@@ -1105,7 +1109,10 @@ impl Probe {
         let pause = (paused, photo_mode, menu, slowed);
         if pause != self.pause_logged {
             self.pause_logged = pause;
-            info!(env, "pause signals: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}");
+            info!(
+                env,
+                "pause signals: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}"
+            );
         }
         let mode = InputMode::from_i32(settings.input_mode);
         // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
@@ -1460,7 +1467,28 @@ impl Probe {
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {
             if report {
-                info!(env, "tick {} ({:.0}/s, device {:.0}/s busy {:.1}% write max {:.2} ms) rumble={:.2}/{:.2} ({} calls, {}) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]", self.ticks, self.rate, self.device.rate, self.device.busy * 100.0, self.device.write_max_ms, xinput::rumble().0, xinput::rumble().1, xinput::rumble().2, if settings.game_rumble { "passed" } else { "dropped" }, ffb_out.gate.name(), map.gear(state), state.dpad(), axes_text(state), buttons_text(state));
+                info!(
+                    env,
+                    "tick {} ({:.0}/s, device {:.0}/s busy {:.1}% write max {:.2} ms) rumble={:.2}/{:.2} ({} calls, {}) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]",
+                    self.ticks,
+                    self.rate,
+                    self.device.rate,
+                    self.device.busy * 100.0,
+                    self.device.write_max_ms,
+                    xinput::rumble().0,
+                    xinput::rumble().1,
+                    xinput::rumble().2,
+                    if settings.game_rumble {
+                        "passed"
+                    } else {
+                        "dropped"
+                    },
+                    ffb_out.gate.name(),
+                    map.gear(state),
+                    state.dpad(),
+                    axes_text(state),
+                    buttons_text(state)
+                );
             }
         } else if report {
             info!(

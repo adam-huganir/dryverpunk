@@ -640,13 +640,20 @@ impl Memscan {
         let header = format!(
             "{{\"version\":1,\"interval_ms\":{},\"refs\":[{}],\"frame_bytes\":{},\"regions\":[{}]}}",
             INTERVAL.as_millis(),
-            REFS.iter().map(|r| format!("\"{r}\"")).collect::<Vec<_>>().join(","),
+            REFS.iter()
+                .map(|r| format!("\"{r}\""))
+                .collect::<Vec<_>>()
+                .join(","),
             frame_bytes,
             regions
                 .iter()
                 .map(|r| format!(
                     "{{\"path\":[{}],\"name\":\"{}\",\"addr\":\"{:#x}\",\"size\":{}}}",
-                    r.path.iter().map(|o| o.to_string()).collect::<Vec<_>>().join(","),
+                    r.path
+                        .iter()
+                        .map(|o| o.to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
                     path_text(&r.path),
                     r.addr,
                     r.size

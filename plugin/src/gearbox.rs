@@ -610,7 +610,7 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{Sequential, SHIFT_DIP};
+    use super::{SHIFT_DIP, Sequential};
     use dryverpunk_core::wheel::Gear;
     use std::time::{Duration, Instant};
 

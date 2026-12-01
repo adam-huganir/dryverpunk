@@ -1259,11 +1259,7 @@ impl Ffb {
         ]
         .into_iter()
         .fold((0.0, FRONT_VIB_HZ, Cue::None), |best, cue| {
-            if cue.0 > best.0 {
-                cue
-            } else {
-                best
-            }
+            if cue.0 > best.0 { cue } else { best }
         });
         // Engine buzz: the background. It replaces only the road texture, and only when
         // stronger, so smooth roads' light floor doesn't silence it; any other cue wins.

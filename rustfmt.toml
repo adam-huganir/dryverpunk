@@ -1,0 +1,2 @@
+# Pins the style so a rustfmt.toml in a parent folder (such as the home folder) is not used.
+style_edition = "2024"

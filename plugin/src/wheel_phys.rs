@@ -23,8 +23,8 @@
 //! instead of crashing; the values are then NaN. The physics runs on its own threads, so a
 //! value can be a step old or torn.
 
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use red4ext_rs::types::CName;
 
@@ -156,11 +156,7 @@ impl Chassis {
 
     /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
     pub fn front_wheels(&self) -> &'static [usize] {
-        if self.two_wheels {
-            &[0]
-        } else {
-            &[0, 1]
-        }
+        if self.two_wheels { &[0] } else { &[0, 1] }
     }
 
     /// No front wheel on the ground.
@@ -409,7 +405,7 @@ pub fn surface_name(w: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{axle_distances, plausible, Chassis, LOAD_FIELD, WHEEL_FIELDS};
+    use super::{Chassis, LOAD_FIELD, WHEEL_FIELDS, axle_distances, plausible};
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
         Chassis {

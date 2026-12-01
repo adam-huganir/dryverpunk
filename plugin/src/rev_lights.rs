@@ -4,12 +4,12 @@
 //! wheel's HID++ command processor also serves the force feedback, and a level is re-sent
 //! every `KEEPALIVE` since an unrefreshed level eventually reverts.
 
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Once;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::leds::{self, RevLights, MAX_LEVEL};
+use dryverpunk_core::leds::{self, MAX_LEVEL, RevLights};
 use red4ext_rs::log::{info, warn};
 
 use crate::Dryverpunk;
@@ -93,11 +93,7 @@ fn run() {
         }
         let level = if wanted == BLINK {
             let half = (started.elapsed().as_millis() / BLINK_HALF.as_millis()) % 2;
-            if half == 0 {
-                MAX_LEVEL
-            } else {
-                0
-            }
+            if half == 0 { MAX_LEVEL } else { 0 }
         } else {
             wanted
         };

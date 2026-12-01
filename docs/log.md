@@ -2,6 +2,7 @@
 
 ## 2026-12-01
 
+- **Update** Added a root `rustfmt.toml` (`style_edition = "2024"`) and reformatted. A `rustfmt.toml` in the home folder (style 2015) was used locally, so `task check` passed while CI's fmt step failed on import order ([Development](development.md#ci-and-releases)).
 - **Update** Release notes & changelog ([development](development.md#ci-and-releases)): added `CHANGELOG.md` and `scripts/release_notes.ps1`, and updated `.github/workflows/release.yaml` (`fetch-depth: 0`) so tagged releases get a descriptive title (`Dryverpunk v<version> — <subtitle>`), curated highlights, the commit log since the previous `v*` tag, install/requirements summary, compare link, and a concise Nexus Mods changelog.
 - **Result** Rev lights after unplugging and replugging the wheel ([G923](hardware/g923.md#rev-lights)): still break the force feedback on the bench (+0.2 moved the rim 0.0°); without them, straight after, every case settled.
 - **Result** First drive after the rev-light fix ([08.2](tasks/08-ffb/08.2-centering.md#high-speed-centering)): "things feel better" (user); a released swerve settled in about 1.5 s (±42°, ±28°, ±20°, ±7°, `device-trace-1796137766.csv`). But the rev lights were still on: Mod Settings saves by the field name, which hadn't changed. **Update:** the settings field is now `rev_lights_experimental` too. Open: how much the rev lights mattered in game (they write only on a level change and once a second), versus the aligning-torque fade and the damper cap; the next drive, with the lights really off, compares.

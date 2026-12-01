@@ -27,8 +27,7 @@ use std::io::{BufWriter, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dryverpunk::wheel::{Condition, Wheel, AXIS_MAX};
-use windows::core::{w, Result, BOOL};
+use dryverpunk::wheel::{AXIS_MAX, Condition, Wheel};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -36,6 +35,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED,
 };
+use windows::core::{BOOL, Result, w};
 
 const PERIOD: Duration = Duration::from_micros(2000);
 const START_DEG: f32 = 60.0;

@@ -12,10 +12,10 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
 
-use windows::core::{Interface, Result, BOOL, GUID};
 use windows::Win32::Devices::HumanInterfaceDevice::*;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::core::{BOOL, GUID, Interface, Result};
 
 use crate::profile::{self, WheelProfile};
 
@@ -476,7 +476,7 @@ impl Wheel {
 
     fn create_constant_force(&self) -> Result<IDirectInputEffect> {
         let mut axes = [0u32]; // X axis offset in our data format
-                               // A one-axis direction must be +1 or -1; 0 is undefined (see `set_force`).
+        // A one-axis direction must be +1 or -1; 0 is undefined (see `set_force`).
         let mut directions = [1i32];
         let mut force = DICONSTANTFORCE { lMagnitude: 0 };
         let mut params = DIEFFECT {

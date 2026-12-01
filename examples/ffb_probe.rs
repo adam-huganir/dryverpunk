@@ -16,8 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use dryverpunk::profile;
-use dryverpunk::wheel::{self, Wheel, AXIS_MAX};
-use windows::core::{w, Result, BOOL};
+use dryverpunk::wheel::{self, AXIS_MAX, Wheel};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -27,6 +26,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED,
 };
+use windows::core::{BOOL, Result, w};
 
 const MAX_LEVEL: f32 = 0.5;
 const STEP: f32 = 0.05;

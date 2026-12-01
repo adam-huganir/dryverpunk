@@ -19,23 +19,23 @@
 
 use std::collections::VecDeque;
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::profile::WheelProfile;
-use dryverpunk_core::wheel::{Condition, DeviceInfo, State, Wheel, AXIS_MAX};
-use red4ext_rs::log::{error, info, warn};
+use dryverpunk_core::wheel::{AXIS_MAX, Condition, DeviceInfo, State, Wheel};
 use red4ext_rs::PluginOps;
+use red4ext_rs::log::{error, info, warn};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-use crate::ffb::{Gate, Shaped, Shaper, Target};
 use crate::Dryverpunk;
+use crate::ffb::{Gate, Shaped, Shaper, Target};
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
 const RATES: [u32; 3] = [250, 500, 1000];
@@ -94,7 +94,10 @@ fn save_trace(samples: Vec<Sample>, trigger: f32) {
         let path = crate::memscan::out_dir().join(format!("device-trace-{stamp}.csv"));
         let write = || -> std::io::Result<()> {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&path)?);
-            writeln!(f, "t,rim deg,rim speed,force,requested,centering,speed damper,align fade,spring,damper,friction,vibration,gate,focused,frame age ms")?;
+            writeln!(
+                f,
+                "t,rim deg,rim speed,force,requested,centering,speed damper,align fade,spring,damper,friction,vibration,gate,focused,frame age ms"
+            )?;
             for s in &samples {
                 writeln!(
                     f,
@@ -259,7 +262,14 @@ fn run(window: HWND) {
             match Wheel::open(window) {
                 Ok(w) => {
                     let i = w.info();
-                    info!(env, "opened {} ({:04X}:{:04X}), profile {}, device thread at {hz}/s; hold F10/F11 with the game focused to push left/right", i.name, i.vid, i.pid, w.profile().name);
+                    info!(
+                        env,
+                        "opened {} ({:04X}:{:04X}), profile {}, device thread at {hz}/s; hold F10/F11 with the game focused to push left/right",
+                        i.name,
+                        i.vid,
+                        i.pid,
+                        w.profile().name
+                    );
                     shared().snapshot.device = Some((i.clone(), w.profile()));
                     wheel = Some(w);
                     error = None;

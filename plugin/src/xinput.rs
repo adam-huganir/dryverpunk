@@ -23,9 +23,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use dryverpunk_core::profile::pad;
 use red4ext_rs::log::{error, info};
-use red4ext_rs::{hooks, SdkEnv};
-use windows::core::{s, w, PCWSTR};
+use red4ext_rs::{SdkEnv, hooks};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::core::{PCWSTR, s, w};
 
 /// `XINPUT_GAMEPAD`.
 #[repr(C)]
