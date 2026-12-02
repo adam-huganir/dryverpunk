@@ -95,7 +95,7 @@ jobs:
       # Mod page: https://www.nexusmods.com/cyberpunk2077/mods/40225
       # To skip prereleases (tags with a hyphen), add `if: ${{ !contains(github.ref_name, '-') }}`.
       - name: Upload to Nexus Mods
-        uses: Nexus-Mods/upload-action@v1
+        uses: Nexus-Mods/upload-action@v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: "8502294"

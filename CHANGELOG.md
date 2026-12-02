@@ -2,6 +2,11 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.2.0-alpha.1 — Fix Nexus Mods upload action (2026-12-01)
+
+- **CI / release workflow:** pinned `Nexus-Mods/upload-action@v1.0.0-beta.11` (replacing the nonexistent `v1` tag) and bumped `astral-sh/setup-uv` to `v10.4.1`.
+- Includes all `v0.2.0-alpha.0` changes (HUD stack, autodrive follow, master switches, separate pedals, driver rev lights, and runtime physics search), which did not publish to Nexus Mods due to the workflow tag error.
+
 ## v0.2.0-alpha.0 — HUD stack, autodrive follow & separate pedals (2026-12-01)
 
 - **Separate pedals:** read throttle, brake and clutch from a pedal set on its own USB device (`wheel.pedals_*`), with per-pedal inversion and clutch-as-brake. Untested on real hardware.

@@ -10,7 +10,7 @@ nexus:
 mod:
   name: Dryverpunk
   # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
-  version: "0.2.0-alpha.0"
+  version: "0.2.0-alpha.1"
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
