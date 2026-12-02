@@ -2,6 +2,7 @@
 
 ## 2026-12-02
 
+- **Update** Nexus page description (`nexus/description.bbcode`) cut to short sections and one-line bullets (owner: the old one was a wall of text); detail stays in this wiki. Not yet pasted into the Nexus page. Added a force feedback list there, and a Contributors section there and in the README. Corrected "engine buzz off by default" in the `ffb.rs` comment and [task 8](tasks/08-ffb.md): the setting defaults to 1.
 - **Update** VR compatibility code-review fixes ([VR compatibility](vr-compatibility.md), [Safety rules](ffb/safety.md), [Risks](risks.md)): forwarded `vr_focused` through `device::Frame` into `device::run` so the 500/s device-thread FFB gate stays open when the desktop mirror loses focus in VR; gated `CyberpunkVR_WheelRoadCurve` suppression on `vr_state.stereo_active` so flat-screen launches leave VR Port untouched; reset `VrBridge` heartbeat and stereo log state (returning default state) when `vr.enabled` is off or `cyberpunkvrport.dll` unloads.
 
 ## 2026-12-01

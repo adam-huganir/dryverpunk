@@ -60,7 +60,7 @@
 //! the car has stopped (`Conditions::stall_shudder`).
 //!
 //! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
-//! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, off by
+//! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, on by
 //! default), played when no other vibration cue is, or over a weaker road texture; and a short pulse when the engaged
 //! gear changes while moving (setting `ffb.shift_kick`). Neutral in between doesn't count, so
 //! 2-N-3 on the H-shifter is one shift.
