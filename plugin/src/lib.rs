@@ -41,11 +41,12 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::profile::{self, WheelProfile};
 use dryverpunk_core::wheel::{AXIS_MAX, Gear, State};
 use red4ext_rs::log::{error, info, warn};
-use red4ext_rs::types::RedString;
+use red4ext_rs::types::{RedString, Ref};
 use red4ext_rs::{
     Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
     StateListener, StateType, U16CStr, export_plugin_symbols, exports, global, wcstr,
 };
+use red4ext_rs_bindings::InkWidget;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_PAUSE};
@@ -155,6 +156,8 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_PhysSurface", phys_surface)),
             GlobalExport(global!(c"Dryverpunk_Hud", hud_value)),
             GlobalExport(global!(c"Dryverpunk_VrActive", vr_active)),
+            GlobalExport(global!(c"Dryverpunk_VrProjectPoint", vr_project_point)),
+            GlobalExport(global!(c"Dryverpunk_VrAnchorWidget", vr_anchor_widget)),
         ]
     }
 
@@ -203,6 +206,22 @@ static VR_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// `Dryverpunk_VrActive() -> Bool`: true while CyberpunkVR Port stereo is active.
 fn vr_active() -> bool {
     VR_ACTIVE.load(Ordering::Relaxed)
+}
+
+/// `Dryverpunk_VrProjectPoint(worldPos: Vector4) -> Vector4`: projects a world point through
+/// CyberpunkVR Port's `VRWorldMarkerScreenPoint` (returns `w = 0` without VR stereo).
+fn vr_project_point(world: vehicle_input::Vector4) -> vehicle_input::Vector4 {
+    if !VR_ACTIVE.load(Ordering::Relaxed) {
+        return vehicle_input::Vector4::default();
+    }
+    vr::project_world_point(world)
+}
+
+/// `Dryverpunk_VrAnchorWidget(widget: ref<inkWidget>, worldPos: Vector4)`: pins (w=1),
+/// unpins (w=0), or hides (w=-1) an `inkHUDLayer` widget in 3D stereo via CyberpunkVR Port's
+/// `VRWorldMarkerAnchor`. No-op without CyberpunkVR Port.
+fn vr_anchor_widget(widget: Ref<InkWidget>, world: vehicle_input::Vector4) {
+    vr::anchor_widget(widget, world);
 }
 
 /// The wheel position (-1 left .. 1 right) as f32 bits, NaN without a wheel. Read by the
@@ -777,10 +796,16 @@ enum Hud {
     FollowDeg,
     /// The flat tires' bitmask (bit 0 front left, 1 front right, 2 rear right, 3 rear left).
     FlatTires,
+    /// Pin the HUD to the car's dash in 3D stereo while VR is active (0/1).
+    VrDash,
+    /// VR dash HUD offset from the steering wheel hub, meters: right, up, forward.
+    VrDashRight,
+    VrDashUp,
+    VrDashForward,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::FlatTires as usize + 1;
+    const COUNT: usize = Hud::VrDashForward as usize + 1;
 
     fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value.to_bits(), Ordering::Relaxed);
@@ -1549,6 +1574,14 @@ impl Probe {
         Hud::Autodrive.set(AUTODRIVE.get().map_or(f32::NAN, flag));
         Hud::FollowDeg.set(opt(conditions.follow.map(|p| p * map.rotation_deg / 2.0)));
         Hud::FlatTires.set(f32::from(flat_tires()));
+        let vr_dash = settings.vr_enabled
+            && settings.vr_hud_dash
+            && !settings.vr_hide_hud
+            && vr_state.stereo_active;
+        Hud::VrDash.set(flag(vr_dash));
+        Hud::VrDashRight.set(settings.vr_hud_right);
+        Hud::VrDashUp.set(settings.vr_hud_up);
+        Hud::VrDashForward.set(settings.vr_hud_forward);
         Hud::RumbleLeft.set(rumble_left);
         Hud::RumbleRight.set(rumble_right);
 

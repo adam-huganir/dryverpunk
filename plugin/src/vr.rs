@@ -23,14 +23,18 @@
 
 use std::time::{Duration, Instant};
 
-use red4ext_rs::SdkEnv;
 use red4ext_rs::log::info;
+use red4ext_rs::types::Ref;
+use red4ext_rs::{SdkEnv, call};
+use red4ext_rs_bindings::InkWidget;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Memory::{
     FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile,
 };
 use windows::core::{s, w};
+
+use crate::vehicle_input::Vector4;
 
 /// Lock-to-lock cabin steering wheel rotation shipped by CyberpunkVR Port's animation archive
 /// (±162.5° = 325°, `mulFactor = 2.5` over the vanilla ±65°; docs/tasks/07-ingame-wheel-lock-to-lock.md).
@@ -58,6 +62,24 @@ pub fn cabin_input_for_angle(degrees: f32) -> f32 {
         n -= err / deriv;
     }
     n.clamp(0.0, 1.0).copysign(degrees)
+}
+
+/// Forward a 3D world point to CyberpunkVR Port's `VRWorldMarkerScreenPoint(Vector4) -> Vector4`
+/// native. Returns `(ndc_x, ndc_y [y down], depth, 1.0)` when valid, or `w = 0.0` if VR Port
+/// is absent, the point is behind the UI camera, or the native isn't registered.
+pub fn project_world_point(world: Vector4) -> Vector4 {
+    call!("VRWorldMarkerScreenPoint" (world) -> Vector4).unwrap_or_default()
+}
+
+/// Forward a widget and world point to CyberpunkVR Port's
+/// `VRWorldMarkerAnchor(handle:inkWidget, Vector4)` native so VR Port's world-marker shader
+/// lifts the widget into true 3D stereo depth (`w = 1.0` lifted, `0.0` flat/unpinned, `-1.0`
+/// hidden). Silently no-ops if VR Port isn't loaded.
+pub fn anchor_widget(widget: Ref<InkWidget>, world: Vector4) {
+    if widget.is_null() {
+        return;
+    }
+    let _ = call!("VRWorldMarkerAnchor" (widget, world) -> ());
 }
 
 /// How often to check for `cyberpunkvrport.dll` / `CyberpunkVR_Hands_Shared` when absent.

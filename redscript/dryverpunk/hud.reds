@@ -14,6 +14,9 @@ native func Dryverpunk_SetAutodrive(on: Bool) -> Void;
 // Tells the plugin which tires are flat (bit 0 front left, 1 front right, 2 rear right, 3 rear
 // left), for the steering pull.
 native func Dryverpunk_SetFlatTires(mask: Int32) -> Void;
+// VR dash-HUD bridge (forwards to CyberpunkVR Port's VRWorldMarkerScreenPoint / Anchor when VR is active).
+native func Dryverpunk_VrProjectPoint(worldPos: Vector4) -> Vector4;
+native func Dryverpunk_VrAnchorWidget(widget: ref<inkWidget>, worldPos: Vector4) -> Void;
 
 // Dryverpunk_Hud indices (lib.rs `Hud`).
 enum DryverpunkHudValue {
@@ -45,6 +48,10 @@ enum DryverpunkHudValue {
     Autodrive = 24,
     FollowDeg = 25,
     FlatTires = 26,
+    VrDash = 27,
+    VrDashRight = 28,
+    VrDashUp = 29,
+    VrDashForward = 30,
 }
 
 public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {
@@ -190,6 +197,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     let pedalFills: array<ref<inkRectangle>>;
     let pedals: ref<inkCanvas>;
     let cueBox: ref<inkCanvas>;
+    let hudRoot: wref<inkVirtualWindow>;
+    let vrDashActive: Bool;
     // The Widgets bits the layout was made for, plus 1 (0: not laid out).
     let parts: Int32;
 
@@ -203,11 +212,16 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     private func OnPlayerDetach(request: ref<PlayerDetachRequest>) -> Void {
         this.running = false;
         if IsDefined(this.stack) {
+            if this.vrDashActive {
+                Dryverpunk_VrAnchorWidget(this.stack, new Vector4(0.0, 0.0, 0.0, 0.0));
+                this.vrDashActive = false;
+            }
             this.stack.SetVisible(false);
             let parent = this.stack.GetParentWidget() as inkCompoundWidget;
             if IsDefined(parent) { parent.RemoveChild(this.stack); }
         }
         this.stack = null;
+        this.hudRoot = null;
         this.wheel = null;
         this.tach = null;
         ArrayClear(this.tachBars);
@@ -243,6 +257,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         if !IsDefined(layer) { return false; }
         let root = layer.GetVirtualWindow();
         if !IsDefined(root) { return false; }
+        this.hudRoot = root;
 
         // The container: against the right edge, centered vertically, a nine-sliced cont_neo_01
         // behind the stack so it can be any height. A top margin moves a centered box down by
@@ -252,6 +267,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         box.SetSize(new Vector2(DryverpunkBoxWidth(), DryverpunkBoxHeight(15)));
         box.SetAnchor(inkEAnchor.CenterRight);
         box.SetAnchorPoint(new Vector2(1.0, 0.5));
+        box.SetRenderTransformPivot(new Vector2(0.5, 0.5));
         box.SetMargin(new inkMargin(0.0, 320.0, 60.0, 0.0));
         box.SetVisible(false);
         box.Reparent(root);
@@ -562,6 +578,82 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         return DryverpunkBit(wheeled.GetFlatTireIndex());
     }
 
+    private func RestoreFlatLayout() -> Void {
+        if !IsDefined(this.stack) { return; }
+        this.stack.SetAnchor(inkEAnchor.CenterRight);
+        this.stack.SetAnchorPoint(new Vector2(1.0, 0.5));
+        this.stack.SetRenderTransformPivot(new Vector2(0.5, 0.5));
+        this.stack.SetMargin(new inkMargin(0.0, 320.0, 60.0, 0.0));
+    }
+
+    private func UnpinVrDash() -> Void {
+        if this.vrDashActive && IsDefined(this.stack) {
+            Dryverpunk_VrAnchorWidget(this.stack, new Vector4(0.0, 0.0, 0.0, 0.0));
+            this.RestoreFlatLayout();
+        }
+        this.vrDashActive = false;
+    }
+
+    // Pins `this.stack` in true 3D stereo to the car's steering wheel / dash via CyberpunkVR Port's
+    // world-marker projection. Returns false when the anchor is behind the headset or off canvas.
+    private func UpdateVrDash(player: ref<PlayerPuppet>, vehicle: wref<VehicleObject>) -> Bool {
+        if !IsDefined(vehicle) {
+            if this.vrDashActive {
+                Dryverpunk_VrAnchorWidget(this.stack, new Vector4(0.0, 0.0, 0.0, -1.0));
+            }
+            return false;
+        }
+        let basePos: Vector4;
+        let slots = vehicle.FindComponentByName(n"vehicle_slots") as SlotComponent;
+        let slotTransform: WorldTransform;
+        if IsDefined(slots) && slots.GetSlotTransform(n"steering_wheel", slotTransform) {
+            basePos = WorldPosition.ToVector4(WorldTransform.GetWorldPosition(slotTransform));
+        } else if IsDefined(player) {
+            // Fallback for motorcycles / vehicles without a steering_wheel slot: above the bars.
+            basePos = player.GetWorldPosition()
+                + vehicle.GetWorldUp() * 1.15
+                + vehicle.GetWorldForward() * 0.45;
+        } else {
+            return false;
+        }
+        let rightOff = Dryverpunk_Hud_Get(DryverpunkHudValue.VrDashRight);
+        let upOff = Dryverpunk_Hud_Get(DryverpunkHudValue.VrDashUp);
+        let fwdOff = Dryverpunk_Hud_Get(DryverpunkHudValue.VrDashForward);
+        if !Dryverpunk_Known(rightOff) { rightOff = 0.24; }
+        if !Dryverpunk_Known(upOff) { upOff = 0.14; }
+        if !Dryverpunk_Known(fwdOff) { fwdOff = 0.18; }
+        let worldPos = basePos
+            + vehicle.GetWorldRight() * rightOff
+            + vehicle.GetWorldUp() * upOff
+            + vehicle.GetWorldForward() * fwdOff;
+        worldPos.W = 1.0;
+
+        let screen = Dryverpunk_VrProjectPoint(worldPos);
+        let onCanvas = screen.W > 0.5 && AbsF(screen.X) <= 1.0 && AbsF(screen.Y) <= 1.0;
+        this.vrDashActive = true;
+        if !onCanvas {
+            Dryverpunk_VrAnchorWidget(this.stack, new Vector4(worldPos.X, worldPos.Y, worldPos.Z, -1.0));
+            return false;
+        }
+        let rootW = 3840.0;
+        let rootH = 2160.0;
+        if IsDefined(this.hudRoot) {
+            let rootSize = this.hudRoot.GetSize();
+            if rootSize.X > 1.0 && rootSize.Y > 1.0 {
+                rootW = rootSize.X;
+                rootH = rootSize.Y;
+            }
+        }
+        let cx = (screen.X + 1.0) * 0.5 * rootW;
+        let cy = (screen.Y + 1.0) * 0.5 * rootH;
+        this.stack.SetAnchor(inkEAnchor.TopLeft);
+        this.stack.SetAnchorPoint(new Vector2(0.5, 0.5));
+        this.stack.SetRenderTransformPivot(new Vector2(0.5, 0.5));
+        this.stack.SetMargin(new inkMargin(cx, cy, 0.0, 0.0));
+        Dryverpunk_VrAnchorWidget(this.stack, worldPos);
+        return true;
+    }
+
     private func Update() {
         // Every frame, even with the widgets off or out of the car: the plugin's force depends on it.
         let autopilot = this.AutodriveOn();
@@ -574,8 +666,23 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         if !IsDefined(this.stack) {
             if !show || !this.Build() { return; }
         }
-        this.stack.SetVisible(show);
-        if !show { return; }
+        if !show {
+            this.UnpinVrDash();
+            this.stack.SetVisible(false);
+            return;
+        }
+        let player = GetPlayer(this.GetGameInstance());
+        let vehicle = GetMountedVehicle(player);
+        let vrDash = Dryverpunk_Hud_Get(DryverpunkHudValue.VrDash) > 0.5;
+        if vrDash {
+            if !this.UpdateVrDash(player, vehicle) {
+                this.stack.SetVisible(false);
+                return;
+            }
+        } else {
+            this.UnpinVrDash();
+        }
+        this.stack.SetVisible(true);
         if bits + 1 != this.parts {
             this.Layout(bits);
         }
@@ -602,8 +709,6 @@ public class DryverpunkHudSystem extends ScriptableSystem {
                 p += 1;
             }
         }
-        let player = GetPlayer(this.GetGameInstance());
-        let vehicle = GetMountedVehicle(player);
         let level = 0;
         if IsDefined(vehicle) && IsDefined(vehicle.GetVehicleComponent()) {
             level = vehicle.GetVehicleComponent().Dryverpunk_DamageLevel();

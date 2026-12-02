@@ -37,11 +37,11 @@ use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
 /// doesn't derive (and can't be added to a foreign type).
 #[derive(Clone, Copy, Default, Debug)]
 #[repr(C, align(16))]
-struct Vector4 {
-    x: f32,
-    y: f32,
-    z: f32,
-    w: f32,
+pub struct Vector4 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub w: f32,
 }
 
 unsafe impl NativeRepr for Vector4 {

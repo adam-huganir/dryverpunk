@@ -341,6 +341,18 @@ settings! {
     vr_hide_hud: Bool = false,
         "vr.hide_hud", "VR", "Hide Dryverpunk HUD in VR",
         "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.";
+    vr_hud_dash: Bool = true,
+        "vr.hud_dash", "VR", "Pin HUD to car dash in VR",
+        "While VR is active, anchor the Dryverpunk HUD in 3D stereo to the car's steering wheel / dash via CyberpunkVR Port so it sits inside your field of view instead of off the screen edge.";
+    vr_hud_right: Float { -0.8, 0.8 } = 0.24,
+        "vr.hud_right", "VR", "VR dash HUD: left / right (m)",
+        "Horizontal offset of the VR dash HUD from the steering wheel hub, in meters (positive = right toward the center console).";
+    vr_hud_up: Float { -0.5, 0.6 } = 0.14,
+        "vr.hud_up", "VR", "VR dash HUD: down / up (m)",
+        "Vertical offset of the VR dash HUD from the steering wheel hub, in meters (positive = up).";
+    vr_hud_forward: Float { -0.3, 1.0 } = 0.18,
+        "vr.hud_forward", "VR", "VR dash HUD: back / forward (m)",
+        "Depth offset of the VR dash HUD from the steering wheel hub, in meters (positive = forward toward the windshield).";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
