@@ -81,7 +81,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | In the air | Light wheel, landing thump | Every effect stops |
 | Tuning on the page | Master gain, minimum force, a few strengths, and an on/off switch per effect | A strength slider (0–100%) per effect |
 | **Safety** | | |
-| Force gate | Zero force in menus, on pause, in photo mode, while loading, on alt-tab and as a passenger. A watchdog, a fade, F8 to kill and a toggle button ([08.10](../tasks/08-ffb/08.10-safety-gate.md)). | Force goes only to the player's car and stops below a speed threshold. Force is updated only from the detour, so it isn't cleared when the detour stops (no watchdog in the code). |
+| Force gate | Zero force in menus, on pause, in photo mode, while loading, on alt-tab and as a passenger. A watchdog, a fade, Pause to kill and a toggle button ([08.10](../tasks/08-ffb/08.10-safety-gate.md)). | Force goes only to the player's car and stops below a speed threshold. Force is updated only from the detour, so it isn't cleared when the detour stops (no watchdog in the code). |
 | **Extras** | | |
 | Rev LEDs | Through the Logitech driver, off by default; passed the FFB bench test and a drive (the earlier HID++ way broke FFB and was removed) ([G923](../hardware/g923.md#rev-lights)) | Stubs in the fork. The upstream drove them, plus a music visualizer, through the Logitech SDK. |
 | HUD widgets | a stack with the steering wheel, tachometer, pedals and force feedback cue ([task 11](../tasks/11-hud-widgets.md)) | No |

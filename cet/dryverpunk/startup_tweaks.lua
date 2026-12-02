@@ -19,6 +19,8 @@ local CHANGES = {
     -- speed-dependent lock (Caliburn: 0.41 above 25 m/s, 0.16 above 45 m/s): none
     turnUpdateMidSpeedTurnMul = function() return 1.0 end,
     turnUpdateMaxSpeedTurnMul = function() return 1.0 end,
+    -- disable the thumbstick squared-input branch so road wheels follow TurnX linearly
+    useAlternativeTurnUpdate = function() return false end,
 }
 
 StartupTweaks.summary = "startup tweaks: not run"
@@ -36,7 +38,11 @@ end
 local function setFlat(name, flatId, value)
     TweakDB:SetFlat(name or flatId, value)
     local now = try(function() return TweakDB:GetFlat(flatId) end)
-    if type(now) == "number" and math.abs(now - value) < 1e-4 * math.max(1, math.abs(value)) then
+    if type(value) == "boolean" then
+        if now == value then
+            return name and "name" or "id"
+        end
+    elseif type(now) == "number" and math.abs(now - value) < 1e-4 * math.max(1, math.abs(value)) then
         return name and "name" or "id"
     end
     return nil, "read back " .. tostring(now)
@@ -56,12 +62,14 @@ function StartupTweaks.apply()
             for flat, change in pairs(CHANGES) do
                 local flatId = TweakDBID.new(model, "." .. flat)
                 local original = try(function() return TweakDB:GetFlat(flatId) end)
-                if type(original) == "number" then
+                if type(original) == "number" or type(original) == "boolean" then
                     originals = originals + 1
                     local target = change(original)
                     -- CET runs Lua 5.4, where 10 is an integer. A Float flat may need a float
                     -- value (the integer 10 failed with "expected userdata, received nil").
-                    if math.type and math.type(original) == "float" then target = target + 0.0 end
+                    if type(original) == "number" and math.type and math.type(original) == "float" then
+                        target = target + 0.0
+                    end
                     local name = modelName and (modelName .. "." .. flat)
                     local form, err = setFlat(name, flatId, target)
                     if form then
@@ -77,7 +85,7 @@ function StartupTweaks.apply()
             try(function() return TweakDB:Update(model) end)
         end
     end
-    StartupTweaks.summary = string.format("startup tweaks: %d vehicle records, %d drive models, %d numeric originals, %d flats set (by name %d, by id %d)%s",
+    StartupTweaks.summary = string.format("startup tweaks: %d vehicle records, %d drive models, %d originals, %d flats set (by name %d, by id %d)%s",
         #records, models, originals, flats, forms.name or 0, forms.id or 0, firstIssue and ("; first issue: " .. firstIssue) or "")
     print("[dryverpunk] " .. StartupTweaks.summary)
 end

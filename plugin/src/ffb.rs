@@ -91,7 +91,7 @@
 //!   centering and the late aligning torque, the released wheel otherwise swung past center
 //!   further each time (about 1 Hz, to 90 degrees at 29 m/s); the device damper alone was too
 //!   weak;
-//! - the frame's request (aligning torque, test push) fades while the rim turns fast
+//! - the frame's request (aligning torque) fades while the rim turns fast
 //!   ([`ALIGN_FADE_SPEED`]): it's built from the car's yaw, about 100 ms behind the rim, so on
 //!   a fast swing it pushes with the rim, not against it. Device traces of released swerves
 //!   showed it doing positive work on every swing (08.2 result).
@@ -469,7 +469,7 @@ impl Gate {
             Gate::Unfocused => "unfocused",
             Gate::NotDriving => "not driving",
             Gate::Watchdog => "watchdog (car not updated)",
-            Gate::Killed => "killed (F8 or the FFB button)",
+            Gate::Killed => "killed (Pause or the FFB button)",
             Gate::Paused => "menu / slowed / photo mode",
         }
     }
@@ -590,7 +590,7 @@ pub struct Conditions {
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
-    /// Total requested force: the test push plus aligning torque.
+    /// Total requested force: aligning torque plus any extra request (tests).
     pub requested: f32,
     /// Front slip angle estimate, degrees (NaN when not computed).
     pub slip_angle: f32,
@@ -656,7 +656,7 @@ pub struct Output {
 /// own rate.
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
-    /// Total requested force (test push plus aligning torque), full scale ±1, unclamped.
+    /// Total requested force (aligning torque plus any extra request), full scale ±1, unclamped.
     pub requested: f32,
     pub gain: f32,
     pub min_force: f32,
@@ -1158,7 +1158,7 @@ impl Ffb {
 
     /// The frame stage: the effects from this frame's car state, as the frame's [`Output`]
     /// (its device-stage fields still empty; see [`Output::apply`]) and the [`Target`] for the
-    /// device stage. `requested` is the test push, full scale ±1, right positive.
+    /// device stage. `requested` is an optional extra force (used by tests), full scale ±1, right positive.
     pub fn effects(&mut self, requested: f32, c: &Conditions) -> (Output, Target) {
         let on = |category: Category| c.enabled >> category as u32 & 1 == 1;
         let level = |category: Category| if on(category) { 1.0 } else { 0.0 };

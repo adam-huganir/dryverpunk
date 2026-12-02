@@ -48,7 +48,7 @@ One RED4ext plugin, loaded into the game process. Running in-process gives the g
 | Rumble capture (planned, Phase 3) | Hook `XInputSetState` | Not built yet. Two motor intensities (0–65535), no direction. Texture only. See [task 6](tasks/06-rumble-source.md). |
 | Manual gearbox | H-shifter and clutch choose the gear | `plugin/src/gearbox.rs` writes the transmission state found in memory, with the game's automatic blocked from CET. Game 2.5 only. See [task 9](tasks/09-manual-gearbox.md). |
 | Memory scan | Find state scripts can't see | `plugin/src/memscan.rs` and `scripts/memscan.py`. See [Memory scan](memory-scan.md). |
-| Config | Settings | The Dryverpunk page of Mod Settings in the game menu, generated from the plugin's settings list (`plugin/src/settings.rs`) and saved by Mod Settings. Covers the wheel mapping and buttons, rev lights, input mode and pad buttons, steering, the FFB master gain, minimum force, engine buzz and shift kick, a switch per FFB effect, the gearbox, the external handbrake, the HUD widgets and the debug tools; other FFB tuning is still constants in the code. See [Settings](settings.md). The kill-FFB hotkey is F8. |
+| Config | Settings | The Dryverpunk page of Mod Settings in the game menu, generated from the plugin's settings list (`plugin/src/settings.rs`) and saved by Mod Settings. Covers the wheel mapping and buttons, rev lights, input mode and pad buttons, steering, the FFB master gain, minimum force, engine buzz and shift kick, a switch per FFB effect, the gearbox, the external handbrake, the HUD widgets and the debug tools; other FFB tuning is still constants in the code. See [Settings](settings.md). The kill-FFB hotkey is Pause. |
 
 # Language
 

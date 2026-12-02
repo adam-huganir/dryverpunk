@@ -241,7 +241,7 @@ settings! {
         "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
     invert_force: Bool = false,
         "wheel.invert_force", "Wheel", "Invert force direction",
-        "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).";
+        "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.";
     shifter_reverse_button: Int { -1, 120 } = -1,
         "wheel.shifter_reverse_button", "Wheel", "Shifter reverse button (-1 = profile)",
         "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them.";
@@ -256,7 +256,7 @@ settings! {
         "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
     ffb_toggle_button: Int { -1, 127 } = -1,
         "wheel.ffb_toggle_button", "Wheel", "FFB on/off button (-1 = profile)",
-        "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button.";
+        "Each press turns force feedback off or back on (the kill switch, like Pause). The G923's + button.";
     gearbox_toggle_button: Int { -1, 127 } = -1,
         "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
@@ -275,9 +275,9 @@ settings! {
     steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
-    steer_curve: Float { 1.0, 3.0 } = 1.9,
+    steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering", "Steering curve (1 = linear)",
-        "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.";
+        "Direct mode sends scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
     xinput_deadzone: Float { 0.0, 0.5 } = 0.24,
         "steer.xinput_deadzone", "Steering", "XInput stick deadzone compensation",
         "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.";
@@ -331,13 +331,13 @@ settings! {
         "Auto-detect CyberpunkVR Port and apply VR compatibility: unfocused-window handling, VR menu safety gate, and live steering-curve conflict suppression.";
     vr_allow_unfocused: Bool = true,
         "vr.allow_unfocused", "VR", "Keep active when desktop window is unfocused",
-        "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/F8/F10/F11) still require desktop focus.";
+        "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/Pause) still require desktop focus.";
     vr_suppress_hand_steering: Bool = true,
         "vr.suppress_hand_steering", "VR", "Suppress VR steering overrides",
         "Disable CyberpunkVR Port's live steering-curve physics override while the wheel is active and hold steering at center so VR hand-grab input does not fight the wheel. Restored automatically when disabled or unloaded.";
     vr_match_cabin_lock: Bool = false,
         "vr.match_cabin_lock", "VR", "Match VR cabin wheel lock (325 deg)",
-        "While VR is active, override Steering range to 325 degrees lock to lock (+/-162.5 deg) to match CyberpunkVR Port's cabin steering wheel range.";
+        "While VR is active on a car, override Steering range to 325 degrees lock to lock (+/-162.5 deg) and invert CyberpunkVR Port's cabin wheel cubic curve so the in-game steering wheel matches your physical wheel 1:1.";
     vr_hide_hud: Bool = false,
         "vr.hide_hud", "VR", "Hide Dryverpunk HUD in VR",
         "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.";

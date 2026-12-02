@@ -185,7 +185,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
-/// The FFB kill switch (F8, or the wheel's FFB button).
+/// The FFB kill switch (Pause, or the wheel's FFB button).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
@@ -270,7 +270,7 @@ fn run(window: HWND) {
                     let i = w.info();
                     info!(
                         env,
-                        "opened {} ({:04X}:{:04X}), profile {}, device thread at {hz}/s; hold F10/F11 with the game focused to push left/right",
+                        "opened {} ({:04X}:{:04X}), profile {}, device thread at {hz}/s",
                         i.name,
                         i.vid,
                         i.pid,

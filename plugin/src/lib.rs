@@ -16,7 +16,7 @@
 //!   (`Dryverpunk_*`).
 //!
 //! Keys (with the game focused): F6 recording, the CSV and the memory scan together (counted
-//! here, toggled by CET), F8 FFB kill switch, F10/F11 test push. Every effect is released when `Running`
+//! here, toggled by CET), Pause FFB kill switch. Every effect is released when `Running`
 //! exits or the plugin unloads.
 
 mod device;
@@ -48,17 +48,13 @@ use red4ext_rs::{
 };
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_F8, VK_F10, VK_F11,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_PAUSE};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
     IsWindowVisible,
 };
 use windows::core::BOOL;
 
-/// Test force while F10/F11 is held, as a fraction of full scale.
-const TEST_FORCE: f32 = 0.25;
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 
@@ -343,16 +339,36 @@ fn in_menu() -> Option<bool> {
 }
 
 /// Direct-mode steering: ±`range` of wheel (`Mapping::steer_range`) is full lock, with the
-/// response curve wheel^(1/`curve`) (setting `steer.curve`, default 1.9: the game turns the
-/// front wheels by about TurnX^1.86, so this makes the wheel near linear; 1.4 left the first
-/// 3 degrees dead, task 4). No deadzone compensation (there's no stick for the game to apply
-/// one to).
+/// response curve `scaled^(1/curve)` (setting `steer.curve`, default 1.0 since
+/// `startup_tweaks.lua` disables `useAlternativeTurnUpdate`'s squared-input branch). Past
+/// [`CENTER_EPSILON`], the magnitude is rescaled from `0..1` so `curve > 1` never jumps
+/// discontinuously off center.
 fn direct_steer(wheel: f32, range: f32, curve: f32) -> f32 {
     let s = (wheel / range).clamp(-1.0, 1.0);
-    if s.abs() < CENTER_EPSILON {
+    let mag = s.abs();
+    if mag <= CENTER_EPSILON {
         0.0
     } else {
-        s.signum() * s.abs().powf(1.0 / curve)
+        let scaled = (mag - CENTER_EPSILON) / (1.0 - CENTER_EPSILON);
+        s.signum() * scaled.powf(1.0 / curve)
+    }
+}
+
+/// Direct-mode `TurnX` for the current tick: when VR cabin-lock matching is active on a car,
+/// inverts CyberpunkVR Port's cabin wheel cubic (`112.375*n + 50.125*n^3`) for a smooth 1:1
+/// physical-to-cabin match with no center step jump; otherwise uses [`direct_steer`].
+fn direct_steer_command(
+    wheel: f32,
+    range: f32,
+    s: &settings::Settings,
+    vr_stereo_active: bool,
+    bike: bool,
+) -> f32 {
+    if vr_cabin_lock_active(s, vr_stereo_active, bike) {
+        let deg = (wheel / range).clamp(-1.0, 1.0) * vr::VR_CABIN_HALF_LOCK_DEG;
+        vr::cabin_input_for_angle(deg)
+    } else {
+        direct_steer(wheel, range, s.steer_curve)
     }
 }
 
@@ -799,7 +815,7 @@ struct Probe {
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
     f6_down: bool,
-    f8_down: bool,
+    pause_down: bool,
     ffb: ffb::Ffb,
     /// The game's handbrake is held through the pad (the wheel's button or the lever), while
     /// focused and driving.
@@ -1057,10 +1073,16 @@ fn buttons_text(state: &State) -> String {
     buttons.join(",")
 }
 
+/// Whether VR 325° cabin-wheel lock & 1:1 cubic matching is active this tick (cars only;
+/// motorcycles use handlebars rather than the 325° car wheel animation).
+fn vr_cabin_lock_active(s: &settings::Settings, vr_stereo_active: bool, bike: bool) -> bool {
+    s.vr_enabled && s.vr_match_cabin_lock && vr_stereo_active && !bike
+}
+
 /// Steering range (degrees lock to lock) in effect this tick: when VR stereo is active and
-/// `vr.match_cabin_lock` is on, matches CyberpunkVR Port's 325° cabin wheel range.
-fn effective_steer_range_deg(s: &settings::Settings, vr_stereo_active: bool) -> f32 {
-    if s.vr_enabled && s.vr_match_cabin_lock && vr_stereo_active {
+/// `vr.match_cabin_lock` is on (for a car), matches CyberpunkVR Port's 325° cabin wheel range.
+fn effective_steer_range_deg(s: &settings::Settings, vr_stereo_active: bool, bike: bool) -> f32 {
+    if vr_cabin_lock_active(s, vr_stereo_active, bike) {
         vr::VR_CABIN_LOCK_DEG
     } else {
         s.steer_range_deg
@@ -1079,7 +1101,7 @@ impl Probe {
             rate: 0.0,
             device: device::snapshot(),
             f6_down: false,
-            f8_down: false,
+            pause_down: false,
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: handbrake::Handbrake::default(),
@@ -1186,25 +1208,14 @@ impl Probe {
         if f6 && !self.f6_down {
             RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
         }
-        // F8 toggles the FFB kill switch.
-        let f8 = window_focused && down(VK_F8);
-        if f8 && !self.f8_down {
+        // Pause toggles the FFB kill switch.
+        let pause = window_focused && down(VK_PAUSE);
+        if pause && !self.pause_down {
             device::toggle_kill();
         }
-        (self.f6_down, self.f8_down) = (f6, f8);
+        (self.f6_down, self.pause_down) = (f6, pause);
 
-        // The F10/F11 test push; ffb.rs adds the effects, then the safety gate
-        // and output shaping (ffb.rs).
         vehicle_input::track_player_vehicle();
-        let requested = if window_focused {
-            match (down(VK_F10), down(VK_F11)) {
-                (true, false) => -TEST_FORCE,
-                (false, true) => TEST_FORCE,
-                _ => 0.0,
-            }
-        } else {
-            0.0
-        };
         // The separate pedal device, if enabled: its axes replace the wheel's pedals.
         let had_pedals = self.pedals.state.is_some();
         self.pedals.update(env, self.window, &settings);
@@ -1213,8 +1224,9 @@ impl Probe {
             self.pedal_seen = [false; 3];
         }
         // The wheel's mapping: its profile with the settings' overrides (plus optional 325°
-        // VR cabin-wheel lock match when VR stereo is active).
-        let steer_range_deg = effective_steer_range_deg(&settings, vr_state.stereo_active);
+        // VR cabin-wheel lock match when VR stereo is active on a car).
+        let bike = vehicle_input::bike();
+        let steer_range_deg = effective_steer_range_deg(&settings, vr_state.stereo_active, bike);
         let mut map = Mapping::resolve(
             self.device
                 .device
@@ -1233,7 +1245,7 @@ impl Probe {
         // The wheel's latest state, read by the device thread.
         let input = self.device.input.clone();
         // Toggle buttons, on each press while focused: force feedback (the kill switch, like
-        // F8) and the manual gearbox (the gearbox.manual setting, which the CET mod follows).
+        // Pause) and the manual gearbox (the gearbox.manual setting, which the CET mod follows).
         let held = |b: Option<usize>| {
             input
                 .as_ref()
@@ -1321,8 +1333,13 @@ impl Probe {
             road_wheel: match (chassis, mode, &input, max_wheel_turn()) {
                 (Some(ch), ..) => Some(ch.road_wheel()),
                 (None, InputMode::Direct, Some(state), Some(max)) => Some(
-                    direct_steer(map.steer(state), map.steer_range, settings.steer_curve)
-                        * max.to_radians(),
+                    direct_steer_command(
+                        map.steer(state),
+                        map.steer_range,
+                        &settings,
+                        vr_state.stereo_active,
+                        bike,
+                    ) * max.to_radians(),
                 ),
                 _ => None,
             },
@@ -1363,7 +1380,7 @@ impl Probe {
         };
         // The effects from this frame; the device thread gates and shapes them and sends them
         // to the wheel at its own rate (device.rs). Its latest result goes in the CSV.
-        let (mut ffb_out, target) = self.ffb.effects(requested, &conditions);
+        let (mut ffb_out, target) = self.ffb.effects(0.0, &conditions);
         device::publish(device::Frame {
             target,
             force_sign: map.force_sign,
@@ -1618,7 +1635,13 @@ impl Probe {
                     && settings.vr_suppress_hand_steering
                     && !vr_state.weapon_drawn;
                 vehicle_input::publish(
-                    direct_steer(wheel, map.steer_range, settings.steer_curve),
+                    direct_steer_command(
+                        wheel,
+                        map.steer_range,
+                        &settings,
+                        vr_state.stereo_active,
+                        bike,
+                    ),
                     values.throttle,
                     values.brake,
                     hold_center,
@@ -1659,7 +1682,7 @@ impl Probe {
             text += &format!("\n{vr_line}");
         }
         text += &format!(
-            "\nffb: gate {}  out {force:+.2}{}  (F10/F11 test push, F8 kill)",
+            "\nffb: gate {}  out {force:+.2}{}  (Pause kill)",
             ffb_out.gate.name(),
             if ffb_out.in_air { "  IN AIR" } else { "" },
         );
@@ -1819,11 +1842,19 @@ mod tests {
         assert_eq!(map.handbrake_button, Some(22));
         let old_direct = |w: f32| {
             let s = (w / 0.6_f32).clamp(-1.0, 1.0);
-            s.signum() * s.abs().powf(1.0 / 1.4)
+            let scaled = (s.abs() - CENTER_EPSILON) / (1.0 - CENTER_EPSILON);
+            s.signum() * scaled.powf(1.0 / 1.4)
         };
         for w in [-0.9, -0.3, 0.1, 0.45, 0.6] {
             assert!((direct_steer(w, map.steer_range, 1.4) - old_direct(w)).abs() < 1e-5);
         }
+        // Continuous at CENTER_EPSILON: just past the deadband stays near zero (no step jump).
+        let just_past = (CENTER_EPSILON + 1e-4) * map.steer_range;
+        assert!(direct_steer(just_past, map.steer_range, 1.9) < 0.01);
+        assert_eq!(
+            direct_steer(CENTER_EPSILON * map.steer_range, map.steer_range, 1.9),
+            0.0
+        );
         let stick = stick_from_wheel(0.3, map.steer_range, 0.24);
         assert!((stick - (0.24 + 0.76 * 0.5)).abs() < 1e-5);
     }
@@ -1890,15 +1921,29 @@ mod tests {
     #[test]
     fn vr_cabin_lock_overrides_steer_range_only_when_vr_and_setting_active() {
         let mut s = settings::Settings::default();
-        assert_eq!(effective_steer_range_deg(&s, false), 540.0);
-        assert_eq!(effective_steer_range_deg(&s, true), 540.0);
+        assert_eq!(effective_steer_range_deg(&s, false, false), 540.0);
+        assert_eq!(effective_steer_range_deg(&s, true, false), 540.0);
 
         s.vr_match_cabin_lock = true;
-        assert_eq!(effective_steer_range_deg(&s, false), 540.0);
-        assert_eq!(effective_steer_range_deg(&s, true), vr::VR_CABIN_LOCK_DEG);
+        assert_eq!(effective_steer_range_deg(&s, false, false), 540.0);
+        assert_eq!(
+            effective_steer_range_deg(&s, true, false),
+            vr::VR_CABIN_LOCK_DEG
+        );
+        // Motorcycles keep the configured steering range.
+        assert_eq!(effective_steer_range_deg(&s, true, true), 540.0);
+
+        // When active on a car, direct_steer_command uses the smooth 1:1 cabin cubic rather
+        // than steer_curve (even if a user has steer.curve > 1 saved).
+        s.steer_curve = 1.9;
+        let range = vr::VR_CABIN_LOCK_DEG / 900.0;
+        let one_deg_wheel = 1.0 / 450.0;
+        let cmd = direct_steer_command(one_deg_wheel, range, &s, true, false);
+        let cabin_deg = vr::VR_CABIN_LINEAR_DEG * cmd + vr::VR_CABIN_CUBIC_DEG * cmd.powi(3);
+        assert!((cabin_deg - 1.0).abs() < 1e-3, "1° -> {cabin_deg}°");
 
         s.vr_enabled = false;
-        assert_eq!(effective_steer_range_deg(&s, true), 540.0);
+        assert_eq!(effective_steer_range_deg(&s, true, false), 540.0);
     }
 
     #[test]

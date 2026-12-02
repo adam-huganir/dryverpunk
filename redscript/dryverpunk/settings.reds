@@ -399,7 +399,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.order", "10")
   @runtimeProperty("ModSettings.displayName", "Invert force direction")
-  @runtimeProperty("ModSettings.description", "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).")
+  @runtimeProperty("ModSettings.description", "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.")
   public let invert_force: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -451,7 +451,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.order", "15")
   @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like Pause). The G923's + button. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "128")
   @runtimeProperty("ModSettings.step", "1")
@@ -516,11 +516,11 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Steering curve (1 = linear)")
-  @runtimeProperty("ModSettings.description", "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.")
+  @runtimeProperty("ModSettings.description", "Direct mode sends scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "3")
   @runtimeProperty("ModSettings.step", "0.01")
-  public let steer_curve: Float = 1.9;
+  public let steer_curve: Float = 1.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Steering")
@@ -690,7 +690,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Keep active when desktop window is unfocused")
-  @runtimeProperty("ModSettings.description", "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/F8/F10/F11) still require desktop focus.")
+  @runtimeProperty("ModSettings.description", "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/Pause) still require desktop focus.")
   public let vr_allow_unfocused: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -706,7 +706,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Match VR cabin wheel lock (325 deg)")
-  @runtimeProperty("ModSettings.description", "While VR is active, override Steering range to 325 degrees lock to lock (+/-162.5 deg) to match CyberpunkVR Port's cabin steering wheel range.")
+  @runtimeProperty("ModSettings.description", "While VR is active on a car, override Steering range to 325 degrees lock to lock (+/-162.5 deg) and invert CyberpunkVR Port's cabin wheel cubic curve so the in-game steering wheel matches your physical wheel 1:1.")
   public let vr_match_cabin_lock: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")

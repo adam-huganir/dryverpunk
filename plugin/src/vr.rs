@@ -35,6 +35,30 @@ use windows::core::{s, w};
 /// Lock-to-lock cabin steering wheel rotation shipped by CyberpunkVR Port's animation archive
 /// (±162.5° = 325°, `mulFactor = 2.5` over the vanilla ±65°; docs/tasks/07-ingame-wheel-lock-to-lock.md).
 pub const VR_CABIN_LOCK_DEG: f32 = 325.0;
+/// Linear and cubic coefficients of CyberpunkVR Port's car cabin wheel animation curve
+/// (`cabin_deg(n) = 112.375 * n + 50.125 * n^3`, summing to `162.5°` at `n = 1`).
+pub const VR_CABIN_LINEAR_DEG: f32 = 112.375;
+pub const VR_CABIN_CUBIC_DEG: f32 = 50.125;
+pub const VR_CABIN_HALF_LOCK_DEG: f32 = VR_CABIN_LINEAR_DEG + VR_CABIN_CUBIC_DEG;
+
+/// The normalized `TurnX` input (-1..1) that places CyberpunkVR Port's car cabin steering
+/// wheel at `degrees` (clamped to ±162.5°), inverting `112.375 * n + 50.125 * n^3`.
+///
+/// The curve is strictly monotonic with slope ≥ 112.375° per unit everywhere, so 4 Newton
+/// iterations from the linear guess converge well within 1e-5 with smooth finite slope at 0°.
+pub fn cabin_input_for_angle(degrees: f32) -> f32 {
+    if !degrees.is_finite() || degrees == 0.0 {
+        return 0.0;
+    }
+    let target = degrees.abs().min(VR_CABIN_HALF_LOCK_DEG);
+    let mut n = target / VR_CABIN_HALF_LOCK_DEG;
+    for _ in 0..4 {
+        let err = VR_CABIN_LINEAR_DEG * n + VR_CABIN_CUBIC_DEG * n * n * n - target;
+        let deriv = VR_CABIN_LINEAR_DEG + 3.0 * VR_CABIN_CUBIC_DEG * n * n;
+        n -= err / deriv;
+    }
+    n.clamp(0.0, 1.0).copysign(degrees)
+}
 
 /// How often to check for `cyberpunkvrport.dll` / `CyberpunkVR_Hands_Shared` when absent.
 const PROBE_EVERY: Duration = Duration::from_secs(2);
@@ -420,6 +444,27 @@ mod tests {
         assert_eq!(unsafe { guard.set(ptr, true) }, Some(true));
         assert_eq!(unsafe { guard.set(ptr, false) }, Some(false));
         assert_eq!(value, 0);
+    }
+
+    #[test]
+    fn cabin_input_inverts_vr_cubic_smoothly() {
+        assert_eq!(cabin_input_for_angle(0.0), 0.0);
+        assert_eq!(cabin_input_for_angle(f32::NAN), 0.0);
+        for deg in [
+            -162.5_f32, -90.0, -45.0, -15.0, -5.0, -1.0, -0.5, 0.5, 1.0, 5.0, 15.0, 45.0, 90.0,
+            162.5,
+        ] {
+            let n = cabin_input_for_angle(deg);
+            let a = n.abs();
+            let cabin_deg = (VR_CABIN_LINEAR_DEG * a + VR_CABIN_CUBIC_DEG * a * a * a).copysign(n);
+            assert!(
+                (cabin_deg - deg).abs() < 1e-3,
+                "deg={deg} -> n={n} -> cabin={cabin_deg}"
+            );
+        }
+        // Beyond full lock clamps cleanly to ±1.
+        assert_eq!(cabin_input_for_angle(220.0), 1.0);
+        assert_eq!(cabin_input_for_angle(-220.0), -1.0);
     }
 
     #[test]
