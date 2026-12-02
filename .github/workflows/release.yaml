@@ -110,3 +110,4 @@ jobs:
           update_mod_version: true
           allow_mod_manager_download: true
           primary_mod_manager_download: true
+          show_requirements_pop_up: true

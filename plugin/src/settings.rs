@@ -474,6 +474,7 @@ impl Settings {
             self.ffb_on = false;
             self.gearbox_manual = false;
             self.input_mode = 0;
+            self.game_rumble = true;
             self.pad_buttons = false;
             self.hud_wheel = false;
             self.rev_lights_experimental = false;
@@ -769,9 +770,10 @@ mod tests {
         let e = s.effective();
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
         assert!(!e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled);
+        assert!(e.game_rumble);
         assert_eq!(e.input_mode, 0);
         // The saved values stay.
-        assert!(s.gearbox_manual && s.ffb_on);
+        assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble);
     }
 
     #[test]

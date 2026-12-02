@@ -946,7 +946,7 @@ impl Shaper {
             // A spring toward the tires' angle with damping, capped so a hand can overpower it.
             Some((goal, p)) => (
                 (FOLLOW_STIFFNESS * (goal - p)).clamp(-FOLLOW_MAX, FOLLOW_MAX),
-                -FOLLOW_DAMPER * rim_speed,
+                (-FOLLOW_DAMPER * rim_speed).clamp(-FOLLOW_MAX, FOLLOW_MAX),
             ),
             None => (
                 position.map_or(0.0, |p| centering(p, t.center, t.rotation_deg)),

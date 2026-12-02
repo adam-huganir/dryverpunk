@@ -51,27 +51,27 @@ requirements:
       required: true
       notes: Version for Cyberpunk 2077 2.5. Loads the native Rust plugin.
       github_url: https://github.com/WopsS/RED4ext
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "2380"
     - name: Cyber Engine Tweaks
       required: true
       notes: Runs the game-side Lua scripts (gearbox block, telemetry, Dryverpunk status window).
       github_url: https://github.com/maximegmd/CyberEngineTweaks
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "107"
     - name: redscript
       required: true
       notes: Compiles the Mod Settings page and optional HUD widgets.
       github_url: https://github.com/jac3km4/redscript
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "1511"
     - name: Codeware
       required: true
       notes: Required for the Mod Settings service and HUD widgets.
       github_url: https://github.com/psiberx/cp2077-codeware
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "7780"
     - name: Mod Settings
       required: false
       notes: Strongly recommended. Provides the in-game Dryverpunk settings page; without it, the plugin runs on defaults.
       github_url: https://github.com/jackhumbert/mod_settings
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "4885"
   off_site:
     - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
       notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
@@ -97,3 +97,4 @@ file_defaults:
   update_mod_version: true
   allow_mod_manager_download: true
   primary_mod_manager_download: true
+  show_requirements_pop_up: true

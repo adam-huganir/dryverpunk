@@ -625,12 +625,12 @@ fn flat_tires() -> u8 {
     FLAT_TIRES.get().unwrap_or(0)
 }
 
-/// The rim position (±1 over the half rotation) that matches the front tires' angle, the
-/// inverse of direct mode's steering ([`direct_steer`]): `road_wheel` rad (right positive) as a
-/// fraction of the car's full lock `max_turn_deg`, then back through the response curve.
-fn follow_position(road_wheel: f32, max_turn_deg: f32, steer_range: f32, curve: f32) -> f32 {
-    let fraction = (road_wheel.to_degrees() / max_turn_deg).clamp(-1.0, 1.0);
-    fraction.signum() * fraction.abs().powf(curve) * steer_range
+/// The rim position (±1 over the half rotation) that matches the front tires' angle:
+/// `road_wheel` rad (right positive) as a fraction of the car's full lock `max_turn_deg`,
+/// scaled linearly to `steer_range` (`direct_steer`'s `1/curve` cancels the game's
+/// `TurnX^~1.86` curve so rim-to-tire response is near-linear).
+fn follow_position(road_wheel: f32, max_turn_deg: f32, steer_range: f32) -> f32 {
+    (road_wheel.to_degrees() / max_turn_deg).clamp(-1.0, 1.0) * steer_range
 }
 
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
@@ -1201,17 +1201,19 @@ impl Probe {
                 .is_some_and(|&h| h)
         };
         let toggles = (held(map.ffb_toggle_button), held(map.gearbox_toggle_button));
-        if toggles.0 && !self.toggles_held.0 {
-            device::toggle_kill();
-        }
-        if toggles.1 && !self.toggles_held.1 {
-            let on = !settings.gearbox_manual;
-            settings::apply(&format!("gearbox.manual={}", u8::from(on)));
-            info!(
-                env,
-                "manual gearbox {} (wheel button)",
-                if on { "on" } else { "off" }
-            );
+        if settings.enabled {
+            if toggles.0 && !self.toggles_held.0 {
+                device::toggle_kill();
+            }
+            if toggles.1 && !self.toggles_held.1 {
+                let on = !settings.gearbox_manual;
+                settings::apply(&format!("gearbox.manual={}", u8::from(on)));
+                info!(
+                    env,
+                    "manual gearbox {} (wheel button)",
+                    if on { "on" } else { "off" }
+                );
+            }
         }
         self.toggles_held = toggles;
 
@@ -1280,12 +1282,9 @@ impl Probe {
                 chassis,
                 max_wheel_turn(),
             ) {
-                (true, Some(ch), Some(max)) => Some(follow_position(
-                    ch.road_wheel(),
-                    max,
-                    map.steer_range,
-                    settings.steer_curve,
-                )),
+                (true, Some(ch), Some(max)) => {
+                    Some(follow_position(ch.road_wheel(), max, map.steer_range))
+                }
                 _ => None,
             },
             surfaces: [0, 1].map(wheel_phys::surface_name),
@@ -1339,7 +1338,7 @@ impl Probe {
         let paddle_shift = manual && settings.shift_mode != 0;
         let lever = self.lever.update(env, self.window, &settings);
         let pad = match &input {
-            Some(state) if focused => pad_buttons::from_wheel(
+            Some(state) if focused && settings.enabled => pad_buttons::from_wheel(
                 state,
                 &pad_buttons::PadMap {
                     pass: if settings.pad_buttons {
@@ -1356,7 +1355,7 @@ impl Probe {
             ),
             _ => 0,
         };
-        if input.is_some() {
+        if input.is_some() && settings.enabled {
             xinput::publish_buttons(pad);
         } else {
             xinput::deactivate_buttons();
@@ -1666,13 +1665,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn follow_position_inverts_direct_steer() {
-        for wheel in [-0.4_f32, -0.05, 0.0, 0.1, 0.3, 0.5] {
-            let (range, curve, max) = (0.6, 1.9, 35.0);
-            let road = direct_steer(wheel, range, curve) * max;
-            let back = follow_position(road.to_radians(), max, range, curve);
-            assert!((back - wheel).abs() < 1e-3, "{wheel} -> {back}");
+    fn follow_position_maps_road_wheel_linearly() {
+        let (range, max) = (0.6, 35.0_f32);
+        for fraction in [-1.0_f32, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0] {
+            let back = follow_position((fraction * max).to_radians(), max, range);
+            assert!(
+                (back - fraction * range).abs() < 1e-4,
+                "{fraction} -> {back}"
+            );
         }
+        assert!((follow_position((2.0 * max).to_radians(), max, range) - range).abs() < 1e-4);
     }
 
     #[test]

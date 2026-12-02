@@ -202,7 +202,11 @@ public class DryverpunkHudSystem extends ScriptableSystem {
 
     private func OnPlayerDetach(request: ref<PlayerDetachRequest>) -> Void {
         this.running = false;
-        if IsDefined(this.stack) { this.stack.SetVisible(false); }
+        if IsDefined(this.stack) {
+            this.stack.SetVisible(false);
+            let parent = this.stack.GetParentWidget() as inkCompoundWidget;
+            if IsDefined(parent) { parent.RemoveChild(this.stack); }
+        }
         this.stack = null;
         this.wheel = null;
         this.tach = null;
@@ -581,26 +585,22 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let rim = Dryverpunk_Hud_Get(DryverpunkHudValue.RimDeg);
         this.wheel.SetRotation(Dryverpunk_Known(rim) ? rim : 0.0);
 
-        let rpm = Dryverpunk_Hud_Get(DryverpunkHudValue.RpmFraction);
-        // All bars are lit at the red line.
-        let lit = 0;
-        if Dryverpunk_Known(rpm) {
-            lit = RoundF(ClampF(rpm / Dryverpunk_RpmRed(), 0.0, 1.0) * Cast<Float>(DryverpunkTachBarCount()));
-        }
-        let pedalValues: array<Float>;
-        ArrayPush(pedalValues, Dryverpunk_Hud_Get(DryverpunkHudValue.Clutch));
-        ArrayPush(pedalValues, Dryverpunk_Hud_Get(DryverpunkHudValue.Brake));
-        ArrayPush(pedalValues, Dryverpunk_Hud_Get(DryverpunkHudValue.Throttle));
-        let p = 0;
-        while p < 3 {
-            let v = Dryverpunk_Known(pedalValues[p]) ? ClampF(pedalValues[p], 0.0, 1.0) : 0.0;
-            let lit_segments = RoundF(v * Cast<Float>(DryverpunkTachBars()));
-            let k = 0;
-            while k < DryverpunkTachBars() {
-                this.pedalFills[p * DryverpunkTachBars() + k].SetVisible(k < lit_segments);
-                k += 1;
+        if (bits & 4) != 0 {
+            let pedalValues: array<Float>;
+            ArrayPush(pedalValues, Dryverpunk_Hud_Get(DryverpunkHudValue.Clutch));
+            ArrayPush(pedalValues, Dryverpunk_Hud_Get(DryverpunkHudValue.Brake));
+            ArrayPush(pedalValues, Dryverpunk_Hud_Get(DryverpunkHudValue.Throttle));
+            let p = 0;
+            while p < 3 {
+                let v = Dryverpunk_Known(pedalValues[p]) ? ClampF(pedalValues[p], 0.0, 1.0) : 0.0;
+                let lit_segments = RoundF(v * Cast<Float>(DryverpunkTachBars()));
+                let k = 0;
+                while k < DryverpunkTachBars() {
+                    this.pedalFills[p * DryverpunkTachBars() + k].SetVisible(k < lit_segments);
+                    k += 1;
+                }
+                p += 1;
             }
-            p += 1;
         }
         let player = GetPlayer(this.GetGameInstance());
         let vehicle = GetMountedVehicle(player);
@@ -642,19 +642,29 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         this.gearText.SetText(gearName);
         let manual = Dryverpunk_Hud_Get(DryverpunkHudValue.Manual);
         this.modeText.SetText(Dryverpunk_Known(manual) ? (manual > 0.5 ? "MANUAL" : "AUTO") : "");
-        let cueValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Cue);
-        this.cueText.SetText(DryverpunkCueName(Dryverpunk_Known(cueValue) ? Cast<Int32>(cueValue) : 0));
+        if (bits & 8) != 0 {
+            let cueValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Cue);
+            this.cueText.SetText(DryverpunkCueName(Dryverpunk_Known(cueValue) ? Cast<Int32>(cueValue) : 0));
+        }
         let stalled = Dryverpunk_Hud_Get(DryverpunkHudValue.Stalled) > 0.5;
         this.gearText.SetTintColor(stalled ? new HDRColor(1.0, 0.25, 0.2, 1.0) : new HDRColor(1.0, 1.0, 1.0, 1.0));
-        let color = new HDRColor(1.0, 1.0, 1.0, 1.0);
-        if Dryverpunk_Known(rpm) && rpm >= Dryverpunk_RpmRed() {
-            color = new HDRColor(1.0, 0.25, 0.2, 1.0);
-        }
-        let t = 0;
-        while t < ArraySize(this.tachBars) {
-            this.tachBars[t].SetOpacity(t < lit ? 1.0 : 0.25);
-            this.tachBars[t].SetTintColor(color);
-            t += 1;
+        if (bits & 2) != 0 {
+            let rpm = Dryverpunk_Hud_Get(DryverpunkHudValue.RpmFraction);
+            // All bars are lit at the red line.
+            let lit = 0;
+            if Dryverpunk_Known(rpm) {
+                lit = RoundF(ClampF(rpm / Dryverpunk_RpmRed(), 0.0, 1.0) * Cast<Float>(DryverpunkTachBarCount()));
+            }
+            let color = new HDRColor(1.0, 1.0, 1.0, 1.0);
+            if Dryverpunk_Known(rpm) && rpm >= Dryverpunk_RpmRed() {
+                color = new HDRColor(1.0, 0.25, 0.2, 1.0);
+            }
+            let t = 0;
+            while t < ArraySize(this.tachBars) {
+                this.tachBars[t].SetOpacity(t < lit ? 1.0 : 0.25);
+                this.tachBars[t].SetTintColor(color);
+                t += 1;
+            }
         }
     }
 }
