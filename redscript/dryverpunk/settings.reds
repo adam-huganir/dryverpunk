@@ -5,10 +5,10 @@
 
 native func Dryverpunk_SetNativeSettings(text: String) -> String;
 
-enum DryverpunkInputMode {
-  off = 0,
-  xinput = 1,
-  direct = 2,
+enum DryverpunkShiftMode {
+  shifter = 0,
+  paddles = 1,
+  both = 2,
 }
 
 enum DryverpunkFfbDeviceRate {
@@ -17,463 +17,32 @@ enum DryverpunkFfbDeviceRate {
   high_1000 = 2,
 }
 
-enum DryverpunkShiftMode {
-  shifter = 0,
-  paddles = 1,
-  both = 2,
+enum DryverpunkInputMode {
+  off = 0,
+  xinput = 1,
+  direct = 2,
 }
 
 public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category", "General")
   @runtimeProperty("ModSettings.category.order", "0")
   @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "Rotation, degrees lock to lock (0 = profile)")
-  @runtimeProperty("ModSettings.description", "The wheel's full rotation as its driver reports it (G HUB's operating range). Below 90 uses the wheel profile's value.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "3600")
-  @runtimeProperty("ModSettings.step", "10")
-  public let wheel_rotation_deg: Float = 0.0;
+  @runtimeProperty("ModSettings.displayName", "Enable Dryverpunk")
+  @runtimeProperty("ModSettings.description", "Master switch. Off, Dryverpunk does nothing to the game: no force feedback, no wheel input (the game's own controls apply), no wheel buttons, no manual gearbox (the automatic is unblocked), no HUD, no rev lights and no handbrake lever or separate pedals. Your other settings are kept.")
+  public let enabled: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Steering axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "8")
-  @runtimeProperty("ModSettings.step", "1")
-  public let steer_axis: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Throttle axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "8")
-  @runtimeProperty("ModSettings.step", "1")
-  public let throttle_axis: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "3")
-  @runtimeProperty("ModSettings.displayName", "Brake axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "8")
-  @runtimeProperty("ModSettings.step", "1")
-  public let brake_axis: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "4")
-  @runtimeProperty("ModSettings.displayName", "Clutch axis (0 = profile)")
-  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "8")
-  @runtimeProperty("ModSettings.step", "1")
-  public let clutch_axis: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "5")
-  @runtimeProperty("ModSettings.displayName", "Invert pedals")
-  @runtimeProperty("ModSettings.description", "Flip the profile's pedal direction (for pedals that read low when released).")
-  public let invert_pedals: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "6")
-  @runtimeProperty("ModSettings.displayName", "Invert throttle")
-  @runtimeProperty("ModSettings.description", "Flip the throttle only, on top of Invert pedals.")
-  public let invert_throttle: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "7")
-  @runtimeProperty("ModSettings.displayName", "Invert brake")
-  @runtimeProperty("ModSettings.description", "Flip the brake only, on top of Invert pedals.")
-  public let invert_brake: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "8")
-  @runtimeProperty("ModSettings.displayName", "Invert clutch")
-  @runtimeProperty("ModSettings.description", "Flip the clutch only, on top of Invert pedals.")
-  public let invert_clutch: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "9")
-  @runtimeProperty("ModSettings.displayName", "Clutch pedal brakes")
-  @runtimeProperty("ModSettings.description", "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.")
-  public let clutch_as_brake: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "10")
-  @runtimeProperty("ModSettings.displayName", "Invert force direction")
-  @runtimeProperty("ModSettings.description", "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).")
-  public let invert_force: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "11")
-  @runtimeProperty("ModSettings.displayName", "Shifter reverse button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "121")
-  @runtimeProperty("ModSettings.step", "1")
-  public let shifter_reverse_button: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "12")
-  @runtimeProperty("ModSettings.displayName", "Handbrake button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "The wheel button that holds the game's handbrake (the pad's A button). On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "128")
-  @runtimeProperty("ModSettings.step", "1")
-  public let handbrake_button: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "13")
-  @runtimeProperty("ModSettings.displayName", "Upshift paddle button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox (Gearbox: shift with), otherwise the pad's right bumper. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "128")
-  @runtimeProperty("ModSettings.step", "1")
-  public let upshift_button: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "14")
-  @runtimeProperty("ModSettings.displayName", "Downshift paddle button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "128")
-  @runtimeProperty("ModSettings.step", "1")
-  public let downshift_button: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "15")
-  @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "128")
-  @runtimeProperty("ModSettings.step", "1")
-  public let ffb_toggle_button: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "16")
-  @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button. On this page every number is 1 higher than in the plugin log.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "128")
-  @runtimeProperty("ModSettings.step", "1")
-  public let gearbox_toggle_button: Int32 = 0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Wheel")
-  @runtimeProperty("ModSettings.category.order", "0")
-  @runtimeProperty("ModSettings.order", "17")
-  @runtimeProperty("ModSettings.displayName", "Rev lights (experimental)")
-  @runtimeProperty("ModSettings.description", "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.")
-  public let rev_lights_experimental: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Input")
+  @runtimeProperty("ModSettings.category", "Force feedback")
   @runtimeProperty("ModSettings.category.order", "1")
   @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "Input mode")
-  @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).")
-  public let input_mode: DryverpunkInputMode = DryverpunkInputMode.direct;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Input")
-  @runtimeProperty("ModSettings.category.order", "1")
-  @runtimeProperty("ModSettings.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Pass the game's controller rumble")
-  @runtimeProperty("ModSettings.description", "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.")
-  public let game_rumble: Bool = false;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Input")
-  @runtimeProperty("ModSettings.category.order", "1")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Wheel buttons as pad buttons")
-  @runtimeProperty("ModSettings.description", "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.")
-  public let pad_buttons: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Steering")
-  @runtimeProperty("ModSettings.category.order", "2")
-  @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "Steering range, degrees lock to lock")
-  @runtimeProperty("ModSettings.description", "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).")
-  @runtimeProperty("ModSettings.min", "90")
-  @runtimeProperty("ModSettings.max", "3600")
-  @runtimeProperty("ModSettings.step", "10")
-  public let steer_range_deg: Float = 540.0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Steering")
-  @runtimeProperty("ModSettings.category.order", "2")
-  @runtimeProperty("ModSettings.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Steering curve (1 = linear)")
-  @runtimeProperty("ModSettings.description", "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.")
-  @runtimeProperty("ModSettings.min", "1")
-  @runtimeProperty("ModSettings.max", "3")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let steer_curve: Float = 1.9;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Steering")
-  @runtimeProperty("ModSettings.category.order", "2")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "XInput stick deadzone compensation")
-  @runtimeProperty("ModSettings.description", "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "0.5")
-  @runtimeProperty("ModSettings.step", "0.001")
-  public let xinput_deadzone: Float = 0.24;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "Master gain")
-  @runtimeProperty("ModSettings.description", "Scales the force from the FFB model (not the soft-lock wall or impact jolts).")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "1")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let ffb_gain: Float = 0.8;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Minimum force")
-  @runtimeProperty("ModSettings.description", "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "0.2")
-  @runtimeProperty("ModSettings.step", "0.001")
-  public let ffb_min_force: Float = 0.04;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Engine buzz strength (0 = off)")
-  @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "2")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let ffb_engine_buzz: Float = 1.0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "3")
-  @runtimeProperty("ModSettings.displayName", "Gear shift kick (0 = off)")
-  @runtimeProperty("ModSettings.description", "A short pulse on each gear change while moving; 1 = the designed level.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "2")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let ffb_shift_kick: Float = 1.0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "4")
-  @runtimeProperty("ModSettings.displayName", "High-speed centering (0 = off)")
-  @runtimeProperty("ModSettings.description", "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "2")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let ffb_centering: Float = 1.0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "5")
-  @runtimeProperty("ModSettings.displayName", "High-speed damper (0 = off)")
-  @runtimeProperty("ModSettings.description", "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "3")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let ffb_centering_damper: Float = 1.0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "6")
-  @runtimeProperty("ModSettings.displayName", "Wheel update rate")
-  @runtimeProperty("ModSettings.description", "Updates per second: how often the plugin reads the wheel and sends it the force, apart from the game's frame rate. 500 is the default; 250 for slower machines (still several times the frame rate). The plugin log shows how busy the wheel thread is.")
-  public let ffb_device_rate: DryverpunkFfbDeviceRate = DryverpunkFfbDeviceRate.normal_500;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback")
-  @runtimeProperty("ModSettings.category.order", "3")
-  @runtimeProperty("ModSettings.order", "7")
-  @runtimeProperty("ModSettings.displayName", "Steering weight by car mass (0 = off)")
-  @runtimeProperty("ModSettings.description", "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "1")
-  @runtimeProperty("ModSettings.step", "0.01")
-  public let ffb_mass_weight: Float = 0.5;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "0")
-  @runtimeProperty("ModSettings.displayName", "Aligning torque (cornering weight)")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_aligning: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Soft lock wall")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_soft_lock: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "Impact jolt")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_impact: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "3")
-  @runtimeProperty("ModSettings.displayName", "Centering spring")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_spring: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "4")
-  @runtimeProperty("ModSettings.displayName", "Damper")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_damper: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "5")
-  @runtimeProperty("ModSettings.displayName", "Friction")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_friction: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "6")
-  @runtimeProperty("ModSettings.displayName", "Front grip buzz")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_front_buzz: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "7")
-  @runtimeProperty("ModSettings.displayName", "Rear slide rumble")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_rear_rumble: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "8")
-  @runtimeProperty("ModSettings.displayName", "Wheelspin buzz")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_wheelspin: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "9")
-  @runtimeProperty("ModSettings.displayName", "Impact thump")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_thump: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "10")
-  @runtimeProperty("ModSettings.displayName", "Road texture")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_road: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "11")
-  @runtimeProperty("ModSettings.displayName", "Stall shudder")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_stall: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "12")
-  @runtimeProperty("ModSettings.displayName", "Engine buzz")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_engine: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "13")
-  @runtimeProperty("ModSettings.displayName", "Gear shift kick")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_shift: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "14")
-  @runtimeProperty("ModSettings.displayName", "Rev limiter shudder")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_limiter: Bool = true;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Force feedback effects")
-  @runtimeProperty("ModSettings.category.order", "4")
-  @runtimeProperty("ModSettings.order", "15")
-  @runtimeProperty("ModSettings.displayName", "High-speed centering")
-  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-  public let fx_centering: Bool = true;
+  @runtimeProperty("ModSettings.displayName", "Enable force feedback")
+  @runtimeProperty("ModSettings.description", "Off, no force goes to the wheel at all (every effect, the centering and the engine buzz), while the wheel still steers and the pedals work. The same as the FFB on/off button, but saved.")
+  public let ffb_on: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Manual gearbox")
   @runtimeProperty("ModSettings.description", "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).")
@@ -481,7 +50,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Shift with")
   @runtimeProperty("ModSettings.description", "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.")
@@ -489,7 +58,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Strict clutch")
   @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.")
@@ -497,7 +66,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Clutch pedal counts as in past")
   @runtimeProperty("ModSettings.description", "Clutch pedal travel (0..1) past which the gear is disengaged.")
@@ -508,7 +77,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Gearbox")
-  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.category.order", "2")
   @runtimeProperty("ModSettings.order", "4")
   @runtimeProperty("ModSettings.displayName", "Stall share of the gear's minimum speed")
   @runtimeProperty("ModSettings.description", "Without strict clutch, a gear stalls below this share of its minimum speed.")
@@ -518,8 +87,455 @@ public class DryverpunkSettings extends ScriptableService {
   public let stall_share: Float = 0.5;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Master gain")
+  @runtimeProperty("ModSettings.description", "Scales the force from the FFB model (not the soft-lock wall or impact jolts).")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "1")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_gain: Float = 0.8;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Minimum force")
+  @runtimeProperty("ModSettings.description", "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "0.2")
+  @runtimeProperty("ModSettings.step", "0.001")
+  public let ffb_min_force: Float = 0.04;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Engine buzz strength (0 = off)")
+  @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "2")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_engine_buzz: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Gear shift kick (0 = off)")
+  @runtimeProperty("ModSettings.description", "A short pulse on each gear change while moving; 1 = the designed level.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "2")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_shift_kick: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "5")
+  @runtimeProperty("ModSettings.displayName", "High-speed centering (0 = off)")
+  @runtimeProperty("ModSettings.description", "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "2")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_centering: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "6")
+  @runtimeProperty("ModSettings.displayName", "High-speed damper (0 = off)")
+  @runtimeProperty("ModSettings.description", "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "3")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_centering_damper: Float = 1.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Wheel update rate")
+  @runtimeProperty("ModSettings.description", "Updates per second: how often the plugin reads the wheel and sends it the force, apart from the game's frame rate. 500 is the default; 250 for slower machines (still several times the frame rate). The plugin log shows how busy the wheel thread is.")
+  public let ffb_device_rate: DryverpunkFfbDeviceRate = DryverpunkFfbDeviceRate.normal_500;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback")
+  @runtimeProperty("ModSettings.category.order", "1")
+  @runtimeProperty("ModSettings.order", "8")
+  @runtimeProperty("ModSettings.displayName", "Steering weight by car mass (0 = off)")
+  @runtimeProperty("ModSettings.description", "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "1")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let ffb_mass_weight: Float = 0.5;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "Aligning torque (cornering weight)")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_aligning: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Soft lock wall")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_soft_lock: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Impact jolt")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_impact: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Centering spring")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_spring: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Damper")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_damper: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Friction")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_friction: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Front grip buzz")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_front_buzz: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Rear slide rumble")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_rear_rumble: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "8")
+  @runtimeProperty("ModSettings.displayName", "Wheelspin buzz")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_wheelspin: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "9")
+  @runtimeProperty("ModSettings.displayName", "Impact thump")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_thump: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "10")
+  @runtimeProperty("ModSettings.displayName", "Road texture")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_road: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "11")
+  @runtimeProperty("ModSettings.displayName", "Stall shudder")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_stall: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "12")
+  @runtimeProperty("ModSettings.displayName", "Engine buzz")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_engine: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "13")
+  @runtimeProperty("ModSettings.displayName", "Gear shift kick")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_shift: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "14")
+  @runtimeProperty("ModSettings.displayName", "Rev limiter shudder")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_limiter: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Force feedback effects")
+  @runtimeProperty("ModSettings.category.order", "3")
+  @runtimeProperty("ModSettings.order", "15")
+  @runtimeProperty("ModSettings.displayName", "High-speed centering")
+  @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+  public let fx_centering: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "Rotation, degrees lock to lock (0 = profile)")
+  @runtimeProperty("ModSettings.description", "The wheel's full rotation as its driver reports it (G HUB's operating range). Below 90 uses the wheel profile's value.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "3600")
+  @runtimeProperty("ModSettings.step", "10")
+  public let wheel_rotation_deg: Float = 0.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Steering axis (0 = profile)")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.step", "1")
+  public let steer_axis: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Throttle axis (0 = profile)")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.step", "1")
+  public let throttle_axis: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Brake axis (0 = profile)")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.step", "1")
+  public let brake_axis: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Clutch axis (0 = profile)")
+  @runtimeProperty("ModSettings.description", "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "8")
+  @runtimeProperty("ModSettings.step", "1")
+  public let clutch_axis: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Invert pedals")
+  @runtimeProperty("ModSettings.description", "Flip the profile's pedal direction (for pedals that read low when released).")
+  public let invert_pedals: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "6")
+  @runtimeProperty("ModSettings.displayName", "Invert throttle")
+  @runtimeProperty("ModSettings.description", "Flip the throttle only, on top of Invert pedals.")
+  public let invert_throttle: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "7")
+  @runtimeProperty("ModSettings.displayName", "Invert brake")
+  @runtimeProperty("ModSettings.description", "Flip the brake only, on top of Invert pedals.")
+  public let invert_brake: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "8")
+  @runtimeProperty("ModSettings.displayName", "Invert clutch")
+  @runtimeProperty("ModSettings.description", "Flip the clutch only, on top of Invert pedals.")
+  public let invert_clutch: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "9")
+  @runtimeProperty("ModSettings.displayName", "Clutch pedal brakes")
+  @runtimeProperty("ModSettings.description", "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.")
+  public let clutch_as_brake: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "10")
+  @runtimeProperty("ModSettings.displayName", "Invert force direction")
+  @runtimeProperty("ModSettings.description", "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).")
+  public let invert_force: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "11")
+  @runtimeProperty("ModSettings.displayName", "Shifter reverse button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "121")
+  @runtimeProperty("ModSettings.step", "1")
+  public let shifter_reverse_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "12")
+  @runtimeProperty("ModSettings.displayName", "Handbrake button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "The wheel button that holds the game's handbrake (the pad's A button). On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let handbrake_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "13")
+  @runtimeProperty("ModSettings.displayName", "Upshift paddle button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox (Gearbox: shift with), otherwise the pad's right bumper. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let upshift_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "14")
+  @runtimeProperty("ModSettings.displayName", "Downshift paddle button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let downshift_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "15")
+  @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let ffb_toggle_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "16")
+  @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off button (0 = profile)")
+  @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "128")
+  @runtimeProperty("ModSettings.step", "1")
+  public let gearbox_toggle_button: Int32 = 0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Wheel")
+  @runtimeProperty("ModSettings.category.order", "4")
+  @runtimeProperty("ModSettings.order", "17")
+  @runtimeProperty("ModSettings.displayName", "Rev lights (experimental)")
+  @runtimeProperty("ModSettings.description", "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.")
+  public let rev_lights_experimental: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Input")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "Input mode")
+  @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).")
+  public let input_mode: DryverpunkInputMode = DryverpunkInputMode.direct;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Input")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Pass the game's controller rumble")
+  @runtimeProperty("ModSettings.description", "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.")
+  public let game_rumble: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Input")
+  @runtimeProperty("ModSettings.category.order", "5")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Wheel buttons as pad buttons")
+  @runtimeProperty("ModSettings.description", "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.")
+  public let pad_buttons: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Steering")
   @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "Steering range, degrees lock to lock")
+  @runtimeProperty("ModSettings.description", "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).")
+  @runtimeProperty("ModSettings.min", "90")
+  @runtimeProperty("ModSettings.max", "3600")
+  @runtimeProperty("ModSettings.step", "10")
+  public let steer_range_deg: Float = 540.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Steering")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Steering curve (1 = linear)")
+  @runtimeProperty("ModSettings.description", "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.")
+  @runtimeProperty("ModSettings.min", "1")
+  @runtimeProperty("ModSettings.max", "3")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let steer_curve: Float = 1.9;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Steering")
+  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "XInput stick deadzone compensation")
+  @runtimeProperty("ModSettings.description", "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.")
+  @runtimeProperty("ModSettings.min", "0")
+  @runtimeProperty("ModSettings.max", "0.5")
+  @runtimeProperty("ModSettings.step", "0.001")
+  public let xinput_deadzone: Float = 0.24;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "External handbrake")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "External handbrake")
   @runtimeProperty("ModSettings.description", "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.")
@@ -527,7 +543,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Device VID (0 = find by name)")
   @runtimeProperty("ModSettings.description", "The lever's USB vendor ID as a decimal number (the log shows it). 0 picks the first controller whose name contains \"handbrake\".")
@@ -538,7 +554,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Device PID (0 = any)")
   @runtimeProperty("ModSettings.description", "The lever's USB product ID as a decimal number (the log shows it).")
@@ -549,7 +565,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Axis (0 = button)")
   @runtimeProperty("ModSettings.description", "In order from the lowest value: a button instead (the setting below, for levers in button mode), then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. On this page every number is 1 higher than in the plugin log.")
@@ -560,7 +576,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "4")
   @runtimeProperty("ModSettings.displayName", "Button (when axis is -1)")
   @runtimeProperty("ModSettings.description", "The lever's button, for levers in button mode.")
@@ -571,7 +587,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "5")
   @runtimeProperty("ModSettings.displayName", "On past")
   @runtimeProperty("ModSettings.description", "Lever travel (0..1) past which the handbrake is on; it turns off 0.1 lower, so a lever at the line doesn't flicker.")
@@ -582,7 +598,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
-  @runtimeProperty("ModSettings.category.order", "6")
+  @runtimeProperty("ModSettings.category.order", "7")
   @runtimeProperty("ModSettings.order", "6")
   @runtimeProperty("ModSettings.displayName", "Invert lever")
   @runtimeProperty("ModSettings.description", "For levers that read high when released.")
@@ -590,7 +606,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Separate pedals")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Pedals on their own device")
   @runtimeProperty("ModSettings.description", "Read throttle, brake and clutch from a separate USB pedal set instead of the wheel. The Wheel group's axis settings then pick the pedal device's axes (by default X, Y, Z), and the pedals count as released at the low end (Invert pedals flips it). The plugin log lists every game controller with its VID and PID.")
@@ -598,7 +614,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Separate pedals")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Device VID (0 = find by name)")
   @runtimeProperty("ModSettings.description", "The pedals' USB vendor ID as a decimal number (the log shows it). 0 picks the first controller without force feedback whose name contains \"pedal\".")
@@ -609,7 +625,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Separate pedals")
-  @runtimeProperty("ModSettings.category.order", "7")
+  @runtimeProperty("ModSettings.category.order", "8")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Device PID (0 = any)")
   @runtimeProperty("ModSettings.description", "The pedals' USB product ID as a decimal number (the log shows it).")
@@ -620,7 +636,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Show the HUD")
   @runtimeProperty("ModSettings.description", "In-game panel while driving, against the right edge of the screen: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.")
@@ -628,7 +644,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Tachometer")
   @runtimeProperty("ModSettings.description", "The HUD's RPM bars, under the top row.")
@@ -636,7 +652,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Pedals")
   @runtimeProperty("ModSettings.description", "The HUD's clutch, brake and throttle meters.")
@@ -644,7 +660,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "3")
   @runtimeProperty("ModSettings.displayName", "Force feedback cue")
   @runtimeProperty("ModSettings.description", "The HUD's name of the vibration cue playing.")
@@ -652,7 +668,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")
-  @runtimeProperty("ModSettings.category.order", "8")
+  @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "4")
   @runtimeProperty("ModSettings.displayName", "Widget scale")
   @runtimeProperty("ModSettings.description", "Size of the in-game widgets.")
@@ -663,7 +679,7 @@ public class DryverpunkSettings extends ScriptableService {
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Debug")
-  @runtimeProperty("ModSettings.category.order", "9")
+  @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Debug tools")
   @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
@@ -694,30 +710,13 @@ public class DryverpunkSettings extends ScriptableService {
 
   private func Send() {
     let text = "";
-    text = text + "wheel.rotation_deg=" + ToString(this.wheel_rotation_deg) + "\n";
-    text = text + "wheel.steer_axis=" + ToString(this.steer_axis - 1) + "\n";
-    text = text + "wheel.throttle_axis=" + ToString(this.throttle_axis - 1) + "\n";
-    text = text + "wheel.brake_axis=" + ToString(this.brake_axis - 1) + "\n";
-    text = text + "wheel.clutch_axis=" + ToString(this.clutch_axis - 1) + "\n";
-    text = text + "wheel.invert_pedals=" + ToString(this.invert_pedals) + "\n";
-    text = text + "wheel.invert_throttle=" + ToString(this.invert_throttle) + "\n";
-    text = text + "wheel.invert_brake=" + ToString(this.invert_brake) + "\n";
-    text = text + "wheel.invert_clutch=" + ToString(this.invert_clutch) + "\n";
-    text = text + "wheel.clutch_as_brake=" + ToString(this.clutch_as_brake) + "\n";
-    text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";
-    text = text + "wheel.shifter_reverse_button=" + ToString(this.shifter_reverse_button - 1) + "\n";
-    text = text + "wheel.handbrake_button=" + ToString(this.handbrake_button - 1) + "\n";
-    text = text + "wheel.upshift_button=" + ToString(this.upshift_button - 1) + "\n";
-    text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
-    text = text + "wheel.ffb_toggle_button=" + ToString(this.ffb_toggle_button - 1) + "\n";
-    text = text + "wheel.gearbox_toggle_button=" + ToString(this.gearbox_toggle_button - 1) + "\n";
-    text = text + "wheel.rev_lights_experimental=" + ToString(this.rev_lights_experimental) + "\n";
-    text = text + "input.mode=" + ToString(EnumInt(this.input_mode)) + "\n";
-    text = text + "input.game_rumble=" + ToString(this.game_rumble) + "\n";
-    text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
-    text = text + "steer.range_deg=" + ToString(this.steer_range_deg) + "\n";
-    text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
-    text = text + "steer.xinput_deadzone=" + ToString(this.xinput_deadzone) + "\n";
+    text = text + "general.enabled=" + ToString(this.enabled) + "\n";
+    text = text + "ffb.enabled=" + ToString(this.ffb_on) + "\n";
+    text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
+    text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
+    text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
+    text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
+    text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
     text = text + "ffb.gain=" + ToString(this.ffb_gain) + "\n";
     text = text + "ffb.min_force=" + ToString(this.ffb_min_force) + "\n";
     text = text + "ffb.engine_buzz=" + ToString(this.ffb_engine_buzz) + "\n";
@@ -742,11 +741,30 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "ffb.fx.shift=" + ToString(this.fx_shift) + "\n";
     text = text + "ffb.fx.limiter=" + ToString(this.fx_limiter) + "\n";
     text = text + "ffb.fx.centering=" + ToString(this.fx_centering) + "\n";
-    text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
-    text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
-    text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
-    text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
-    text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
+    text = text + "wheel.rotation_deg=" + ToString(this.wheel_rotation_deg) + "\n";
+    text = text + "wheel.steer_axis=" + ToString(this.steer_axis - 1) + "\n";
+    text = text + "wheel.throttle_axis=" + ToString(this.throttle_axis - 1) + "\n";
+    text = text + "wheel.brake_axis=" + ToString(this.brake_axis - 1) + "\n";
+    text = text + "wheel.clutch_axis=" + ToString(this.clutch_axis - 1) + "\n";
+    text = text + "wheel.invert_pedals=" + ToString(this.invert_pedals) + "\n";
+    text = text + "wheel.invert_throttle=" + ToString(this.invert_throttle) + "\n";
+    text = text + "wheel.invert_brake=" + ToString(this.invert_brake) + "\n";
+    text = text + "wheel.invert_clutch=" + ToString(this.invert_clutch) + "\n";
+    text = text + "wheel.clutch_as_brake=" + ToString(this.clutch_as_brake) + "\n";
+    text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";
+    text = text + "wheel.shifter_reverse_button=" + ToString(this.shifter_reverse_button - 1) + "\n";
+    text = text + "wheel.handbrake_button=" + ToString(this.handbrake_button - 1) + "\n";
+    text = text + "wheel.upshift_button=" + ToString(this.upshift_button - 1) + "\n";
+    text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
+    text = text + "wheel.ffb_toggle_button=" + ToString(this.ffb_toggle_button - 1) + "\n";
+    text = text + "wheel.gearbox_toggle_button=" + ToString(this.gearbox_toggle_button - 1) + "\n";
+    text = text + "wheel.rev_lights_experimental=" + ToString(this.rev_lights_experimental) + "\n";
+    text = text + "input.mode=" + ToString(EnumInt(this.input_mode)) + "\n";
+    text = text + "input.game_rumble=" + ToString(this.game_rumble) + "\n";
+    text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
+    text = text + "steer.range_deg=" + ToString(this.steer_range_deg) + "\n";
+    text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
+    text = text + "steer.xinput_deadzone=" + ToString(this.xinput_deadzone) + "\n";
     text = text + "handbrake.enabled=" + ToString(this.lever_enabled) + "\n";
     text = text + "handbrake.vid=" + ToString(this.lever_vid) + "\n";
     text = text + "handbrake.pid=" + ToString(this.lever_pid) + "\n";

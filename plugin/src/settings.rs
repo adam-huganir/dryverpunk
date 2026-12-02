@@ -116,78 +116,27 @@ macro_rules! settings {
 }
 
 settings! {
-    wheel_rotation_deg: Float { 0.0, 3600.0 } = 0.0,
-        "wheel.rotation_deg", "Wheel", "Rotation, degrees lock to lock (0 = profile)",
-        "The wheel's full rotation as its driver reports it (G HUB's operating range). Below 90 uses the wheel profile's value.";
-    steer_axis: Int { -1, 7 } = -1,
-        "wheel.steer_axis", "Wheel", "Steering axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    throttle_axis: Int { -1, 7 } = -1,
-        "wheel.throttle_axis", "Wheel", "Throttle axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    brake_axis: Int { -1, 7 } = -1,
-        "wheel.brake_axis", "Wheel", "Brake axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    clutch_axis: Int { -1, 7 } = -1,
-        "wheel.clutch_axis", "Wheel", "Clutch axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    invert_pedals: Bool = false,
-        "wheel.invert_pedals", "Wheel", "Invert pedals",
-        "Flip the profile's pedal direction (for pedals that read low when released).";
-    invert_throttle: Bool = false,
-        "wheel.invert_throttle", "Wheel", "Invert throttle",
-        "Flip the throttle only, on top of Invert pedals.";
-    invert_brake: Bool = false,
-        "wheel.invert_brake", "Wheel", "Invert brake",
-        "Flip the brake only, on top of Invert pedals.";
-    invert_clutch: Bool = false,
-        "wheel.invert_clutch", "Wheel", "Invert clutch",
-        "Flip the clutch only, on top of Invert pedals.";
-    clutch_as_brake: Bool = false,
-        "wheel.clutch_as_brake", "Wheel", "Clutch pedal brakes",
-        "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
-    invert_force: Bool = false,
-        "wheel.invert_force", "Wheel", "Invert force direction",
-        "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).";
-    shifter_reverse_button: Int { -1, 120 } = -1,
-        "wheel.shifter_reverse_button", "Wheel", "Shifter reverse button (-1 = profile)",
-        "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them.";
-    handbrake_button: Int { -1, 127 } = -1,
-        "wheel.handbrake_button", "Wheel", "Handbrake button (-1 = profile)",
-        "The wheel button that holds the game's handbrake (the pad's A button).";
-    upshift_button: Int { -1, 127 } = -1,
-        "wheel.upshift_button", "Wheel", "Upshift paddle button (-1 = profile)",
-        "Shifts up with the manual gearbox (Gearbox: shift with), otherwise the pad's right bumper.";
-    downshift_button: Int { -1, 127 } = -1,
-        "wheel.downshift_button", "Wheel", "Downshift paddle button (-1 = profile)",
-        "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
-    ffb_toggle_button: Int { -1, 127 } = -1,
-        "wheel.ffb_toggle_button", "Wheel", "FFB on/off button (-1 = profile)",
-        "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button.";
-    gearbox_toggle_button: Int { -1, 127 } = -1,
-        "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
-        "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
-    rev_lights_experimental: Bool = false,
-        "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
-        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
-    input_mode: Choice { "off", "xinput", "direct" } = 2,
-        "input.mode", "Input", "Input mode",
-        "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
-    game_rumble: Bool = false,
-        "input.game_rumble", "Input", "Pass the game's controller rumble",
-        "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
-    pad_buttons: Bool = true,
-        "input.pad_buttons", "Input", "Wheel buttons as pad buttons",
-        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
-    steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
-        "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
-        "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
-    steer_curve: Float { 1.0, 3.0 } = 1.9,
-        "steer.curve", "Steering", "Steering curve (1 = linear)",
-        "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.";
-    xinput_deadzone: Float { 0.0, 0.5 } = 0.24,
-        "steer.xinput_deadzone", "Steering", "XInput stick deadzone compensation",
-        "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.";
+    enabled: Bool = true,
+        "general.enabled", "General", "Enable Dryverpunk",
+        "Master switch. Off, Dryverpunk does nothing to the game: no force feedback, no wheel input (the game's own controls apply), no wheel buttons, no manual gearbox (the automatic is unblocked), no HUD, no rev lights and no handbrake lever or separate pedals. Your other settings are kept.";
+    ffb_on: Bool = true,
+        "ffb.enabled", "Force feedback", "Enable force feedback",
+        "Off, no force goes to the wheel at all (every effect, the centering and the engine buzz), while the wheel still steers and the pedals work. The same as the FFB on/off button, but saved.";
+    gearbox_manual: Bool = false,
+        "gearbox.manual", "Gearbox", "Manual gearbox",
+        "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
+    shift_mode: Choice { "shifter", "paddles", "both" } = 2,
+        "gearbox.shift_mode", "Gearbox", "Shift with",
+        "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
+    strict_clutch: Bool = false,
+        "gearbox.strict_clutch", "Gearbox", "Strict clutch",
+        "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
+    clutch_bite: Float { 0.05, 0.95 } = 0.5,
+        "gearbox.clutch_bite", "Gearbox", "Clutch pedal counts as in past",
+        "Clutch pedal travel (0..1) past which the gear is disengaged.";
+    stall_share: Float { 0.0, 1.0 } = 0.5,
+        "gearbox.stall_share", "Gearbox", "Stall share of the gear's minimum speed",
+        "Without strict clutch, a gear stalls below this share of its minimum speed.";
     ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Force feedback", "Master gain",
         "Scales the force from the FFB model (not the soft-lock wall or impact jolts).";
@@ -260,21 +209,78 @@ settings! {
     fx_centering: Bool = true,
         "ffb.fx.centering", "Force feedback effects", "High-speed centering",
         "On/off, for testing effects one at a time.";
-    gearbox_manual: Bool = false,
-        "gearbox.manual", "Gearbox", "Manual gearbox",
-        "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
-    shift_mode: Choice { "shifter", "paddles", "both" } = 2,
-        "gearbox.shift_mode", "Gearbox", "Shift with",
-        "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
-    strict_clutch: Bool = false,
-        "gearbox.strict_clutch", "Gearbox", "Strict clutch",
-        "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
-    clutch_bite: Float { 0.05, 0.95 } = 0.5,
-        "gearbox.clutch_bite", "Gearbox", "Clutch pedal counts as in past",
-        "Clutch pedal travel (0..1) past which the gear is disengaged.";
-    stall_share: Float { 0.0, 1.0 } = 0.5,
-        "gearbox.stall_share", "Gearbox", "Stall share of the gear's minimum speed",
-        "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    wheel_rotation_deg: Float { 0.0, 3600.0 } = 0.0,
+        "wheel.rotation_deg", "Wheel", "Rotation, degrees lock to lock (0 = profile)",
+        "The wheel's full rotation as its driver reports it (G HUB's operating range). Below 90 uses the wheel profile's value.";
+    steer_axis: Int { -1, 7 } = -1,
+        "wheel.steer_axis", "Wheel", "Steering axis (-1 = profile)",
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
+    throttle_axis: Int { -1, 7 } = -1,
+        "wheel.throttle_axis", "Wheel", "Throttle axis (-1 = profile)",
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
+    brake_axis: Int { -1, 7 } = -1,
+        "wheel.brake_axis", "Wheel", "Brake axis (-1 = profile)",
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
+    clutch_axis: Int { -1, 7 } = -1,
+        "wheel.clutch_axis", "Wheel", "Clutch axis (-1 = profile)",
+        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
+    invert_pedals: Bool = false,
+        "wheel.invert_pedals", "Wheel", "Invert pedals",
+        "Flip the profile's pedal direction (for pedals that read low when released).";
+    invert_throttle: Bool = false,
+        "wheel.invert_throttle", "Wheel", "Invert throttle",
+        "Flip the throttle only, on top of Invert pedals.";
+    invert_brake: Bool = false,
+        "wheel.invert_brake", "Wheel", "Invert brake",
+        "Flip the brake only, on top of Invert pedals.";
+    invert_clutch: Bool = false,
+        "wheel.invert_clutch", "Wheel", "Invert clutch",
+        "Flip the clutch only, on top of Invert pedals.";
+    clutch_as_brake: Bool = false,
+        "wheel.clutch_as_brake", "Wheel", "Clutch pedal brakes",
+        "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
+    invert_force: Bool = false,
+        "wheel.invert_force", "Wheel", "Invert force direction",
+        "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).";
+    shifter_reverse_button: Int { -1, 120 } = -1,
+        "wheel.shifter_reverse_button", "Wheel", "Shifter reverse button (-1 = profile)",
+        "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them.";
+    handbrake_button: Int { -1, 127 } = -1,
+        "wheel.handbrake_button", "Wheel", "Handbrake button (-1 = profile)",
+        "The wheel button that holds the game's handbrake (the pad's A button).";
+    upshift_button: Int { -1, 127 } = -1,
+        "wheel.upshift_button", "Wheel", "Upshift paddle button (-1 = profile)",
+        "Shifts up with the manual gearbox (Gearbox: shift with), otherwise the pad's right bumper.";
+    downshift_button: Int { -1, 127 } = -1,
+        "wheel.downshift_button", "Wheel", "Downshift paddle button (-1 = profile)",
+        "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
+    ffb_toggle_button: Int { -1, 127 } = -1,
+        "wheel.ffb_toggle_button", "Wheel", "FFB on/off button (-1 = profile)",
+        "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button.";
+    gearbox_toggle_button: Int { -1, 127 } = -1,
+        "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
+        "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
+    rev_lights_experimental: Bool = false,
+        "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
+        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
+    input_mode: Choice { "off", "xinput", "direct" } = 2,
+        "input.mode", "Input", "Input mode",
+        "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
+    game_rumble: Bool = false,
+        "input.game_rumble", "Input", "Pass the game's controller rumble",
+        "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
+    pad_buttons: Bool = true,
+        "input.pad_buttons", "Input", "Wheel buttons as pad buttons",
+        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
+    steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
+        "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
+        "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
+    steer_curve: Float { 1.0, 3.0 } = 1.9,
+        "steer.curve", "Steering", "Steering curve (1 = linear)",
+        "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.";
+    xinput_deadzone: Float { 0.0, 0.5 } = 0.24,
+        "steer.xinput_deadzone", "Steering", "XInput stick deadzone compensation",
+        "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.";
     lever_enabled: Bool = false,
         "handbrake.enabled", "External handbrake", "External handbrake",
         "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.";
@@ -424,6 +430,7 @@ pub fn get() -> Settings {
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .unwrap_or_default()
+        .effective()
 }
 
 /// Apply `key=value` lines to `settings`. Unknown keys and bad values are skipped and
@@ -460,6 +467,22 @@ pub fn value(key: &str) -> Option<String> {
 }
 
 impl Settings {
+    /// The settings as the plugin uses them: with the master switch (`general.enabled`) off,
+    /// every feature is off, whatever its own setting says. The debug tools stay as set.
+    fn effective(mut self) -> Self {
+        if !self.enabled {
+            self.ffb_on = false;
+            self.gearbox_manual = false;
+            self.input_mode = 0;
+            self.pad_buttons = false;
+            self.hud_wheel = false;
+            self.rev_lights_experimental = false;
+            self.lever_enabled = false;
+            self.pedals_enabled = false;
+        }
+        self
+    }
+
     /// The FFB effects switched on, as an `ffb::Category` bitmask.
     pub fn ffb_enabled(&self) -> u32 {
         [
@@ -729,6 +752,26 @@ mod tests {
             on_disk == generated,
             "redscript/dryverpunk/settings.reds is out of date: run `task settings:reds`"
         );
+    }
+
+    #[test]
+    fn the_master_switch_turns_every_feature_off() {
+        let mut s = Settings {
+            gearbox_manual: true,
+            lever_enabled: true,
+            pedals_enabled: true,
+            hud_wheel: true,
+            rev_lights_experimental: true,
+            ..Settings::default()
+        };
+        assert_eq!(s.effective(), s);
+        s.enabled = false;
+        let e = s.effective();
+        assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
+        assert!(!e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled);
+        assert_eq!(e.input_mode, 0);
+        // The saved values stay.
+        assert!(s.gearbox_manual && s.ffb_on);
     }
 
     #[test]
