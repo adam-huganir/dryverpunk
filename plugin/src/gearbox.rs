@@ -285,6 +285,10 @@ pub struct Gearbox {
     /// Last real gear selected (0 reverse, 1..); the target gear while in neutral.
     last_gear: i32,
     pub status: String,
+    /// The gear the shifter selects this tick (−1 neutral, 0 reverse, 1..), whatever is engaged
+    /// (the clutch in or a stall engage neutral); `None` when the gearbox isn't reading the
+    /// shifter. For the HUD.
+    pub selected_gear: Option<i32>,
     /// Stalled this tick (see the module doc): no throttle, no engine FFB.
     pub stalled: bool,
     /// Stalled and the FFB plays the stall shudder: not for a stop stall once stopped.
@@ -304,6 +308,7 @@ impl Default for Gearbox {
         Gearbox {
             last_gear: 1,
             status: "off".into(),
+            selected_gear: None,
             stalled: false,
             shudder: false,
             reverse: false,
@@ -437,6 +442,7 @@ impl Gearbox {
     }
 
     fn write_gear(&mut self, enabled: bool, vehicle: usize, input: &Inputs) -> Option<i32> {
+        self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
         self.reverse = false;
@@ -479,6 +485,7 @@ impl Gearbox {
             Gear::Neutral => None,
             Gear::Forward(n) => Some(i32::from(n).min(forward)),
         };
+        self.selected_gear = Some(selected.unwrap_or(-1));
         if let Some(g) = selected {
             self.last_gear = g;
         }

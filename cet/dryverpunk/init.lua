@@ -4,8 +4,8 @@
 -- The window shows the RED4ext plugin's status (Dryverpunk_Status: wheel, FFB, input path,
 -- gearbox) and the wheel and its mapping (Dryverpunk_Wheel). With the debug tools on
 -- (debug.enabled) also the input mode, recording (F6: the CSV and the memory scan together),
--- the memory scan and poke, the vehicle method dump, the drive model and gear table, a few
--- plots and the export telemetry section (export_telemetry.lua). Vehicle values are read by
+-- the memory scan and poke, the vehicle method dump, the drive model and gear table
+-- and the export telemetry section (export_telemetry.lua). Vehicle values are read by
 -- telemetry.lua.
 --
 -- The settings are on the Dryverpunk page of Mod Settings in the game menu

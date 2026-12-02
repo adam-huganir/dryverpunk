@@ -139,6 +139,16 @@ const SPEED_DAMPER_MAX: f32 = 0.8;
 /// Rim speed (deg/s) at which the frame's request is halved; a quarter at twice that.
 /// Ordinary steering stays well under it (median about 30 deg/s at speed).
 const ALIGN_FADE_SPEED: f32 = 200.0;
+/// Flat tires are noisier (owner): the road texture and wheelspin vibrations are this much
+/// stronger with any tire flat.
+const FLAT_NOISE: f32 = 1.4;
+
+/// Autodrive: the rim follows the tires like a hand-off wheel. The pull per unit of rim
+/// position error (position ±1 is half the rotation), its cap, and the damping per rim degree
+/// per second (about critical for the rim's estimated inertia, untested).
+const FOLLOW_STIFFNESS: f32 = 5.0;
+const FOLLOW_MAX: f32 = 0.75;
+const FOLLOW_DAMPER: f32 = 0.0015;
 /// Smoothing of the rim speed from the device positions, s.
 const RIM_SPEED_TAU: f32 = 0.015;
 
@@ -550,6 +560,11 @@ pub struct Conditions {
     /// The engine's chassis state (wheel_phys.rs): yaw rate, steering angles, wheel contact
     /// and axle distances. When `None`, the FFB falls back to estimates from `motion`.
     pub chassis: Option<crate::wheel_phys::Chassis>,
+    /// The flat tires (bit 0 front left, 1 front right, 2 rear right, 3 rear left); 0 none.
+    pub flat_tires: u8,
+    /// Autodrive is steering: the rim position (same scale as `position`) that matches the
+    /// front tires, for the wheel to be turned to. `None` otherwise.
+    pub follow: Option<f32>,
     /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
     pub surfaces: [String; 2],
     /// The manual gearbox has stalled the engine (gearbox.rs): no engine buzz or limiter.
@@ -648,6 +663,9 @@ pub struct Target {
     pub rotation_deg: f32,
     /// Soft-lock wall position, `None` for no wall or the soft lock switched off.
     pub lock: Option<f32>,
+    /// Autodrive: turn the rim to this position (±1 over the half rotation) instead of the
+    /// aligning torque and centering.
+    pub follow: Option<f32>,
     /// Impact jolt, after its switch.
     pub impact: f32,
     /// High-speed centering pull at saturation for this frame's speed, car mass and setting
@@ -912,7 +930,9 @@ impl Shaper {
         let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
 
         let align_fade = 1.0 / (1.0 + (rim_speed / ALIGN_FADE_SPEED).powi(2));
-        let r = if t.requested.is_finite() {
+        // Following the tires (autodrive): only the servo below, no aligning torque.
+        let following = t.follow.zip(position);
+        let r = if t.requested.is_finite() && following.is_none() {
             t.requested.clamp(-1.0, 1.0) * align_fade
         } else {
             0.0
@@ -922,8 +942,17 @@ impl Shaper {
         // sum, so the centering still pulls inside the wheel's weak zone near center.
         let step = SLEW_PER_SECOND * dt.max(0.001);
         self.shaped += (r - self.shaped).clamp(-step, step);
-        let center = position.map_or(0.0, |p| centering(p, t.center, t.rotation_deg));
-        let drag = (-t.damping * rim_speed).clamp(-SPEED_DAMPER_MAX, SPEED_DAMPER_MAX);
+        let (center, drag) = match following {
+            // A spring toward the tires' angle with damping, capped so a hand can overpower it.
+            Some((goal, p)) => (
+                (FOLLOW_STIFFNESS * (goal - p)).clamp(-FOLLOW_MAX, FOLLOW_MAX),
+                (-FOLLOW_DAMPER * rim_speed).clamp(-FOLLOW_MAX, FOLLOW_MAX),
+            ),
+            None => (
+                position.map_or(0.0, |p| centering(p, t.center, t.rotation_deg)),
+                (-t.damping * rim_speed).clamp(-SPEED_DAMPER_MAX, SPEED_DAMPER_MAX),
+            ),
+        };
         let total = self.shaped + center + drag;
         let clipped = t.requested.abs() > 1.0 || total.abs() > 1.0;
         let lifted = shape(total.clamp(-1.0, 1.0), t.min_force);
@@ -1181,8 +1210,10 @@ impl Ffb {
             front_surface(&c.surfaces, c.chassis) * by_speed(c.speed, (0.0, 1.0), SURFACE_SPEEDS);
         self.surface_level += (target - self.surface_level) * (dt / (ROAD_HOLD + dt));
         let surface = self.surface_level;
+        let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
         let road = (self.update_road(c.chassis, dt) * by_speed(c.speed, (0.0, 1.0), ROAD_SPEEDS))
-            .max(surface);
+            .max(surface)
+            * noise;
         // Front slip angle: where the front tires point minus where the front axle goes.
         let slip_angle = match (c.motion, c.road_wheel) {
             (Some(m), Some(delta)) if m.v_x > 0.5 => {
@@ -1224,7 +1255,7 @@ impl Ffb {
         };
         // One vibration at a time: the strongest of the slip cues, the impact thump and the
         // road texture (which only plays when no slip cue is active).
-        let spin_cue = SPIN_VIB * wheelspin * level(Category::Wheelspin);
+        let spin_cue = SPIN_VIB * wheelspin * level(Category::Wheelspin) * noise;
         let limiter = if !c.stalled && c.rpm_fraction.is_some_and(|r| r >= LIMITER_START) {
             LIMITER_VIB * level(Category::Limiter)
         } else {
@@ -1296,6 +1327,7 @@ impl Ffb {
             min_force: c.min_force,
             rotation_deg: c.rotation_deg,
             lock: c.lock.filter(|_| on(Category::SoftLock)),
+            follow: c.follow,
             impact: self.jolt * level(Category::Impact),
             // Forward only.
             center: CENTER_FORCE
@@ -1434,6 +1466,8 @@ mod tests {
             throttle: 0.0,
             road_wheel: None,
             chassis: None,
+            flat_tires: 0,
+            follow: None,
             surfaces: [String::new(), String::new()],
             stalled: false,
             stall_shudder: false,
@@ -1922,6 +1956,61 @@ mod tests {
         };
         let stale = shaper.shape(&still_updating, None, true, true, late);
         assert_eq!((stale.gate, stale.force), (Gate::Watchdog, 0.0));
+    }
+
+    #[test]
+    fn follow_turns_the_rim_toward_the_tires() {
+        let (_, mut target) = Ffb::new().effects(0.0, &engine_conditions(2));
+        target.follow = Some(0.2);
+        target.gain = 1.0;
+        target.min_force = 0.0;
+        let mut shaper = Shaper::new();
+        let mut now = target.at;
+        // Each step is a fresh frame (the car updated, the target new), 50 ms apart, until the
+        // fade-in is over.
+        let mut run = |position: f32| {
+            let mut last = None;
+            for i in 0..40 {
+                now += Duration::from_millis(50);
+                target.at = now;
+                target.gate.player_updates = 10 + i;
+                last = Some(shaper.shape(&target, Some(position), true, true, now));
+            }
+            last.unwrap()
+        };
+        // Rim left of the goal: pushed right, capped.
+        let left = run(0.0);
+        assert!(
+            left.force > 0.0 && left.force <= FOLLOW_MAX,
+            "{}",
+            left.force
+        );
+        let right = run(0.5);
+        assert!(right.force < 0.0, "{}", right.force);
+        let on = run(0.2);
+        assert!(on.force.abs() < 0.05, "{}", on.force);
+    }
+
+    #[test]
+    fn flat_tires_make_the_road_and_wheelspin_noisier() {
+        let mut ffb = Ffb::new();
+        let mut c = engine_conditions(2);
+        c.speed = 20.0;
+        c.throttle = 1.0;
+        c.motion = Some(Motion {
+            v_x: 20.0,
+            v_y: 0.0,
+            heading: 0.0,
+            world_velocity: [20.0, 0.0, 0.0],
+            forward: [1.0, 0.0],
+            in_air: false,
+            wheel_slip: 5.0,
+        });
+        let (_, plain) = ffb.effects(0.0, &c);
+        c.flat_tires = 0b0001;
+        let (_, flat) = Ffb::new().effects(0.0, &c);
+        assert!(plain.vibration > 0.0);
+        assert!((flat.vibration / plain.vibration - FLAT_NOISE).abs() < 1e-3);
     }
 
     #[test]

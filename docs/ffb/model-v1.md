@@ -89,3 +89,7 @@ The plan was TOML with hot reload; the CET [settings](../settings.md) window too
 # Fallback
 
 [Task 5](../tasks/05-vehicle-telemetry.md) gets lateral velocity and yaw rate every tick, so this isn't needed: had lateral velocity been missing, lateral acceleration would have stood in for aligning torque.
+
+## Autodrive: the rim follows the tires
+
+While the game's autodrive steers (the HUD script reports `UI_AutodriveData.AutoDriveEnabled` each frame), the wheel turns itself to the front tires' angle, as if hands were on it. The device stage (`ffb::Shaper`) drops the aligning torque and the speed centering and instead applies a spring toward the matching rim position (`Target::follow`): the engine's mean front road-wheel angle as a fraction of the car's full lock, back through the steering curve (`follow_position`, the inverse of direct mode's `direct_steer`). Stiffness 5 per unit of rim position, capped at 0.75 so a hand can overpower it, with a damper of 0.0015 per deg/s. Needs the chassis read and the car's full lock (set by the CET telemetry); without them the wheel stays as before. Direct input mode only (in XInput mode the stick mapping differs from the rim angle, so the rim isn't driven). Tried in game.

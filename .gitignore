@@ -6,3 +6,4 @@ Cyberpunk2077.exe-*.txt
 __pycache__/
 cet/dryverpunk/version.lua
 dumps/
+hs_err_pid*.log

@@ -84,7 +84,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Force gate | Zero force in menus, on pause, in photo mode, while loading, on alt-tab and as a passenger. A watchdog, a fade, F8 to kill and a toggle button ([08.10](../tasks/08-ffb/08.10-safety-gate.md)). | Force goes only to the player's car and stops below a speed threshold. Force is updated only from the detour, so it isn't cleared when the detour stops (no watchdog in the code). |
 | **Extras** | | |
 | Rev LEDs | Through the Logitech driver, off by default; passed the FFB bench test and a drive (the earlier HID++ way broke FFB and was removed) ([G923](../hardware/g923.md#rev-lights)) | Stubs in the fork. The upstream drove them, plus a music visualizer, through the Logitech SDK. |
-| HUD widgets | FFB meter, steering wheel and drivetrain ([task 11](../tasks/11-hud-widgets.md)) | No |
+| HUD widgets | a stack with the steering wheel, tachometer, pedals and force feedback cue ([task 11](../tasks/11-hud-widgets.md)) | No |
 | Telemetry out | Planned (Phase 6) | Recommends a separate SimHub telemetry mod (Nexus 29767) |
 | Developer tools | `task probe`, a memory scan, CSV recording, a poke box, triage | `input_probe`, `ffb_probe`, `wheel_reset` |
 | Offsets | Fixed offsets, checked on 2.5 ([Memory layout](../memory-layout.md)). Since 2026-12-01 the physics pointers are found by back-pointer when the fixed ones are wrong | Read from RTTI properties (`CClass::GetProperty`) where the class exposes them, else fixed fallbacks; on 2.5 none of its fields are RTTI properties, so it always falls back. A runtime back-pointer probe finds the physics pointers. |

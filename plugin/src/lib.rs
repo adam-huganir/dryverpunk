@@ -139,6 +139,8 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_WheelRotation", wheel_rotation)),
             GlobalExport(global!(c"Dryverpunk_SetInMenu", set_in_menu)),
             GlobalExport(global!(c"Dryverpunk_SetMaxWheelTurn", set_max_wheel_turn)),
+            GlobalExport(global!(c"Dryverpunk_SetAutodrive", set_autodrive)),
+            GlobalExport(global!(c"Dryverpunk_SetFlatTires", set_flat_tires)),
             GlobalExport(global!(c"Dryverpunk_SetRefs", set_refs)),
             GlobalExport(global!(c"Dryverpunk_SetRpmRange", set_rpm_range)),
             GlobalExport(global!(c"Dryverpunk_SetManualGearbox", set_manual_gearbox)),
@@ -443,7 +445,7 @@ fn parse_gear_values(text: &str) -> Vec<f32> {
 /// fails, and nothing resets the values, so the FFB treats refs older than
 /// [`REFS_MAX_AGE`] as unknown (a frozen RPM would play the limiter shudder forever).
 static REFS_AT: Mutex<Option<Instant>> = Mutex::new(None);
-const REFS_MAX_AGE: Duration = Duration::from_millis(250);
+const REFS_MAX_AGE: Duration = Duration::from_millis(500);
 
 /// `Dryverpunk_SetRefs(gear: Int32, rpm: Float)`, called by the CET mod each tick.
 fn set_refs(gear: i32, rpm: f32) {
@@ -582,6 +584,55 @@ fn max_wheel_turn() -> Option<f32> {
     (degrees.is_finite() && degrees > 0.0).then_some(degrees)
 }
 
+/// A value the HUD script (hud.reds) sends every frame, with when it last did; it reads as
+/// absent once [`HUD_REPORT_MAX_AGE`] passes without one (the player detached), like the refs.
+struct Reported<T>(Mutex<Option<(Instant, T)>>);
+const HUD_REPORT_MAX_AGE: Duration = Duration::from_millis(500);
+
+impl<T: Copy> Reported<T> {
+    const fn new() -> Self {
+        Reported(Mutex::new(None))
+    }
+
+    fn set(&self, value: T) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), value));
+    }
+
+    fn get(&self) -> Option<T> {
+        let at = *self.0.lock().unwrap_or_else(|e| e.into_inner());
+        at.filter(|(t, _)| t.elapsed() <= HUD_REPORT_MAX_AGE)
+            .map(|(_, v)| v)
+    }
+}
+
+/// Whether the game's autodrive is on (`UI_AutodriveData.AutoDriveEnabled`).
+static AUTODRIVE: Reported<bool> = Reported::new();
+/// The flat tires (bit 0 front left, 1 front right, 2 rear right, 3 rear left: the physics
+/// wheel order).
+static FLAT_TIRES: Reported<u8> = Reported::new();
+
+/// `Dryverpunk_SetAutodrive(on: Bool)`, called by the HUD script each frame.
+fn set_autodrive(on: bool) {
+    AUTODRIVE.set(on);
+}
+
+/// `Dryverpunk_SetFlatTires(mask: Int32)`, called by the HUD script each frame.
+fn set_flat_tires(mask: i32) {
+    FLAT_TIRES.set((mask & 0xF) as u8);
+}
+
+fn flat_tires() -> u8 {
+    FLAT_TIRES.get().unwrap_or(0)
+}
+
+/// The rim position (±1 over the half rotation) that matches the front tires' angle:
+/// `road_wheel` rad (right positive) as a fraction of the car's full lock `max_turn_deg`,
+/// scaled linearly to `steer_range` (`direct_steer`'s `1/curve` cancels the game's
+/// `TurnX^~1.86` curve so rim-to-tire response is near-linear).
+fn follow_position(road_wheel: f32, max_turn_deg: f32, steer_range: f32) -> f32 {
+    (road_wheel.to_degrees() / max_turn_deg).clamp(-1.0, 1.0) * steer_range
+}
+
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
 /// clipped (0/1), soft lock, spring, damper, friction, slip angle (deg), aligning, yaw rate
 /// (deg/s), grip use, grip limit (g), rear slip (deg), rear slide, vibration, vibration Hz,
@@ -593,6 +644,7 @@ fn max_wheel_turn() -> Option<f32> {
 static FFB_VALUES: [AtomicU32; 32] = [const { AtomicU32::new(0) }; 32];
 
 fn set_ffb_values(out: &ffb::Output) {
+    Hud::Cue.set(out.cue as i32 as f32);
     let values = [
         out.requested,
         out.force,
@@ -647,7 +699,8 @@ static HUD_VALUES: [AtomicU32; Hud::COUNT] = [const { AtomicU32::new(0x7FC0_0000
 enum Hud {
     /// The player is driving (0/1).
     Driving,
-    /// The gear: the manual gearbox's, else the game's (−1 neutral, 0 reverse, 1.. forward).
+    /// The gear: the one the manual gearbox's shifter selects (not what's engaged: the clutch in
+    /// or a stall engage neutral), else the game's (−1 neutral, 0 reverse, 1.. forward).
     Gear,
     /// The manual gearbox is on (0/1).
     Manual,
@@ -669,7 +722,8 @@ enum Hud {
     Throttle,
     Brake,
     Clutch,
-    /// Which widgets are on: bit 0 FFB meter, 1 drivetrain, 2 wheel (the `hud.*` settings).
+    /// Which HUD parts are on: bit 0 the HUD and its top row (`hud.wheel`), 1 tachometer, 2
+    /// pedals, 3 force feedback cue (the `hud.*` settings).
     Widgets,
     /// The widgets' scale.
     Scale,
@@ -687,10 +741,20 @@ enum Hud {
     /// not it was passed on, setting `input.game_rumble`).
     RumbleLeft,
     RumbleRight,
+    /// The engine's RPM, as the game reports it (NaN when unknown).
+    Rpm,
+    /// The vibration cue playing ([`ffb::Cue`]; 0 none).
+    Cue,
+    /// Autodrive is on (0/1; NaN while the HUD script isn't reporting).
+    Autodrive,
+    /// While the rim follows the tires: the rim angle it is turned to, degrees (NaN otherwise).
+    FollowDeg,
+    /// The flat tires' bitmask (bit 0 front left, 1 front right, 2 rear right, 3 rear left).
+    FlatTires,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::RumbleRight as usize + 1;
+    const COUNT: usize = Hud::FlatTires as usize + 1;
 
     fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value.to_bits(), Ordering::Relaxed);
@@ -1137,17 +1201,19 @@ impl Probe {
                 .is_some_and(|&h| h)
         };
         let toggles = (held(map.ffb_toggle_button), held(map.gearbox_toggle_button));
-        if toggles.0 && !self.toggles_held.0 {
-            device::toggle_kill();
-        }
-        if toggles.1 && !self.toggles_held.1 {
-            let on = !settings.gearbox_manual;
-            settings::apply(&format!("gearbox.manual={}", u8::from(on)));
-            info!(
-                env,
-                "manual gearbox {} (wheel button)",
-                if on { "on" } else { "off" }
-            );
+        if settings.enabled {
+            if toggles.0 && !self.toggles_held.0 {
+                device::toggle_kill();
+            }
+            if toggles.1 && !self.toggles_held.1 {
+                let on = !settings.gearbox_manual;
+                settings::apply(&format!("gearbox.manual={}", u8::from(on)));
+                info!(
+                    env,
+                    "manual gearbox {} (wheel button)",
+                    if on { "on" } else { "off" }
+                );
+            }
         }
         self.toggles_held = toggles;
 
@@ -1209,6 +1275,18 @@ impl Probe {
                 _ => None,
             },
             chassis,
+            flat_tires: flat_tires(),
+            // Autodrive turns the front tires: the rim follows them (ffb.rs `Target::follow`).
+            follow: match (
+                AUTODRIVE.get() == Some(true) && mode == InputMode::Direct,
+                chassis,
+                max_wheel_turn(),
+            ) {
+                (true, Some(ch), Some(max)) => {
+                    Some(follow_position(ch.road_wheel(), max, map.steer_range))
+                }
+                _ => None,
+            },
             surfaces: [0, 1].map(wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
@@ -1260,7 +1338,7 @@ impl Probe {
         let paddle_shift = manual && settings.shift_mode != 0;
         let lever = self.lever.update(env, self.window, &settings);
         let pad = match &input {
-            Some(state) if focused => pad_buttons::from_wheel(
+            Some(state) if focused && settings.enabled => pad_buttons::from_wheel(
                 state,
                 &pad_buttons::PadMap {
                     pass: if settings.pad_buttons {
@@ -1277,7 +1355,7 @@ impl Probe {
             ),
             _ => 0,
         };
-        if input.is_some() {
+        if input.is_some() && settings.enabled {
             xinput::publish_buttons(pad);
         } else {
             xinput::deactivate_buttons();
@@ -1358,10 +1436,16 @@ impl Probe {
         let flag = |b: bool| if b { 1.0 } else { 0.0 };
         let opt = |v: Option<f32>| v.unwrap_or(f32::NAN);
         Hud::Driving.set(flag(conditions.driving));
-        Hud::Gear.set(opt(self.gear_written.or(conditions.gear).map(|g| g as f32)));
+        Hud::Gear.set(opt(self
+            .gearbox
+            .selected_gear
+            .or(self.gear_written)
+            .or(conditions.gear)
+            .map(|g| g as f32)));
         Hud::Manual.set(flag(MANUAL_GEARBOX.load(Ordering::Relaxed)));
         Hud::Stalled.set(flag(self.gearbox.stalled));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
+        Hud::Rpm.set(opt(refs.map(|(_, rpm)| rpm)));
         Hud::RimDeg.set(opt(conditions.position.map(|p| p * map.rotation_deg / 2.0)));
         Hud::RotationDeg.set(map.rotation_deg);
         Hud::SteerRangeDeg.set(settings.steer_range_deg);
@@ -1371,9 +1455,10 @@ impl Probe {
         Hud::Brake.set(pedal(1));
         Hud::Clutch.set(pedal(2));
         Hud::Widgets.set(
-            (u8::from(settings.hud_ffb)
-                | u8::from(settings.hud_drivetrain) << 1
-                | u8::from(settings.hud_wheel) << 2) as f32,
+            (u8::from(settings.hud_wheel)
+                | u8::from(settings.hud_tach) << 1
+                | u8::from(settings.hud_pedals) << 2
+                | u8::from(settings.hud_cue) << 3) as f32,
         );
         Hud::Scale.set(settings.hud_scale);
         Hud::Bike.set(flag(vehicle_input::bike()));
@@ -1388,6 +1473,9 @@ impl Probe {
         Hud::DownshiftPaddle.set(paddle(map.downshift_button));
         xinput::set_pass_rumble(settings.game_rumble);
         let (rumble_left, rumble_right, _) = xinput::rumble();
+        Hud::Autodrive.set(AUTODRIVE.get().map_or(f32::NAN, flag));
+        Hud::FollowDeg.set(opt(conditions.follow.map(|p| p * map.rotation_deg / 2.0)));
+        Hud::FlatTires.set(f32::from(flat_tires()));
         Hud::RumbleLeft.set(rumble_left);
         Hud::RumbleRight.set(rumble_right);
 
@@ -1575,6 +1663,19 @@ unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follow_position_maps_road_wheel_linearly() {
+        let (range, max) = (0.6, 35.0_f32);
+        for fraction in [-1.0_f32, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0] {
+            let back = follow_position((fraction * max).to_radians(), max, range);
+            assert!(
+                (back - fraction * range).abs() < 1e-4,
+                "{fraction} -> {back}"
+            );
+        }
+        assert!((follow_position((2.0 * max).to_radians(), max, range) - range).abs() < 1e-4);
+    }
 
     #[test]
     fn shift_fraction_uses_the_gear_shift_point() {

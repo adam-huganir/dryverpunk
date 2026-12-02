@@ -1,6 +1,6 @@
 -- Dryverpunk telemetry explorer (docs/tasks/05-vehicle-telemetry.md).
 --
--- Reads what vehicle state is available every tick, for the CSV, the plots and the export
+-- Reads what vehicle state is available every tick, for the CSV and the export
 -- telemetry window:
 --   * direct values: vehicle blackboard (speed, RPM, gear), script getters, flags
 --   * derived values: forward/lateral velocity, body slip, yaw rate, g-forces and the
@@ -14,12 +14,11 @@
 -- (Dryverpunk_Phys: per-wheel runtime data from memory) is added to the CSV as "phys ..."
 -- columns. Files are written to this mod's folder.
 -- With the debug tools off (the plugin setting debug.enabled) only what the plugin and the gearbox
--- need is read: the blackboard gear and RPM, the full lock and the gear table. No CSV, plots,
+-- need is read: the blackboard gear and RPM, the full lock and the gear table. No CSV,
 -- wheel preset files or method dump.
 
 local Telemetry = {}
 
-local HISTORY = 300 -- samples kept per numeric field for the plots
 local GRAVITY = 9.81
 -- Assumed wheelbase for the road-wheel angle estimate (m); the real one isn't read yet.
 local WHEELBASE = 2.8
@@ -30,49 +29,19 @@ local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
 -- nothing has to be typed in game. Temporary: replace them per test (docs/memory-scan.md).
 -- Lines are path;kind[;value]: with a value it is held every tick (a WRITE, can crash the
 -- game if wrong), without one it is only watched. `find path;kind;value[;size]` searches
--- once (path * = every block the vehicle points to).
-local POKE_PRESETS = {
-    {
-        name = "1: physics check (watch only)",
-        lines = table.concat({
-            "0x2d0 0xc50;f32   # maxWheelTurnDeg on 2.5 (0xc10 in the fork), = TweakDB",
-            "0x2d8 0x1bc;f32   # total mass (kg)",
-            -- Wheel blocks on 2.5: 0x5e0 + i*0x190; steering angle at +0x104 (docs/memory-layout.md).
-            "0x2d0 0x6e4;f32   # front left steering angle",
-            "0x2d0 0x874;f32   # front right steering angle",
-            "0x2d0 0x700;f32   # front left spring compression",
-            "0x2d0 0x620;u64   # front left block's rigid body pointer",
-            "0x2d8;u64         # = the rigid body (compare with the line above)",
-        }, "\n"),
-    },
-    {
-        -- maxWheelTurnDeg read 0.03 at [vehicle+0x2d0]+0xc10 on 2.5: search for the car's
-        -- TweakDB value (45 for the user's car) in that block, the vehicle, and every block
-        -- the vehicle points to. Each hit shows the next two floats (the fork has
-        -- wheelTurnMaxAddPerSecond and wheelTurnMaxSubPerSecond right after it).
-        name = "2: find maxWheelTurnDeg 45 (read only)",
-        lines = "find 0x2d0;f32;45;4000\nfind vehicle;f32;45;1000\nfind *;f32;45",
-    },
-    {
-        name = "3: hold 1st gear (WRITES)",
-        lines = "0xbc8 0x1c4;i32;1\n0xbc8 0x1c8;i32;1",
-    },
-    {
-        name = "4: neutral, target 1st (WRITES)",
-        lines = "0xbc8 0x1c4;i32;1\n0xbc8 0x1c8;i32;-1",
-    },
-}
+-- once (path * = every block the vehicle points to). Each entry is { name = "...", lines = "..." }.
+-- Empty since 2026-12-01; the old sets are in git history.
+local POKE_PRESETS = {}
 
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
-local PLOTS = { "wheel steer", "road wheel est", "ffb out", "ffb aligning", "ffb grip use", "ffb vibration", "ffb impact", "ffb rear slip", "yaw rate right+", "a_lat right+", "collision |F|", "bb SuspensionTransversalForce", "bb SuspensionLongitudinalForce" }
 
 local atan2 = math.atan2 or math.atan
 
 local state = {
     inVehicle = false,
     name = "",
-    order = {}, seen = {}, values = {}, units = {}, history = {},
+    order = {}, seen = {}, values = {}, units = {},
     prev = nil,
     blackboard = nil, -- discovered VehicleDef entries { name, kind }
     showBlackboard = false,
@@ -106,7 +75,7 @@ local function wrapAngle(a)
     return a
 end
 
--- Record one field for this tick: value, unit and plot history.
+-- Record one field for this tick: value and unit.
 local function put(name, value, unit)
     if not state.seen[name] then
         state.seen[name] = true
@@ -114,21 +83,6 @@ local function put(name, value, unit)
     end
     state.values[name] = value
     state.units[name] = unit or ""
-    if type(value) == "number" then
-        local h = state.history[name] or {}
-        table.insert(h, value)
-        if #h > HISTORY then table.remove(h, 1) end
-        state.history[name] = h
-    end
-end
-
-local function format(value)
-    if value == nil then return "n/a" end
-    if type(value) == "number" then
-        if value == math.floor(value) and math.abs(value) < 1e9 then return string.format("%d", value) end
-        return string.format("%.3f", value)
-    end
-    return tostring(value)
 end
 
 -- Every BlackboardID_* property of VehicleDef, via Codeware reflection.
@@ -525,6 +479,9 @@ function Telemetry.update(dt, debug)
         return Game.GetStatPoolsSystem():GetStatPoolValue(vehicle:GetEntityID(), gamedataStatPoolType.Health, true)
     end), "%")
     put("damage level", try(function() return vehicle:GetVehicleComponent().damageLevel end))
+    -- Tires (NativeDB "Vehicle damage"): which tire the game says is flat: -1 none, else one index
+    -- (the lowest flat tire?, see docs/log.md 2026-12-01). "flat tire mask" is the plugin's view.
+    put("flat tire index", try(function() return vehicle:GetFlatTireIndex() end))
     -- Per-car constants: the engine's RPM range and the gear table's length (TweakDB).
     put("rpm max", state.rpmMax, "rpm")
     put("rpm idle", state.rpmIdle, "rpm")
@@ -595,6 +552,9 @@ function Telemetry.update(dt, debug)
     put("plugin road wheel deg", hud(8), "deg")
     put("plugin full lock deg", hud(9), "deg")
     put("bike", hud(15))
+    put("autodrive", hud(24)) -- the game's autodrive is on (the rim then follows the tires)
+    put("flat tire mask", hud(26)) -- bit 0 front left, 1 front right, 2 rear right, 3 rear left
+    put("follow rim deg", hud(25), "deg") -- the rim angle the servo turns to; empty when not following
     put("handbrake held", hud(16))
     put("handbrake lever", hud(17))
     put("paddle up", hud(18))
@@ -705,7 +665,7 @@ function Telemetry.dump()
     if vehicle then dumpMethods(vehicle) else state.message = "get in a vehicle to dump its methods" end
 end
 
--- Controls and plots for the Dryverpunk window (init.lua draws the window around them).
+-- Controls for the Dryverpunk window (init.lua draws the window around them).
 -- No value table: the dashboard values are in the export telemetry window, and everything
 -- else is in the CSV.
 function Telemetry.drawControls()
@@ -765,20 +725,6 @@ function Telemetry.drawControls()
     if not state.inVehicle then return end
     if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
         for _, line in ipairs(state.driveModel) do ImGui.Text(line) end
-    end
-    if ImGui.CollapsingHeader("Plots") then
-        for _, name in ipairs(PLOTS) do
-            local h = state.history[name]
-            if h and #h > 1 then
-                local lo, hi = math.huge, -math.huge
-                for _, v in ipairs(h) do lo, hi = math.min(lo, v), math.max(hi, v) end
-                if hi - lo < 1e-6 then lo, hi = lo - 1, hi + 1 end
-                local overlay = string.format("%s %s", format(h[#h]), state.units[name] or "")
-                if not pcall(ImGui.PlotLines, name, h, #h, 0, overlay, lo, hi, 0, 50) then
-                    pcall(ImGui.PlotLines, name, h, #h)
-                end
-            end
-        end
     end
 end
 

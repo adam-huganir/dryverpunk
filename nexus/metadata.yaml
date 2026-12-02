@@ -1,16 +1,16 @@
 # Nexus Mods page metadata for Dryverpunk.
-# Stubbed IDs ("000000") must be filled in after creating the mod page and uploading the first file.
+# The mod page is 40225; the main file is 8502294 (Manage Files -> Advanced).
 
 nexus:
   game: cyberpunk2077
-  mod_id: "000000"  # TODO: number from https://www.nexusmods.com/cyberpunk2077/mods/<mod_id>
-  file_id: "000000" # TODO: Manage Files -> Advanced on the main file
-  url: "https://www.nexusmods.com/cyberpunk2077/mods/000000"
+  mod_id: "40225"
+  file_id: "8502294"
+  url: "https://www.nexusmods.com/cyberpunk2077/mods/40225"
 
 mod:
   name: Dryverpunk
   # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
-  version: "0.1.0-alpha.3"
+  version: "0.2.0-alpha.0"
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
@@ -51,27 +51,27 @@ requirements:
       required: true
       notes: Version for Cyberpunk 2077 2.5. Loads the native Rust plugin.
       github_url: https://github.com/WopsS/RED4ext
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "2380"
     - name: Cyber Engine Tweaks
       required: true
       notes: Runs the game-side Lua scripts (gearbox block, telemetry, Dryverpunk status window).
       github_url: https://github.com/maximegmd/CyberEngineTweaks
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "107"
     - name: redscript
       required: true
       notes: Compiles the Mod Settings page and optional HUD widgets.
       github_url: https://github.com/jac3km4/redscript
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "1511"
     - name: Codeware
       required: true
       notes: Required for the Mod Settings service and HUD widgets.
       github_url: https://github.com/psiberx/cp2077-codeware
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "7780"
     - name: Mod Settings
       required: false
       notes: Strongly recommended. Provides the in-game Dryverpunk settings page; without it, the plugin runs on defaults.
       github_url: https://github.com/jackhumbert/mod_settings
-      nexus_mod_id: null # TODO: link in Nexus UI
+      nexus_mod_id: "4885"
   off_site:
     - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
       notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
@@ -97,3 +97,4 @@ file_defaults:
   update_mod_version: true
   allow_mod_manager_download: true
   primary_mod_manager_download: true
+  show_requirements_pop_up: true

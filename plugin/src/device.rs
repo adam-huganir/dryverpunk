@@ -300,7 +300,7 @@ fn run(window: HWND) {
             }
         }
         let focused = unsafe { GetForegroundWindow() } == window;
-        shaper.set_killed(KILLED.load(Ordering::Relaxed));
+        shaper.set_killed(KILLED.load(Ordering::Relaxed) || !crate::settings::get().ffb_on);
         let mut input = None;
         let mut shaped = Shaped::closed(if wheel.is_some() {
             Gate::NotDriving
