@@ -24,10 +24,10 @@ Build one RED4ext plugin that makes a Logitech G923 drive Cyberpunk 2077 like a 
 
 **v2 (after v1 is solid)**
 
-- H-shifter gear selection and a clutch axis
-- Rumble and Trueforce texture layer
-- Turning the VR Port's in-game wheel to match the physical wheel angle
-- UDP telemetry out to SimHub
+- H-shifter gear selection and a clutch axis (built, [task 9](tasks/09-manual-gearbox.md))
+- Rumble and Trueforce texture layer (open)
+- Turning the VR Port's in-game wheel to match the physical wheel angle (built, [VR compatibility](vr-compatibility.md))
+- UDP telemetry out to SimHub (open)
 
 # Target setup
 
@@ -45,11 +45,11 @@ Hardware details: [G923](hardware/g923.md).
 
 Phase 0 is a set of [tasks](tasks/index.md). [Task 4](tasks/04-xinput-steering-linearity.md) decided the input design: Option B, direct injection, plus drive-model steering changes set at CET startup. After that, the phases run in order, and each ends with a "done when" check that can be tested in the game.
 
-| Phase | Work | Done when |
-| --- | --- | --- |
-| 1. Input MVP (flat screen) | The wheel steers; separate throttle and brake axes; steering range, curve, axis mapping and invert on the Mod Settings page ([Settings](settings.md)). Uses Option B (direct injection) and the startup drive-model changes (`startup_tweaks.lua`), per task 4. | A lap around a fixed route steers and brakes predictably, with no stick emulation artifacts. |
-| 2. FFB v1 | [Task 8](tasks/08-ffb.md) and its subtasks: per-tick telemetry, the [FFB model](ffb/model-v1.md), the [safety system](ffb/safety.md), hot-reloaded tuning. | The wheel self-centers with speed, goes light when the front tires slide, jolts on impact, and goes to zero force in menus, on pause and on alt-tab. |
-| 3. Texture layer | Capture `XInputSetState` rumble and mix it in as periodic effects; map collision vs road vs weapon if [task 6](tasks/06-rumble-source.md) found the event names. | Rumble adds feel without hiding the constant force. |
-| 4. VR integration | Runtime compatibility with CyberpunkVR Port ([VR compatibility](vr-compatibility.md)): VR-aware focus, VR menu safety gate, live steering-curve suppression, Direct-mode center hold, optional 325° cabin-wheel lock match ([task 7](tasks/07-ingame-wheel-lock-to-lock.md)) and VR HUD toggle. | Driving in the headset works with unfocused desktop mirror, VR menus drop FFB, VR steering overrides don't fight the wheel, and full lock can match the 325° cabin wheel. |
-| 5. H-shifter and clutch | Gear buttons select the gear directly; neutral when no gear button is held; the clutch gates gear changes; optional stall and grind. Decided (2026-11-25): Dryverpunk drives the transmission itself through the state found in memory, not through a gearbox mod; started early as [task 9](tasks/09-manual-gearbox.md). | A route can be driven in 1st–6th and reverse using only the shifter and clutch. |
-| 6. Telemetry out | UDP packets with speed, RPM, gear, g-forces and slip, sent to SimHub. | SimHub shows a live dash and drives a shaker effect from Cyberpunk data. |
+| Phase | Status | Work | Done when |
+| --- | --- | --- | --- |
+| 1. Input MVP (flat screen) | Done | The wheel steers; separate throttle and brake axes; steering range, curve, axis mapping and invert on the Mod Settings page ([Settings](settings.md)). Uses Option B (direct injection) and the startup drive-model changes (`startup_tweaks.lua`), per task 4. | A lap around a fixed route steers and brakes predictably, with no stick emulation artifacts. |
+| 2. FFB v1 | Mostly done; some effects partial ([task 8](tasks/08-ffb.md#result)) | [Task 8](tasks/08-ffb.md) and its subtasks: per-tick telemetry, the [FFB model](ffb/model-v1.md), the [safety system](ffb/safety.md), hot-reloaded tuning. | The wheel self-centers with speed, goes light when the front tires slide, jolts on impact, and goes to zero force in menus, on pause and on alt-tab. |
+| 3. Texture layer | Not started; the game's rumble is captured but dropped | Capture `XInputSetState` rumble and mix it in as periodic effects; map collision vs road vs weapon if [task 6](tasks/06-rumble-source.md) found the event names. | Rumble adds feel without hiding the constant force. |
+| 4. VR integration | Done; passed in headset 2026-12-02 | Runtime compatibility with CyberpunkVR Port ([VR compatibility](vr-compatibility.md)): VR-aware focus, VR menu safety gate, live steering-curve suppression, Direct-mode center hold, optional 325° cabin-wheel lock match ([task 7](tasks/07-ingame-wheel-lock-to-lock.md)) and VR HUD toggle. | Driving in the headset works with unfocused desktop mirror, VR menus drop FFB, VR steering overrides don't fight the wheel, and full lock can match the 325° cabin wheel. |
+| 5. H-shifter and clutch | Done | Gear buttons select the gear directly; neutral when no gear button is held; the clutch gates gear changes; optional stall and grind. Decided (2026-11-25): Dryverpunk drives the transmission itself through the state found in memory, not through a gearbox mod; started early as [task 9](tasks/09-manual-gearbox.md). | A route can be driven in 1st–6th and reverse using only the shifter and clutch. |
+| 6. Telemetry out | Not started | UDP packets with speed, RPM, gear, g-forces and slip, sent to SimHub. | SimHub shows a live dash and drives a shaker effect from Cyberpunk data. |

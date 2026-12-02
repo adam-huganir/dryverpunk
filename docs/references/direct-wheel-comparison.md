@@ -58,7 +58,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | **Steering** | | |
 | Injection | Detours `UpdateVehicleCameraInput` (hash `501486464`) and writes TurnX `+0x278`, throttle `+0x264` and brake `+0x268` | Same hook, same offsets |
 | Mixing with keyboard or pad | Steering: the wheel wins when it's off center. Pedals: the larger value wins. | Steering and pedals: the larger value wins |
-| Curve | `wheel^(1/curve)`, curve 1.9 by default, configurable (measured: the game turns the wheels by about TurnX^1.86, [task 4](../tasks/04-xinput-steering-linearity.md)) | Fixed `sqrt` (assumes the game squares the input) |
+| Curve | `wheel^(1/curve)`, curve 1.0 (linear) by default, configurable; the game's own squared turn branch (about TurnX^1.86, [task 4](../tasks/04-xinput-steering-linearity.md)) is turned off at startup (`useAlternativeTurnUpdate`) | Fixed `sqrt` (assumes the game squares the input) |
 | Wheel range to full lock | `steer.range_deg` (540° default) | The operating range set in G HUB or Pit House (720° recommended) |
 | Speed compensation | The drive model's smoothing and speed limit are removed at CET startup (`startup_tweaks.lua`) | A "speed steering boost" multiplier: up to 2× at 100 mph. Turn and return speed come from a separate TweakXL mod (Steering Speed Configurator). |
 | Center deadzone | None (the FFB's minimum force ramps through center) | 0–5° |

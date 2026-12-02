@@ -3,8 +3,8 @@ type: Task
 title: "Task 10: Wheel physics from memory"
 description: "Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory, using the layout in the Let There Be Flight SDK fork?"
 tags: [task, physics, wheels, memory, suspension, slip]
-status: draft
-task_result: pending
+status: stable
+task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-26
@@ -52,7 +52,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 # Result
 
-In progress.
+**Pass** (2026-11-26). The fork's layout holds on 2.5 with corrections: the wheeled physics' parameters sit 0x40 later, and the per-wheel runtime blocks (road-wheel angle, contact, suspension, damper force, spin) were placed and confirmed on three cars. The FFB uses them since 2026-11-26. Current offsets are in [Memory layout](../memory-layout.md). Still open: a per-car tire friction or grip limit (below). The run history follows.
 
 **First load** (2026-11-26, user's car, standstill):
 - `PhysicsData` holds on 2.5: back-pointer ok, mass 1,750 kg, speed 0.0.

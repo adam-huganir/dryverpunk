@@ -18,7 +18,17 @@ generated:
 
 # Implementation
 
-`plugin/src/ffb.rs` ([task 08.10](../tasks/08-ffb/08.10-safety-gate.md)): the gate and fade are in place, the kill switch is **Pause** (formerly F8; moved on 2026-12-02 to avoid colliding with CyberpunkVR Port's `xr_menu_rect` hotkey), and the watchdog watches the game's per-tick input update for the player's car. That update stops in the pause menu and while loading but keeps running in photo mode and the hub menus (map, inventory, progress), so the gate also asks the photo mode system each tick (confirmed; the time system's paused state isn't used since 2026-11-30, because it reads true while driving), takes the `UI_System` blackboard's `IsInMenu` from the CET mod for the hub menus (confirmed), closes when the world's time dilation drops below 0.95 (radial menu, scanner; confirmed), and closes when CyberpunkVR Port's `kMenuOpen` slot (`[81]`) is nonzero in VR. Output is clamped and scaled by the master gain ([task 08.9](../tasks/08-ffb/08.9-output-shaping.md)). Since 2026-11-30 the gate runs on the device thread at 500/s ([Update rate](model-v1.md#update-rate)): focus (the desktop window, or `device::Frame::vr_focused` from the OpenXR heartbeat when `vr.allow_unfocused` is on; [VR compatibility](../vr-compatibility.md)) and the kill switch are checked every device tick, and a game-frame target older than 100 ms also closes the gate (`watchdog`), so a stopped or hung game loop can't leave a force on. The thread drops the wheel, stopping every effect, when the game's Running state exits.
+`plugin/src/ffb.rs` and `plugin/src/device.rs` ([task 08.10](../tasks/08-ffb/08.10-safety-gate.md) has the gate states and the in-game checks). The gate runs on the device thread at 500/s ([Update rate](model-v1.md#update-rate)) and closes when any of these holds:
+
+- **Kill switch:** **Pause** (game focused) or the wheel's FFB toggle button. `ffb.enabled` off does the same.
+- **No focus:** the game window isn't in front. In VR with `vr.allow_unfocused` on, the OpenXR heartbeat counts as focus (`device::Frame::vr_focused`; [VR compatibility](../vr-compatibility.md)).
+- **Not driving:** the player isn't the driver.
+- **Menus and photo mode:** the photo mode system, the `UI_System` blackboard's `IsInMenu` (pushed by the CET mod; hub menus), the world's time dilation below 0.95 (radial menu, scanner), and in VR CyberpunkVR Port's menu slot (`[81]`). All confirmed in game.
+- **Watchdog:** the game's per-tick input update for the player's car hasn't run in 100 ms (pause menu, loading, a stalled game), or the game-frame target is older than 100 ms, so a hung game loop can't leave a force on.
+
+Output is clamped and scaled by the master gain ([task 08.9](../tasks/08-ffb/08.9-output-shaping.md)). The thread drops the wheel, stopping every effect, when the game's Running state exits.
+
+The time system's paused state isn't used: it reads true while driving (2026-11-30). The kill switch was F8 until 2026-12-02, when it moved to Pause because CyberpunkVR Port uses F8.
 
 # Rationale
 

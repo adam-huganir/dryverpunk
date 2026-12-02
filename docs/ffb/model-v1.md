@@ -11,15 +11,25 @@ generated:
 
 # Summary
 
-> **As built (2026-11-25), this plan was changed:** aligning torque comes from the measured lateral acceleration and the grip in use (a fixed grip limit), not the slip-angle estimate, which followed the commanded wheel angle instead of grip; centering, damping and friction use the device's own condition effects, not terms in the constant force; slip, wheelspin, impacts, road texture, the engine and gear shifts add a sine vibration. Per-effect details and constants are in [task 8](../tasks/08-ffb.md) and `plugin/src/ffb.rs`.
+The wheel's force is built in two stages ([Update rate](#update-rate)). Each game frame, `Ffb::effects` (`plugin/src/ffb.rs`) computes the effects from vehicle state. A device thread at 500/s then shapes them for the wheel and sends them, behind the [safety gate](safety.md).
 
-The wheel's force is a sum of terms computed from vehicle state every tick, then shaped for the G923 and sent as one constant-force effect. Without tire data, aligning torque comes from an estimated front slip angle. The inputs come from [task 5](../tasks/05-vehicle-telemetry.md); the output passes through the [safety gate](safety.md).
+| Effect | How it's played | Details |
+| --- | --- | --- |
+| Aligning torque | Constant force, from the measured lateral acceleration and the grip in use | [08.1](../tasks/08-ffb/08.1-aligning-torque.md) |
+| Centering, damping, friction | The device's own spring, damper and friction effects, by speed | [08.2](../tasks/08-ffb/08.2-centering.md), [08.3](../tasks/08-ffb/08.3-damping-friction.md) |
+| Soft lock | A wall at the car's full lock, at the device rate | [08.4](../tasks/08-ffb/08.4-soft-lock.md) |
+| Road, slip, engine, gear shifts | Sine vibrations | [08.5](../tasks/08-ffb/08.5-road-suspension.md), [08.7](../tasks/08-ffb/08.7-slip-effects.md), [08.8](../tasks/08-ffb/08.8-engine-drivetrain.md) |
+| Impacts and landings | Decaying jolts | [08.6](../tasks/08-ffb/08.6-impacts.md) |
+
+Most strengths are settings (`ffb.*`, [Settings](../settings.md)); the rest are constants in `ffb.rs`.
+
+The sections from Inputs to Tuning parameters are the original plan (2026-11-24). The build changed it: the slip-angle estimate followed the commanded wheel angle instead of grip, so aligning torque uses lateral acceleration, and centering and damping became device effects instead of terms in the constant force. Output shaping, Update rate and Autodrive describe the current code.
 
 # Inputs
 
-Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`, road-wheel steer angle `δ` (with the task 4 pass-through the game responds linearly, so δ ≈ the injected TurnX × the car's `maxWheelTurnDeg`; TurnX is the wheel over ±270° with a mild curve), wheel position `θ` (normalized −1..1) and wheel angular velocity `ω` from the device.
+Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`, road-wheel steer angle `δ` (with the task 4 pass-through the game responds linearly, so δ ≈ the injected TurnX × the car's `maxWheelTurnDeg`; TurnX is the wheel over ±270°, linear by default since 2026-12-02), wheel position `θ` (normalized −1..1) and wheel angular velocity `ω` from the device.
 
-# Terms
+# Terms (original plan)
 
 **1. Estimated front slip angle** (`a` = center of mass to front axle, a tuning value per car class):
 
@@ -70,7 +80,7 @@ The game-frame tick takes the wheel's latest state from the device thread for st
 
 # Tuning parameters
 
-The plan was TOML with hot reload; the CET [settings](../settings.md) window took its place, and for now only the master gain is a setting (the rest are constants in `plugin/src/ffb.rs`). The starting points are guesses to tune from, not measured values.
+The original plan's starting points (guesses, not measured values). The plan was TOML with hot reload; the Mod Settings page took its place ([Settings](../settings.md)), and the built model has different parameters.
 
 | Parameter | Meaning | Starting point |
 | --- | --- | --- |
@@ -92,4 +102,4 @@ The plan was TOML with hot reload; the CET [settings](../settings.md) window too
 
 ## Autodrive: the rim follows the tires
 
-While the game's autodrive steers (the HUD script reports `UI_AutodriveData.AutoDriveEnabled` each frame), the wheel turns itself to the front tires' angle, as if hands were on it. The device stage (`ffb::Shaper`) drops the aligning torque and the speed centering and instead applies a spring toward the matching rim position (`Target::follow`): the engine's mean front road-wheel angle as a fraction of the car's full lock, back through the steering curve (`follow_position`, the inverse of direct mode's `direct_steer`). Stiffness 5 per unit of rim position, capped at 0.75 so a hand can overpower it, with a damper of 0.0015 per deg/s. Needs the chassis read and the car's full lock (set by the CET telemetry); without them the wheel stays as before. Direct input mode only (in XInput mode the stick mapping differs from the rim angle, so the rim isn't driven). Tried in game.
+While the game's autodrive steers (the HUD script reports `UI_AutodriveData.AutoDriveEnabled` each frame), the wheel turns itself to the front tires' angle, as if hands were on it. The device stage (`ffb::Shaper`) drops the aligning torque and the speed centering and instead applies a spring toward the matching rim position (`Target::follow`): the engine's mean front road-wheel angle as a fraction of the car's full lock, mapped linearly to the steering range (`follow_position`, without the steering curve). Stiffness 5 per unit of rim position, capped at 0.75 so a hand can overpower it, with a damper of 0.0015 per deg/s. Needs the chassis read and the car's full lock (set by the CET telemetry); without them the wheel stays as before. Direct input mode only (in XInput mode the stick mapping differs from the rim angle, so the rim isn't driven). Tried in game.

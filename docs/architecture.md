@@ -29,7 +29,7 @@ One RED4ext plugin, loaded into the game process. Running in-process gives the g
      │          │          ▼                                 │                                            │
      │          │   Game vehicle ──── per-tick state ──► Telemetry (speed, RPM, gear, v, yaw, slip est.)  │
      │          │                                            │                                            │
-     │          │   XInputSetState hook ──► rumble ──────────┘ (planned: texture layer, Phase 3)          │
+     │          │   XInputSetState hook ──► rumble ──────────┘ (captured; mixing in is Phase 3)           │
      │          │                                            └──► UDP out to SimHub (Phase 6)             │
      │          │ Config: Mod Settings page (game menu) → plugin settings                               │
      └──────────┴────────────────────────────────────────────────────────────────────────────────────────┘
@@ -45,7 +45,7 @@ One RED4ext plugin, loaded into the game process. Running in-process gives the g
 | FFB model | Turn vehicle state into torque | `plugin/src/ffb.rs`. The plan is [FFB model v1](ffb/model-v1.md); what's built differs and is recorded per effect in [task 8](tasks/08-ffb.md) (for example aligning torque from lateral acceleration and grip in use, and the device's condition effects for centering, damping and friction). |
 | Safety gate | Zero or fade force outside active driving | Pause, menu, photo mode, loading, focus loss (in VR, OpenXR frame heartbeat counts as focused when `vr.allow_unfocused` is on; VR menu slot `[81]` closes the gate), not the driver, watchdog timeout. See [Safety rules](ffb/safety.md) and [VR compatibility](vr-compatibility.md). |
 | VR compatibility | Coexist with CyberpunkVR Port | `plugin/src/vr.rs` lazily detects `cyberpunkvrport.dll`, maps `CyberpunkVR_Hands_Shared` read-only for OpenXR heartbeat, VR menu and weapon flags, suppresses `CyberpunkVR_WheelRoadCurve` while a wheel is active (restored on disable/unload), holds center in Direct mode, and optionally matches the VR Port's 325° cabin wheel lock or hides the HUD. See [VR compatibility](vr-compatibility.md). |
-| Rumble capture (planned, Phase 3) | Hook `XInputSetState` | Not built yet. Two motor intensities (0–65535), no direction. Texture only. See [task 6](tasks/06-rumble-source.md). |
+| Rumble capture | Hook `XInputSetState` | `plugin/src/xinput.rs` detours it for controller 0 and logs the two motor levels (0–65535, no direction). They're dropped by default (`input.game_rumble` off); mixing them into the force as texture is Phase 3. See [task 6](tasks/06-rumble-source.md). |
 | Manual gearbox | H-shifter and clutch choose the gear | `plugin/src/gearbox.rs` writes the transmission state found in memory, with the game's automatic blocked from CET. Game 2.5 only. See [task 9](tasks/09-manual-gearbox.md). |
 | Memory scan | Find state scripts can't see | `plugin/src/memscan.rs` and `scripts/memscan.py`. See [Memory scan](memory-scan.md). |
 | Config | Settings | The Dryverpunk page of Mod Settings in the game menu, generated from the plugin's settings list (`plugin/src/settings.rs`) and saved by Mod Settings. Covers the wheel mapping and buttons, rev lights, input mode and pad buttons, steering, the FFB master gain, minimum force, engine buzz and shift kick, a switch per FFB effect, the gearbox, the external handbrake, the HUD widgets and the debug tools; other FFB tuning is still constants in the code. See [Settings](settings.md). The kill-FFB hotkey is Pause. |
