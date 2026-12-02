@@ -678,8 +678,48 @@ public class DryverpunkSettings extends ScriptableService {
   public let hud_scale: Float = 1.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "VR")
   @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "CyberpunkVR Port compatibility")
+  @runtimeProperty("ModSettings.description", "Auto-detect CyberpunkVR Port and apply VR compatibility: unfocused-window handling, VR menu safety gate, and live steering-curve conflict suppression.")
+  public let vr_enabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Keep active when desktop window is unfocused")
+  @runtimeProperty("ModSettings.description", "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/F8/F10/F11) still require desktop focus.")
+  public let vr_allow_unfocused: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Suppress VR steering overrides")
+  @runtimeProperty("ModSettings.description", "Disable CyberpunkVR Port's live steering-curve physics override while the wheel is active and hold steering at center so VR hand-grab input does not fight the wheel. Restored automatically when disabled or unloaded.")
+  public let vr_suppress_hand_steering: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Match VR cabin wheel lock (325 deg)")
+  @runtimeProperty("ModSettings.description", "While VR is active, override Steering range to 325 degrees lock to lock (+/-162.5 deg) to match CyberpunkVR Port's cabin steering wheel range.")
+  public let vr_match_cabin_lock: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Hide Dryverpunk HUD in VR")
+  @runtimeProperty("ModSettings.description", "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.")
+  public let vr_hide_hud: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category.order", "11")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Debug tools")
   @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
@@ -780,6 +820,11 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "hud.pedals=" + ToString(this.hud_pedals) + "\n";
     text = text + "hud.cue=" + ToString(this.hud_cue) + "\n";
     text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
+    text = text + "vr.enabled=" + ToString(this.vr_enabled) + "\n";
+    text = text + "vr.allow_unfocused=" + ToString(this.vr_allow_unfocused) + "\n";
+    text = text + "vr.suppress_hand_steering=" + ToString(this.vr_suppress_hand_steering) + "\n";
+    text = text + "vr.match_cabin_lock=" + ToString(this.vr_match_cabin_lock) + "\n";
+    text = text + "vr.hide_hud=" + ToString(this.vr_hide_hud) + "\n";
     text = text + "debug.enabled=" + ToString(this.debug) + "\n";
     // Errors are in the plugin's log.
     Dryverpunk_SetNativeSettings(text);

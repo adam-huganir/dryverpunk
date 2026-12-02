@@ -13,6 +13,7 @@ description: Design, hardware notes and task results for a RED4ext plugin that d
 - [Input mappings](input-mappings.md) - How the wheel's buttons reach the game (as Xbox pad buttons), what each G923 button does, the game's pad bindings, and what's still unmapped.
 - [Memory layout](memory-layout.md) - Every game memory offset Dryverpunk reads, writes or has found, per struct, with what it means, how sure we are, where it came from and what not to write.
 - [Settings](settings.md) - The plugin's settings on the Mod Settings page in the game menu, how they reach the plugin and are saved, and how to add one.
+- [VR compatibility](vr-compatibility.md) - How Dryverpunk runs alongside CyberpunkVR Port (focus handling, VR menu safety gate, steering-curve suppression, 325° cabin wheel lock matching and known limits).
 - [Memory scan](memory-scan.md) - How to find game state that scripts can't see (such as the transmission's gear) by recording memory around the player's car and ranking offsets against known values, then testing a candidate with a held write.
 - [Wiki conventions](wiki-conventions.md) - How pages in this wiki are written and maintained, following Open Knowledge Format v0.3.
 

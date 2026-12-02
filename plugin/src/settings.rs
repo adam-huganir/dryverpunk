@@ -326,6 +326,21 @@ settings! {
     hud_scale: Float { 0.5, 2.0 } = 1.0,
         "hud.scale", "HUD", "Widget scale",
         "Size of the in-game widgets.";
+    vr_enabled: Bool = true,
+        "vr.enabled", "VR", "CyberpunkVR Port compatibility",
+        "Auto-detect CyberpunkVR Port and apply VR compatibility: unfocused-window handling, VR menu safety gate, and live steering-curve conflict suppression.";
+    vr_allow_unfocused: Bool = true,
+        "vr.allow_unfocused", "VR", "Keep active when desktop window is unfocused",
+        "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/F8/F10/F11) still require desktop focus.";
+    vr_suppress_hand_steering: Bool = true,
+        "vr.suppress_hand_steering", "VR", "Suppress VR steering overrides",
+        "Disable CyberpunkVR Port's live steering-curve physics override while the wheel is active and hold steering at center so VR hand-grab input does not fight the wheel. Restored automatically when disabled or unloaded.";
+    vr_match_cabin_lock: Bool = false,
+        "vr.match_cabin_lock", "VR", "Match VR cabin wheel lock (325 deg)",
+        "While VR is active, override Steering range to 325 degrees lock to lock (+/-162.5 deg) to match CyberpunkVR Port's cabin steering wheel range.";
+    vr_hide_hud: Bool = false,
+        "vr.hide_hud", "VR", "Hide Dryverpunk HUD in VR",
+        "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
@@ -480,6 +495,7 @@ impl Settings {
             self.rev_lights_experimental = false;
             self.lever_enabled = false;
             self.pedals_enabled = false;
+            self.vr_enabled = false;
         }
         self
     }
@@ -769,11 +785,13 @@ mod tests {
         s.enabled = false;
         let e = s.effective();
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
-        assert!(!e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled);
+        assert!(
+            !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
+        );
         assert!(e.game_rumble);
         assert_eq!(e.input_mode, 0);
         // The saved values stay.
-        assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble);
+        assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble && s.vr_enabled);
     }
 
     #[test]

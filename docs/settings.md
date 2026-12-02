@@ -46,7 +46,7 @@ To check in game: the page shows with its groups in order; the values the plugin
 | Steering | `steer.range_deg` | 540 | `DIRECT_STEER_RANGE`, `STEER_RANGE` (0.6 of 900°) | Wheel degrees lock to lock that give the car's full lock. Also sets where the soft-lock wall sits ([08.4](tasks/08-ffb/08.4-soft-lock.md)). |
 | Steering | `steer.curve` | 1.9 | `STEER_CURVE_EXP` | Direct mode sends wheel^(1/curve). 1.4 until 2026-11-30; the game turns the front wheels by about TurnX^1.86, so 1.9 makes the wheel near linear ([task 4](tasks/04-xinput-steering-linearity.md)). A value saved by Mod Settings stays until changed on the page. |
 | Steering | `steer.xinput_deadzone` | 0.24 | `GAME_STICK_DEADZONE` | XInput mode only: the game's stick deadzone that the smallest wheel movement skips past. |
-| General | `general.enabled` | on | new | Master switch: off, no force feedback, wheel input, wheel buttons, manual gearbox, HUD, rev lights, handbrake lever or separate pedals (`Settings::effective`). The other settings are kept. The debug tools follow `debug.enabled`. |
+| General | `general.enabled` | on | new | Master switch: off, no force feedback, wheel input, wheel buttons, manual gearbox, HUD, rev lights, handbrake lever, separate pedals or VR overrides (`Settings::effective`). The other settings are kept. The debug tools follow `debug.enabled`. |
 | Force feedback | `ffb.enabled` | on | new | Off, no force goes to the wheel (the device thread treats it as killed, like F8), while steering and pedals still work. |
 | Force feedback | `ffb.gain` | 0.8 | `ffb::GAIN` | Master gain on the shaped force. The soft-lock wall and impact jolts aren't scaled by it. |
 | Force feedback | `ffb.min_force` | 0.04 | `Conditions::min_force`, `ffb::shape` | 0–0.2. Lifts small forces past the wheel's weak zone; ramps in through center over requests up to 0.04 ([08.9](tasks/08-ffb/08.9-output-shaping.md)). 0 turns it off. |
@@ -69,6 +69,11 @@ To check in game: the page shows with its groups in order; the values the plugin
 | HUD | `hud.pedals` | off | new | The clutch, brake and throttle meters. |
 | HUD | `hud.cue` | on | new | The name of the vibration cue playing. |
 | HUD | `hud.scale` | 1 | new | The widgets' size, 0.5–2. |
+| VR | `vr.enabled` | on | new ([VR compatibility](vr-compatibility.md)) | Auto-detect CyberpunkVR Port and apply VR compatibility (focus handling, VR menu safety gate, steering-curve suppression). |
+| VR | `vr.allow_unfocused` | on | new | In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the OpenXR session is active even if the desktop mirror window loses focus. Desktop hotkeys (`F6`/`F8`/`F10`/`F11`) still require desktop focus. |
+| VR | `vr.suppress_hand_steering` | on | new | Suppress `CyberpunkVR_WheelRoadCurve` while the wheel is active (restored on disable/unload) and hold `TurnX` at center in Direct mode while no weapon is drawn so VR hand-grab input doesn't fight the wheel. |
+| VR | `vr.match_cabin_lock` | off | new ([task 7](tasks/07-ingame-wheel-lock-to-lock.md)) | Override `steer.range_deg` to `325°` (±162.5°) while VR stereo is active to match CyberpunkVR Port's cabin steering wheel range. |
+| VR | `vr.hide_hud` | off | new | Automatically hide Dryverpunk's HUD widgets while VR stereo is active. |
 | Debug | `debug.enabled` | off | new | The developer tools. Off, the CET Dryverpunk window shows only the version, the plugin status, the wheel and where the settings are, without the debug tools and the export telemetry section; F6 (recording the CSV and the memory scan) does nothing, and a running CSV, memory scan or poke is stopped; no `triage.txt` lines or `wheel-presets-*.txt` files are written; the CET mod reads only what the plugin and the gearbox need (blackboard gear and RPM, the full lock, the gear table, the RPM range). F8 (FFB kill) and F10/F11 (test push) work either way. |
 
 FFB tuning is paused (2026-11-26). The master gain and the strengths of the newer cues (engine buzz, shift kick) are settings; the other FFB constants stay in `plugin/src/ffb.rs` until tuning resumes.

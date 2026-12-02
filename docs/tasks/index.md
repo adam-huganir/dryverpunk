@@ -10,7 +10,7 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work. Each task an
 - [Task 4: XInput steering linearity](04-xinput-steering-linearity.md) - Is XInput steering linear, or does the game smooth and limit it? Pass: it isn't, so the plugin writes the vehicle's inputs directly and removes the drive model's smoothing at startup.
 - [Task 5: Vehicle telemetry](05-vehicle-telemetry.md) - What vehicle state can be read every tick? Partial; speed, RPM, gear and velocity, with yaw and g derived, but no script-visible steering angle or tire data ([task 10](10-wheel-physics.md) reads them from memory).
 - [Task 6: Rumble source](06-rumble-source.md) - How is controller rumble produced, and can it be tied to in-game events?
-- [Task 7: In-game wheel lock-to-lock](07-ingame-wheel-lock-to-lock.md) - What is the in-game steering wheel's lock-to-lock angle?
+- [Task 7: In-game wheel lock-to-lock](07-ingame-wheel-lock-to-lock.md) - What is the in-game steering wheel's lock-to-lock angle? Measured via CyberpunkVR Port: 130° vanilla (±65°), 325° with VR Port archive (±162.5°).
 - [Task 8: Force feedback](08-ffb.md) - Which standard sim force feedback effects can be built from Cyberpunk's vehicle state, and how should each be computed?
 - [08-ffb/](08-ffb/index.md) - Task 8 subtasks, one per effect.
 - [Task 9: Manual gearbox](09-manual-gearbox.md) - Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal (or the paddles) choosing the gear through the transmission state found in memory? Pass.
