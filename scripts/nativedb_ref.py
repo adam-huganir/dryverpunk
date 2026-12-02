@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Generate the vehicle API reference pages in docs/references/ from NativeDB's RTTI dump.
+"""Generate the vehicle API reference pages in docs/references/game-api/ from NativeDB's RTTI dump.
 
 NativeDB (https://nativedb.red4ext.com/, labeled game v2.5) publishes the game's classes and
 enums as compact JSON (`assets/reddump/classes.json`, `enums.json`). The short keys and flag
@@ -11,8 +11,8 @@ src/shared/red-ast/*.ts); see docs/references/credits.md.
     uv run scripts/nativedb_ref.py                 # download the dump, write the pages
     uv run scripts/nativedb_ref.py --source DIR    # use classes.json and enums.json in DIR
 
-Writes docs/references/vehicle-api.md (objects, components, persistent state, systems,
-blackboards, structs, anim features, events, enums) and docs/references/vehicle-tweakdb.md
+Writes docs/references/game-api/vehicle-api.md (objects, components, persistent state, systems,
+blackboards, structs, anim features, events, enums) and docs/references/game-api/vehicle-tweakdb.md
 (TweakDB vehicle records). Both are generated: edit this script, not the pages.
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 DUMP_URL = "https://nativedb.red4ext.com/assets/reddump/{}.json"
 ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "docs" / "references"
+OUT_DIR = ROOT / "docs" / "references" / "game-api"
 
 # RedPrimitiveDef, then RedTemplateDef (red-definitions.ast.ts).
 PRIMITIVES = [
@@ -215,7 +215,7 @@ def api_page(d: Dump, today: str) -> str:
         ["references", "rtti", "nativedb", "vehicle", "generated"], today)
     out += HOW_TO_READ
     out += [
-        "Related: the TweakDB vehicle records (engine, gears, drive model, wheels) are on [Vehicle TweakDB records](vehicle-tweakdb.md); the memory offsets the plugin uses are on [Memory layout](../memory-layout.md).",
+        "Related: the TweakDB vehicle records (engine, gears, drive model, wheels) are on [Vehicle TweakDB records](vehicle-tweakdb.md); the memory offsets the plugin uses are on [Memory layout](../../internals/memory-layout.md).",
         "",
     ]
     sections = [
@@ -253,7 +253,7 @@ def tweakdb_page(d: Dump, today: str) -> str:
         ["references", "tweakdb", "nativedb", "vehicle", "generated"], today)
     out += HOW_TO_READ
     out += [
-        "Each record getter reads one flat of a TweakDB record. CET reads the flat with `TweakDB:GetFlat(\"<record>.<flat>\")` and changes it with `TweakDB:SetFlat`, as `startup_tweaks.lua` does for the drive model ([task 4](../tasks/04-xinput-steering-linearity.md)); the getter names are the flat names with the first letter in lowercase.",
+        "Each record getter reads one flat of a TweakDB record. CET reads the flat with `TweakDB:GetFlat(\"<record>.<flat>\")` and changes it with `TweakDB:SetFlat`, as `startup_tweaks.lua` does for the drive model ([task 4](../../tasks/04-xinput-steering-linearity.md)); the getter names are the flat names with the first letter in lowercase.",
         "",
         "# Records",
         "",

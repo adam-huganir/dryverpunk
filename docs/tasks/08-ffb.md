@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-Which of the standard sim racing force feedback effects can Dryverpunk build from the vehicle state it can read, and how should each be computed? This is the [Phase 2](../overview.md#roadmap) work, starting from the sketch in [FFB model v1](../ffb/model-v1.md), which the subtasks refine or replace.
+Which of the standard sim racing force feedback effects can Dryverpunk build from the vehicle state it can read, and how should each be computed? This is the [Phase 2](../design/overview.md#roadmap) work, starting from the sketch in [FFB model](../design/ffb/model.md), which the subtasks refine or replace.
 
 # Pass
 
@@ -39,15 +39,15 @@ Order: the safety gate (08.10) and output shaping (08.9) first, so every other e
 # Approach
 
 1. **Prior work:** for each subtask, find how sims and wheel tools usually compute it and record it on the subtask page.
-2. **Adapt** it to the data we have ([task 5](05-vehicle-telemetry.md), the export telemetry channels) and the [G923](../hardware/g923.md).
+2. **Adapt** it to the data we have ([task 5](05-vehicle-telemetry.md), the export telemetry channels) and the [G923](../using/hardware/g923.md).
 3. **Build and tune** in game, with the forces logged to the telemetry CSV.
 
 # Constraints
 
-- **Update rate:** the effects are computed each game frame (44–80 Hz, as low as 5 Hz in the background; [task 2](02-plugin-language.md)); since 2026-11-30 a device thread reads the wheel and shapes and sends the force at 500 Hz ([Update rate](../ffb/model-v1.md#update-rate)). Sims usually update FFB at several hundred Hz or more. Effects that need a high rate (damping, vibrations) may be better as DirectInput effects that run on the device.
-- **Device:** today the plugin owns one constant-force effect (`src/wheel.rs`). DirectInput also offers spring, damper, friction, inertia and periodic effects ([G923](../hardware/g923.md)).
+- **Update rate:** the effects are computed each game frame (44–80 Hz, as low as 5 Hz in the background; [task 2](02-plugin-language.md)); since 2026-11-30 a device thread reads the wheel and shapes and sends the force at 500 Hz ([Update rate](../design/ffb/model.md#update-rate)). Sims usually update FFB at several hundred Hz or more. Effects that need a high rate (damping, vibrations) may be better as DirectInput effects that run on the device.
+- **Device:** today the plugin owns one constant-force effect (`src/wheel.rs`). DirectInput also offers spring, damper, friction, inertia and periodic effects ([G923](../using/hardware/g923.md)).
 - **Data:** there's no tire, suspension or per-wheel data yet ([task 5](05-vehicle-telemetry.md)); forces come from body motion and estimates.
-- **Safety:** every effect goes through the [safety rules](../ffb/safety.md).
+- **Safety:** every effect goes through the [safety rules](../design/ffb/safety.md).
 
 # Result
 
@@ -71,6 +71,6 @@ Strengths and frequencies are first values, to tune with the Phase 1 config.
 
 ## Per-car steering weight
 
-2026-11-30. Heavier cars steer heavier: the aligning torque, the centering spring, the damper and the friction are multiplied by $`(m / 1500\,\text{kg})^{p}`$, limited to 0.7–1.4, where $`m`$ is the car's total mass read from memory (`Chassis::mass`, [memory layout](../memory-layout.md#rigid-body)) and $`p`$ the setting `ffb.mass_weight` (default 0.5; 0 turns it off). At 0.5 the cars measured in [task 10](10-wheel-physics.md) come out at 0.80 (960 kg), 1.08 (1,750 kg) and 1.13 (1,930 kg). Vibrations, impacts and the soft lock aren't scaled, and motorcycles stay at 1. Without chassis data the factor is 1. `ffb::mass_weight`, unit tested; not yet felt in game.
+2026-11-30. Heavier cars steer heavier: the aligning torque, the centering spring, the damper and the friction are multiplied by $`(m / 1500\,\text{kg})^{p}`$, limited to 0.7–1.4, where $`m`$ is the car's total mass read from memory (`Chassis::mass`, [memory layout](../internals/memory-layout.md#rigid-body)) and $`p`$ the setting `ffb.mass_weight` (default 0.5; 0 turns it off). At 0.5 the cars measured in [task 10](10-wheel-physics.md) come out at 0.80 (960 kg), 1.08 (1,750 kg) and 1.13 (1,930 kg). Vibrations, impacts and the soft lock aren't scaled, and motorcycles stay at 1. Without chassis data the factor is 1. `ffb::mass_weight`, unit tested; not yet felt in game.
 
-**Motorcycles** (2026-11-28): the model is built for cars. On a bike (`vehicleBikeBaseObject`, checked when the plugin looks up the player's vehicle each tick) aligning torque and the front grip buzz are off whatever the settings (`ffb::Category::BIKE_OFF`): on the Arch the aligning torque sat at its cap on 13% of ticks and the buzz fired on 267 moving ticks (`telemetry-20261127-164155.csv`). Everything else plays as on a car, on the bike's one front wheel ([Memory layout](../memory-layout.md#motorcycles)). A bike model of its own (heavier steering with speed, lean from `BikeTilt`) is a later option. Not yet checked in game.
+**Motorcycles** (2026-11-28): the model is built for cars. On a bike (`vehicleBikeBaseObject`, checked when the plugin looks up the player's vehicle each tick) aligning torque and the front grip buzz are off whatever the settings (`ffb::Category::BIKE_OFF`): on the Arch the aligning torque sat at its cap on 13% of ticks and the buzz fired on 267 moving ticks (`telemetry-20261127-164155.csv`). Everything else plays as on a car, on the bike's one front wheel ([Memory layout](../internals/memory-layout.md#motorcycles)). A bike model of its own (heavier steering with speed, lean from `BikeTilt`) is a later option. Not yet checked in game.

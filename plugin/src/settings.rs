@@ -1,4 +1,4 @@
-//! Settings (docs/settings.md): values set on the Dryverpunk page of Mod Settings in the game
+//! Settings (docs/using/settings.md): values set on the Dryverpunk page of Mod Settings in the game
 //! menu, which saves them. The plugin is the source of truth for what exists: one list below
 //! generates the [`Settings`] struct and its defaults, and (as a test, `task settings:reds`)
 //! the page, `redscript/dryverpunk/settings.reds`. The page sends `key=value` lines
@@ -576,7 +576,7 @@ fn slider_step(min: f32, max: f32) -> f32 {
 }
 
 #[cfg(test)]
-/// The Mod Settings page (docs/settings.md#how-it-works): a redscript class with one
+/// The Mod Settings page (docs/using/settings.md#how-it-works): a redscript class with one
 /// annotated field per setting, generated from `SCHEMA` into
 /// `redscript/dryverpunk/settings.reds` (`task settings:reds`; a test checks it's current).
 /// Mod Settings shows the fields in the game's menu and saves them in its `user.ini`; the
@@ -594,7 +594,7 @@ pub fn reds() -> String {
 
     let mut lines: Vec<String> = vec![
         "// GENERATED from plugin/src/settings.rs by `task settings:reds`; don't edit.".into(),
-        "// The Dryverpunk page in Mod Settings (docs/settings.md#how-it-works). Each".into(),
+        "// The Dryverpunk page in Mod Settings (docs/using/settings.md#how-it-works). Each".into(),
         "// field is one plugin setting; the class sends them all to the plugin at start and"
             .into(),
         "// after each change. Without Mod Settings installed it does nothing.".into(),

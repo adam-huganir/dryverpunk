@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-What vehicle state can be read every tick? This feeds the [FFB model](../ffb/model-v1.md#inputs).
+What vehicle state can be read every tick? This feeds the [FFB model](../design/ffb/model.md#inputs).
 
 # Pass
 
@@ -37,7 +37,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-- **Export telemetry** (`export_telemetry.lua`; a window until 2026-11-30, now a section of the Dryverpunk window with the debug tools on): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../overview.md) packet and is CET-only for now. The channels are:
+- **Export telemetry** (`export_telemetry.lua`; a window until 2026-11-30, now a section of the Dryverpunk window with the debug tools on): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../design/overview.md) packet and is CET-only for now. The channels are:
   - **Drivetrain:** speed in km/h, mph and m/s forward; RPM, plus max and idle RPM and the fraction of max; gear and gear count; reversing; engine on. Max and idle RPM and the gear count are read from the vehicle record's `vehEngineData` (`maxRPM`, `minRPM`, `gears`); these names are unconfirmed.
   - **Inputs:**
     - the throttle and brake the game applies (`acceleration`, `deceleration`)
@@ -98,7 +98,7 @@ Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the 
 - `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.
 - `wheel slip >=` read the lowest threshold (0.02) the whole time at rest. The slip scale still needs a moving recording.
 
-NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. Fourth recording, 2026-11-24 (43 s, wheel driving, up to 21 m/s, CSV `telemetry-20261124-220948.csv`):
+NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/game-api/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. Fourth recording, 2026-11-24 (43 s, wheel driving, up to 21 m/s, CSV `telemetry-20261124-220948.csv`):
 
 - `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at exactly 0 the whole drive. The game doesn't fill them for this car, so **there's no ready-made lateral force**. Aligning torque stays on the model's estimated slip angle from v_y and yaw rate.
 - `Collision` read true the whole drive, so it's stale.

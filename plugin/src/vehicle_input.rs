@@ -51,7 +51,7 @@ unsafe impl NativeRepr for Vector4 {
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
 
-/// Driving input fields of `vehicle::BaseObject` (f32 each; docs/memory-layout.md#vehicle).
+/// Driving input fields of `vehicle::BaseObject` (f32 each; docs/internals/memory-layout.md#vehicle).
 const ACCELERATE: usize = 0x264; // 0..1
 const DECELERATE: usize = 0x268; // 0..1
 const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)

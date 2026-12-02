@@ -1,11 +1,11 @@
-//! Car physics readout (docs/tasks/10-wheel-physics.md; offsets in docs/memory-layout.md): the game's per-wheel runtime data
+//! Car physics readout (docs/tasks/10-wheel-physics.md; offsets in docs/internals/memory-layout.md): the game's per-wheel runtime data
 //! and the rigid body, read from memory each tick for the CET CSV.
 //!
 //! Layout from the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT, commit
 //! 21efd42, said to match game 2.5): `vehicle::BaseObject` holds `physics` at `+0x2D0` (a
 //! `vehicle::WheeledPhysics` for cars) and `physicsData` at `+0x2D8` (`vehicle::PhysicsData`,
 //! the rigid body). Checked on 2.5 (2026-11-26, find and memory scan
-//! `memscan-1795714431`; docs/memory-layout.md):
+//! `memscan-1795714431`; docs/internals/memory-layout.md):
 //!
 //! - `WheeledPhysics`: `maxWheelTurnDeg` at `+0xC50` (fork `+0xC10`); the commanded steering
 //!   angle and input at `+0xF4`/`+0xF8` and again at `+0xE40`/`+0xE44`, with the inner and outer
@@ -72,7 +72,7 @@ const PHYS_FIELDS: [(&str, usize); 6] = [
 ];
 
 /// Per-wheel floats: (name, offset in the 2.5 wheel block), named from two recordings
-/// (2026-11-26; docs/memory-layout.md#wheel-runtime-data). `steerAngle`, `load` and
+/// (2026-11-26; docs/internals/memory-layout.md#wheel-runtime-data). `steerAngle`, `load` and
 /// `contact` are clear; the names with `?` fit their behavior but aren't proven. The `u..`
 /// ones are still unknown or constant.
 const WHEEL_FIELDS: [(&str, usize); 25] = [
@@ -138,7 +138,7 @@ const SURFACE: usize = 0xA0;
 
 /// The car state the FFB uses, read straight from the engine (task 10). Wheels: 0 front
 /// left, 1 front right, 2 rear right, 3 rear left; on a motorcycle 0 front and 1 rear, with
-/// 2 and 3 all zeros (docs/memory-layout.md#motorcycles).
+/// 2 and 3 all zeros (docs/internals/memory-layout.md#motorcycles).
 #[derive(Clone, Copy, Debug)]
 pub struct Chassis {
     /// Yaw rate, rad/s, counter-clockwise from above (left turn positive).
@@ -156,7 +156,7 @@ pub struct Chassis {
     pub axles: Option<(f32, f32)>,
     /// Two wheels (a motorcycle): wheels 2 and 3 sit at exactly (0, 0, 0).
     pub two_wheels: bool,
-    /// The rigid body's total mass, kg (docs/memory-layout.md#rigid-body).
+    /// The rigid body's total mass, kg (docs/internals/memory-layout.md#rigid-body).
     pub mass: f32,
 }
 
@@ -300,7 +300,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
             FAILED_SEARCHES.store(0, Ordering::Relaxed);
             info!(
                 Dryverpunk::env(),
-                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/memory-layout.md)",
+                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/internals/memory-layout.md)",
                 offset - PHYSICS_BEFORE_DATA,
                 PHYSICS_DATA - PHYSICS_BEFORE_DATA
             );
@@ -312,7 +312,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
             if FAILED_SEARCHES.fetch_add(1, Ordering::Relaxed) + 1 == WARN_AFTER {
                 warn!(
                     Dryverpunk::env(),
-                    "no rigid body pointing back at the vehicle in +{:#X}..+{:#X}; physics reads will fail (has the game been patched? docs/memory-layout.md)",
+                    "no rigid body pointing back at the vehicle in +{:#X}..+{:#X}; physics reads will fail (has the game been patched? docs/internals/memory-layout.md)",
                     SEARCH.start,
                     SEARCH.end
                 );

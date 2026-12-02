@@ -932,7 +932,7 @@ const CENTER_EPSILON: f32 = 0.002;
 const MIN_ROTATION_DEG: f32 = 90.0;
 
 /// The wheel's mapping this tick: its profile (`dryverpunk_core::profile`) with the settings'
-/// overrides (docs/hardware/wheels.md).
+/// overrides (docs/using/hardware/wheels.md).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Mapping {
     profile: &'static str,

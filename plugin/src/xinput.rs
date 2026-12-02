@@ -1,4 +1,4 @@
-//! Input injection, Option A (docs/architecture.md, docs/tasks/04-xinput-steering-linearity.md):
+//! Input injection, Option A (docs/design/architecture.md, docs/tasks/04-xinput-steering-linearity.md):
 //! detour `XInputGetState` so the game sees the G923 as Xbox controller 0.
 //!
 //! - wheel → left stick X, throttle pedal → right trigger, brake pedal → left trigger;
@@ -7,7 +7,7 @@
 //! - with no real pad, controller 0 reports as connected while injection is active.
 //!
 //! Buttons are separate from the axes ([`publish_buttons`]), so they work in every input mode:
-//! the wheel's buttons are ORed onto controller 0's (docs/input-mappings.md). With only
+//! the wheel's buttons are ORed onto controller 0's (docs/using/input-mappings.md). With only
 //! buttons on, the sticks and triggers are the real pad's (or zero).
 //!
 //! The game loop publishes values with [`publish`]; the detour only reads atomics, so it

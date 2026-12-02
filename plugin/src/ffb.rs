@@ -1,12 +1,12 @@
 //! Force feedback: the effects, the safety gate and output shaping (docs/tasks/08-ffb/08.10
-//! and 08.9), in two stages (docs/ffb/model-v1.md#update-rate). [`Ffb::effects`] runs each
+//! and 08.9), in two stages (docs/design/ffb/model.md#update-rate). [`Ffb::effects`] runs each
 //! game frame and computes the effects from the car into a [`Target`]; the device thread
 //! (device.rs) runs a [`Shaper`] on the latest target at its own rate, against the wheel's
 //! position read that device tick: the gate, the fade-in, the slew limit, the gain and the
 //! soft lock. Every force goes through the shaper before it reaches the wheel. A target older
 //! than [`WATCHDOG`] closes the gate, so a stopped or hung game loop can't leave a force on.
 //!
-//! Gate (docs/ffb/safety.md): the force is zero unless the wheel is open, the game window
+//! Gate (docs/design/ffb/safety.md): the force is zero unless the wheel is open, the game window
 //! is focused, the player drives a car, the kill switch is off, the game isn't in a menu,
 //! slowed down (radial menu, scanner) or in photo mode, and the game updated that car's driving inputs within
 //! [`WATCHDOG`]. The watchdog uses the `UpdateVehicleCameraInput` detour (vehicle_input.rs),
@@ -15,7 +15,7 @@
 //! isn't used: it reads true while driving). After any closed state the force fades back
 //! in over [`FADE_IN`].
 //!
-//! Shaping (docs/ffb/model-v1.md#output-shaping): clamp to ±1 (counted as clipping), lift
+//! Shaping (docs/design/ffb/model.md#output-shaping): clamp to ±1 (counted as clipping), lift
 //! small forces past the G923's weak zone near zero (setting `ffb.min_force`) with a ramp
 //! through center ([`shape`]), limit the slew rate, then apply the master gain and the fade.
 //!
@@ -101,7 +101,7 @@
 //!
 //! Exploratory: constants in the code. Only the master gain (`Conditions::gain`) and the engine
 //! buzz and shift kick strengths are settings (the Mod Settings page,
-//! docs/settings.md), plus an on/off switch per [`Category`]; tuning is paused.
+//! docs/using/settings.md), plus an on/off switch per [`Category`]; tuning is paused.
 
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};

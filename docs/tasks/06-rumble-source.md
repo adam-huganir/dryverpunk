@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-How is rumble produced? Can `XInputSetState` calls be tied to in-game events (collision, road surface, weapons)? This feeds the Phase 3 texture layer ([Overview](../overview.md#roadmap)).
+How is rumble produced? Can `XInputSetState` calls be tied to in-game events (collision, road surface, weapons)? This feeds the Phase 3 texture layer ([Overview](../design/overview.md#roadmap)).
 
 # Pass
 

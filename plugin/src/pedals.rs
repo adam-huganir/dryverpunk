@@ -1,4 +1,4 @@
-//! Separate pedals (docs/hardware/wheels.md#separate-pedals): a USB pedal set on its own
+//! Separate pedals (docs/using/hardware/wheels.md#separate-pedals): a USB pedal set on its own
 //! device, such as Moza or Fanatec pedals next to a Logitech wheel. When it's enabled and
 //! found, throttle, brake and clutch come from its axes instead of the wheel's; the wheel
 //! group's axis settings then pick the pedal device's axes. Read on the game tick, opened

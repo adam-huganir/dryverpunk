@@ -1,4 +1,4 @@
-//! Wheel profiles (docs/hardware/wheels.md): what differs between wheels, such as the
+//! Wheel profiles (docs/using/hardware/wheels.md): what differs between wheels, such as the
 //! rotation, which axis is which, the pedal direction, the force sign and the shifter and
 //! handbrake buttons. [`Wheel::open`](crate::wheel::Wheel::open) matches the attached device
 //! against [`PROFILES`] and otherwise uses [`GENERIC`]. The plugin's settings can override
@@ -97,7 +97,7 @@ pub mod pad {
 }
 
 /// The G923's own buttons as the pad buttons they're labeled with (measured with `task probe`,
-/// 2026-11-30; docs/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the dial (20 / 21)
+/// 2026-11-30; docs/using/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the dial (20 / 21)
 /// is free.
 const G923_PAD: [(usize, u16); 10] = [
     (0, pad::A),
@@ -115,7 +115,7 @@ const G923_PAD: [(usize, u16); 10] = [
     (10, pad::RIGHT_SHOULDER),
 ];
 
-/// Logitech G923 (Xbox and PC), measured in tasks 3 and 4 (docs/hardware/g923.md).
+/// Logitech G923 (Xbox and PC), measured in tasks 3 and 4 (docs/using/hardware/g923.md).
 pub const G923: WheelProfile = WheelProfile {
     name: "Logitech G923",
     vid: 0x046D,

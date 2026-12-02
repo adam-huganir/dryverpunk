@@ -19,12 +19,12 @@ tasks:
       - uv run scripts/okf_site.py {{.CLI_ARGS}}
 
   nativedb:
-    desc: Regenerate the vehicle API pages (docs/references/vehicle-api.md, vehicle-tweakdb.md) from NativeDB's RTTI dump
+    desc: Regenerate the vehicle API pages (docs/references/game-api/vehicle-api.md, vehicle-tweakdb.md) from NativeDB's RTTI dump
     cmds:
       - uv run --quiet scripts/nativedb_ref.py {{.CLI_ARGS}}
 
   memscan:
-    desc: "Rank memory scan offsets against a reference value (pass -- --ref gear; see docs/memory-scan.md)"
+    desc: "Rank memory scan offsets against a reference value (pass -- --ref gear; see docs/internals/memory-scan.md)"
     cmds:
       - uv run --quiet scripts/memscan.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
@@ -86,7 +86,7 @@ tasks:
       - cargo build --release -p dryverpunk-plugin
 
   version:
-    desc: Show the version stamped into the last built DLL (see docs/development.md#versions)
+    desc: Show the version stamped into the last built DLL (see docs/contributing/development.md#versions)
     cmds:
       - pwsh -NoProfile -Command "(Get-Item 'target/release/dryverpunk_plugin.dll').VersionInfo.ProductVersion"
 

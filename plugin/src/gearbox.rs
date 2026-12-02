@@ -1,5 +1,5 @@
 //! Manual gearbox, first version (docs/tasks/09-manual-gearbox.md): the H-shifter selects the
-//! gear by writing the transmission state the memory scan found (docs/memory-scan.md):
+//! gear by writing the transmission state the memory scan found (docs/internals/memory-scan.md):
 //!
 //! - `[vehicle+0xbc8]+0x1c4` target gear: the last real gear, also in neutral (the game
 //!   indexes a gear table with it; writing −1 while moving crashed), except −1 during the
@@ -64,7 +64,7 @@ use dryverpunk_core::wheel::Gear;
 
 use crate::memscan::{looks_like_pointer, read, write};
 
-// Offsets and what not to write: docs/memory-layout.md#transmission.
+// Offsets and what not to write: docs/internals/memory-layout.md#transmission.
 // `[vehicle+0x5f8]+0x1e0` reached the same object on some loads but not after a reload.
 const TRANSMISSION: usize = 0xbc8;
 const TARGET_GEAR: usize = 0x1c4;

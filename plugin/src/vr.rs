@@ -1,5 +1,5 @@
 //! Runtime compatibility with CyberpunkVR Port (`dariulone/cyberpunk-vr-port`, MIT;
-//! docs/vr-compatibility.md, docs/references/credits.md).
+//! docs/using/vr-compatibility.md, docs/references/credits.md).
 //!
 //! Everything lives in Dryverpunk with no hard dependency on the VR mod:
 //! - lazily resolves `cyberpunkvrport.dll` via `GetModuleHandleW` (retried at most every

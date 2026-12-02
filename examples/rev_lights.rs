@@ -1,4 +1,4 @@
-//! Rev-light probe (docs/hardware/g923.md#rev-lights): sweeps the wheel's rev lights up and
+//! Rev-light probe (docs/using/hardware/g923.md#rev-lights): sweeps the wheel's rev lights up and
 //! down, then blinks them, through the Logitech driver: a DirectInput escape on the wheel
 //! device (`Wheel::play_leds`, the path behind the Logitech SDK's `LogiPlayLedsDInput`).
 //! Needs G HUB running. It opens the wheel the way the plugin does but plays no force.

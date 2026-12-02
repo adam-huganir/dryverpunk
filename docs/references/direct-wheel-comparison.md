@@ -41,20 +41,20 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Area | Dryverpunk | Direct Wheel (natpoh 3.3.1) |
 | --- | --- | --- |
 | Language and SDK | Rust, red4ext-rs | C++, RED4ext.SDK |
-| Game version | 2.5 (pinned for the VR Port) | 2.31 (build 5294808). Not tried on 2.5. The hook hash and input offsets are the same on 2.5. Its fallback physics pointers (`+0x2C8`/`+0x2D0`) are each 8 bytes low for 2.5 (`+0x2D0`/`+0x2D8`, [Memory layout](../memory-layout.md)), but a back-pointer probe scans `0x200`–`0x400` at runtime and may correct this. |
+| Game version | 2.5 (pinned for the VR Port) | 2.31 (build 5294808). Not tried on 2.5. The hook hash and input offsets are the same on 2.5. Its fallback physics pointers (`+0x2C8`/`+0x2D0`) are each 8 bytes low for 2.5 (`+0x2D0`/`+0x2D8`, [Memory layout](../internals/memory-layout.md)), but a back-pointer probe scans `0x200`–`0x400` at runtime and may correct this. |
 | Requires | RED4ext, redscript, CET, Mod Settings, Codeware | RED4ext, redscript, ArchiveXL, Mod Settings. No CET. Earlier versions shipped a patched `mod_settings.dll`. |
-| VR (CyberpunkVR Port) | The design target ([Phase 4](../overview.md#roadmap)) | Not considered |
+| VR (CyberpunkVR Port) | The design target ([Phase 4](../design/overview.md#roadmap)) | Not considered |
 | Distribution | Not released yet (GitHub release workflow, Nexus page drafted) | Nexus, with a FOMOD (Vortex) installer and a zip |
 | License | MIT | MIT (© 2026 Grant Perdue) |
 | **Device** | | |
 | Device API | DirectInput8, exclusive and background with the game window | DirectInput8, exclusive and background (the upstream used the Logitech SDK) |
 | Device loop | A device thread at 250/500/1000 per second (`ffb.device_rate`). The force is computed on the game tick and sent from the thread. | A pump thread reads input at 250/s. FFB is computed and sent from the vehicle detour (on the game thread). |
-| Wheels | G923 profile, a Logitech vendor profile, a generic "driving" device, and per-setting overrides ([Wheels](../hardware/wheels.md)) | Any DirectInput wheel. Tested on Moza R5 and R3 and on Logitech wheels. |
+| Wheels | G923 profile, a Logitech vendor profile, a generic "driving" device, and per-setting overrides ([Wheels](../using/hardware/wheels.md)) | Any DirectInput wheel. Tested on Moza R5 and R3 and on Logitech wheels. |
 | Pedals on a separate USB device | No | **Yes**: the wheel and pedal devices are chosen by index |
 | Axis mapping | Steering, throttle, brake and clutch (eight choices each) | Throttle and brake (dropdown). Steering is fixed to X. |
 | Pedal inversion | One switch for all pedals | Separate throttle, brake and clutch switches |
 | Clutch as brake | No | Yes (`max(brake, clutch)`) |
-| External handbrake lever | Yes ([External handbrake](../hardware/handbrake.md)) | No (the handbrake axis isn't injected) |
+| External handbrake lever | Yes ([External handbrake](../using/hardware/handbrake.md)) | No (the handbrake axis isn't injected) |
 | **Steering** | | |
 | Injection | Detours `UpdateVehicleCameraInput` (hash `501486464`) and writes TurnX `+0x278`, throttle `+0x264` and brake `+0x268` | Same hook, same offsets |
 | Mixing with keyboard or pad | Steering: the wheel wins when it's off center. Pedals: the larger value wins. | Steering and pedals: the larger value wins |
@@ -65,7 +65,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | **Gearbox** | | |
 | Manual gearbox | **Yes**: H-shifter and clutch, paddles, stalling, strict clutch ([task 9](../tasks/09-manual-gearbox.md)) | No |
 | **Buttons** | | |
-| Wheel buttons | Sent as Xbox pad buttons, so the game's own pad bindings apply ([Input mappings](../input-mappings.md)) | Each button maps to one of 48 actions in Mod Settings, sent as keyboard and mouse input (`SendInput`). A low-level keyboard hook drops G HUB's synthetic keys. Moza's extra buttons are supported. |
+| Wheel buttons | Sent as Xbox pad buttons, so the game's own pad bindings apply ([Input mappings](../using/input-mappings.md)) | Each button maps to one of 48 actions in Mod Settings, sent as keyboard and mouse input (`SendInput`). A low-level keyboard hook drops G HUB's synthetic keys. Moza's extra buttons are supported. |
 | Let There Be Flight | No | **Yes** (a bridge): yaw, surge, lift, pitch, roll and flight-mode buttons |
 | **Force feedback** | | |
 | Model | Built from vehicle state and memory reads ([task 8](../tasks/08-ffb.md)) | A heuristic from speed, yaw rate and steering position (`UpdateCenteringSpring`) |
@@ -83,11 +83,11 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | **Safety** | | |
 | Force gate | Zero force in menus, on pause, in photo mode, while loading, on alt-tab and as a passenger. A watchdog, a fade, Pause to kill and a toggle button ([08.10](../tasks/08-ffb/08.10-safety-gate.md)). | Force goes only to the player's car and stops below a speed threshold. Force is updated only from the detour, so it isn't cleared when the detour stops (no watchdog in the code). |
 | **Extras** | | |
-| Rev LEDs | Through the Logitech driver, off by default; passed the FFB bench test and a drive (the earlier HID++ way broke FFB and was removed) ([G923](../hardware/g923.md#rev-lights)) | Stubs in the fork. The upstream drove them, plus a music visualizer, through the Logitech SDK. |
+| Rev LEDs | Through the Logitech driver, off by default; passed the FFB bench test and a drive (the earlier HID++ way broke FFB and was removed) ([G923](../using/hardware/g923.md#rev-lights)) | Stubs in the fork. The upstream drove them, plus a music visualizer, through the Logitech SDK. |
 | HUD widgets | a stack with the steering wheel, tachometer, pedals and force feedback cue ([task 11](../tasks/11-hud-widgets.md)) | No |
 | Telemetry out | Planned (Phase 6) | Recommends a separate SimHub telemetry mod (Nexus 29767) |
 | Developer tools | `task probe`, a memory scan, CSV recording, a poke box, triage | `input_probe`, `ffb_probe`, `wheel_reset` |
-| Offsets | Fixed offsets, checked on 2.5 ([Memory layout](../memory-layout.md)). Since 2026-12-01 the physics pointers are found by back-pointer when the fixed ones are wrong | Read from RTTI properties (`CClass::GetProperty`) where the class exposes them, else fixed fallbacks; on 2.5 none of its fields are RTTI properties, so it always falls back. A runtime back-pointer probe finds the physics pointers. |
+| Offsets | Fixed offsets, checked on 2.5 ([Memory layout](../internals/memory-layout.md)). Since 2026-12-01 the physics pointers are found by back-pointer when the fixed ones are wrong | Read from RTTI properties (`CClass::GetProperty`) where the class exposes them, else fixed fallbacks; on 2.5 none of its fields are RTTI properties, so it always falls back. A runtime back-pointer probe finds the physics pointers. |
 
 # Where each is ahead
 
@@ -99,10 +99,10 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 
 | Idea | Why | State (2026-12-01) |
 | --- | --- | --- |
-| Pedals on a separate device | Common in sim rigs (for example Moza pedals with a Logitech wheel) | **Built:** `pedals.*` settings, `plugin/src/pedals.rs` ([Separate pedals](../hardware/wheels.md#separate-pedals)). Not checked with real pedals |
+| Pedals on a separate device | Common in sim rigs (for example Moza pedals with a Logitech wheel) | **Built:** `pedals.*` settings, `plugin/src/pedals.rs` ([Separate pedals](../using/hardware/wheels.md#separate-pedals)). Not checked with real pedals |
 | Separate pedal inversion, clutch as brake | Cheap. Inverted pedals are common on Moza and Fanatec. | **Built:** `wheel.invert_throttle`/`brake`/`clutch`, `wheel.clutch_as_brake` |
-| Logitech SDK for the rev LEDs | The upstream lit the G923's LEDs with `LogiPlayLeds` alongside FFB. Ours, written over HID++, broke FFB. | **Built without the SDK:** the SDK's `LogiPlayLedsDInput` is a driver escape on the DirectInput device, so the plugin sends that escape itself (`Wheel::play_leds`). It passed the FFB bench test and a drive, and HID++ was removed. The driver doesn't flash them over the red line, so the plugin blinks them ([G923 rev lights](../hardware/g923.md#rev-lights)) |
-| Reading offsets from RTTI | Survives game patches for properties the RTTI exposes | **Not possible on 2.5:** none of our offsets are RTTI properties, and the physics classes aren't RTTI classes, so the fork's lookups always fall back. **Built instead:** its back-pointer search for the physics pointers (`wheel_phys::locate`, [Memory layout](../memory-layout.md)) |
+| Logitech SDK for the rev LEDs | The upstream lit the G923's LEDs with `LogiPlayLeds` alongside FFB. Ours, written over HID++, broke FFB. | **Built without the SDK:** the SDK's `LogiPlayLedsDInput` is a driver escape on the DirectInput device, so the plugin sends that escape itself (`Wheel::play_leds`). It passed the FFB bench test and a drive, and HID++ was removed. The driver doesn't flash them over the red line, so the plugin blinks them ([G923 rev lights](../using/hardware/g923.md#rev-lights)) |
+| Reading offsets from RTTI | Survives game patches for properties the RTTI exposes | **Not possible on 2.5:** none of our offsets are RTTI properties, and the physics classes aren't RTTI classes, so the fork's lookups always fall back. **Built instead:** its back-pointer search for the physics pointers (`wheel_phys::locate`, [Memory layout](../internals/memory-layout.md)) |
 | Let There Be Flight bridge | A popular mod. Its inputs are known. | Skipped (owner's decision, 2026-12-01) |
 | A speed-drop collision fallback | A backup in case the bump event fails on some cars | Not needed so far ([08.6](../tasks/08-ffb/08.6-impacts.md)) |
 

@@ -1,4 +1,4 @@
-//! External handbrake (docs/hardware/handbrake.md): a standalone USB lever, read as its own
+//! External handbrake (docs/using/hardware/handbrake.md): a standalone USB lever, read as its own
 //! DirectInput device next to the wheel. The game's handbrake is on or off, so an analog
 //! lever counts as pulled past `handbrake.on_at`, with hysteresis. `pad_buttons.rs` turns it
 //! into the pad's handbrake button, ORed with the wheel's handbrake button.

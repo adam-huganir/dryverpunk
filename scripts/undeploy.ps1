@@ -1,4 +1,4 @@
-# Removes what `task deploy` put in the game folder (task undeploy; docs/development.md).
+# Removes what `task deploy` put in the game folder (task undeploy; docs/contributing/development.md).
 #
 # By default it removes the code: the plugin DLL and PDB, the redscript, and every .lua in the
 # CET mod folder (also ones a newer deploy no longer copies, like the old settings.lua). The

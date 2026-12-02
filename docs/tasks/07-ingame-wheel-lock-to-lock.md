@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-What is the in-game steering wheel's lock-to-lock angle? Phase 4 needs it to match the physical [G923](../hardware/g923.md) angle to the in-game wheel.
+What is the in-game steering wheel's lock-to-lock angle? Phase 4 needs it to match the physical [G923](../using/hardware/g923.md) angle to the in-game wheel.
 
 # Pass
 
@@ -31,7 +31,7 @@ Every road car shares `base/vehicles/common/gameplay/default_car_anim_graph.anim
 - **Vanilla game (`mulFactor = 1.0`)**: **130° lock-to-lock (±65°)**. At drive-model turn input $`n \in [-1, 1]`$, the cabin wheel stands at $`44.95\,n + 20.05\,n^3`$ degrees, with ~0.1 s animation lag (`DampFloat` 300 units/s + `CriticalSpringDamp` `smoothTime` 0.1 s).
 - **With CyberpunkVR Port's shipped `.archive` (`mulFactor = 2.5`)**: **325° lock-to-lock (±162.5°)**. At turn input $`n`$, the cabin wheel stands at $`112.375\,n + 50.125\,n^3`$ degrees, and the animation lag is removed (`smoothTime` 0.01 s, `DampFloat` 3000 units/s). Past ~165–180° per side, V's animated wrists twist because the driving animation has no hand-over-hand re-grip.
 
-Dryverpunk's `vr.match_cabin_lock` setting ([VR compatibility](../vr-compatibility.md)) optionally overrides `steer.range_deg` to `325°` on cars while VR stereo is active and inverts $`112.375\,n + 50.125\,n^3`$ (`vr::cabin_input_for_angle`) so physical wheel angle matches CyberpunkVR Port's cabin wheel 1:1 with no center jump.
+Dryverpunk's `vr.match_cabin_lock` setting ([VR compatibility](../using/vr-compatibility.md)) optionally overrides `steer.range_deg` to `325°` on cars while VR stereo is active and inverts $`112.375\,n + 50.125\,n^3`$ (`vr::cabin_input_for_angle`) so physical wheel angle matches CyberpunkVR Port's cabin wheel 1:1 with no center jump.
 
 # Findings
 

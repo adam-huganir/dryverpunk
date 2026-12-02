@@ -17,7 +17,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 # Background
 
 - [Kineticle](https://github.com/m1nsook/CP2077/tree/main/Kineticle) (m1nsook, MIT) changes a car's collision mass on game 2.5. It builds against the [SDK fork](https://github.com/jackhumbert/RED4ext.SDK) at commit `21efd42`, which it calls "the exact SDK layout used by LTBF for patch 2.50". Its testing confirms `vehicle::PhysicsData`'s mass fields and the back-pointer to the vehicle on 2.5.
-- The layout, all from the fork and unconfirmed on 2.5 unless marked (kept current in [Memory layout](../memory-layout.md); this table is the plan as of the start of the task):
+- The layout, all from the fork and unconfirmed on 2.5 unless marked (kept current in [Memory layout](../internals/memory-layout.md); this table is the plan as of the start of the task):
 
 | Path | Field | Use |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 # Result
 
-**Pass** (2026-11-26). The fork's layout holds on 2.5 with corrections: the wheeled physics' parameters sit 0x40 later, and the per-wheel runtime blocks (road-wheel angle, contact, suspension, damper force, spin) were placed and confirmed on three cars. The FFB uses them since 2026-11-26. Current offsets are in [Memory layout](../memory-layout.md). Still open: a per-car tire friction or grip limit (below). The run history follows.
+**Pass** (2026-11-26). The fork's layout holds on 2.5 with corrections: the wheeled physics' parameters sit 0x40 later, and the per-wheel runtime blocks (road-wheel angle, contact, suspension, damper force, spin) were placed and confirmed on three cars. The FFB uses them since 2026-11-26. Current offsets are in [Memory layout](../internals/memory-layout.md). Still open: a per-car tire friction or grip limit (below). The run history follows.
 
 **First load** (2026-11-26, user's car, standstill):
 - `PhysicsData` holds on 2.5: back-pointer ok, mass 1,750 kg, speed 0.0.
@@ -68,7 +68,7 @@ The fork itself records +0x40 on later fields (`driveHelpers` `D68 → DA8`). St
 - The fork's later fields fit at their offset + 8 by range: wheel rotation 0–360°, spring compression 0–0.25, swaybar mirrored left and right, damped spring force up to 12,500.
 - `[vehicle+0x2D0]` also holds the commanded angle and input (`+0xF4`/`+0xF8`, again at `+0xE40`/`+0xE44`) and the inner and outer wheel angles (`+0xE38`/`+0xE3C`).
 
-`wheel_phys.rs` now uses this layout; the CSV columns are renamed to match (`steerAngle`, `rotation`, and so on). Full table in [Memory layout](../memory-layout.md#wheel-runtime-data).
+`wheel_phys.rs` now uses this layout; the CSV columns are renamed to match (`steerAngle`, `rotation`, and so on). Full table in [Memory layout](../internals/memory-layout.md#wheel-runtime-data).
 
 **Drive** (2026-11-26, `telemetry-20261126-124021.csv`, 47 s: up to 40 m/s, reverse to 18 m/s, a jump, wheelspin at 32 m/s, full braking from 27 m/s):
 - **Load per wheel** (`+0xFC`, N): the four sum to the car's weight (17,568 against 17,168 N), front 4,100–4,150 each, rear 4,880–4,900, 0 in the air. **Contact** (`+0x100`, 0/1) and **time in the air** (`+0x134`) also behave as named.
@@ -113,7 +113,7 @@ The overlay's aligning line showed `chassis engine (axles front/rear m)` or `est
 
 **Next: tire friction.** The fork's `vehicle::Wheel` struct (tire radius, friction coefficient, grip, slip multipliers, braking torque, spring rates) would give a per-car grip limit, but isn't located on 2.5. The CET mod now reads the car's wheel presets from TweakDB (front and back, from `vehWheelDimensionsSetup` and the drive model's `wheelSetup`; listed under Drive model) and poke set 5 searches memory for them with `findset`. The flat names follow the fork's field names; any that don't exist in TweakDB are skipped, and the Drive model section shows which resolved.
 
-**Wheel setup found** (2026-11-26, poke set 5 on the Delamain): the engine's copy of the car's TweakDB wheel presets is inside the wheeled physics, four `vehicle::Wheel` structs at `+0x110 + i·0x130` (the fork's size), fronts first. Dimensions and rolling resistance sit at the fork's offsets. The rest were named from the TweakDB values (the Archer Hella's `wheel-presets` file gives the flat names, the Delamain's struct dump the offsets): the two values after rolling resistance are the friction multipliers (the fork calls them dampers), the wheel mass is at `+0x94`, tire grip 1.805 at `+0x98`, and spring and swaybar stiffness are stored × 1,635. `+0x8C`/`+0x90` differ front to rear and aren't TweakDB values: the next lead for a grip limit. Table in [Memory layout](../memory-layout.md#wheel-setup).
+**Wheel setup found** (2026-11-26, poke set 5 on the Delamain): the engine's copy of the car's TweakDB wheel presets is inside the wheeled physics, four `vehicle::Wheel` structs at `+0x110 + i·0x130` (the fork's size), fronts first. Dimensions and rolling resistance sit at the fork's offsets. The rest were named from the TweakDB values (the Archer Hella's `wheel-presets` file gives the flat names, the Delamain's struct dump the offsets): the two values after rolling resistance are the friction multipliers (the fork calls them dampers), the wheel mass is at `+0x94`, tire grip 1.805 at `+0x98`, and spring and swaybar stiffness are stored × 1,635. `+0x8C`/`+0x90` differ front to rear and aren't TweakDB values: the next lead for a grip limit. Table in [Memory layout](../internals/memory-layout.md#wheel-setup).
 
 **Drive with engine values** (2026-11-26, `telemetry-20261126-133437.csv`, Delamain, 54 s):
 - The FFB ran on engine values the whole time; the engine yaw rate matched CET's heading-derived one (corr 0.991, ratio 1.004).

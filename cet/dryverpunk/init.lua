@@ -9,7 +9,7 @@
 -- telemetry.lua.
 --
 -- The settings are on the Dryverpunk page of Mod Settings in the game menu
--- (redscript/dryverpunk/settings.reds, docs/settings.md); this mod reads the two it needs
+-- (redscript/dryverpunk/settings.reds, docs/using/settings.md); this mod reads the two it needs
 -- from the plugin (Dryverpunk_Setting): debug.enabled, and gearbox.manual for the game option
 -- gearbox.lua sets.
 --

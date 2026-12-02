@@ -1,4 +1,4 @@
-//! The device thread (docs/ffb/model-v1.md#update-rate): owns the wheel and ticks at its own
+//! The device thread (docs/design/ffb/model.md#update-rate): owns the wheel and ticks at its own
 //! rate (setting `ffb.device_rate`: 250, 500 or 1000 per second), not the game's frame rate. Each device tick it reads the wheel, shapes
 //! the latest game frame's force target against the position just read (`ffb::Shaper`: the
 //! gate, fade-in, slew limit, gain and soft lock), and sends the force and the device effects.

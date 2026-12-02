@@ -19,7 +19,7 @@ Decided 2026-11-30. A wheel button can reach the game in three ways:
 | **B. Buttons on the virtual pad** (the `XInputGetState` hook, `plugin/src/xinput.rs`) | One device with the XInput steering. The game's pad bindings already cover nearly every action and switch by context themselves (dialogue, menus, radio, combat). Hold and tap work as the game expects | 14 pad buttons, and the game's pad layout decides what each means. Keyboard-only actions (quick save) have no pad button |
 | **C. Engine calls or memory writes** (like `gearbox.rs`) | Exact; can do what no binding can | A separate reverse-engineering job per action; can skip the game's own checks |
 
-**B is the main path**, in every input mode (the buttons are separate from the injected axes). **C** only where B can't: the gears (the H-shifter and the paddles, [task 9](tasks/09-manual-gearbox.md)), and later the mod's own controls. **A** only as a fallback for keyboard-only actions, if any are added.
+**B is the main path**, in every input mode (the buttons are separate from the injected axes). **C** only where B can't: the gears (the H-shifter and the paddles, [task 9](../tasks/09-manual-gearbox.md)), and later the mod's own controls. **A** only as a fallback for keyboard-only actions, if any are added.
 
 How it works (`plugin/src/pad_buttons.rs`): each tick, while the game is focused, the held wheel buttons become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
 
@@ -43,7 +43,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 20 / 21 dial turns | — | Unassigned | |
 | 22 accept (dial press) | A | Handbrake (also the `wheel.handbrake_button` setting) | as A |
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |
-| 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox ([task 9](tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
+| 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox ([task 9](../tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
 | External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | |
 
 The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputContexts.xml` (game 2.5; the installed file's pad entries match the unmodded backup).

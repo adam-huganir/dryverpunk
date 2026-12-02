@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–11 came later (gearbox, wheel physics, HUD). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../wiki-conventions.md#tasks).
+Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–11 came later (gearbox, wheel physics, HUD). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
 
 # Tasks
 

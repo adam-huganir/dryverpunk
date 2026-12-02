@@ -22,9 +22,24 @@ generated:
 - **Spelling:** American English (tire, curb, center, asphalt, color, -ize), in pages and code comments.
 - **Extension keys:** project-specific keys, such as `task_result` on task pages, are allowed. Consumers ignore keys they don't know.
 
+# Layout
+
+Pages are grouped by who reads them, not by page type. Put a new page in the folder whose reader needs it:
+
+| Folder | For | Examples |
+| --- | --- | --- |
+| `using/` | People playing with the mod | Settings, button mappings, VR, hardware |
+| `design/` | Understanding what it does and why | Overview and roadmap, architecture, FFB model, safety, risks |
+| `internals/` | Game reverse-engineering knowledge | Memory layout, memory scan |
+| `tasks/` | The research record: one question, test and result each | Task pages, numbered |
+| `references/` | Outside projects and generated game data | Credits, mods, tools, `game-api/` (NativeDB) |
+| `contributing/` | Working on the code and this wiki | Development, these conventions, `audits/` |
+
+`index.md` and `log.md` stay at the root. Keep current-state pages current: state what is true now, and leave the dated history to `log.md` or a short note.
+
 # Links
 
-- Use normal markdown links: relative (`../ffb/model-v1.md`) or bundle-absolute (`/ffb/model-v1.md`, resolved from `docs/`).
+- Use normal markdown links: relative (`../design/ffb/model.md`) or bundle-absolute (`/design/ffb/model.md`, resolved from `docs/`).
 - `[[wikilinks]]` are not links in OKF; don't use them.
 - Links to pages that don't exist yet are allowed and mark knowledge still to write.
 

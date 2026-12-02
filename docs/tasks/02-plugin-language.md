@@ -32,13 +32,13 @@ Use C++ for the plugin shell. Rust can still be a static lib behind a C ABI.
 # What to check while building
 
 - A per-tick callback or hookable game-loop function
-- RTTI type and function lookup, to depend on raw offsets as little as possible (Option B still uses raw offsets; see [Risks](../risks.md))
+- RTTI type and function lookup, to depend on raw offsets as little as possible (Option B still uses raw offsets; see [Risks](../design/risks.md))
 - Access to the player's vehicle and its blackboard ([task 5](05-vehicle-telemetry.md))
 - Function hooking (detours) for `XInputGetState` / `XInputSetState`
 
 # Findings
 
-- red4ext-rs `v0.11.2` (git tag; not published on crates.io) builds a plugin that exports `Main`, `Query` and `Supports` ([Development](../development.md)).
+- red4ext-rs `v0.11.2` (git tag; not published on crates.io) builds a plugin that exports `Main`, `Query` and `Supports` ([Development](../contributing/development.md)).
 - Per-tick hook: `SdkEnv::add_listener(StateType::Running, StateListener::default().with_on_update(..))`. `on_update` runs every frame of the main loop, menus included.
 - Logging: `red4ext_rs::log::{info, warn, error}` with the plugin's `SdkEnv`, written by RED4ext.
 - Hooks: `SdkEnv::attach_hook` with `hooks!` storage. Used for the `XInputGetState` detour and the `UpdateVehicleCameraInput` detour ([task 4](04-xinput-steering-linearity.md)).

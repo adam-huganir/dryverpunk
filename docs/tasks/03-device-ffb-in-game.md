@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-Can the plugin open the [G923](../hardware/g923.md) and play force feedback from inside the game process?
+Can the plugin open the [G923](../using/hardware/g923.md) and play force feedback from inside the game process?
 
 # Pass
 
@@ -26,7 +26,7 @@ Try exclusive vs non-exclusive cooperative level, and the game's window handle.
 
 Raw DirectInput8 through the `windows` crate, not SDL3. It's pure Rust with no extra DLL inside the game process, and it's the same API the plugin will call. The device layer is `src/wheel.rs`:
 
-- Finds the first Logitech (VID `046D`) force-feedback game controller. (Since 2026-11-27: a force-feedback controller with a known [wheel profile](../hardware/wheels.md), else one DirectInput calls a wheel.)
+- Finds the first Logitech (VID `046D`) force-feedback game controller. (Since 2026-11-27: a force-feedback controller with a known [wheel profile](../using/hardware/wheels.md), else one DirectInput calls a wheel.)
 - Defines its own data format (6 axes, 2 sliders, 4 POVs, 128 buttons), because the `windows` crate doesn't expose `c_dfDIJoystick2`.
 - Sets every axis range to -32768..32767 and turns off the device's built-in autocenter spring.
 - Opens with `DISCL_EXCLUSIVE | DISCL_BACKGROUND`, which force feedback requires.
@@ -50,9 +50,9 @@ Two steps:
 
 - **Known issue** (code review, 2026-11-24): if the wheel is unplugged mid-session, `poll` fails every tick but `Wheel` stays open. The plugin logs an error every frame and never reopens the device. Plugging it back in needs a game restart. Fix later: drop the wheel on a poll error so the 5 s reopen path runs, and log only on state changes.
 - `046D:C26E` "G923 Racing Wheel for Xbox One and PC", force feedback reported (`ffb_probe --list`, 2026-11-24). Also attached: a Keychron Link receiver (`3434:D030`, no force feedback), which the VID match skips.
-- Force direction (2026-11-30: the effect's direction was 0, which DirectInput leaves undefined on one axis; it's now magnitude ≥ 0 plus direction ±1, with the same result. The drift first blamed on the sign was the rev lights, see [08.2](08-ffb/08.2-centering.md#high-speed-centering)): on the G923, a negative DirectInput constant-force magnitude on X turns the wheel right (F10 sent -0.25 and turned it right, 2026-11-24). `Wheel::set_force` flips the sign (`FORCE_SIGN`, since 2026-11-26 the G923 profile's force sign, [Wheels](../hardware/wheels.md)) so positive means push right. The steering axis reads positive when the wheel is turned right: confirmed by driving in task 4, where the wheel value is passed on as TurnX (right positive).
+- Force direction (2026-11-30: the effect's direction was 0, which DirectInput leaves undefined on one axis; it's now magnitude ≥ 0 plus direction ±1, with the same result. The drift first blamed on the sign was the rev lights, see [08.2](08-ffb/08.2-centering.md#high-speed-centering)): on the G923, a negative DirectInput constant-force magnitude on X turns the wheel right (F10 sent -0.25 and turned it right, 2026-11-24). `Wheel::set_force` flips the sign (`FORCE_SIGN`, since 2026-11-26 the G923 profile's force sign, [Wheels](../using/hardware/wheels.md)) so positive means push right. The steering axis reads positive when the wheel is turned right: confirmed by driving in task 4, where the wheel value is passed on as TurnX (right positive).
 - Game window: class `W2ViewportClass`, the first visible, unowned top-level window of the process.
-- Cooperative level that works in the game: `DISCL_EXCLUSIVE | DISCL_BACKGROUND` with that window. Background mode keeps the device acquired when the game loses focus, so the plugin must zero force itself when unfocused. It already does this for the test keys; [Safety rules](../ffb/safety.md) require it in general.
+- Cooperative level that works in the game: `DISCL_EXCLUSIVE | DISCL_BACKGROUND` with that window. Background mode keeps the device acquired when the game loses focus, so the plugin must zero force itself when unfocused. It already does this for the test keys; [Safety rules](../design/ffb/safety.md) require it in general.
 - Disconnected pedals: once the device reports, the Y, Rz and slider 0 axes sit at +1.00. With the pedals connected they are throttle (Y) and brake (Rz), at +1.00 when released (confirmed in [task 4](04-xinput-steering-linearity.md)); the clutch on slider 0 is still assumed.
 - Shifter: R = button 11, gears 1–6 = buttons 12–17 (mapped by the user, 2026-11-24). The other buttons seen (7, 8, 19, 22) are on the wheel.
 - Before the first input event, every axis reads 0.

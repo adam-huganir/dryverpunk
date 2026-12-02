@@ -1,4 +1,4 @@
-//! Wheel buttons as Xbox pad buttons (docs/input-mappings.md): the game sees them on
+//! Wheel buttons as Xbox pad buttons (docs/using/input-mappings.md): the game sees them on
 //! controller 0 through the `XInputGetState` hook (`xinput.rs`), the same device as the
 //! XInput steering, so its own gamepad bindings and contexts decide what each one does
 //! (dialogue, menus, radio, combat). This replaced holding keyboard keys with `SendInput`,
