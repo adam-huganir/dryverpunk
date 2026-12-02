@@ -240,10 +240,9 @@ impl VrBridge {
     pub fn poll(&mut self, env: &SdkEnv, enabled: bool) -> VrState {
         if !enabled {
             self.set_suppress_road_curve(env, false);
-            return VrState {
-                detected: self.module.is_some(),
-                ..Default::default()
-            };
+            self.heartbeat = Heartbeat::default();
+            self.logged_stereo = None;
+            return VrState::default();
         }
         let now = Instant::now();
         self.probe(env, now);
@@ -256,6 +255,8 @@ impl VrBridge {
             self.stereo_loaded = None;
             self.road_curve = None;
             self.shared = None;
+            self.heartbeat = Heartbeat::default();
+            self.logged_stereo = None;
             self.road_curve_guard = RoadCurveGuard::default();
             return VrState::default();
         }

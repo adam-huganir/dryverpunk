@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-02
+
+- **Update** VR compatibility code-review fixes ([VR compatibility](vr-compatibility.md), [Safety rules](ffb/safety.md), [Risks](risks.md)): forwarded `vr_focused` through `device::Frame` into `device::run` so the 500/s device-thread FFB gate stays open when the desktop mirror loses focus in VR; gated `CyberpunkVR_WheelRoadCurve` suppression on `vr_state.stereo_active` so flat-screen launches leave VR Port untouched; reset `VrBridge` heartbeat and stereo log state (returning default state) when `vr.enabled` is off or `cyberpunkvrport.dll` unloads.
+
 ## 2026-12-01
 
 - **Creation** [VR compatibility](vr-compatibility.md) and `plugin/src/vr.rs` (Tier 1, 100% inside Dryverpunk against stock `dariulone/cyberpunk-vr-port` `v0.2.7`): lazily detects `cyberpunkvrport.dll` (`CyberpunkVR_StereoModuleLoaded`) and maps `CyberpunkVR_Hands_Shared` read-only (`Win32_System_Memory`) for OpenXR frame heartbeat (slot `127`, keeps wheel/pedals/gearbox/buttons/FFB active when the desktop mirror loses focus while desktop hotkeys `F6`/`F8`/`F10`/`F11` still require desktop focus), VR menu / world-map FFB safety gate and Direct-input pause (slot `81`), weapon-drawn check (slot `144`), and rim-armed diagnostics (slot `163`). Suppresses `CyberpunkVR_WheelRoadCurve` while a wheel is active (restored on disable/unload), holds `TurnX` at center in Direct mode while VR suppression is active without a drawn weapon (`vehicle_input.rs`), adds optional `vr.match_cabin_lock` (325° lock-to-lock) and `vr.hide_hud` under a new `VR` settings group (`settings.rs` → `settings.reds`), and exports `Dryverpunk_VrActive()`. Unit tested; not yet tried in headset.

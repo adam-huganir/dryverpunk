@@ -65,6 +65,9 @@ pub struct Frame {
     pub rate: i32,
     /// The debug tools are on (`debug.enabled`): keep and save the device trace.
     pub debug: bool,
+    /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
+    /// stays open even if the desktop mirror window loses focus.
+    pub vr_focused: bool,
 }
 
 /// One device tick, for the trace.
@@ -299,7 +302,8 @@ fn run(window: HWND) {
                 hz = wanted;
             }
         }
-        let focused = unsafe { GetForegroundWindow() } == window;
+        let focused =
+            unsafe { GetForegroundWindow() } == window || frame.is_some_and(|f| f.vr_focused);
         shaper.set_killed(KILLED.load(Ordering::Relaxed) || !crate::settings::get().ffb_on);
         let mut input = None;
         let mut shaped = Shaped::closed(if wheel.is_some() {

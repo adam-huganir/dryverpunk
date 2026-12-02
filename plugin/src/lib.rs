@@ -1282,6 +1282,7 @@ impl Probe {
         let want_suppress_vr_curve = settings.enabled
             && settings.vr_enabled
             && settings.vr_suppress_hand_steering
+            && vr_state.stereo_active
             && self.device.device.is_some()
             && mode != InputMode::Off;
         vr_state.road_curve_suppressed =
@@ -1369,6 +1370,7 @@ impl Probe {
             steer_axis: map.steer_axis,
             rate: settings.ffb_device_rate,
             debug: settings.debug,
+            vr_focused,
         });
         if let Some(shaped) = &self.device.shaped {
             ffb_out.apply(shaped);
