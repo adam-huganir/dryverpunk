@@ -164,7 +164,10 @@ struct Tick {
     /// The wheel's latest state, read by the device thread.
     input: Option<State>,
     mode: InputMode,
+    /// Riding a motorcycle.
     bike: bool,
+    /// The player car's forward speed, m/s (0 when not driving).
+    speed: f32,
     /// The player car's object address (0 when not driving).
     vehicle: usize,
     /// The blackboard gear and RPM from CET, when fresh.
@@ -308,6 +311,7 @@ impl Probe {
             steer_range_deg,
             input,
             bike,
+            speed: game::player_vehicle::speed(),
             vehicle: game::player_vehicle::player_vehicle_ptr(),
             refs: car::fresh_refs(),
             pedals,
@@ -481,17 +485,14 @@ impl Probe {
         let chassis = game::wheel_phys::chassis();
         let conditions = ffb::Conditions {
             // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
-            enabled: ffb::Category::for_vehicle(
-                settings.ffb_enabled(),
-                game::player_vehicle::bike(),
-            ),
+            enabled: ffb::Category::for_vehicle(settings.ffb_enabled(), t.bike),
             gain: settings.ffb_gain,
             min_force: settings.ffb_min_force,
             rotation_deg: map.rotation_deg,
             driving: game::player_vehicle::driving(),
             paused,
             player_updates: game::input_hook::player_updates(),
-            speed: game::player_vehicle::speed(),
+            speed: t.speed,
             // The wall sits where direct mode reaches the car's full lock.
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
@@ -644,7 +645,7 @@ impl Probe {
                     map.gear(s),
                     forward,
                     self.gearbox.last_gear(),
-                    game::player_vehicle::speed(),
+                    t.speed,
                     &speeds,
                 )
             };
@@ -659,7 +660,7 @@ impl Probe {
                 // "both": the H-shifter's moves set the gear too.
                 h,
                 forward,
-                game::player_vehicle::speed(),
+                t.speed,
                 now,
             )
         });
@@ -673,7 +674,7 @@ impl Probe {
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,
-                speed: game::player_vehicle::speed(),
+                speed: t.speed,
                 forward_gears: (gear_count > 0).then_some(gear_count),
                 min_speeds: &min_speeds,
                 strict_clutch: settings.strict_clutch,
@@ -718,7 +719,7 @@ impl Probe {
                 | u8::from(settings.hud_cue) << 3) as f32
         });
         Hud::Scale.set(settings.hud_scale);
-        Hud::Bike.set(flag(game::player_vehicle::bike()));
+        Hud::Bike.set(flag(t.bike));
         Hud::Handbrake.set(flag(self.handbrake));
         Hud::Lever.set(self.lever.value);
         let paddle = |b: Option<usize>| {
@@ -784,7 +785,7 @@ impl Probe {
         self.memscan.tick(&[
             ref_gear,
             ref_rpm,
-            game::player_vehicle::speed(),
+            t.speed,
             pedal(0),
             pedal(1),
             steer,
@@ -808,7 +809,7 @@ impl Probe {
                     values.throttle,
                     values.brake,
                     self.gearbox.reverse,
-                    game::player_vehicle::speed(),
+                    t.speed,
                 );
             }
             values
@@ -885,6 +886,7 @@ impl Probe {
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &t.input {
             if report {
+                let (rumble_left, rumble_right, rumble_calls) = input::xinput::rumble();
                 info!(
                     env,
                     "tick {} ({:.0}/s, device {:.0}/s busy {:.1}% write max {:.2} ms) rumble={:.2}/{:.2} ({} calls, {}) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]",
@@ -893,9 +895,9 @@ impl Probe {
                     self.device.rate,
                     self.device.busy * 100.0,
                     self.device.write_max_ms,
-                    input::xinput::rumble().0,
-                    input::xinput::rumble().1,
-                    input::xinput::rumble().2,
+                    rumble_left,
+                    rumble_right,
+                    rumble_calls,
                     if settings.game_rumble {
                         "passed"
                     } else {
