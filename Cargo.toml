@@ -32,7 +32,7 @@ dbg_macro = "warn"
 todo = "warn"
 
 [workspace.dependencies]
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

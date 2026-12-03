@@ -307,9 +307,9 @@ settings! {
     pedals_pid: Int { 0, 65535 } = 0,
         "pedals.pid", "Separate pedals", "Device PID (0 = any)",
         "The pedals' USB product ID as a decimal number (the log shows it).";
-    hud_wheel: Bool = false,
+    hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
-        "In-game panel while driving, against the right edge of the screen: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.";
+        "In-game panel while driving, in the bottom right of the screen left of the weapon panel: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.";
     hud_tach: Bool = true,
         "hud.tach", "HUD", "Tachometer",
         "The HUD's RPM bars, under the top row.";
