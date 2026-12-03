@@ -1,0 +1,23 @@
+# Weekly update PRs for Cargo crates and GitHub Actions.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Git dependencies bumped by hand, together, on a game patch (docs/contributing/development.md#dependency-pin).
+      - dependency-name: red4ext-rs
+      - dependency-name: red4ext-rs-bindings
+      # Pinned in Cargo.lock to match red4ext-rs (docs/contributing/development.md#dependency-pin).
+      - dependency-name: syn
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

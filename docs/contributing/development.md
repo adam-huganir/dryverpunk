@@ -12,7 +12,8 @@ generated:
 # In short
 
 - The code is a Rust RED4ext plugin (`plugin/`), a shared wheel library (`src/`), a CET Lua mod (`cet/`) and redscript (`redscript/`). See the [layout](#layout).
-- Day to day: `task plugin` builds, `task deploy` installs into the game (game closed), `task start` launches it and `task plugin:log` shows the log. `task check` runs what CI runs.
+- Day to day: `task plugin` builds, `task deploy` installs into the game (game closed), `task start` launches it and `task plugin:log` shows the log. `task check` runs what CI runs, including `task lint` for the Lua and Python.
+- New contributors start at [`CONTRIBUTING.md`](https://github.com/adam-huganir/dryverpunk/blob/main/CONTRIBUTING.md); this page is the full reference.
 - Work happens on branches squash-merged into `main` by pull request; commit messages and PR titles follow [Conventional Commits](#conventions). A `v*` tag builds a release and uploads it to Nexus ([CI and releases](#ci-and-releases)).
 - Building needs Rust (pinned), the MSVC build tools, CMake and LLVM ([Prerequisites](#prerequisites)).
 
@@ -22,7 +23,7 @@ generated:
 | --- | --- |
 | `src/` | `dryverpunk` library (`src/lib.rs`). Code shared by the plugin and the tools: the DirectInput8 device layer `src/wheel.rs` and the wheel profiles `src/profile.rs` ([Wheels](../using/hardware/wheels.md)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, the global natives (`Dryverpunk_*`) for CET and redscript, and the per-tick loop that reads the wheel, the settings and the car and drives everything else. |
-| `plugin/src/vehicle_input.rs`, `plugin/src/xinput.rs` | Input injection ([Architecture](../design/architecture.md#components)): the `UpdateVehicleCameraInput` detour that writes steering and pedals and reads the car's state on the game thread (direct mode), and the `XInputGetState` detour (the pad buttons, in every mode; it injected the axes in the XInput mode, removed 2026-12-03). |
+| `plugin/src/vehicle_input.rs`, `plugin/src/xinput.rs` | Input injection ([Architecture](../design/architecture.md#components)): the `UpdateVehicleCameraInput` detour that writes steering and pedals and reads the car's state on the game thread (direct mode), and the `XInputGetState` detour (the pad buttons, whatever the input mode). |
 | `plugin/src/ffb.rs` | The FFB model, output shaping and [safety gate](../design/ffb/safety.md) ([task 8](../tasks/08-ffb.md)). |
 | `plugin/src/device.rs` | The device thread: owns the wheel, reads it and shapes and sends the force at 250–1000/s (setting `ffb.device_rate`, 500 by default), apart from the game frame ([Update rate](../design/ffb/model.md#update-rate)). |
 | `plugin/src/settings.rs` | The plugin's settings: the struct, the defaults, and the generator of the Mod Settings page ([Settings](../using/settings.md)). |
@@ -40,20 +41,31 @@ generated:
 | `plugin/src/pad_buttons.rs` | The wheel's buttons, D-pad and handbrake as Xbox pad buttons, injected by the `XInputGetState` hook (`xinput.rs`) in every input mode ([Input mappings](../using/input-mappings.md)). |
 | `plugin/src/handbrake.rs` | An external USB handbrake lever, read as a second, input-only DirectInput device ([External handbrake](../using/hardware/handbrake.md)). |
 | `plugin/src/vr.rs` | Runtime compatibility bridge for CyberpunkVR Port: lazy DLL & `CyberpunkVR_Hands_Shared` detection, OpenXR focus heartbeat, VR menu gate, and `CyberpunkVR_WheelRoadCurve` suppression ([VR compatibility](../using/vr-compatibility.md)). |
-| `cet/dryverpunk/` | CET mod: the game-side work the plugin can't do itself, and one ImGui window, **Dryverpunk**, shown only while the CET overlay is open (since 2026-11-30; the separate settings and export telemetry windows are gone). It shows the version, the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path) and the wheel and mapping in use (`Dryverpunk_Wheel()`); with the debug tools on ([settings](../using/settings.md) `debug.enabled`, off by default) also the input mode, recording (F6: the CSV and the memory scan together), the memory scan controls, the vehicle method dump, the drive model and the export telemetry section (`export_telemetry.lua`, dashboard values). It reads the two settings it needs from the plugin (`Dryverpunk_Setting`): `debug.enabled`, and `gearbox.manual`, for which `gearbox.lua` sets the game option that blocks the automatic. `telemetry.lua` reads the vehicle every tick for the window and the CSV, and `startup_tweaks.lua` sets drive-model steering for every car at startup. |
-| `redscript/dryverpunk/` | In-game HUD widgets in redscript (`hud.reds`): a stack against the right edge: the autodrive steering wheel icon that turns with the rim, indicator lights, the tachometer, pedals and a force feedback cue, drawn on the HUD layer while driving with values from `Dryverpunk_Hud` and `Dryverpunk_Ffb`. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](../tasks/11-hud-widgets.md)). |
+| `cet/dryverpunk/` | CET mod: the game-side work the plugin can't do itself, and the **Dryverpunk** window ([CET mod](#cet-mod)). |
+| `redscript/dryverpunk/` | In-game HUD widgets in redscript (`hud.reds`): a stack against the right edge: the autodrive steering wheel icon that turns with the rim, indicator lights, the tachometer, pedals and a force feedback cue, drawn on the HUD layer while driving with values from `Dryverpunk_Hud`. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](../tasks/11-hud-widgets.md)). |
 | `redscript/dryverpunk/settings.reds` | The plugin's settings on a Mod Settings page in the game menu. **Generated** from `plugin/src/settings.rs` by `task settings:reds`; a test fails when it's stale ([Settings](../using/settings.md#how-it-works)). |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
+| `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `.github/` | The contributor entry point, conduct and security policies; issue forms, the PR template, Dependabot, CODEOWNERS and the [workflows](#ci-and-releases) |
+| `.editorconfig`, `.gitattributes`, `rustfmt.toml`, `stylua.toml`, `selene.toml`, `cet.yml`, `ruff.toml`, `.pre-commit-config.yaml` | Editor defaults and LF line endings; the formatter and linter settings ([Linting](#linting)) |
 | `nexus/` | Nexus Mods page metadata (`metadata.yaml`), BBCode page description (`description.bbcode`), permissions/credits text (`credits.bbcode`), and `media/` staging for screenshots and banners |
 | `CHANGELOG.md` | Curated release highlights read by `scripts/release_notes.ps1` during tagged releases |
 | `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`), release notes generation (`release_notes.ps1`), the redscript compile check (`reds_check.ps1`) and the vehicle API pages from [NativeDB](../references/game-api/nativedb.md) (`nativedb_ref.py`) |
 
+# CET mod
+
+`cet/dryverpunk/` holds the game-side work the plugin can't do itself, and one ImGui window, **Dryverpunk**, shown only while the CET overlay is open.
+
+- **The window** shows the version, the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path) and the wheel and mapping in use (`Dryverpunk_Wheel()`). With the debug tools on ([settings](../using/settings.md) `debug.enabled`, off by default) it also shows the input mode, recording (F6: the CSV and the memory scan together), the memory scan controls, the vehicle method dump, the drive model and the export telemetry section (`export_telemetry.lua`, dashboard values).
+- **Settings.** It reads the two settings it needs from the plugin (`Dryverpunk_Setting`): `debug.enabled`, and `gearbox.manual`, for which `gearbox.lua` sets the game option that blocks the automatic.
+- **Files.** `init.lua` registers the events and draws the window. `telemetry.lua` reads the vehicle every tick for the window and the CSV, and sends the car's data the plugin needs (full lock, gear table, blackboard gear and RPM). `startup_tweaks.lua` sets drive-model steering for every car at startup.
+
 # Conventions
 
-- **Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)** (from 2026-12-02; older history doesn't). The form is `type(scope): summary`, for example `feat(ffb): ramp the minimum force through center` or `fix(hud): end a stale tick chain after detach`. Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. The scope is optional; use the area (`ffb`, `hud`, `vr`, `steer`, `settings`, `cet`, `wheel`). Mark a breaking change, such as a renamed setting key, with `!` (`feat(settings)!: ...`). A squash merge uses the PR title as the commit on `main`, so the PR title must follow the form too.
-- **Pull requests are squash-merged, and a branch ends when its PR merges.** Commits pushed to a branch after its PR merges never reach `main`. Branch again from the current `main` for follow-up work. This is what happened to PR #20: its review fixes were committed on a side branch of PR #11's branch, #11 was squash-merged without them, and they were ported to current code by hand three days later.
+- **Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).** The form is `type(scope): summary`, for example `feat(ffb): ramp the minimum force through center` or `fix(hud): end a stale tick chain after detach`. Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. The scope is optional; use the area (`ffb`, `hud`, `vr`, `steer`, `settings`, `cet`, `wheel`). Mark a breaking change, such as a renamed setting key, with `!` (`feat(settings)!: ...`). A squash merge uses the PR title as the commit on `main`, so the PR title must follow the form too.
+- **Pull requests are squash-merged, and a branch ends when its PR merges.** Commits pushed to a branch after its PR merges never reach `main`. Branch again from the current `main` for follow-up work.
 - **No settings migrations until the first non-prerelease version.** While versions are prereleases (`0.x` alphas, `v*-alpha.*` tags), don't write code to migrate saved settings when a key, choice list or default changes; note the change in the [log](../log.md) and the [Settings](../using/settings.md) row instead, and mark it breaking in the commit (`!`). Migrations start with the first stable release.
-- **YAML files use the `.yaml` extension**, never `.yml` (for example `Taskfile.yaml`).
+- **Code comments describe the code as it is now**: what it does, why it does it that way, safety constraints and credits. History goes in the docs: earlier versions, dates, test runs, recordings and who decided what. Task results go on their [task page](../tasks/index.md) and changes go in the [log](../log.md). A comment may point to the page that explains a value.
+- **YAML files use the `.yaml` extension**, never `.yml` (for example `Taskfile.yaml`). The exceptions are names a tool requires: `.github/ISSUE_TEMPLATE/config.yml` and selene's `cet.yml`.
 - **Credit every outside source.** When code, data, offsets, hashes, techniques or ideas from another project, site or write-up go into the repo, add or update its entry in [Credits and attribution](../references/credits.md) in the same change. Say what was taken, where it's used, and its license.
 - **The project is MIT** (`LICENSE`). **Don't copy code from GPL-licensed sources** (for example Immersive Driving or Cyber Engine Tweaks) without asking first. Facts such as hashes, offsets and call order, and calling their APIs, are fine with credit. If real GPL code turns out to be needed, the owner is open to relicensing the project under the GPL. Raise it as a decision; don't do it implicitly.
 
@@ -63,11 +75,12 @@ generated:
 - **Visual Studio 2022 C++ build tools** (MSVC, C++20) and the **Windows SDK**. red4ext-rs builds the RED4ext SDK with them.
 - **CMake 3.21+** on PATH.
 - **LLVM / libclang.** bindgen uses it to generate bindings from the SDK headers. `winget install LLVM.LLVM` puts it in `C:\Program Files\LLVM`, where it's found automatically. Otherwise, set `LIBCLANG_PATH`.
+- **[Task](https://taskfile.dev)** for the commands below, and **[pre-commit](https://pre-commit.com)** for the hooks and `task lint`.
 - **Java 25+** and **uv**, only for building the docs site.
 
 # Dependency pin
 
-**red4ext-rs-bindings** is a second git dependency that has to move in lockstep with red4ext-rs: bump both on a game patch. red4ext-rs is referenced by `tag` (not `rev`) because the bindings reference it that way; with different spellings Cargo builds two copies and the types don't match. A full release build of the bindings adds about 7 s. The bindings' `Vector4` lacks `Default`, which `call!` needs for return values, so `vehicle_input.rs` keeps its own. Watch how much this dependency costs over time (user, 2026-11-26).
+**red4ext-rs-bindings** is a second git dependency that has to move in lockstep with red4ext-rs: bump both on a game patch. red4ext-rs is referenced by `tag` (not `rev`) because the bindings reference it that way; with different spellings Cargo builds two copies and the types don't match. A full release build of the bindings adds about 7 s. The bindings' `Vector4` lacks `Default`, which `call!` needs for return values, so `vehicle_input.rs` keeps its own. Watch how much this dependency costs over time.
 
 `Cargo.lock` makes bindgen use `syn` 3.0.6, the same as red4ext-rs's own lockfile. Left alone, Cargo resolves bindgen to `syn` 2, because the `windows` crate already depends on it. bindgen's prettyplease formatter is built on `syn` 3, so the build then fails with `syn::File: ParseQuote is not satisfied`. If a `cargo update` brings the error back, set the `syn` entry under `bindgen` in `Cargo.lock` back to `syn 3.0.6`.
 
@@ -90,17 +103,30 @@ generated:
 | `task nativedb` | Regenerate the [Vehicle API](../references/game-api/vehicle-api.md) and [Vehicle TweakDB records](../references/game-api/vehicle-tweakdb.md) pages from NativeDB's dump (downloads it; `-- --source DIR` uses local copies) |
 | `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](../internals/memory-scan.md)) |
 | `task docs` | Build this wiki as a static site |
-| `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, and the tests |
+| `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, the tests, and `task lint` |
+| `task lint` | Check the CET Lua (StyLua, selene), the Python scripts (Ruff) and whitespace over every file, through pre-commit ([Linting](#linting)) |
 | `task fmt` | Format all Rust code |
 | `task test` | Run the workspace tests |
+
+# Linting
+
+`task lint` (part of `task check`) runs these over every file through pre-commit; the hooks run them on staged files at each commit.
+
+| Code | Tools | Settings |
+| --- | --- | --- |
+| Rust | rustfmt, clippy (`-D warnings`) | `rustfmt.toml`; lints in `[workspace.lints]` in the root `Cargo.toml` |
+| CET Lua (`cet/`) | [StyLua](https://github.com/JohnnyMorganz/StyLua) (format), [selene](https://github.com/Kampfkarren/selene) (lint) | `stylua.toml`; `selene.toml` and `cet.yml`, which declares the globals CET and the game provide. Add a global there when the mod starts using one. |
+| Python (`scripts/`) | [Ruff](https://docs.astral.sh/ruff/) (lint and format) | `ruff.toml` |
+| Redscript | `task reds` compiles it against the game's scripts | Needs the game installed, so it isn't in CI or `task check` |
 
 # CI and releases
 
 The repo is public on GitHub at `adam-huganir/dryverpunk`. Work happens on feature branches squash-merged into `main` through pull requests ([Conventions](#conventions)).
 
-- **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests, on `windows-latest`, which has MSVC, CMake and LLVM. It runs fmt (`cargo fmt --check`), clippy (`-D warnings`), the tests and a release build of the plugin; each step blocks. The fmt step was advisory until 2026-11-30, while the code hadn't had a rustfmt pass. The root `rustfmt.toml` pins `style_edition = "2024"` (added 2026-12-01). Without it, rustfmt used a `rustfmt.toml` in a parent folder (one in the home folder set style 2015), so local formatting sorted imports differently from CI.
-- **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
-- **Docs site** (`.github/workflows/docs.yaml`) builds this wiki with `scripts/okf_site.py` (the same build as `task docs`) and publishes it to GitHub Pages at <https://adam-huganir.github.io/dryverpunk/>. It runs on pushes to `main` that touch `docs/`, the build script or the workflow, and by hand from the Actions tab.
+- **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests. The `check` job runs on `windows-latest`, which has MSVC, CMake and LLVM: fmt (`cargo fmt --check`), clippy (`-D warnings`), the tests and a release build of the plugin. The `lint` job runs every pre-commit hook except rustfmt and clippy on Ubuntu. Each step blocks. The root `rustfmt.toml` pins `style_edition = "2024"`, so a `rustfmt.toml` in a parent folder can't change local formatting.
+- **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, format and lint the staged Lua and Python files ([Linting](#linting)), run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. selene has no hook of its own, so pre-commit builds it with cargo the first time. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
+- **Docs site** (`.github/workflows/docs.yaml`) builds this wiki with `scripts/okf_site.py` (the same build as `task docs`) and publishes it to GitHub Pages at <https://adam-huganir.github.io/dryverpunk/>. It runs on pushes to `main` that touch `docs/`, the build script or the workflow, and by hand from the Actions tab. Pull requests that touch them only build the site, so a page Kiso can't read fails before the merge.
+- **Dependabot** (`.github/dependabot.yaml`) opens weekly PRs for Cargo crates and GitHub Actions, grouped. red4ext-rs, its bindings and `syn` are left out: they move by hand ([Dependency pin](#dependency-pin)).
 - **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin, builds the release title and notes with `scripts/release_notes.ps1` (combining the matching section of `CHANGELOG.md` or an annotated tag message, the commit log since the previous `v*` tag, install/requirements notes, and a compare link), and publishes a GitHub release attaching `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/`, the redscript under `r6/scripts/dryverpunk/` (the settings page and the HUD) and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. It then runs `Nexus-Mods/upload-action@v1.0.0-beta.11` (using the `NEXUSMODS_API_KEY` secret) to upload `dryverpunk-<tag>.zip` and the generated changelog to Nexus Mods (mod `40225`, main file `8502294`), archiving the existing version, updating the mod version, and showing the requirements popup. To cut a release, bump `version` under `[workspace.package]` in the root `Cargo.toml`, add a `## v<version> — <subtitle>` section to `CHANGELOG.md` (optional — falls back to the annotated tag or commit log), commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow fails if the tag isn't `v` + that version, or if the built DLL doesn't report exactly that version (a clean build at the tag; see [Versions](#versions)).
 
 # Versions

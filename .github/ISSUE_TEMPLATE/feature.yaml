@@ -1,0 +1,19 @@
+name: Idea or feature request
+description: Something Dryverpunk could do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Check the [roadmap](https://adam-huganir.github.io/dryverpunk/design/overview.html#roadmap) first; it may already be planned.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What it would do, and why it would help when driving.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: How it might work
+      description: Optional. Game APIs, other mods or sims that do something similar, anything useful.

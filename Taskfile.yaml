@@ -39,7 +39,7 @@ tasks:
       - cargo run --release --example ffb_latency
 
   probe:
-    desc: "Task 3 probe: show G923 axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
+    desc: "Wheel probe: show the wheel's axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
     cmds:
       - cargo run --example ffb_probe -- {{.CLI_ARGS}}
 

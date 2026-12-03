@@ -21,17 +21,21 @@ Settings are in the game menu under Mod Settings → Dryverpunk. The Dryverpunk 
 
 ## Build
 
-Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools and [Task](https://taskfile.dev):
+Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev) and [pre-commit](https://pre-commit.com) ([prerequisites](docs/contributing/development.md#prerequisites)):
 
 ```sh
 task plugin   # build the DLL
 task deploy   # build and copy into the game (game closed)
-task check    # format, clippy and tests, as CI runs them
+task check    # format, clippy, tests and lint, as CI runs them
 ```
 
 ## Docs
 
 The design, hardware notes, test results and the memory layout are in the docs wiki, published at **<https://adam-huganir.github.io/dryverpunk/>** (source in [`docs/`](docs/index.md)). Start with the [overview](docs/design/overview.md) and [development](docs/contributing/development.md).
+
+## Contributing
+
+Bug reports, wheel reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a problem, set up and send a change.
 
 ## Contributors
 

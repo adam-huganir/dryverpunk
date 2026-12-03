@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://adam-huganir.github.io/dryverpunk/
+    about: Install, settings, hardware notes and how it works.
+  - name: Security problem
+    url: https://github.com/adam-huganir/dryverpunk/security/advisories/new
+    about: Report privately, not as an issue.
