@@ -54,7 +54,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 - **Drive-model steering pass-through for every car**, set from CET `onInit` (`cet/dryverpunk/startup_tweaks.lua`): input change speeds 100, wheel slew 2000°/s, speed-lock multipliers 1.0. It removes the drive model's input smoothing, slew limit and speed-dependent lock. The game reads these flats when a car spawns, so they're written before any save loads. A TweakXL `steering.yaml` did the same for the Caliburn during testing. `TweakDB:SetFlat` must not be called inside `pcall`: there it fails with "expected userdata, received nil", which is why the earlier CET runtime override never wrote anything.
 - **Wheel mapping:** ±270° of wheel to full lock, with a mild curve (wheel^(1/1.4)). The car's turning follows the wheel in about 64 ms. The user's verdict: "a little better", with more tuning possible.
 
-Left for Phase 1: steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
+Left for [Phase 1](../design/overview.md#roadmap): steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
 
 Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
 
@@ -231,7 +231,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 
 - **The game turns the front wheels by about the square of TurnX.** Over 2,674 steady samples, the angle as a fraction of full lock fits 0.81 · TurnX^1.86, at every speed band from 0 to 40 m/s (so it isn't the speed lock). A second drive (`telemetry-20261130-215100.csv`, 35 samples) fits TurnX^2.03. The startup tweaks remove the smoothing and the speed lock, not this curve.
 - **With `steer.curve` 1.4 the net mapping is still convex** (about wheel^1.33): under 3° of rim the front wheels don't move, 10° of rim gives about 0.4°, 40° about 3°. That's the dead-feeling center. A curve near 1.9 would cancel it (net about wheel^0.98).
-- The engine's wheel angle follows the rim within the same frame (r 0.97). Yaw rate lags by about 90 ms, and the aligning torque (built on yaw rate) and the force output by about 90–110 ms. The front slip angle from the engine's wheel angle lags by one frame (r 0.94).
+- The engine's wheel angle follows the rim within the same frame (r 0.97). Yaw rate lags by about 90 ms, and the [aligning torque](08-ffb/08.1-aligning-torque.md) (built on yaw rate) and the force output by about 90–110 ms. The front slip angle from the engine's wheel angle lags by one frame (r 0.94).
 - Nothing in the CSV marks rain or wet roads (`bb IsInWater` 0, no surface names), so its share can't be split out. Lateral acceleration still reached 1.37 g (p99).
 - **Default changed to `steer.curve` 1.9** (2026-11-30). A value saved by Mod Settings stays, so set it on the page. Next drive: same car, dry if possible, with the new high-speed centering ([08.2](08-ffb/08.2-centering.md#high-speed-centering)).
 - **Default changed to `steer.curve` 1.0** (2026-12-02). `startup_tweaks.lua` now sets the drive model's `useAlternativeTurnUpdate` to false, which turns off the game's squared turn branch, so the front wheels follow TurnX linearly and no counter-curve is needed ([Settings](../using/settings.md)).

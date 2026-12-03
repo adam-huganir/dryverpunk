@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-What is the in-game steering wheel's lock-to-lock angle? Phase 4 needs it to match the physical [G923](../using/hardware/g923.md) angle to the in-game wheel.
+What is the in-game steering wheel's lock-to-lock angle? [Phase 4](../design/overview.md#roadmap) needs it to match the physical [G923](../using/hardware/g923.md) angle to the in-game wheel.
 
 # Pass
 

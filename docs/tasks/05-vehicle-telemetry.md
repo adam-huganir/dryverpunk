@@ -33,7 +33,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** ran the dump (moved to the memory scan on 2026-11-25; the dump is button-only now). The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record. Since 2026-11-29 F7 is gone: F6 records the CSV and the memory scan together (the CET mod toggles the CSV, then sets the scan to match with `Dryverpunk_MemscanSet`).
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** ran the dump (moved to the [memory scan](../internals/memory-scan.md) on 2026-11-25; the dump is button-only now). The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record. Since 2026-11-29 F7 is gone: F6 records the CSV and the memory scan together (the CET mod toggles the CSV, then sets the scan to match with `Dryverpunk_MemscanSet`).
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
@@ -82,7 +82,7 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 | Brake input | property `deceleration` | 0/1 with the keyboard | Brake/reverse key. Mean `a_long` is -0.69 g when 1, and it also reads 1 while reversing. |
 | Reversing | property `isReversing` | 0/1 | Set in gears 0 and -1, and briefly in 1 |
 | Burnout | property `burnout` | 0/1 | A standing launch |
-| Airborne | `IsInAir()`, property `isOnGround` | bool | Exact complements of each other. Airborne 7.5% of this drive. Useful to drop aligning torque in the air. |
+| Airborne | `IsInAir()`, property `isOnGround` | bool | Exact complements of each other. Airborne 7.5% of this drive. Useful to drop [aligning torque](08-ffb/08.1-aligning-torque.md) in the air. |
 | Steering active | `AreFrontWheelsCentered()` | bool | False while steering: mean \|yaw rate\| is 60 deg/s off-center and 23 deg/s centered. On/off only, not an angle. |
 | Wheel slip | `IsSkidding(wheelSlipThreshold: Float)` | bool | The game computes wheel slip internally. Threshold 0.5 was true 71% of the time, at standstill too, so the scale is unknown. The explorer now sweeps 0.02–5.0 each tick and records the highest threshold exceeded as `wheel slip >=`. |
 | Collision | `GetCollisionForce()` | Vector4, world | Nonzero on about 3% of ticks, during impacts. Its size follows the per-tick \|Δv\| (3.2 vs 3.3, 5.7 vs 5.6, 8.9 vs 20.7), and its direction gives the hit side in the vehicle frame. A few \|Δv\| spikes with almost no force (a landing at 47 m/s) are probably ground hits, not collisions. |
@@ -92,7 +92,7 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 
 `VehicleComponent` → `GetVehicleController()` returns a `vehicleController`, which only controls lights (third dump), so it's a dead end for telemetry. `VehicleComponent` also has `SetSteeringLimitAnimFeature(limit: Int32)` and an input `OnAction` listener, which are leads for task 4.
 
-Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game didn't receive G923 input yet at the time; [task 4](04-xinput-steering-linearity.md) added injection later.
+Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game didn't receive [G923](../using/hardware/g923.md) input yet at the time; [task 4](04-xinput-steering-linearity.md) added injection later.
 
 - `wheel steer` swept the full -1.00 to +1.00, so the plugin sees full lock both ways.
 - `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.

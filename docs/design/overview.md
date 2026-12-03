@@ -19,7 +19,7 @@ Build one RED4ext plugin that makes a Logitech G923 drive Cyberpunk 2077 like a 
 
 - Wheel steering with a real, linear angle, not stick emulation with the game's smoothing
 - Throttle and brake on separate analog axes
-- Telemetry-driven force feedback: centering, aligning torque, damping, collision jolts ([FFB model](ffb/model.md))
+- Telemetry-driven force feedback: centering, [aligning torque](../tasks/08-ffb/08.1-aligning-torque.md), damping, collision jolts ([FFB model](ffb/model.md))
 - Safety: zero force outside active driving, plus a watchdog ([Safety rules](ffb/safety.md))
 
 **v2 (after v1 is solid)**

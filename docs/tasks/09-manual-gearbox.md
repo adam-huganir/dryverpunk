@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-Can the G923's H-shifter and clutch pedal drive a real manual gearbox in game, without another mod?
+Can the [G923](../using/hardware/g923.md)'s H-shifter and clutch pedal drive a real manual gearbox in game, without another mod?
 
 # Background
 

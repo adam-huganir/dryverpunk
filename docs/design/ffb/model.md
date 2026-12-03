@@ -27,7 +27,7 @@ The sections from Inputs to Tuning parameters are the original plan (2026-11-24)
 
 # Inputs
 
-Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`, road-wheel steer angle `δ` (with the task 4 pass-through the game responds linearly, so δ ≈ the injected TurnX × the car's `maxWheelTurnDeg`; TurnX is the wheel over ±270°, linear by default since 2026-12-02), wheel position `θ` (normalized −1..1) and wheel angular velocity `ω` from the device.
+Vehicle frame, per tick: forward speed `v_x`, lateral speed `v_y`, yaw rate `r`, road-wheel steer angle `δ` (with the [task 4](../../tasks/04-xinput-steering-linearity.md) pass-through the game responds linearly, so δ ≈ the injected TurnX × the car's `maxWheelTurnDeg`; TurnX is the wheel over ±270°, linear by default since 2026-12-02), wheel position `θ` (normalized −1..1) and wheel angular velocity `ω` from the device.
 
 # Terms (original plan)
 

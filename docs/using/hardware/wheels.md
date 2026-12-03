@@ -27,7 +27,7 @@ A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
 | Shifter reverse button (gears 1–6 follow it) | 11 | none |
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
-| FFB toggle, manual gearbox toggle | 18 (+), 19 (−) | none |
+| FFB toggle, [manual gearbox](../../tasks/09-manual-gearbox.md) toggle | 18 (+), 19 (−) | none |
 | Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
 
 Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile with the G923's values, which is how every Logitech wheel was driven before profiles; unverified.

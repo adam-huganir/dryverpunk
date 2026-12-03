@@ -24,7 +24,7 @@ Read with `vehicle:GetBlackboard()` and `GetAllBlackboardDefs().Vehicle`, as in 
 
 | Entry | Type | Why it matters |
 | --- | --- | --- |
-| `SuspensionTransversalForce` | Float | Lateral suspension/tire force. Reads 0 on cars (measured), so it can't be used for aligning torque. |
+| `SuspensionTransversalForce` | Float | Lateral suspension/tire force. Reads 0 on cars (measured), so it can't be used for [aligning torque](../../tasks/08-ffb/08.1-aligning-torque.md). |
 | `SuspensionLongitudinalForce` | Float | Longitudinal force: braking and traction load |
 | `MeanSlipRatio` | Float | The game's own wheel slip ratio, for traction loss and the texture layer |
 | `IsHandbraking` | Int32 | Handbrake state |

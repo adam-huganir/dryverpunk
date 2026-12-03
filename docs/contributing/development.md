@@ -23,7 +23,7 @@ generated:
 | `src/` | `dryverpunk` library (`src/lib.rs`). Code shared by the plugin and the tools: the DirectInput8 device layer `src/wheel.rs` and the wheel profiles `src/profile.rs` ([Wheels](../using/hardware/wheels.md)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, the global natives (`Dryverpunk_*`) for CET and redscript, and the per-tick loop that reads the wheel, the settings and the car and drives everything else. |
 | `plugin/src/vehicle_input.rs`, `plugin/src/xinput.rs` | Input injection ([Architecture](../design/architecture.md#components)): the `UpdateVehicleCameraInput` detour that writes steering and pedals and reads the car's state on the game thread (direct mode), and the `XInputGetState` detour (XInput mode, and the pad buttons in every mode). |
-| `plugin/src/ffb.rs` | The FFB model, output shaping and safety gate ([task 8](../tasks/08-ffb.md)). |
+| `plugin/src/ffb.rs` | The FFB model, output shaping and [safety gate](../design/ffb/safety.md) ([task 8](../tasks/08-ffb.md)). |
 | `plugin/src/device.rs` | The device thread: owns the wheel, reads it and shapes and sends the force at 250–1000/s (setting `ffb.device_rate`, 500 by default), apart from the game frame ([Update rate](../design/ffb/model.md#update-rate)). |
 | `plugin/src/settings.rs` | The plugin's settings: the struct, the defaults, and the generator of the Mod Settings page ([Settings](../using/settings.md)). |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](../tasks/03-device-ffb-in-game.md)) |
@@ -46,7 +46,7 @@ generated:
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
 | `nexus/` | Nexus Mods page metadata (`metadata.yaml`), BBCode page description (`description.bbcode`), permissions/credits text (`credits.bbcode`), and `media/` staging for screenshots and banners |
 | `CHANGELOG.md` | Curated release highlights read by `scripts/release_notes.ps1` during tagged releases |
-| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`), release notes generation (`release_notes.ps1`), the redscript compile check (`reds_check.ps1`) and the vehicle API pages from NativeDB (`nativedb_ref.py`) |
+| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`), release notes generation (`release_notes.ps1`), the redscript compile check (`reds_check.ps1`) and the vehicle API pages from [NativeDB](../references/game-api/nativedb.md) (`nativedb_ref.py`) |
 
 # Conventions
 

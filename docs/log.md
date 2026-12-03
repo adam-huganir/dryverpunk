@@ -2,6 +2,7 @@
 
 ## 2026-12-02
 
+- **Update** Cross-links: about 75 first mentions of wiki topics in existing text now link to their pages (input mappings, safety gate, memory scan, the G923, roadmap phases, task and subtask numbers and similar); no text added.
 - **Update** Docs readability: log entries before this one cut to their lead sentences, with links to the pages that hold the detail; "In short" summaries added to the top of [Settings](using/settings.md), [VR compatibility](using/vr-compatibility.md), [G923](using/hardware/g923.md), [Memory layout](internals/memory-layout.md), [Memory scan](internals/memory-scan.md) and [Development](contributing/development.md).
 - **Update** Docs reorganized by reader ([Wiki conventions](contributing/wiki-conventions.md#layout)): `using/` (settings, input mappings, VR, hardware), `design/` (overview, architecture, risks, FFB), `internals/` (memory layout and scan), `contributing/` (development, conventions, audits), `references/game-api/` (NativeDB pages); the root index now starts with reader paths.
 - **Update** Docs correctness pass ([Docs audit 2026-12-02](contributing/audits/2026-12-02-docs-audit.md)): stale hotkeys, steering curve, test push and rumble claims fixed; safety rules and FFB model summaries rewritten as built; roadmap status added; tasks 10 (pass) and 11 (partial) results recorded.

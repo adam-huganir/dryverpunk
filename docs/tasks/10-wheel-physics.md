@@ -25,7 +25,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 | `… +0xC10` (fork), **`+0xC50` on 2.5** | `maxWheelTurnDeg` (f32) | **Anchor:** must equal the TweakDB value. Confirmed 2026-11-26 |
 | `… +0x5E0 + i·0x188` | Wheel `i` runtime data (`physicsVehiclePhysicsInsert2`) | Per wheel, below |
 | wheel `+0xF8` | `turnAngle` | Road-wheel angle (we estimate it from yaw rate today) |
-| wheel `+0x114`, `+0x118`, `+0x11C`, `+0x120` | visual displacement, spring compression, swaybar displacement, damped spring force | Suspension, 08.5 |
+| wheel `+0x114`, `+0x118`, `+0x11C`, `+0x120` | visual displacement, spring compression, swaybar displacement, damped spring force | Suspension, [08.5](08-ffb/08.5-road-suspension.md) |
 | wheel `+0xB4`, `+0x12C` | "related to in air", time since touching the ground | Air and landings |
 | wheel `+0xF0`, `+0xF4`, `+0xFC`, `+0x124`, `+0x128`, `+0x15C…+0x184` | Unnamed ("related to torque?") | Candidates for wheel spin speed or slip |
 | wheel `+0xA0` | `physMaterial` (CName) | Surface (not read yet) |
@@ -38,7 +38,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 - `plugin/src/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
 - The overlay's `phys:` line showed the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression. Removed 2026-11-26; the same values are in the CSV (`phys maxWheelTurnDeg` against `max wheel turn deg`, `phys data backptr ok`, `phys total mass`, `phys data |v|`).
 - The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 25 floats per wheel (`phys w0 steerAngle`, `phys w0 load`, … `phys w3 u18C`). Column names come from the plugin (`Dryverpunk_PhysNames`).
-- Memory scan poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
+- [Memory scan](../internals/memory-scan.md) poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
 
 # Test
 
@@ -89,7 +89,7 @@ The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brak
 
 **Third car** (2026-11-26, `telemetry-20261126-130038.csv`, the Delamain on a fresh character, 1,930 kg, 46 s of braking and rough surfaces):
 - Loads sum to m·g exactly (18,933 N); steering order and Ackermann hold (62.8/43.6° at its 52° lock, reached at 61% wheel input while stopped).
-- **Braking slip exists on this car:** in a straight full stop from 18 m/s the front `slip?` rose from 0.34 to 0.94 (rears 0.05–0.13) and `IsSkidding` read 0.2–0.5, where cars 1 and 2 stayed within ±0.1 and the 08.7 car read 0. The fronts still turned at about 87% of road speed at a reading of 0.89, so `slip?` isn't a plain slip ratio. In one bumpy stretch of medium braking with a downshift, all four went negative (−1.1 to −1.8). Scale and sign are open.
+- **Braking slip exists on this car:** in a straight full stop from 18 m/s the front `slip?` rose from 0.34 to 0.94 (rears 0.05–0.13) and `IsSkidding` read 0.2–0.5, where cars 1 and 2 stayed within ±0.1 and the [08.7](08-ffb/08.7-slip-effects.md) car read 0. The fronts still turned at about 87% of road speed at a reading of 0.89, so `slip?` isn't a plain slip ratio. In one bumpy stretch of medium braking with a downshift, all four went negative (−1.1 to −1.8). Scale and sign are open.
 - **Single wheels lift on rough ground:** 21 lifts of 0.1–0.4 s, and two diagonal wheels off for 1.6 s while crossed up on an obstacle, all while `IsInAir` stayed false. Per-wheel `contact` and `airTime` catch what `IsInAir` misses.
 - `groundSpeed?` and `brakeTorque?` spike briefly at hard contacts (for example −92 m/s).
 - The surface wasn't read in this run. Its scan shows the wheel's `physMaterial` CName at block `+0xA0` (the fork's offset, so the +8 shift starts after it): 4–6 values per wheel, changing about 25 times. It's now in the CSV as `phys w0 surface` … `w3`, as text, and on the overlay, to tell whether braking slip comes from the car or the ground.
@@ -106,7 +106,7 @@ Now used by `ffb.rs` through `wheel_phys::Chassis`, falling back to the old esti
 | --- | --- |
 | Yaw rate from the heading change, smoothed over 50 ms | Engine yaw rate, unsmoothed |
 | Road-wheel angle = wheel input × TweakDB lock | Mean of the two front wheels' steering angles (front slip angle, CSV); a motorcycle's front wheel |
-| `IsInAir` | No wheel in contact; aligning torque off when both fronts are off the ground (a motorcycle's front wheel) |
+| `IsInAir` | No wheel in contact; [aligning torque](08-ffb/08.1-aligning-torque.md) off when both fronts are off the ground (a motorcycle's front wheel) |
 | Axles 1.4 m each side of the center of mass | From the wheel positions and the center of mass (kept from the last tick all four were readable); on a motorcycle from its two wheels |
 
 The overlay's aligning line showed `chassis engine (axles front/rear m)` or `estimated` (removed 2026-11-26; a blank `phys yaw rate left+` in the CSV means the estimates were used). The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.

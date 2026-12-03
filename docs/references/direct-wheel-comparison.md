@@ -28,7 +28,7 @@ This page compares Dryverpunk with the fork at commit `c2fdd86`, and it's based 
 
 It wasn't missed entirely, but it was never assessed as a competing mod.
 
-- **2026-11-24**, the project's first day: the Gemini write-up pointed to it. [Mods](mods.md) and [Credits](credits.md) list it, but only as a "lead" for physics pointers, and the entry says "Not used yet". That same day [task 2](../tasks/02-plugin-language.md) chose Rust, and task 3 started the device layer. Nobody read past `rtti_offsets.cpp` to see that it was a finished wheel and FFB mod.
+- **2026-11-24**, the project's first day: the Gemini write-up pointed to it. [Mods](mods.md) and [Credits](credits.md) list it, but only as a "lead" for physics pointers, and the entry says "Not used yet". That same day [task 2](../tasks/02-plugin-language.md) chose Rust, and [task 3](../tasks/03-device-ffb-in-game.md) started the device layer. Nobody read past `rtti_offsets.cpp` to see that it was a finished wheel and FFB mod.
 - **The name hid what it does.** The repo says "Adds support for Moza", and the plugin is called `direct_wheel`. Neither says "G923" or "force feedback", which were the words this project searched for.
 - **The game version made it look irrelevant.** It targets 2.31, but this project was pinned to 2.5 for the VR Port ([task 1](../tasks/01-vr-port-baseline.md)).
 - **The upstream was never recorded.** clevergrant's repo literally says "Adds support for Logitech G923". It's the closest match to this project, and it appears nowhere in the wiki until this page.
@@ -43,12 +43,12 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Language and SDK | Rust, red4ext-rs | C++, RED4ext.SDK |
 | Game version | 2.5 (pinned for the VR Port) | 2.31 (build 5294808). Not tried on 2.5. The hook hash and input offsets are the same on 2.5. Its fallback physics pointers (`+0x2C8`/`+0x2D0`) are each 8 bytes low for 2.5 (`+0x2D0`/`+0x2D8`, [Memory layout](../internals/memory-layout.md)), but a back-pointer probe scans `0x200`–`0x400` at runtime and may correct this. |
 | Requires | RED4ext, redscript, CET, Mod Settings, Codeware | RED4ext, redscript, ArchiveXL, Mod Settings. No CET. Earlier versions shipped a patched `mod_settings.dll`. |
-| VR (CyberpunkVR Port) | The design target ([Phase 4](../design/overview.md#roadmap)) | Not considered |
+| VR ([CyberpunkVR Port](../using/vr-compatibility.md)) | The design target ([Phase 4](../design/overview.md#roadmap)) | Not considered |
 | Distribution | Not released yet (GitHub release workflow, Nexus page drafted) | Nexus, with a FOMOD (Vortex) installer and a zip |
 | License | MIT | MIT (© 2026 Grant Perdue) |
 | **Device** | | |
 | Device API | DirectInput8, exclusive and background with the game window | DirectInput8, exclusive and background (the upstream used the Logitech SDK) |
-| Device loop | A device thread at 250/500/1000 per second (`ffb.device_rate`). The force is computed on the game tick and sent from the thread. | A pump thread reads input at 250/s. FFB is computed and sent from the vehicle detour (on the game thread). |
+| Device loop | A [device thread](../design/ffb/model.md#update-rate) at 250/500/1000 per second (`ffb.device_rate`). The force is computed on the game tick and sent from the thread. | A pump thread reads input at 250/s. FFB is computed and sent from the vehicle detour (on the game thread). |
 | Wheels | G923 profile, a Logitech vendor profile, a generic "driving" device, and per-setting overrides ([Wheels](../using/hardware/wheels.md)) | Any DirectInput wheel. Tested on Moza R5 and R3 and on Logitech wheels. |
 | Pedals on a separate USB device | No | **Yes**: the wheel and pedal devices are chosen by index |
 | Axis mapping | Steering, throttle, brake and clutch (eight choices each) | Throttle and brake (dropdown). Steering is fixed to X. |
@@ -86,12 +86,12 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Rev LEDs | Through the Logitech driver, off by default; passed the FFB bench test and a drive (the earlier HID++ way broke FFB and was removed) ([G923](../using/hardware/g923.md#rev-lights)) | Stubs in the fork. The upstream drove them, plus a music visualizer, through the Logitech SDK. |
 | HUD widgets | a stack with the steering wheel, tachometer, pedals and force feedback cue ([task 11](../tasks/11-hud-widgets.md)) | No |
 | Telemetry out | Planned (Phase 6) | Recommends a separate SimHub telemetry mod (Nexus 29767) |
-| Developer tools | `task probe`, a memory scan, CSV recording, a poke box, triage | `input_probe`, `ffb_probe`, `wheel_reset` |
+| Developer tools | `task probe`, a [memory scan](../internals/memory-scan.md), CSV recording, a poke box, triage | `input_probe`, `ffb_probe`, `wheel_reset` |
 | Offsets | Fixed offsets, checked on 2.5 ([Memory layout](../internals/memory-layout.md)). Since 2026-12-01 the physics pointers are found by back-pointer when the fixed ones are wrong | Read from RTTI properties (`CClass::GetProperty`) where the class exposes them, else fixed fallbacks; on 2.5 none of its fields are RTTI properties, so it always falls back. A runtime back-pointer probe finds the physics pointers. |
 
 # Where each is ahead
 
-**Dryverpunk**: game 2.5 and VR, the manual gearbox, soft lock, a fuller safety gate, FFB from measured physics (aligning torque from lateral acceleration and grip, and the engine and drivetrain cues), a faster device thread, HUD widgets, and a measured steering curve instead of an assumed square.
+**Dryverpunk**: game 2.5 and VR, the manual gearbox, soft lock, a fuller [safety gate](../design/ffb/safety.md), FFB from measured physics (aligning torque from lateral acceleration and grip, and the engine and drivetrain cues), a faster device thread, HUD widgets, and a measured steering curve instead of an assumed square.
 
 **Direct Wheel**: it's released and used by players, with an installer. It has been tested on more hardware (Moza direct drive), and it supports pedals on a separate device, separate pedal inversion, clutch as brake, the Let There Be Flight bridge, per-button action binding, and a strength slider per effect.
 

@@ -29,10 +29,10 @@ Pages are grouped by who reads them, not by page type. Put a new page in the fol
 | Folder | For | Examples |
 | --- | --- | --- |
 | `using/` | People playing with the mod | Settings, button mappings, VR, hardware |
-| `design/` | Understanding what it does and why | Overview and roadmap, architecture, FFB model, safety, risks |
-| `internals/` | Game reverse-engineering knowledge | Memory layout, memory scan |
+| `design/` | Understanding what it does and why | Overview and [roadmap](../design/overview.md#roadmap), architecture, [FFB model](../design/ffb/model.md), safety, risks |
+| `internals/` | Game reverse-engineering knowledge | [Memory layout](../internals/memory-layout.md), [memory scan](../internals/memory-scan.md) |
 | `tasks/` | The research record: one question, test and result each | Task pages, numbered |
-| `references/` | Outside projects and generated game data | Credits, mods, tools, `game-api/` (NativeDB) |
+| `references/` | Outside projects and generated game data | Credits, mods, tools, `game-api/` ([NativeDB](../references/game-api/nativedb.md)) |
 | `contributing/` | Working on the code and this wiki | Development, these conventions, `audits/` |
 
 `index.md` and `log.md` stay at the root. Keep current-state pages current: state what is true now, and leave the dated history to `log.md` or a short note.
