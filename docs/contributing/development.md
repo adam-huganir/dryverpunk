@@ -9,6 +9,13 @@ generated:
   at: 2026-11-24
 ---
 
+# In short
+
+- The code is a Rust RED4ext plugin (`plugin/`), a shared wheel library (`src/`), a CET Lua mod (`cet/`) and redscript (`redscript/`). See the [layout](#layout).
+- Day to day: `task plugin` builds, `task deploy` installs into the game (game closed), `task start` launches it and `task plugin:log` shows the log. `task check` runs what CI runs.
+- Work happens on branches merged into `main` by pull request. A `v*` tag builds a release and uploads it to Nexus ([CI and releases](#ci-and-releases)).
+- Building needs Rust (pinned), the MSVC build tools, CMake and LLVM ([Prerequisites](#prerequisites)).
+
 # Layout
 
 | Path | What it is |

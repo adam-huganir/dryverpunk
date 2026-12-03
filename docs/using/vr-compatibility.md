@@ -10,6 +10,13 @@ generated:
   at: 2026-12-01
 ---
 
+# In short
+
+- Dryverpunk works alongside [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port) (`v0.2.7`) without changing it. It detects the VR mod at runtime and does nothing extra when it isn't loaded.
+- In VR, the wheel and force feedback keep working when the desktop mirror window loses focus. VR menus and the world map cut the force, and the VR Port's own steering curve and hand steering are held off while a wheel is in use.
+- Optional: `vr.match_cabin_lock` makes full lock on your wheel match the in-game cabin wheel's 325°. The HUD can be pinned to the car's dash (`vr.hud_dash`) or hidden (`vr.hide_hud`).
+- The FFB kill switch is **Pause**, because the VR Port uses F7, F8 and F10. Everything here passed an in-headset walkthrough on 2026-12-02; see the [recommended setup](#recommended-vr-setup) and [known limits](#known-limits-without-modifying-cyberpunkvr-port).
+
 # How Dryverpunk and CyberpunkVR Port coexist
 
 Dryverpunk detects **[CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port)** (`v0.2.7`, MIT) at runtime (`plugin/src/vr.rs`) with no hard dependency and no modifications to the VR mod. When `cyberpunkvrport.dll` is not loaded, VR compatibility stays dormant.

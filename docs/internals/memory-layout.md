@@ -9,6 +9,12 @@ generated:
   at: 2026-11-26
 ---
 
+# In short
+
+- Every game memory offset Dryverpunk reads or writes, for Cyberpunk 2077 **2.5** only. Recheck them all after a game patch.
+- Everything starts at the player car's `vehicle::BaseObject`: the driving inputs written directly ([Vehicle](#vehicle)), the [transmission](#transmission) at `[vehicle+0xBC8]`, the [wheeled physics](#wheeled-physics) at `[vehicle+0x2D0]` (drive model, per-wheel runtime data and wheel setup) and the [rigid body](#rigid-body) at `[vehicle+0x2D8]`. [Motorcycles](#motorcycles) differ.
+- Each row has a status (confirmed in game, or from the SDK fork and unchecked) and a source. Don't write any field a table says not to.
+
 # How to use this page
 
 This page is the source of truth for game memory offsets. The code's constants and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).

@@ -9,6 +9,14 @@ generated:
   at: 2026-11-25
 ---
 
+# In short
+
+- Finds game state that scripts can't see (the first case was the transmission's live gear). Record memory around the player's car while driving, rank every offset against a known value, then hold a write on the best candidate to see whether it controls anything.
+- Three pieces: the recorder in the plugin (F6, with the debug tools on), `task memscan -- --ref <value>` to rank, and the poke box in the CET Dryverpunk window.
+- What it finds goes on [Memory layout](memory-layout.md).
+
+# Why
+
 Some game state isn't reachable from scripts. The transmission's live gear is the first case: the blackboard `GearValue` is a display copy, and writing it doesn't shift ([log, 2026-11-25](../log.md)); NativeDB lists no transmission fields. This framework finds such values in memory. Everything found is specific to game 2.5 (exe 3.0.88.46235), like the [input offsets](../tasks/04-xinput-steering-linearity.md).
 
 # Pieces

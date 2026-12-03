@@ -9,6 +9,13 @@ generated:
   at: 2026-11-26
 ---
 
+# In short
+
+- Every setting is on the **Dryverpunk** page of Mod Settings, in the game's main and pause menus. Mod Settings is required; without it the plugin runs on its defaults. Changes apply right away and are saved in `red4ext/plugins/mod_settings/user.ini`.
+- Two master switches come first: `general.enabled` (Enable Dryverpunk) and `ffb.enabled` (Enable force feedback).
+- The other groups: Wheel, Steering, Input, Force feedback, Force feedback effects, Gearbox, External handbrake, Separate pedals, HUD, VR and Debug. The [table](#settings) lists every key with its default.
+- For developers: the page is generated from `plugin/src/settings.rs` ([Adding a setting](#adding-a-setting)).
+
 # How it works
 
 The settings are on the **Dryverpunk** page of [Mod Settings](../references/credits.md) (jackhumbert, MIT; v0.2.32 checked; works on game 2.5) in the game's own menu: Mod Settings, in the main and pause menus. Mod Settings is required; without it the plugin runs on its defaults. Until 2026-11-30 they were in a CET settings window (`settings.lua`, saved in `settings.txt`), which is gone. Values set there aren't carried over.
