@@ -45,13 +45,13 @@ Order: the safety gate (08.10) and output shaping (08.9) first, so every other e
 # Constraints
 
 - **Update rate:** the effects are computed each game frame (44–80 Hz, as low as 5 Hz in the background; [task 2](02-plugin-language.md)); since 2026-11-30 a device thread reads the wheel and shapes and sends the force at 500 Hz ([Update rate](../design/ffb/model.md#update-rate)). Sims usually update FFB at several hundred Hz or more. Effects that need a high rate (damping, vibrations) may be better as DirectInput effects that run on the device.
-- **Device:** today the plugin owns one constant-force effect (`src/wheel.rs`). DirectInput also offers spring, damper, friction, inertia and periodic effects ([G923](../using/hardware/g923.md)).
+- **Device:** today the plugin owns one constant-force effect (`src/directinput/wheel.rs`). DirectInput also offers spring, damper, friction, inertia and periodic effects ([G923](../using/hardware/g923.md)).
 - **Data:** there's no tire, suspension or per-wheel data yet ([task 5](05-vehicle-telemetry.md)); forces come from body motion and estimates.
 - **Safety:** every effect goes through the [safety rules](../design/ffb/safety.md).
 
 # Result
 
-In progress (2026-11-25). Built in `plugin/src/ffb.rs` and `src/wheel.rs`; per effect:
+In progress (2026-11-25). Built in `src/ffb/` and `src/directinput/wheel.rs`; per effect:
 
 | # | State |
 | --- | --- |

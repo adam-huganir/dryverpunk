@@ -15,7 +15,7 @@ Written 2026-11-30, **not tested with any real lever**. No values here are measu
 
 # How it works
 
-A standalone handbrake is its own USB game controller, not part of the wheel. Most report one analog axis; some report a button, or have a switch for either. The plugin (`plugin/src/handbrake.rs`) opens it as an input-only device (`InputDevice` in `src/wheel.rs`): no force feedback, non-exclusive, so SimHub and others can still read it.
+A standalone handbrake is its own USB game controller, not part of the wheel. Most report one analog axis; some report a button, or have a switch for either. The plugin (`plugin/src/input/handbrake.rs`) opens it as an input-only device (`InputDevice` in `src/directinput/input_device.rs`): no force feedback, non-exclusive, so SimHub and others can still read it.
 
 The game's handbrake is on or off (`Vehicle_Handbrake`, a button), so an analog lever counts as pulled past `handbrake.on_at` (0.3) and released 0.1 below that, so a lever resting at the line doesn't flicker. Until the axis first reports, it counts as released: an unread axis reads 0, which is half way. The lever goes to the game as the pad's A button, the pad handbrake, ORed with the wheel's handbrake button ([Input mappings](../input-mappings.md)). The [manual gearbox](../../tasks/09-manual-gearbox.md) sees it as the handbrake too.
 

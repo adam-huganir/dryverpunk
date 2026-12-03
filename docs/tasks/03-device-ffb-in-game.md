@@ -24,7 +24,7 @@ Try exclusive vs non-exclusive cooperative level, and the game's window handle.
 
 # Approach
 
-Raw DirectInput8 through the `windows` crate, not SDL3. It's pure Rust with no extra DLL inside the game process, and it's the same API the plugin will call. The device layer is `src/wheel.rs`:
+Raw DirectInput8 through the `windows` crate, not SDL3. It's pure Rust with no extra DLL inside the game process, and it's the same API the plugin will call. The device layer is `src/directinput/`:
 
 - Finds the first Logitech (VID `046D`) force-feedback game controller. (Since 2026-11-27: a force-feedback controller with a known [wheel profile](../using/hardware/wheels.md), else one DirectInput calls a wheel.)
 - Defines its own data format (6 axes, 2 sliders, 4 POVs, 128 buttons), because the `windows` crate doesn't expose `c_dfDIJoystick2`.
@@ -43,7 +43,7 @@ Two steps:
 **Pass.**
 
 - **Outside the game: pass.** The user reports that everything registers correctly in `task probe`: steering, pedals, shifter and the arrow-key force (2026-11-24).
-- **Inside the game: pass** (2026-11-24, game 2.5, wheel and shifter connected, pedals not). The plugin (`plugin/src/lib.rs`) found the game window and opened the wheel with it about 30 s after load. Steering and buttons came through, and the test key pushed the wheel; the user confirmed it by feel. Force was released when the game exited.
+- **Inside the game: pass** (2026-11-24, game 2.5, wheel and shifter connected, pedals not). The plugin (`plugin/src/tick/`) found the game window and opened the wheel with it about 30 s after load. Steering and buttons came through, and the test key pushed the wheel; the user confirmed it by feel. Force was released when the game exited.
 - **Test keys:** **F10** pushes left and **F11** pushes right, at 25%. They were F9/F10 in the first session, but F9 is quick load in the game. Force is zero unless a key is held with the game focused.
 
 # Findings

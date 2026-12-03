@@ -16,12 +16,12 @@ Decided 2026-11-30. A wheel button can reach the game in three ways:
 | Path | Good | Bad |
 | --- | --- | --- |
 | **A. Keystrokes** (`SendInput`; the first handbrake, removed) | Simple; the player's key bindings | Keyboard input next to the XInput pad: the game switches its prompts between keyboard and pad by the last device used. Needs focus, a key held for at least a tick (2026-11-25), and the player's key bindings |
-| **B. Buttons on the virtual pad** (the `XInputGetState` hook, `plugin/src/xinput.rs`) | One virtual pad (it carried the steering too in the XInput mode, removed 2026-12-03). The game's pad bindings already cover nearly every action and switch by context themselves (dialogue, menus, radio, combat). Hold and tap work as the game expects | 14 pad buttons, and the game's pad layout decides what each means. Keyboard-only actions (quick save) have no pad button |
-| **C. Engine calls or memory writes** (like `gearbox.rs`) | Exact; can do what no binding can | A separate reverse-engineering job per action; can skip the game's own checks |
+| **B. Buttons on the virtual pad** (the `XInputGetState` hook, `plugin/src/input/xinput.rs`) | One virtual pad (it carried the steering too in the XInput mode, removed 2026-12-03). The game's pad bindings already cover nearly every action and switch by context themselves (dialogue, menus, radio, combat). Hold and tap work as the game expects | 14 pad buttons, and the game's pad layout decides what each means. Keyboard-only actions (quick save) have no pad button |
+| **C. Engine calls or memory writes** (like `game/transmission.rs`) | Exact; can do what no binding can | A separate reverse-engineering job per action; can skip the game's own checks |
 
 **B is the main path**, in every input mode (the buttons are separate from the injected axes). **C** only where B can't: the gears (the H-shifter and the paddles, [task 9](../tasks/09-manual-gearbox.md)), and later the mod's own controls. **A** only as a fallback for keyboard-only actions, if any are added.
 
-How it works (`plugin/src/pad_buttons.rs`): each tick, while the game is focused, the held wheel buttons become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
+How it works (`plugin/src/input/pad_buttons.rs`): each tick, while the game is focused, the held wheel buttons become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
 
 # G923 buttons
 

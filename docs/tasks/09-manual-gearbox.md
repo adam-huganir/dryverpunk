@@ -27,7 +27,7 @@ Can the [G923](../using/hardware/g923.md)'s H-shifter and clutch pedal drive a r
 
 # Implementation (first version, 2026-11-25)
 
-- **Plugin** `plugin/src/gearbox.rs`, each tick while enabled, focused and driving:
+- **Plugin** `src/gearbox.rs` (the logic) and `plugin/src/game/transmission.rs` (the writes), each tick while enabled, focused and driving:
   - H-shifter: 1–6 → that gear (clamped to the car's forward gears), R → 0, neutral → engaged −1.
   - Target gear = the last real gear selected (kept in the current car's range), never −1 except during the standstill hold (started under 0.3 m/s, ended by 1 m/s); engaged gear = that gear, or −1 in neutral or with the clutch in.
   - Clutch: the clutch pedal past half, or automatic while braking over 0.6 or braking below 4 m/s (each gear holds a minimum speed, so a stop needs it).
