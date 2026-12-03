@@ -39,9 +39,7 @@ local function setFlat(name, flatId, value)
     TweakDB:SetFlat(name or flatId, value)
     local now = try(function() return TweakDB:GetFlat(flatId) end)
     if type(value) == "boolean" then
-        if now == value then
-            return name and "name" or "id"
-        end
+        if now == value then return name and "name" or "id" end
     elseif type(now) == "number" and math.abs(now - value) < 1e-4 * math.max(1, math.abs(value)) then
         return name and "name" or "id"
     end
@@ -76,7 +74,8 @@ function StartupTweaks.apply()
                         flats = flats + 1
                         forms[form] = (forms[form] or 0) + 1
                     elseif firstIssue == nil then
-                        firstIssue = string.format("%s (%s): %s (was %s)", flat, tostring(name), err, tostring(original))
+                        firstIssue =
+                            string.format("%s (%s): %s (was %s)", flat, tostring(name), err, tostring(original))
                     end
                 elseif firstIssue == nil then
                     firstIssue = string.format("%s: original is %s (%s)", flat, tostring(original), type(original))
@@ -85,8 +84,16 @@ function StartupTweaks.apply()
             try(function() return TweakDB:Update(model) end)
         end
     end
-    StartupTweaks.summary = string.format("startup tweaks: %d vehicle records, %d drive models, %d originals, %d flats set (by name %d, by id %d)%s",
-        #records, models, originals, flats, forms.name or 0, forms.id or 0, firstIssue and ("; first issue: " .. firstIssue) or "")
+    StartupTweaks.summary = string.format(
+        "startup tweaks: %d vehicle records, %d drive models, %d originals, %d flats set (by name %d, by id %d)%s",
+        #records,
+        models,
+        originals,
+        flats,
+        forms.name or 0,
+        forms.id or 0,
+        firstIssue and ("; first issue: " .. firstIssue) or ""
+    )
     print("[dryverpunk] " .. StartupTweaks.summary)
 end
 

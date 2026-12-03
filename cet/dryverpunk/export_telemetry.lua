@@ -33,9 +33,7 @@ local function flag(v)
     return nil
 end
 
-local function add(id, value, unit)
-    table.insert(state.channels, { id = id, value = value, unit = unit or "" })
-end
+local function add(id, value, unit) table.insert(state.channels, { id = id, value = value, unit = unit or "" }) end
 
 -- `debug`: the debug tools are on (the plugin setting debug.enabled). Off, only the RPM range goes to the plugin
 -- and no channels are built.
@@ -120,16 +118,26 @@ function Export.draw(Telemetry)
             ImGui.Text("Not in a vehicle.")
         else
             ImGui.Text(Telemetry.vehicleName())
-            ImGui.Text(string.format("%s km/h   gear %s   %s rpm", format(channel("speed_kmh")), format(channel("gear")), format(channel("rpm"))))
+            ImGui.Text(
+                string.format(
+                    "%s km/h   gear %s   %s rpm",
+                    format(channel("speed_kmh")),
+                    format(channel("gear")),
+                    format(channel("rpm"))
+                )
+            )
             bar("rpm", channel("rpm_fraction"))
             bar("throttle", channel("throttle"))
             bar("brake", channel("brake"))
             ImGui.Separator()
             ImGui.Columns(3)
             for _, c in ipairs(state.channels) do
-                ImGui.Text(c.id); ImGui.NextColumn()
-                ImGui.Text(format(c.value)); ImGui.NextColumn()
-                ImGui.Text(c.unit); ImGui.NextColumn()
+                ImGui.Text(c.id)
+                ImGui.NextColumn()
+                ImGui.Text(format(c.value))
+                ImGui.NextColumn()
+                ImGui.Text(c.unit)
+                ImGui.NextColumn()
             end
             ImGui.Columns(1)
         end

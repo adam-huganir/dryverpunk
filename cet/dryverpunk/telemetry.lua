@@ -40,11 +40,17 @@ local atan2 = math.atan2 or math.atan
 local state = {
     inVehicle = false,
     name = "",
-    order = {}, seen = {}, values = {}, units = {},
+    order = {},
+    seen = {},
+    values = {},
+    units = {},
     prev = nil,
     blackboard = nil, -- discovered VehicleDef entries { name, kind }
     showBlackboard = false,
-    csv = nil, csvPath = nil, csvColumns = nil, csvRows = 0,
+    csv = nil,
+    csvPath = nil,
+    csvColumns = nil,
+    csvRows = 0,
     time = 0,
     message = nil,
 }
@@ -69,8 +75,12 @@ end
 local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
 local function length(a) return math.sqrt(dot(a, a)) end
 local function wrapAngle(a)
-    while a > math.pi do a = a - 2 * math.pi end
-    while a < -math.pi do a = a + 2 * math.pi end
+    while a > math.pi do
+        a = a - 2 * math.pi
+    end
+    while a < -math.pi do
+        a = a + 2 * math.pi
+    end
     return a
 end
 
@@ -117,8 +127,7 @@ local readers = {
 -- The name of a Codeware reflection type, whichever shape the API hands back.
 local function typeNameOf(t)
     if t == nil then return nil end
-    return try(function() return nameOf(t:GetName()) end)
-        or try(function() return nameOf(t:GetType():GetName()) end)
+    return try(function() return nameOf(t:GetName()) end) or try(function() return nameOf(t:GetType():GetName()) end)
 end
 
 -- One class hierarchy (starting at `cls`) written to `file`: functions with parameter
@@ -165,12 +174,15 @@ local function dumpMethods(vehicle)
         local controller = try(function() return component:GetVehicleController() end)
         if controller then
             file:write("## vehicleController\n")
-            classes = classes + dumpClass(file, try(function() return Reflection.GetClass(controller:GetClassName()) end))
+            classes = classes
+                + dumpClass(file, try(function() return Reflection.GetClass(controller:GetClassName()) end))
         end
     end
     if state.driveModel then
         file:write("## drive model steering (TweakDB vehDriveModelData)\n")
-        for _, line in ipairs(state.driveModel) do file:write("  " .. line .. "\n") end
+        for _, line in ipairs(state.driveModel) do
+            file:write("  " .. line .. "\n")
+        end
     end
     file:close()
     state.message = string.format("wrote vehicle-methods.txt (%d classes)", classes)
@@ -187,7 +199,9 @@ local function startCsv()
     state.csvColumns = { "time" }
     for _, name in ipairs(state.order) do
         local v = state.values[name]
-        if type(v) == "number" or type(v) == "boolean" or type(v) == "string" then table.insert(state.csvColumns, name) end
+        if type(v) == "number" or type(v) == "boolean" or type(v) == "string" then
+            table.insert(state.csvColumns, name)
+        end
     end
     state.csv:write(table.concat(state.csvColumns, ",") .. "\n")
     state.csvRows = 0
@@ -212,7 +226,14 @@ local function writeCsvRow()
 end
 
 -- VehicleDef blackboard entries read every tick, by type (NativeDB, game 2.5).
-local BB_FLOATS = { "SuspensionTransversalForce", "SuspensionLongitudinalForce", "MeanSlipRatio", "DeclutchTimer", "HandlingPenalty", "BikeTilt" }
+local BB_FLOATS = {
+    "SuspensionTransversalForce",
+    "SuspensionLongitudinalForce",
+    "MeanSlipRatio",
+    "DeclutchTimer",
+    "HandlingPenalty",
+    "BikeTilt",
+}
 local BB_INTS = { "IsHandbraking", "DamageState" }
 local BB_BOOLS = { "Collision", "IsInWater" }
 
@@ -220,16 +241,30 @@ local BB_BOOLS = { "Collision", "IsInWater" }
 -- vehicleDriveModelData). The TurnUpdate* and WheelTurnMax* values are the game's
 -- steering smoothing and speed-dependent limit (docs/tasks/04-xinput-steering-linearity.md).
 local DRIVE_MODEL_FLATS = {
-    "maxWheelTurnDeg", "perfectSteeringFactor", "useAlternativeTurnUpdate",
-    "wheelTurnMaxAddPerSecond", "wheelTurnMaxSubPerSecond",
-    "turnUpdateBaseSpeedThreshold", "turnUpdateMidSpeedThreshold", "turnUpdateMaxSpeedThreshold",
-    "turnUpdateMidSpeedTurnMul", "turnUpdateMaxSpeedTurnMul",
-    "turnUpdateMidSpeedTurnChangeMul", "turnUpdateMaxSpeedTurnChangeMul",
-    "turnUpdateInputDiffForFastChange", "turnUpdateInputDiffForSlowChange",
-    "turnUpdateInputFastChangeSpeed", "turnUpdateInputSlowChangeSpeed",
+    "maxWheelTurnDeg",
+    "perfectSteeringFactor",
+    "useAlternativeTurnUpdate",
+    "wheelTurnMaxAddPerSecond",
+    "wheelTurnMaxSubPerSecond",
+    "turnUpdateBaseSpeedThreshold",
+    "turnUpdateMidSpeedThreshold",
+    "turnUpdateMaxSpeedThreshold",
+    "turnUpdateMidSpeedTurnMul",
+    "turnUpdateMaxSpeedTurnMul",
+    "turnUpdateMidSpeedTurnChangeMul",
+    "turnUpdateMaxSpeedTurnChangeMul",
+    "turnUpdateInputDiffForFastChange",
+    "turnUpdateInputDiffForSlowChange",
+    "turnUpdateInputFastChangeSpeed",
+    "turnUpdateInputSlowChangeSpeed",
     "turnUpdateInputDiffProgressionPow",
-    "slipAngleCurveScale", "slipRatioCurveScale", "slipAngleMinSpeedThreshold",
-    "total_mass", "momentOfInertia", "sideWeightTransferFactor", "forwardWeightTransferFactor",
+    "slipAngleCurveScale",
+    "slipRatioCurveScale",
+    "slipAngleMinSpeedThreshold",
+    "total_mass",
+    "momentOfInertia",
+    "sideWeightTransferFactor",
+    "forwardWeightTransferFactor",
 }
 
 -- The engine's gear table (TweakDB vehicleEngineData.gears, gamedataVehicleGear_Record): each
@@ -249,15 +284,34 @@ local WHEEL_SETUPS = {
 }
 local WHEEL_PRESET_SIDES = { "frontPreset", "backPreset" }
 local WHEEL_FLATS = {
-    "tireRadius", "rimRadius", "tireWidth", "wheelOffset",
-    "tireFrictionCoef", "tireGrip", "frictionMulLongitudinal", "frictionMulLateral",
-    "tireLateralSlipEffectMul", "tireLongitudinalSlipEffectMul", "tireRollingResistanceCoef",
-    "maxBrakingTorque", "springStiffness", "springDamping", "springReboundDamping",
-    "springDampingLowRateCompression", "springDampingHighRateCompression",
-    "springBoundDampingLowRate", "springReboundDampingLowRate", "swaybarStiffness",
-    "swaybarLengthScalar", "swaybarDisplacementLimit", "visualSuspensionDroop",
-    "logicalSuspensionCompressionLength", "visualSuspensionCompressionLength",
-    "wheelsVerticalOffset", "extremeCompressionEventScalor", "mass",
+    "tireRadius",
+    "rimRadius",
+    "tireWidth",
+    "wheelOffset",
+    "tireFrictionCoef",
+    "tireGrip",
+    "frictionMulLongitudinal",
+    "frictionMulLateral",
+    "tireLateralSlipEffectMul",
+    "tireLongitudinalSlipEffectMul",
+    "tireRollingResistanceCoef",
+    "maxBrakingTorque",
+    "springStiffness",
+    "springDamping",
+    "springReboundDamping",
+    "springDampingLowRateCompression",
+    "springDampingHighRateCompression",
+    "springBoundDampingLowRate",
+    "springReboundDampingLowRate",
+    "swaybarStiffness",
+    "swaybarLengthScalar",
+    "swaybarDisplacementLimit",
+    "visualSuspensionDroop",
+    "logicalSuspensionCompressionLength",
+    "visualSuspensionCompressionLength",
+    "wheelsVerticalOffset",
+    "extremeCompressionEventScalor",
+    "mass",
 }
 
 -- Reads the car's wheel presets into state.wheelPresets ({ name, record, values = {flat=value} })
@@ -290,10 +344,14 @@ local function readWheelPresets(recordId, model, name)
                     -- The wheeled physics object is larger than 0x1000, so search it whole; the
                     -- general sweep reads 0x1000 per block to keep the one-off hitch short.
                     local list = table.concat(values, ",")
-                    table.insert(state.wheelFindLines,
-                        string.format("findset 0x2d0;%s;3000;140;3   # %s in the physics object", list, entry.name))
-                    table.insert(state.wheelFindLines,
-                        string.format("findset **;%s;1000;140;3   # %s everywhere", list, entry.name))
+                    table.insert(
+                        state.wheelFindLines,
+                        string.format("findset 0x2d0;%s;3000;140;3   # %s in the physics object", list, entry.name)
+                    )
+                    table.insert(
+                        state.wheelFindLines,
+                        string.format("findset **;%s;1000;140;3   # %s everywhere", list, entry.name)
+                    )
                 end
             end
         end
@@ -312,14 +370,19 @@ local function readWheelPresets(recordId, model, name)
         end
         out:close()
     end
-    table.insert(state.driveModel, "wheel presets (TweakDB; searched by the tire values find; also in wheel-presets-<record>.txt)")
+    table.insert(
+        state.driveModel,
+        "wheel presets (TweakDB; searched by the tire values find; also in wheel-presets-<record>.txt)"
+    )
     if #state.wheelPresets == 0 then
         table.insert(state.driveModel, "  none found: the setup or preset flat names differ")
     end
     for _, e in ipairs(state.wheelPresets) do
         table.insert(state.driveModel, "  " .. e.name .. "  " .. e.record)
         local names = {}
-        for flat in pairs(e.values) do table.insert(names, flat) end
+        for flat in pairs(e.values) do
+            table.insert(names, flat)
+        end
         table.sort(names)
         for _, flat in ipairs(names) do
             table.insert(state.driveModel, string.format("    %-34s %s", flat, tostring(e.values[flat])))
@@ -336,7 +399,10 @@ local function readGearTable(recordId, name)
         return
     end
     table.insert(state.driveModel, "engine record                      " .. name(engine))
-    table.insert(state.driveModel, "gear  record                                    minSpeed maxSpeed minRPM maxRPM torque")
+    table.insert(
+        state.driveModel,
+        "gear  record                                    minSpeed maxSpeed minRPM maxRPM torque"
+    )
     for i, id in ipairs(gears) do
         local g = { record = name(id) }
         for _, flat in ipairs(GEAR_FLATS) do
@@ -344,7 +410,19 @@ local function readGearTable(recordId, name)
         end
         table.insert(state.gears, g)
         local f = function(v) return type(v) == "number" and string.format("%8.2f", v) or "     n/a" end
-        table.insert(state.driveModel, string.format("%-4d  %-44s %s %s %s %s %s", i - 1, g.record, f(g.minSpeed), f(g.maxSpeed), f(g.minEngineRPM), f(g.maxEngineRPM), f(g.torqueMultiplier)))
+        table.insert(
+            state.driveModel,
+            string.format(
+                "%-4d  %-44s %s %s %s %s %s",
+                i - 1,
+                g.record,
+                f(g.minSpeed),
+                f(g.maxSpeed),
+                f(g.minEngineRPM),
+                f(g.maxEngineRPM),
+                f(g.torqueMultiplier)
+            )
+        )
     end
 end
 
@@ -359,7 +437,8 @@ function Telemetry.gears() return state.gears end
 -- turning the debug tools on reads them for the current car.
 local function readDriveModel(vehicle, debug)
     local recordId = try(function() return vehicle:GetRecordID() end)
-    local key = recordId and (tostring(try(function() return recordId.hash end) or recordId) .. (debug and "+debug" or ""))
+    local key = recordId
+        and (tostring(try(function() return recordId.hash end) or recordId) .. (debug and "+debug" or ""))
     if key ~= nil and state.driveModelKey == key then return end
     -- A new car (or no record): drop the last car's tables before any early return, so the
     -- gearbox never gets the previous car's gear count.
@@ -373,13 +452,16 @@ local function readDriveModel(vehicle, debug)
         return
     end
     local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
-    state.maxWheelTurnDeg = model and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".maxWheelTurnDeg")) end)
+    state.maxWheelTurnDeg = model
+        and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".maxWheelTurnDeg")) end)
     if model == nil then
         table.insert(state.driveModel, "vehDriveModelData not found")
         return
     end
     -- Record names, for targeting TweakDB edits.
-    local name = function(id) return try(function() return TDBID.ToStringDEBUG(id) end) or tostring(id) end
+    local name = function(id)
+        return try(function() return TDBID.ToStringDEBUG(id) end) or tostring(id)
+    end
     table.insert(state.driveModel, "vehicle record                     " .. name(recordId))
     state.driveModelName = name(model)
     table.insert(state.driveModel, "drive model record                 " .. state.driveModelName)
@@ -391,7 +473,9 @@ local function readDriveModel(vehicle, debug)
     -- Engine limits (vehEngineData maxRPM, minRPM), for the plugin's engine
     -- buzz and the CSV.
     local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
-    local get = function(flat) return engine and try(function() return TweakDB:GetFlat(TweakDBID.new(engine, "." .. flat)) end) end
+    local get = function(flat)
+        return engine and try(function() return TweakDB:GetFlat(TweakDBID.new(engine, "." .. flat)) end)
+    end
     state.rpmMax = type(get("maxRPM")) == "number" and get("maxRPM") or nil
     state.rpmIdle = type(get("minRPM")) == "number" and get("minRPM") or nil
     if debug then readWheelPresets(recordId, model, name) end
@@ -462,7 +546,11 @@ function Telemetry.update(dt, debug)
     -- threshold. Sweeping thresholds gives the highest one exceeded, a coarse wheel slip.
     local slip = 0
     for _, threshold in ipairs(SLIP_THRESHOLDS) do
-        if try(function() return vehicle:IsSkidding(threshold) end) then slip = threshold else break end
+        if try(function() return vehicle:IsSkidding(threshold) end) then
+            slip = threshold
+        else
+            break
+        end
     end
     put("wheel slip >=", slip)
     put("IsInAir", try(function() return vehicle:IsInAir() end))
@@ -472,9 +560,16 @@ function Telemetry.update(dt, debug)
     put("GetTotalMass", try(function() return vehicle:GetTotalMass() end), "kg")
     -- Damage (NativeDB "Vehicle damage"): the vehicle's Health stat pool as a
     -- percentage, and VehicleComponent.damageLevel (likely the smoke and fire stage).
-    put("health", try(function()
-        return Game.GetStatPoolsSystem():GetStatPoolValue(vehicle:GetEntityID(), gamedataStatPoolType.Health, true)
-    end), "%")
+    put(
+        "health",
+        try(
+            function()
+                return Game.GetStatPoolsSystem()
+                    :GetStatPoolValue(vehicle:GetEntityID(), gamedataStatPoolType.Health, true)
+            end
+        ),
+        "%"
+    )
     put("damage level", try(function() return vehicle:GetVehicleComponent().damageLevel end))
     -- Tires (NativeDB "Vehicle damage"): which tire the game says is flat: -1 none, else one index
     -- (likely the lowest flat tire). "flat tire mask" is the plugin's view.
@@ -500,7 +595,9 @@ function Telemetry.update(dt, debug)
     if vel and fwd then
         local right = { x = fwd.y, y = -fwd.x, z = 0 }
         local rightLength = math.sqrt(right.x * right.x + right.y * right.y)
-        if rightLength > 0 then right.x, right.y = right.x / rightLength, right.y / rightLength end
+        if rightLength > 0 then
+            right.x, right.y = right.x / rightLength, right.y / rightLength
+        end
         local vx, vy = dot(vel, fwd), dot(vel, right)
         put("|v|", length(vel), "m/s")
         put("v_x forward", vx, "m/s")
@@ -534,12 +631,16 @@ function Telemetry.update(dt, debug)
     -- The physical wheel, from the plugin (normalized -1..1, right positive).
     put("wheel steer", try(function() return Game.Dryverpunk_Steer() end))
     -- The wheel's own pedals, 0..1 (the game's applied throttle and brake are the props above).
-    local pedal = function(i) return try(function() return Game.Dryverpunk_Pedal(i) end) end
+    local pedal = function(i)
+        return try(function() return Game.Dryverpunk_Pedal(i) end)
+    end
     put("pedal throttle", pedal(0))
     put("pedal brake", pedal(1))
     put("pedal clutch", pedal(2))
     -- The plugin's view (lib.rs Hud): its gearbox, steering, handbrake and paddles.
-    local hud = function(i) return try(function() return Game.Dryverpunk_Hud(i) end) end
+    local hud = function(i)
+        return try(function() return Game.Dryverpunk_Hud(i) end)
+    end
     put("plugin gear", hud(1)) -- the manual gearbox's gear, else the game's: -1 N, 0 R
     put("manual gearbox", hud(2))
     put("stalled", hud(3))
@@ -560,7 +661,9 @@ function Telemetry.update(dt, debug)
     put("game rumble right", hud(21))
     -- Force feedback after the safety gate and output shaping (plugin ffb.rs). Gate: 0 open,
     -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 menu / slowed / photo mode.
-    local ffb = function(i) return try(function() return Game.Dryverpunk_Ffb(i) end) end
+    local ffb = function(i)
+        return try(function() return Game.Dryverpunk_Ffb(i) end)
+    end
     put("ffb requested", ffb(0))
     put("ffb out", ffb(1))
     put("ffb gate", ffb(2))
@@ -603,7 +706,9 @@ function Telemetry.update(dt, debug)
         local names = try(function() return Game.Dryverpunk_PhysNames() end)
         if type(names) == "string" and names ~= "" then
             state.physNames = {}
-            for name in string.gmatch(names, "[^,]+") do table.insert(state.physNames, name) end
+            for name in string.gmatch(names, "[^,]+") do
+                table.insert(state.physNames, name)
+            end
         end
     end
     for i, name in ipairs(state.physNames or {}) do
@@ -659,14 +764,20 @@ end
 -- Write vehicle-methods.txt (Dump vehicle methods button).
 function Telemetry.dump()
     local vehicle = mountedVehicle()
-    if vehicle then dumpMethods(vehicle) else state.message = "get in a vehicle to dump its methods" end
+    if vehicle then
+        dumpMethods(vehicle)
+    else
+        state.message = "get in a vehicle to dump its methods"
+    end
 end
 
 -- Controls for the Dryverpunk window (init.lua draws the window around them).
 -- No value table: the dashboard values are in the export telemetry window, and everything
 -- else is in the CSV.
 function Telemetry.drawControls()
-    if ImGui.Button(state.csv and "Stop recording (F6)" or "Record CSV + memory scan (F6)") then Telemetry.toggleRecording() end
+    if ImGui.Button(state.csv and "Stop recording (F6)" or "Record CSV + memory scan (F6)") then
+        Telemetry.toggleRecording()
+    end
     ImGui.SameLine()
     if ImGui.Button("Dump vehicle methods") then Telemetry.dump() end
     -- The input mode is a setting (settings window).
@@ -676,10 +787,19 @@ function Telemetry.drawControls()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
     if ImGui.CollapsingHeader("Memory scan (docs/internals/memory-scan.md)") then
-        if ImGui.Button("Start / stop memory scan alone") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
+        if ImGui.Button("Start / stop memory scan alone") then
+            try(function() return Game.Dryverpunk_MemscanToggle() end)
+        end
         -- Read-only text box, so find results and values can be selected and copied.
         local memStatus = try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable"
-        ImGui.InputTextMultiline("##memscanstatus", memStatus, #memStatus + 1, -1, 160, ImGuiInputTextFlags and ImGuiInputTextFlags.ReadOnly or 0)
+        ImGui.InputTextMultiline(
+            "##memscanstatus",
+            memStatus,
+            #memStatus + 1,
+            -1,
+            160,
+            ImGuiInputTextFlags and ImGuiInputTextFlags.ReadOnly or 0
+        )
         -- Poke lines, one per line: path;kind[;value] (format in the label below).
         ImGui.Text("poke lines: path;kind[;value]  (kinds i32 u32 i8 u8 i16 f32 u64; no value = watch; clear)")
         state.pokeText = ImGui.InputTextMultiline("##poke", state.pokeText or "", 4000, -1, 90)
@@ -718,7 +838,9 @@ function Telemetry.drawControls()
     if state.message then ImGui.Text(state.message) end
     if not state.inVehicle then return end
     if state.driveModel and ImGui.CollapsingHeader("Drive model steering (TweakDB)") then
-        for _, line in ipairs(state.driveModel) do ImGui.Text(line) end
+        for _, line in ipairs(state.driveModel) do
+            ImGui.Text(line)
+        end
     end
 end
 

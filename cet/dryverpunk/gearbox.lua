@@ -12,8 +12,15 @@
 local Gearbox = {}
 
 local state = {
-    enabled = false, message = nil, minSpeedsFor = nil, minSpeeds = "", maxSpeeds = "", maxRpms = "",
-    wanted = false, tries = 0, nextTry = 0, -- following the gearbox.manual setting
+    enabled = false,
+    message = nil,
+    minSpeedsFor = nil,
+    minSpeeds = "",
+    maxSpeeds = "",
+    maxRpms = "",
+    wanted = false,
+    tries = 0,
+    nextTry = 0, -- following the gearbox.manual setting
 }
 
 -- Turning the box on retries a block that can't be set (early in loading) once a second,
@@ -100,9 +107,7 @@ function Gearbox.update(Telemetry)
 end
 
 -- An error setting the game option, or nil.
-function Gearbox.message()
-    return state.message
-end
+function Gearbox.message() return state.message end
 
 function Gearbox.shutdown()
     if state.enabled then Gearbox.setEnabled(false) end
