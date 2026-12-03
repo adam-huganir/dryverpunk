@@ -41,7 +41,7 @@ While driving, the wheel icon shows on the right edge, turns with the rim every 
 - **Updates:** a `ScriptableSystem` starts when the player attaches and reschedules itself every frame through the delay system. The stack is built on the first frame the HUD layer exists and the player drives.
 - **Data:** the plugin's `Dryverpunk_Hud(i)` native (`lib.rs` `Hud`). `Widgets` is 1 when `hud.wheel` is on. The other values stay for later widgets and the [telemetry CSV](05-vehicle-telemetry.md).
 - **Shapes:** ink has drawn shapes (`inkRectangle`, `inkCircle`, `inkBorder`, `inkShape`) and image parts of `.inkatlas` files (`inkImage`). The first version only drew rectangles; the game's icons look native.
-- **Check:** `task reds` compiles the script against the game's scripts and Codeware in `target/reds-check` (`scripts/reds_check.ps1`).
+- **Check:** `task reds` compiles the script against the game's scripts and Codeware in `target/reds-check` (`scripts/reds_check.ps1`). It uses `final.redscripts.bk`, the clean copy, when there is one, since `final.redscripts` already has the installed mods (Dryverpunk's HUD among them) compiled in.
 
 # Result
 

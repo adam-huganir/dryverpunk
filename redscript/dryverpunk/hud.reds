@@ -192,17 +192,20 @@ public func DryverpunkVrDashFallbackRight() -> Float { return -0.25; }
 public func DryverpunkVrDashFallbackUp() -> Float { return 0.0; }
 public func DryverpunkVrDashFallbackForward() -> Float { return 0.0; }
 
-// Runs the HUD every frame through the delay system.
+// Runs the HUD every frame through the delay system. `generation` is the system's when this
+// was scheduled, so a callback left queued from before a detach ends its chain.
 public class DryverpunkHudTick extends DelayCallback {
     public let hud: wref<DryverpunkHudSystem>;
+    public let generation: Int32;
 
     public func Call() -> Void {
-        if IsDefined(this.hud) { this.hud.Tick(); }
+        if IsDefined(this.hud) { this.hud.Tick(this.generation); }
     }
 }
 
 public class DryverpunkHudSystem extends ScriptableSystem {
     let running: Bool;
+    let generation: Int32;
     let stack: ref<inkCanvas>;
     let wheel: ref<inkImage>;
     let tach: ref<inkCanvas>;
@@ -248,6 +251,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
 
     private func OnPlayerDetach(request: ref<PlayerDetachRequest>) -> Void {
         this.running = false;
+        this.generation += 1;
         this.TeardownVrDash();
         Dryverpunk_VrDashCleanupAll();
         this.ClearWidgets();
@@ -303,11 +307,12 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     private func Schedule() {
         let tick = new DryverpunkHudTick();
         tick.hud = this;
+        tick.generation = this.generation;
         GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(tick, 0.0, false);
     }
 
-    public func Tick() {
-        if !this.running { return; }
+    public func Tick(generation: Int32) {
+        if !this.running || generation != this.generation { return; }
         this.Update();
         this.Schedule();
     }
