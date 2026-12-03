@@ -24,9 +24,9 @@
 use std::time::{Duration, Instant};
 
 use red4ext_rs::log::info;
-use red4ext_rs::types::Ref;
-use red4ext_rs::{SdkEnv, call};
-use red4ext_rs_bindings::InkWidget;
+use red4ext_rs::types::{CName, EntityId, IScriptable, RedArray, RedString, Ref};
+use red4ext_rs::{NativeRepr, SdkEnv, call};
+use red4ext_rs_bindings::{Entity, IComponent, InkWidget};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Memory::{
@@ -35,6 +35,210 @@ use windows::Win32::System::Memory::{
 use windows::core::{s, w};
 
 use crate::vehicle_input::Vector4;
+
+/// CyberpunkVR Port's transparent 3200x1600 UI quad template (`cyberpunkvrport.archive`,
+/// `vrp_menu_ui` `WorldWidgetComponent` backed by a dedicated `DynamicTexture` via `MenuSurface`).
+const VR_DASH_TEMPLATE: &str = "vrport\\ui\\vr_menu.ent";
+/// Tag applied to Dryverpunk's spawned 3D dash HUD entity so stale instances are swept on detach.
+const VR_DASH_TAG: &str = "DryverpunkHud";
+
+/// Engine `Quaternion` (`i, j, k, r` scalar-last, 16-byte aligned), with `Default` = identity
+/// so `red4ext_rs::call!` can pass and return it cleanly.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C, align(16))]
+pub struct Quaternion {
+    pub i: f32,
+    pub j: f32,
+    pub k: f32,
+    pub r: f32,
+}
+
+impl Default for Quaternion {
+    fn default() -> Self {
+        Self {
+            i: 0.0,
+            j: 0.0,
+            k: 0.0,
+            r: 1.0,
+        }
+    }
+}
+
+unsafe impl NativeRepr for Quaternion {
+    const NAME: &'static str = "Quaternion";
+}
+
+type Vec3 = [f64; 3];
+
+fn v3_norm(v: Vec3) -> Vec3 {
+    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if l > 1e-6 {
+        [v[0] / l, v[1] / l, v[2] / l]
+    } else {
+        [0.0, 0.0, 1.0]
+    }
+}
+
+fn v3_cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn v3_add(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn v3_mul(a: Vec3, s: f64) -> Vec3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+
+fn q_norm(q: [f64; 4]) -> Quaternion {
+    let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if l > 1e-6 {
+        Quaternion {
+            i: (q[0] / l) as f32,
+            j: (q[1] / l) as f32,
+            k: (q[2] / l) as f32,
+            r: (q[3] / l) as f32,
+        }
+    } else {
+        Quaternion::default()
+    }
+}
+
+fn q_conj(q: Quaternion) -> [f64; 4] {
+    [
+        -f64::from(q.i),
+        -f64::from(q.j),
+        -f64::from(q.k),
+        f64::from(q.r),
+    ]
+}
+
+fn q_mul(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+    [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ]
+}
+
+fn q_rot(q: [f64; 4], v: Vec3) -> Vec3 {
+    let u = [q[0], q[1], q[2]];
+    let w = q[3];
+    let t = v3_mul(v3_cross(u, v), 2.0);
+    v3_add(v3_add(v, v3_mul(t, w)), v3_cross(u, t))
+}
+
+/// Rotation quaternion whose columns are orthonormal right-handed basis `(x, y, z)`.
+fn quat_from_basis(x: Vec3, y: Vec3, z: Vec3) -> Quaternion {
+    let (m00, m01, m02) = (x[0], y[0], z[0]);
+    let (m10, m11, m12) = (x[1], y[1], z[1]);
+    let (m20, m21, m22) = (x[2], y[2], z[2]);
+    let tr = m00 + m11 + m22;
+    let q = if tr > 0.0 {
+        let s = (tr + 1.0).sqrt() * 2.0;
+        [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25 * s]
+    } else if m00 > m11 && m00 > m22 {
+        let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
+        [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]
+    } else if m11 > m22 {
+        let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
+        [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s]
+    } else {
+        let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
+        [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]
+    };
+    q_norm(q)
+}
+
+/// Orientation of a `vrport\ui\vr_menu_plane.mesh` quad whose screen-right is `right`,
+/// screen-up is `up`, and front normal faces along `right × up` (matching VR Port's
+/// `lobby_spawn::quad_pose`: local `+X = -right`, `+Y = -up`, `+Z = right × up`).
+pub fn quad_pose(right: Vec3, up: Vec3) -> Quaternion {
+    let r = v3_norm(right);
+    let n = v3_norm(v3_cross(r, up));
+    let u = v3_norm(v3_cross(n, r));
+    quat_from_basis(v3_mul(r, -1.0), v3_mul(u, -1.0), n)
+}
+
+/// World orientation of the 3D dash HUD quad mounted in a vehicle frame `(veh_right, veh_up,
+/// veh_fwd)` at offset `offsets = (right_m, up_m, fwd_m, _)` from the steering-wheel hub.
+/// Angles the panel gently toward the driver's eye position (~0.22 m above and 0.45 m behind
+/// the wheel hub) in vehicle-local coordinates so it stays rigidly bolted to the dash.
+pub fn dash_world_rot(
+    veh_right: Vector4,
+    veh_up: Vector4,
+    veh_fwd: Vector4,
+    offsets: Vector4,
+) -> Quaternion {
+    let vr = v3_norm([
+        f64::from(veh_right.x),
+        f64::from(veh_right.y),
+        f64::from(veh_right.z),
+    ]);
+    let vf = v3_norm([
+        f64::from(veh_fwd.x),
+        f64::from(veh_fwd.y),
+        f64::from(veh_fwd.z),
+    ]);
+    let vu = v3_norm([
+        f64::from(veh_up.x),
+        f64::from(veh_up.y),
+        f64::from(veh_up.z),
+    ]);
+
+    let right_off = f64::from(offsets.x);
+    let up_off = f64::from(offsets.y);
+    let fwd_off = f64::from(offsets.z);
+    let dist = (0.45 + fwd_off).max(0.35);
+
+    // Yaw around vehicle up so the front normal swings toward the driver seat (x = 0).
+    let yaw = right_off
+        .atan2(dist)
+        .clamp(-35f64.to_radians(), 35f64.to_radians());
+    let r = v3_add(v3_mul(vr, yaw.cos()), v3_mul(vf, -yaw.sin()));
+    let fh = v3_add(v3_mul(vf, yaw.cos()), v3_mul(vr, yaw.sin()));
+
+    // Pitch toward driver eye height (~0.22 m above wheel hub).
+    let horiz = (dist * dist + right_off * right_off).sqrt();
+    let pitch = (0.22 - up_off)
+        .atan2(horiz)
+        .clamp(-25f64.to_radians(), 25f64.to_radians());
+    let u = v3_add(v3_mul(vu, pitch.cos()), v3_mul(fh, pitch.sin()));
+    quad_pose(r, u)
+}
+
+/// Converts a world-space position into a parent slot/component's local space.
+pub fn local_pos(parent_pos: Vector4, parent_rot: Quaternion, world_pos: Vector4) -> Vector4 {
+    let delta = [
+        f64::from(world_pos.x - parent_pos.x),
+        f64::from(world_pos.y - parent_pos.y),
+        f64::from(world_pos.z - parent_pos.z),
+    ];
+    let lp = q_rot(q_conj(parent_rot), delta);
+    Vector4 {
+        x: lp[0] as f32,
+        y: lp[1] as f32,
+        z: lp[2] as f32,
+        w: 1.0,
+    }
+}
+
+/// Converts a world-space orientation into a parent slot/component's local space.
+pub fn local_rot(parent_rot: Quaternion, world_rot: Quaternion) -> Quaternion {
+    let wr = [
+        f64::from(world_rot.i),
+        f64::from(world_rot.j),
+        f64::from(world_rot.k),
+        f64::from(world_rot.r),
+    ];
+    q_norm(q_mul(q_conj(parent_rot), wr))
+}
 
 /// Lock-to-lock cabin steering wheel rotation shipped by CyberpunkVR Port's animation archive
 /// (±162.5° = 325°, `mulFactor = 2.5` over the vanilla ±65°; docs/tasks/07-ingame-wheel-lock-to-lock.md).
@@ -64,22 +268,62 @@ pub fn cabin_input_for_angle(degrees: f32) -> f32 {
     n.clamp(0.0, 1.0).copysign(degrees)
 }
 
-/// Forward a 3D world point to CyberpunkVR Port's `VRWorldMarkerScreenPoint(Vector4) -> Vector4`
-/// native. Returns `(ndc_x, ndc_y [y down], depth, 1.0)` when valid, or `w = 0.0` if VR Port
-/// is absent, the point is behind the UI camera, or the native isn't registered.
-pub fn project_world_point(world: Vector4) -> Vector4 {
-    call!("VRWorldMarkerScreenPoint" (world) -> Vector4).unwrap_or_default()
+/// Spawn an instance of CyberpunkVR Port's transparent 3200x1600 UI quad (`vrport\ui\vr_menu.ent`)
+/// tagged `DryverpunkHud` via `VRSpawnTemplate`. Returns an undefined `EntityId` if VR Port is absent.
+pub fn dash_spawn(pos: Vector4, rot: Quaternion) -> EntityId {
+    let mut tags = RedArray::<CName>::new();
+    tags.push(CName::new(VR_DASH_TAG));
+    call!(
+        "VRSpawnTemplate" (
+            RedString::from(VR_DASH_TEMPLATE),
+            CName::default(),
+            pos,
+            rot,
+            tags
+        ) -> EntityId
+    )
+    .unwrap_or_default()
 }
 
-/// Forward a widget and world point to CyberpunkVR Port's
-/// `VRWorldMarkerAnchor(handle:inkWidget, Vector4)` native so VR Port's world-marker shader
-/// lifts the widget into true 3D stereo depth (`w = 1.0` lifted, `0.0` flat/unpinned, `-1.0`
-/// hidden). Silently no-ops if VR Port isn't loaded.
-pub fn anchor_widget(widget: Ref<InkWidget>, world: Vector4) {
-    if widget.is_null() {
-        return;
+/// Resolve a spawned VR dash entity by its `EntityId` via `VRSpawnedEntity` (null until streamed in).
+pub fn dash_entity(id: EntityId) -> Ref<Entity> {
+    if !id.is_defined() {
+        return Ref::default();
     }
-    let _ = call!("VRWorldMarkerAnchor" (widget, world) -> ());
+    call!("VRSpawnedEntity" (id) -> Ref<Entity>).unwrap_or_default()
+}
+
+/// Attach the VR dash entity's root transform component directly to a vehicle slot/component in
+/// the engine's transform hierarchy via `VRAttachToSlot` (zero per-frame script lag).
+pub fn dash_attach(entity: Ref<IScriptable>, parent: Ref<IScriptable>, slot: CName) -> bool {
+    if entity.is_null() || parent.is_null() {
+        return false;
+    }
+    call!("VRAttachToSlot" (entity, parent, slot) -> bool).unwrap_or(false)
+}
+
+/// Detach the VR dash entity from its parent slot and delete it via `VRDetachFromSlot` + `VRSpawnDelete`.
+pub fn dash_despawn(entity: Ref<IScriptable>, id: EntityId) {
+    if !entity.is_null() {
+        let _ = call!("VRDetachFromSlot" (entity) -> bool);
+    }
+    if id.is_defined() {
+        let _ = call!("VRSpawnDelete" (id) -> bool);
+    }
+}
+
+/// Delete every `DryverpunkHud`-tagged VR dash entity (cleanup on player attach/detach).
+pub fn dash_cleanup_all() {
+    let _ = call!("VRSpawnDeleteTagged" (CName::new(VR_DASH_TAG)) -> i32);
+}
+
+/// True once CyberpunkVR Port's `MenuSurface` has finished the first GPU ink paint for `component`
+/// so toggling the `display` mesh on never flashes an uninitialized black plane.
+pub fn dash_surface_ready(component: Ref<IComponent>, root: Ref<InkWidget>) -> bool {
+    if component.is_null() || root.is_null() {
+        return false;
+    }
+    call!("VRMenuSurfaceReady" (component, root) -> bool).unwrap_or(false)
 }
 
 /// How often to check for `cyberpunkvrport.dll` / `CyberpunkVR_Hands_Shared` when absent.
@@ -507,5 +751,134 @@ mod tests {
         assert!(line.contains("xr-active true"));
         assert!(line.contains("road-curve suppressed"));
         assert!(line.contains("hand-at-rim 2"));
+    }
+
+    #[test]
+    fn dash_world_rot_faces_driver_and_matches_quad_axes() {
+        // Vehicle facing +Y (forward), +X right, +Z up.
+        let vr = Vector4 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+            w: 0.0,
+        };
+        let vu = Vector4 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+            w: 0.0,
+        };
+        let vf = Vector4 {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+            w: 0.0,
+        };
+
+        // Centered panel at eye height: straight back along -Y, local +X = -vr, +Y = -vu, +Z = -vf.
+        let q0 = dash_world_rot(
+            vr,
+            vu,
+            vf,
+            Vector4 {
+                x: 0.0,
+                y: 0.22,
+                z: 0.18,
+                w: 0.0,
+            },
+        );
+        let q0_arr = [
+            f64::from(q0.i),
+            f64::from(q0.j),
+            f64::from(q0.k),
+            f64::from(q0.r),
+        ];
+        let lx = q_rot(q0_arr, [1.0, 0.0, 0.0]);
+        let ly = q_rot(q0_arr, [0.0, 1.0, 0.0]);
+        let lz = q_rot(q0_arr, [0.0, 0.0, 1.0]);
+        assert!((lx[0] - (-1.0)).abs() < 1e-5 && lx[1].abs() < 1e-5 && lx[2].abs() < 1e-5);
+        assert!(ly[0].abs() < 1e-5 && ly[1].abs() < 1e-5 && (ly[2] - (-1.0)).abs() < 1e-5);
+        assert!(lz[0].abs() < 1e-5 && (lz[1] - (-1.0)).abs() < 1e-5 && lz[2].abs() < 1e-5);
+
+        // Default offset (+0.24 right, +0.14 up, +0.18 fwd): front normal (+Z) points back,
+        // left toward driver seat, and slightly upward toward driver eye height.
+        let q = dash_world_rot(
+            vr,
+            vu,
+            vf,
+            Vector4 {
+                x: 0.24,
+                y: 0.14,
+                z: 0.18,
+                w: 0.0,
+            },
+        );
+        let q_arr = [
+            f64::from(q.i),
+            f64::from(q.j),
+            f64::from(q.k),
+            f64::from(q.r),
+        ];
+        let normal = q_rot(q_arr, [0.0, 0.0, 1.0]);
+        let expected = v3_norm([-0.24, -0.63, 0.08]);
+        for k in 0..3 {
+            assert!(
+                (normal[k] - expected[k]).abs() < 1e-3,
+                "axis {k}: got {} expected {}",
+                normal[k],
+                expected[k]
+            );
+        }
+    }
+
+    #[test]
+    fn local_pose_round_trips_world_transform() {
+        // Parent rotated 90 deg about Z (+X -> +Y, +Y -> -X) at (10, 20, 3).
+        let parent_pos = Vector4 {
+            x: 10.0,
+            y: 20.0,
+            z: 3.0,
+            w: 1.0,
+        };
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let parent_rot = Quaternion {
+            i: 0.0,
+            j: 0.0,
+            k: s,
+            r: s,
+        };
+        let world_pos = Vector4 {
+            x: 10.0,
+            y: 21.0,
+            z: 3.5,
+            w: 1.0,
+        };
+        let lp = local_pos(parent_pos, parent_rot, world_pos);
+        // +1 in world Y is +1 in parent's local X.
+        assert!((lp.x - 1.0).abs() < 1e-5 && lp.y.abs() < 1e-5 && (lp.z - 0.5).abs() < 1e-5);
+        assert_eq!(lp.w, 1.0);
+
+        let world_rot = quad_pose([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        let lr = local_rot(parent_rot, world_rot);
+        let recomposed = q_norm(q_mul(
+            [
+                f64::from(parent_rot.i),
+                f64::from(parent_rot.j),
+                f64::from(parent_rot.k),
+                f64::from(parent_rot.r),
+            ],
+            [
+                f64::from(lr.i),
+                f64::from(lr.j),
+                f64::from(lr.k),
+                f64::from(lr.r),
+            ],
+        ));
+        let dot = (recomposed.i * world_rot.i
+            + recomposed.j * world_rot.j
+            + recomposed.k * world_rot.k
+            + recomposed.r * world_rot.r)
+            .abs();
+        assert!((dot - 1.0).abs() < 1e-5, "dot={dot}");
     }
 }

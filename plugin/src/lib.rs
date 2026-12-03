@@ -41,12 +41,12 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::profile::{self, WheelProfile};
 use dryverpunk_core::wheel::{AXIS_MAX, Gear, State};
 use red4ext_rs::log::{error, info, warn};
-use red4ext_rs::types::{RedString, Ref};
+use red4ext_rs::types::{CName, EntityId, IScriptable, RedString, Ref};
 use red4ext_rs::{
     Exportable, GameApp, GlobalExport, Plugin, PluginOps, SdkEnv, SemVer, StateHandlerResult,
     StateListener, StateType, U16CStr, export_plugin_symbols, exports, global, wcstr,
 };
-use red4ext_rs_bindings::InkWidget;
+use red4ext_rs_bindings::{Entity, IComponent, InkWidget};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_PAUSE};
@@ -156,8 +156,18 @@ impl Plugin for Dryverpunk {
             GlobalExport(global!(c"Dryverpunk_PhysSurface", phys_surface)),
             GlobalExport(global!(c"Dryverpunk_Hud", hud_value)),
             GlobalExport(global!(c"Dryverpunk_VrActive", vr_active)),
-            GlobalExport(global!(c"Dryverpunk_VrProjectPoint", vr_project_point)),
-            GlobalExport(global!(c"Dryverpunk_VrAnchorWidget", vr_anchor_widget)),
+            GlobalExport(global!(c"Dryverpunk_VrDashSpawn", vr_dash_spawn)),
+            GlobalExport(global!(c"Dryverpunk_VrDashEntity", vr_dash_entity)),
+            GlobalExport(global!(c"Dryverpunk_VrDashAttach", vr_dash_attach)),
+            GlobalExport(global!(c"Dryverpunk_VrDashDespawn", vr_dash_despawn)),
+            GlobalExport(global!(c"Dryverpunk_VrDashCleanupAll", vr_dash_cleanup_all)),
+            GlobalExport(global!(
+                c"Dryverpunk_VrDashSurfaceReady",
+                vr_dash_surface_ready
+            )),
+            GlobalExport(global!(c"Dryverpunk_VrDashWorldRot", vr_dash_world_rot)),
+            GlobalExport(global!(c"Dryverpunk_VrDashLocalPos", vr_dash_local_pos)),
+            GlobalExport(global!(c"Dryverpunk_VrDashLocalRot", vr_dash_local_rot)),
         ]
     }
 
@@ -208,20 +218,78 @@ fn vr_active() -> bool {
     VR_ACTIVE.load(Ordering::Relaxed)
 }
 
-/// `Dryverpunk_VrProjectPoint(worldPos: Vector4) -> Vector4`: projects a world point through
-/// CyberpunkVR Port's `VRWorldMarkerScreenPoint` (returns `w = 0` without VR stereo).
-fn vr_project_point(world: vehicle_input::Vector4) -> vehicle_input::Vector4 {
+/// `Dryverpunk_VrDashSpawn(pos: Vector4, rot: Quaternion) -> EntityID`: spawns a car-attached
+/// 3D VR dash HUD surface (`vrport\ui\vr_menu.ent`) through CyberpunkVR Port.
+fn vr_dash_spawn(pos: vehicle_input::Vector4, rot: vr::Quaternion) -> EntityId {
     if !VR_ACTIVE.load(Ordering::Relaxed) {
-        return vehicle_input::Vector4::default();
+        return EntityId::default();
     }
-    vr::project_world_point(world)
+    let id = vr::dash_spawn(pos, rot);
+    if id.is_defined() {
+        info!(Dryverpunk::env(), "VR dash HUD spawned (id={id})");
+    }
+    id
 }
 
-/// `Dryverpunk_VrAnchorWidget(widget: ref<inkWidget>, worldPos: Vector4)`: pins (w=1),
-/// unpins (w=0), or hides (w=-1) an `inkHUDLayer` widget in 3D stereo via CyberpunkVR Port's
-/// `VRWorldMarkerAnchor`. No-op without CyberpunkVR Port.
-fn vr_anchor_widget(widget: Ref<InkWidget>, world: vehicle_input::Vector4) {
-    vr::anchor_widget(widget, world);
+/// `Dryverpunk_VrDashEntity(id: EntityID) -> ref<Entity>`: resolves the spawned VR dash entity.
+fn vr_dash_entity(id: EntityId) -> Ref<Entity> {
+    vr::dash_entity(id)
+}
+
+/// `Dryverpunk_VrDashAttach(entity: ref<IScriptable>, parent: ref<IScriptable>, slot: CName) -> Bool`:
+/// attaches the VR dash entity directly to a vehicle slot/component in the engine's transform graph.
+fn vr_dash_attach(entity: Ref<IScriptable>, parent: Ref<IScriptable>, slot: CName) -> bool {
+    let ok = vr::dash_attach(entity, parent, slot);
+    if ok {
+        info!(Dryverpunk::env(), "VR dash HUD attached to vehicle slot");
+    }
+    ok
+}
+
+/// `Dryverpunk_VrDashDespawn(entity: ref<IScriptable>, id: EntityID)`: detaches and deletes the VR dash entity.
+fn vr_dash_despawn(entity: Ref<IScriptable>, id: EntityId) {
+    if !entity.is_null() || id.is_defined() {
+        vr::dash_despawn(entity, id);
+        info!(Dryverpunk::env(), "VR dash HUD despawned");
+    }
+}
+
+/// `Dryverpunk_VrDashCleanupAll()`: deletes any lingering `DryverpunkHud`-tagged VR dash entities.
+fn vr_dash_cleanup_all() {
+    vr::dash_cleanup_all();
+}
+
+/// `Dryverpunk_VrDashSurfaceReady(component: ref<IComponent>, root: ref<inkWidget>) -> Bool`:
+/// true once CyberpunkVR Port's `MenuSurface` has finished the first GPU ink paint.
+fn vr_dash_surface_ready(component: Ref<IComponent>, root: Ref<InkWidget>) -> bool {
+    vr::dash_surface_ready(component, root)
+}
+
+/// `Dryverpunk_VrDashWorldRot(vehRight, vehUp, vehFwd, offsets) -> Quaternion`: computes the
+/// world orientation of the 3D dash quad angled toward the driver's seat.
+fn vr_dash_world_rot(
+    veh_right: vehicle_input::Vector4,
+    veh_up: vehicle_input::Vector4,
+    veh_fwd: vehicle_input::Vector4,
+    offsets: vehicle_input::Vector4,
+) -> vr::Quaternion {
+    vr::dash_world_rot(veh_right, veh_up, veh_fwd, offsets)
+}
+
+/// `Dryverpunk_VrDashLocalPos(parentPos, parentRot, worldPos) -> Vector4`: transforms a world
+/// position into the parent slot's local space.
+fn vr_dash_local_pos(
+    parent_pos: vehicle_input::Vector4,
+    parent_rot: vr::Quaternion,
+    world_pos: vehicle_input::Vector4,
+) -> vehicle_input::Vector4 {
+    vr::local_pos(parent_pos, parent_rot, world_pos)
+}
+
+/// `Dryverpunk_VrDashLocalRot(parentRot, worldRot) -> Quaternion`: transforms a world
+/// orientation into the parent slot's local space.
+fn vr_dash_local_rot(parent_rot: vr::Quaternion, world_rot: vr::Quaternion) -> vr::Quaternion {
+    vr::local_rot(parent_rot, world_rot)
 }
 
 /// The wheel position (-1 left .. 1 right) as f32 bits, NaN without a wheel. Read by the

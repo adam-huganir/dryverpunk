@@ -721,8 +721,8 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category", "VR")
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "5")
-  @runtimeProperty("ModSettings.displayName", "Pin HUD to car dash in VR")
-  @runtimeProperty("ModSettings.description", "While VR is active, anchor the Dryverpunk HUD in 3D stereo to the car's steering wheel / dash via CyberpunkVR Port so it sits inside your field of view instead of off the screen edge.")
+  @runtimeProperty("ModSettings.displayName", "Mount HUD on car dash in VR")
+  @runtimeProperty("ModSettings.description", "While VR is active, attach the Dryverpunk HUD as a 3D panel directly to the vehicle's dash (via CyberpunkVR Port) so it rides rigidly with the car inside your field of view instead of off the screen edge.")
   public let vr_hud_dash: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
