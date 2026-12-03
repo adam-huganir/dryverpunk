@@ -10,9 +10,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// RPM fraction (0 idle, 1 the gear's shift point: its TweakDB max engine RPM, else the
-/// engine's max; lib.rs `shift_fraction`) where the first light comes on, and where all are
-/// lit; at and over the second they blink. In top gear 0.93 is the limiter shudder's start
-/// (`dryverpunk_core::ffb`).
+/// engine's max; `natives::car::engine_shift_fraction`) where the first light comes on, and
+/// where all are lit; at and over the second they blink. In top gear 0.93 is the limiter
+/// shudder's start (`dryverpunk_core::ffb`).
 pub const START: f32 = 0.6;
 pub const FULL: f32 = 0.93;
 pub const MIN_GAP: Duration = Duration::from_millis(50);

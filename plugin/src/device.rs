@@ -3,7 +3,7 @@
 //! the latest game frame's force target against the position just read (`ffb::Shaper`: the
 //! gate, fade-in, slew limit, gain and soft lock), and sends the force and the device effects.
 //!
-//! The game-frame tick (lib.rs) reads the game, computes the effects (`ffb::Ffb::effects`),
+//! The game-frame tick (`tick/`) reads the game, computes the effects (`ffb::Ffb::effects`),
 //! publishes them here ([`publish`]) and takes the wheel's latest state from here
 //! ([`snapshot`]) for steering, pedals, buttons and the overlay.
 //!
@@ -96,7 +96,7 @@ fn save_trace(samples: Vec<Sample>, trigger: f32) {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let path = crate::game::memscan::out_dir().join(format!("device-trace-{stamp}.csv"));
+        let path = crate::paths::out_dir().join(format!("device-trace-{stamp}.csv"));
         let write = || -> std::io::Result<()> {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&path)?);
             writeln!(

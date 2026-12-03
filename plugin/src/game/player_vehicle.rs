@@ -5,7 +5,7 @@
 //! the gearbox.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use dryverpunk_core::car::Motion;
 use red4ext_rs::call;
@@ -13,6 +13,7 @@ use red4ext_rs::types::{GameInstance, IScriptable, Ref, WeakRef};
 use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
 
 use super::types::Vector4;
+use crate::atomic::AtomicF32;
 
 /// `IsSkidding` thresholds searched each tick, ascending.
 const SLIP_THRESHOLDS: [f32; 8] = [0.2, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
@@ -43,8 +44,8 @@ static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
 pub(super) static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
 /// The player's vehicle is a motorcycle (`vehicleBikeBaseObject`).
 static BIKE: AtomicBool = AtomicBool::new(false);
-/// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse), f32 bits.
-static SPEED: AtomicU32 = AtomicU32::new(0);
+/// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse).
+static SPEED: AtomicF32 = AtomicF32::new(0.0);
 
 /// The vehicle the player is driving: the object pointer the detour receives, its speed, its
 /// motion and whether it's a motorcycle. Call from the game thread.
@@ -91,7 +92,7 @@ pub fn track_player_vehicle() {
     let (vehicle, speed, motion, bike) = player_vehicle().unwrap_or((0, 0.0, None, false));
     PLAYER_VEHICLE.store(vehicle, Ordering::Release);
     BIKE.store(bike, Ordering::Relaxed);
-    SPEED.store(speed.to_bits(), Ordering::Relaxed);
+    SPEED.store(speed);
     *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = motion;
 }
 
@@ -104,7 +105,7 @@ pub fn motion() -> Option<Motion> {
 /// The player car's forward speed in m/s (0 when not driving), as of the last
 /// `track_player_vehicle`.
 pub fn speed() -> f32 {
-    f32::from_bits(SPEED.load(Ordering::Relaxed))
+    SPEED.load()
 }
 
 /// The player car's object address (0 when not driving), as of the last

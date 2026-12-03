@@ -24,6 +24,7 @@ use red4ext_rs::log::{error, info};
 use red4ext_rs::{SdkEnv, addr_hashes, hooks};
 
 use super::player_vehicle::{PLAYER_VEHICLE, bike};
+use crate::atomic::AtomicF32;
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
@@ -43,21 +44,13 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// When true (VR hand-steering suppression active without a drawn weapon), write `STEER`
 /// even inside `CENTER_EPSILON` so VR hand-grab input cannot steer around center.
 static HOLD_CENTER: AtomicBool = AtomicBool::new(false);
-static STEER: AtomicU32 = AtomicU32::new(0);
-static THROTTLE: AtomicU32 = AtomicU32::new(0);
-static BRAKE: AtomicU32 = AtomicU32::new(0);
+static STEER: AtomicF32 = AtomicF32::new(0.0);
+static THROTTLE: AtomicF32 = AtomicF32::new(0.0);
+static BRAKE: AtomicF32 = AtomicF32::new(0.0);
 
 static PLAYER_CALLS: AtomicU32 = AtomicU32::new(0);
 static WRITES: AtomicU32 = AtomicU32::new(0);
 static INVALID: AtomicU32 = AtomicU32::new(0);
-
-fn load(a: &AtomicU32) -> f32 {
-    f32::from_bits(a.load(Ordering::Relaxed))
-}
-
-fn store(a: &AtomicU32, v: f32) {
-    a.store(v.to_bits(), Ordering::Relaxed);
-}
 
 /// Attach the `UpdateVehicleCameraInput` detour. Call once from `on_load`.
 pub fn install(env: &SdkEnv) {
@@ -78,9 +71,9 @@ pub fn install(env: &SdkEnv) {
 /// and turn direct injection on. When `hold_center` is true, `steer` is written even inside
 /// [`CENTER_EPSILON`] so VR hand-grab steering does not leak through while centered.
 pub fn publish(steer: f32, throttle: f32, brake: f32, hold_center: bool) {
-    store(&STEER, steer.clamp(-1.0, 1.0));
-    store(&THROTTLE, throttle.clamp(0.0, 1.0));
-    store(&BRAKE, brake.clamp(0.0, 1.0));
+    STEER.store(steer.clamp(-1.0, 1.0));
+    THROTTLE.store(throttle.clamp(0.0, 1.0));
+    BRAKE.store(brake.clamp(0.0, 1.0));
     HOLD_CENTER.store(hold_center, Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Release);
 }
@@ -158,10 +151,10 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
         return;
     }
 
-    let wheel = load(&STEER);
+    let wheel = STEER.load();
     let turn_out = resolve_turn(wheel, turn, HOLD_CENTER.load(Ordering::Relaxed));
-    let accel_out = accel.max(load(&THROTTLE));
-    let decel_out = decel.max(load(&BRAKE));
+    let accel_out = accel.max(THROTTLE.load());
+    let decel_out = decel.max(BRAKE.load());
     // Keep the combined axis consistent with the pedals, preserving whatever else the game
     // mixed in; clamped so our own write can't fail the range check next tick.
     let forward_out = (forward + (accel_out - accel) - (decel_out - decel)).clamp(-1.0, 1.0);

@@ -8,7 +8,7 @@
 // Needs Codeware (the HUD layer: GameInstance.GetInkSystem, inkWidget.Reparent). Installed by
 // `task deploy` to r6/scripts/dryverpunk/. Layout units are the HUD's virtual 3840 x 2160 screen.
 
-// Plugin natives (plugin/src/lib.rs).
+// Plugin natives (plugin/src/natives/).
 native func Dryverpunk_Hud(index: Int32) -> Float;
 // Tells the plugin whether the game's autodrive is driving (it turns the rim to follow the tires).
 native func Dryverpunk_SetAutodrive(on: Bool) -> Void;
@@ -27,7 +27,7 @@ native func Dryverpunk_VrDashWorldRot(vehRight: Vector4, vehUp: Vector4, vehFwd:
 native func Dryverpunk_VrDashLocalPos(parentPos: Vector4, parentRot: Quaternion, worldPos: Vector4) -> Vector4;
 native func Dryverpunk_VrDashLocalRot(parentRot: Quaternion, worldRot: Quaternion) -> Quaternion;
 
-// Dryverpunk_Hud indices (lib.rs `Hud`).
+// Dryverpunk_Hud indices (plugin/src/natives/hud.rs `Hud`).
 enum DryverpunkHudValue {
     Driving = 0,
     Gear = 1,

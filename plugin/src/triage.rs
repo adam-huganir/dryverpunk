@@ -38,7 +38,7 @@ pub fn report(kind: &'static str, name: &str, message: impl FnOnce() -> String) 
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let path = crate::game::memscan::out_dir().join("triage.txt");
+    let path = crate::paths::out_dir().join("triage.txt");
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

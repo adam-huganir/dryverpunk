@@ -21,10 +21,10 @@
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::mem::{block, looks_like_pointer, read, resolve, write};
+use crate::paths::out_dir;
 
 /// Bytes copied from the root (the vehicle object) and from each pointer target.
 const ROOT_SIZE: usize = 0x1000;
@@ -533,14 +533,6 @@ pub struct Memscan {
     finds: Vec<PokeCommand>,
     found: String,
     pub message: String,
-}
-
-/// The CET mod's folder (where the telemetry CSVs go), from the game exe's folder.
-pub fn out_dir() -> PathBuf {
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .unwrap_or(std::path::Path::new("."))
-        .join("plugins/cyber_engine_tweaks/mods/dryverpunk")
 }
 
 impl Memscan {

@@ -190,7 +190,7 @@ pub(super) fn taper_own_max(phys: usize) -> Option<f32> {
 }
 
 /// Cancel the linear turn branch's `c0(speed)` steering-lock taper on the mounted player car
-/// while `active` is true (lib.rs decides: enabled, a car, no autodrive, VR Port's road curve
+/// while `active` is true (`tick` decides: enabled, a car, no autodrive, VR Port's road curve
 /// not live); only on cars with `useAlternativeTurnUpdate == false`. Call after [`wheel_phys::update`](super::wheel_phys::update),
 /// which locates the physics for this tick.
 pub fn update(vehicle: usize, active: bool) {
