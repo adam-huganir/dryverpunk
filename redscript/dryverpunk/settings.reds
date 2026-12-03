@@ -730,33 +730,33 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "6")
   @runtimeProperty("ModSettings.displayName", "VR dash HUD: left / right (m)")
-  @runtimeProperty("ModSettings.description", "Horizontal offset of the VR dash HUD from the steering wheel hub, in meters (positive = right toward the center console).")
+  @runtimeProperty("ModSettings.description", "Horizontal adjustment of the VR dash HUD from the car's default dash mount (-0.25, 0, 0 m from the steering wheel hub), in meters (positive = right).")
   @runtimeProperty("ModSettings.min", "-0.8")
   @runtimeProperty("ModSettings.max", "0.8")
   @runtimeProperty("ModSettings.step", "0.01")
-  public let vr_hud_right: Float = 0.24;
+  public let vr_hud_right: Float = 0.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "VR")
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "7")
   @runtimeProperty("ModSettings.displayName", "VR dash HUD: down / up (m)")
-  @runtimeProperty("ModSettings.description", "Vertical offset of the VR dash HUD from the steering wheel hub, in meters (positive = up).")
+  @runtimeProperty("ModSettings.description", "Vertical adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = up).")
   @runtimeProperty("ModSettings.min", "-0.5")
   @runtimeProperty("ModSettings.max", "0.6")
   @runtimeProperty("ModSettings.step", "0.01")
-  public let vr_hud_up: Float = 0.14;
+  public let vr_hud_up: Float = 0.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "VR")
   @runtimeProperty("ModSettings.category.order", "10")
   @runtimeProperty("ModSettings.order", "8")
   @runtimeProperty("ModSettings.displayName", "VR dash HUD: back / forward (m)")
-  @runtimeProperty("ModSettings.description", "Depth offset of the VR dash HUD from the steering wheel hub, in meters (positive = forward toward the windshield).")
+  @runtimeProperty("ModSettings.description", "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).")
   @runtimeProperty("ModSettings.min", "-0.3")
   @runtimeProperty("ModSettings.max", "1")
   @runtimeProperty("ModSettings.step", "0.01")
-  public let vr_hud_forward: Float = 0.18;
+  public let vr_hud_forward: Float = 0.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "Debug")

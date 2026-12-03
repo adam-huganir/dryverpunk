@@ -800,16 +800,16 @@ mod tests {
         assert!(ly[0].abs() < 1e-5 && ly[1].abs() < 1e-5 && (ly[2] - (-1.0)).abs() < 1e-5);
         assert!(lz[0].abs() < 1e-5 && (lz[1] - (-1.0)).abs() < 1e-5 && lz[2].abs() < 1e-5);
 
-        // Default offset (+0.24 right, +0.14 up, +0.18 fwd): front normal (+Z) points back,
-        // left toward driver seat, and slightly upward toward driver eye height.
+        // Fallback dash mount (-0.25 right, 0 up, 0 fwd): front normal (+Z) points back,
+        // right toward driver seat, and upward toward driver eye height.
         let q = dash_world_rot(
             vr,
             vu,
             vf,
             Vector4 {
-                x: 0.24,
-                y: 0.14,
-                z: 0.18,
+                x: -0.25,
+                y: 0.0,
+                z: 0.0,
                 w: 0.0,
             },
         );
@@ -820,7 +820,7 @@ mod tests {
             f64::from(q.r),
         ];
         let normal = q_rot(q_arr, [0.0, 0.0, 1.0]);
-        let expected = v3_norm([-0.24, -0.63, 0.08]);
+        let expected = v3_norm([0.25, -0.45, 0.22]);
         for k in 0..3 {
             assert!(
                 (normal[k] - expected[k]).abs() < 1e-3,
