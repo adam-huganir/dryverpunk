@@ -114,14 +114,16 @@ unsafe impl Send for Probe {}
 
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
-/// Release everything: the VR bridge's and the steering taper's writes, the wheel (with every
-/// effect), the pad's buttons and the input injection.
+/// Release everything: the VR bridge's and the steering taper's writes, the rev lights, the
+/// wheel (with every effect), the pad's buttons and the input injection.
 pub fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(p) = probe.as_mut() {
         p.vr.restore();
     }
     game::steer_taper::restore();
+    // Dark rev lights, sent by the device thread if it ticks again before it stops.
+    rev_lights::off();
     // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
     // let go of the pad's buttons.
     device::stop();
@@ -143,7 +145,6 @@ pub unsafe extern "C" fn on_running_update(_app: &GameApp) -> StateHandlerResult
 
 pub unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
     release();
-    rev_lights::off();
     info!(Dryverpunk::env(), "Running state exited; force released");
     StateHandlerResult::Finished
 }
