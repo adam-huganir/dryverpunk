@@ -1,7 +1,7 @@
 # Removes what `task deploy` put in the game folder (task undeploy; docs/contributing/development.md).
 #
 # By default it removes the code: the plugin DLL and PDB, the redscript, and every .lua in the
-# CET mod folder (also ones a newer deploy no longer copies, like the old settings.lua). The
+# CET mod folder (also ones a newer deploy no longer copies). The
 # data the mod wrote next to it (recordings, memory scans, wheel presets, dumps, logs) stays,
 # and so does the folder holding it. With -All the whole CET mod folder goes too.
 param(

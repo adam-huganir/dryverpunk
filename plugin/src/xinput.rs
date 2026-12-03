@@ -1,19 +1,15 @@
 //! The `XInputGetState` detour: the wheel's buttons and D-pad as Xbox controller 0's buttons
-//! ([`publish_buttons`], in every input mode; docs/using/input-mappings.md). They're ORed
+//! ([`publish_buttons`], whatever the input mode; docs/using/input-mappings.md). They're ORed
 //! onto a real pad's; the sticks and triggers stay the real pad's (or zero). With no real pad,
 //! controller 0 reports as connected while buttons are on.
-//!
-//! Until 2026-12-03 it also injected the wheel as the left stick and the pedals as the
-//! triggers (the XInput input mode, task 4's Option A; docs/tasks/04-xinput-steering-linearity.md).
 //!
 //! The game loop publishes values with [`publish_buttons`]; the detour only reads atomics, so
 //! it never blocks whichever thread the game polls input on.
 //!
 //! Rumble: `XInputSetState` for controller 0 is detoured too. The game's two motor levels are
 //! recorded ([`rumble`]) and, unless the setting `input.game_rumble` is on, dropped (the call
-//! reports success). On the G923 Xbox edition the rim moved with no hands and against our
-//! force while driving, and only in the game (docs/tasks/08-ffb/08.2-centering.md); the
-//! game's rumble reaching the wheel is the suspect.
+//! reports success): on wheels that appear as an Xbox controller (the G923 Xbox edition) the
+//! game's rumble can reach the wheel's motor and turn the rim.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 

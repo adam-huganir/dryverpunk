@@ -2,10 +2,8 @@
 //! lit by the Logitech driver from a DirectInput escape on the wheel device
 //! (`Wheel::play_leds`). The tick stores the RPM fraction here and the device thread, which
 //! owns the wheel, sends it (`device.rs`), paced: a change at most every `MIN_GAP`, and the
-//! same value again every `KEEPALIVE`.
-//!
-//! Until 2026-12-01 there was also a HID++ way (its own HID handle and writer thread); it
-//! broke the G923's force feedback and was removed.
+//! same value again every `KEEPALIVE`. Writing the lights over HID++ instead breaks the
+//! G923's force feedback (docs/using/hardware/g923.md#rev-lights).
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -42,8 +40,7 @@ pub fn off() {
 
 /// For the device thread: the RPM fraction to show (0 = dark), or `None` when the lights
 /// are off. At and over `FULL` it blinks (all lit, then dark, every `BLINK_HALF`): the
-/// driver shows a value over the red line as all lit and doesn't flash them on the G923
-/// (`task leds`, 2026-12-01).
+/// driver shows a value over the red line as all lit and doesn't flash them on the G923.
 pub fn driver_rpm() -> Option<f32> {
     static BLINK_START: OnceLock<Instant> = OnceLock::new();
     let r = f32::from_bits(RPM.load(Ordering::Relaxed));

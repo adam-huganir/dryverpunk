@@ -1,15 +1,15 @@
-//! Input injection, Option B (docs/tasks/04-xinput-steering-linearity.md): write the
-//! wheel and pedals straight into the player vehicle's per-tick driving inputs.
+//! Input injection: write the wheel and pedals straight into the player vehicle's per-tick
+//! driving inputs (docs/tasks/04-xinput-steering-linearity.md).
 //!
 //! The game writes `vehicle::BaseObject`'s driving inputs from its input actions, then
 //! calls `vehicle::BaseObject::UpdateVehicleCameraInput`, then the vehicle consumes them.
 //! We detour that function and, after the original runs, overwrite the inputs for the
-//! player's own vehicle. No XInput stick, so no stick deadzone or input-action mapping.
+//! player's own vehicle. No stick deadzone or input-action mapping applies.
 //!
 //! Hook hash and offsets: Immersive Driving (ArthurHub, GPL-3.0; facts only, no code
 //! copied), for game 2.5 / exe 3.0.88.46235. See docs/references/credits.md.
 //!
-//! Exploratory, pinned to game 2.5 (known risks in task 4):
+//! Pinned to game 2.5 (risks in docs/design/risks.md):
 //! - only the vehicle the player is driving is touched (pointer set each tick from the
 //!   game thread via `GetPlayerObject` → `GetMountedVehicle` → `IsPlayerDriver`);
 //! - a tick whose game values at the offsets don't look like inputs is skipped and
@@ -81,11 +81,11 @@ pub struct Motion {
     /// `IsInAir()`.
     pub in_air: bool,
     /// The highest `IsSkidding(threshold)` threshold exceeded, from [`SLIP_THRESHOLDS`]
-    /// (0 if none): the game's own wheel slip, mostly driven-wheel spin (task 5).
+    /// (0 if none): the game's own wheel slip, mostly driven-wheel spin.
     pub wheel_slip: f32,
 }
 
-/// `IsSkidding` thresholds searched each tick, ascending (the telemetry sweep's upper part).
+/// `IsSkidding` thresholds searched each tick, ascending.
 const SLIP_THRESHOLDS: [f32; 8] = [0.2, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
 
 /// The highest threshold in [`SLIP_THRESHOLDS`] the car exceeds (binary search: the answer
@@ -255,8 +255,7 @@ pub fn paused() -> Option<bool> {
 }
 
 /// The world's active time dilation (1 = normal), for the radial menu and the scanner,
-/// which slow time without pausing. No reason given, so presumably the combined value.
-/// `None` = couldn't ask.
+/// which slow time without pausing. `None` = couldn't ask.
 pub fn time_dilation() -> Option<f32> {
     let system = system("gameITimeSystem", "gameTimeSystem");
     let system = unsafe { system.instance() }?;

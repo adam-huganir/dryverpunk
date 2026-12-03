@@ -96,9 +96,9 @@ pub mod pad {
     }
 }
 
-/// The G923's own buttons as the pad buttons they're labeled with (measured with `task probe`,
-/// 2026-11-30; docs/using/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the dial (20 / 21)
-/// is free.
+/// The G923's own buttons as the pad buttons they're labeled with
+/// (docs/using/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the
+/// dial (20 / 21) is free.
 const G923_PAD: [(usize, u16); 10] = [
     (0, pad::A),
     (1, pad::B),
@@ -115,24 +115,24 @@ const G923_PAD: [(usize, u16); 10] = [
     (10, pad::RIGHT_SHOULDER),
 ];
 
-/// Logitech G923 (Xbox and PC), measured in tasks 3 and 4 (docs/using/hardware/g923.md).
+/// Logitech G923 (Xbox and PC; docs/using/hardware/g923.md).
 pub const G923: WheelProfile = WheelProfile {
     name: "Logitech G923",
     vid: 0x046D,
     pid: Some(0xC26E),
     rotation_deg: 900.0,
-    // A negative magnitude turns the wheel right (seen in game 2026-11-24).
+    // A negative magnitude turns the wheel right.
     force_sign: -1.0,
     steer_axis: 0,
     throttle_axis: 1,
     brake_axis: 5,
     clutch_axis: Some(6),
     pedals_released_at_max: true,
-    // Driving Force Shifter: R = 11, 1-6 = 12-17 (user-mapped 2026-11-24).
+    // Driving Force Shifter: R = 11, 1-6 = 12-17.
     shifter_reverse_button: Some(11),
-    // Accept button (user-mapped 2026-11-25).
+    // Accept button.
     handbrake_button: Some(22),
-    // Right paddle up, left paddle down (user-mapped 2026-11-25).
+    // Right paddle up, left paddle down.
     upshift_button: Some(4),
     downshift_button: Some(5),
     ffb_toggle_button: Some(18),
@@ -140,9 +140,8 @@ pub const G923: WheelProfile = WheelProfile {
     pad_buttons: &G923_PAD,
 };
 
-/// Any other Logitech wheel (G29, G920, G27...): the G923's values, as before profiles
-/// existed (every Logitech wheel was driven like the G923). Unverified; the force sign is
-/// the one that matters, since a wrong one pushes the wheel away from center.
+/// Any other Logitech wheel (G29, G920, G27...): the G923's values. Unverified; the force sign
+/// is the one that matters, since a wrong one pushes the wheel away from center.
 pub const LOGITECH: WheelProfile = WheelProfile {
     name: "Logitech wheel (unverified, G923 values)",
     pid: None,

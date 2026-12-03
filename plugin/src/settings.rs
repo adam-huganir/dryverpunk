@@ -4,8 +4,7 @@
 //! the page, `redscript/dryverpunk/settings.reds`. The page sends `key=value` lines
 //! (`Dryverpunk_SetNativeSettings`) at start and after every change.
 //!
-//! The defaults are the values the code used before they were settings. To add a setting, add
-//! a line here, read it where it's used, and run `task settings:reds`.
+//! To add a setting, add a line here, read it where it's used, and run `task settings:reds`.
 
 use std::sync::RwLock;
 
@@ -23,6 +22,9 @@ pub enum Kind {
     Bool,
     /// One of the names, stored as its index.
     Choice(&'static [&'static str]),
+    /// A keyboard key as its Windows virtual-key code, 0 for none. On the page it's an
+    /// `EInputKey` key binding, whose keyboard values are the same codes.
+    Key,
 }
 
 /// One setting's description. Read by the Mod Settings page generator (`reds`, run as a
@@ -50,6 +52,9 @@ macro_rules! setting_type {
         bool
     };
     (Choice) => {
+        i32
+    };
+    (Key) => {
         i32
     };
 }
@@ -113,6 +118,7 @@ macro_rules! settings {
     (@kind Int { $min:expr, $max:expr }) => { Kind::Int { min: $min, max: $max } };
     (@kind Bool) => { Kind::Bool };
     (@kind Choice { $($name:literal),* }) => { Kind::Choice(&[$($name),*]) };
+    (@kind Key) => { Kind::Key };
 }
 
 settings! {
@@ -256,13 +262,13 @@ settings! {
         "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
     ffb_toggle_button: Int { -1, 127 } = -1,
         "wheel.ffb_toggle_button", "Wheel", "FFB on/off button (-1 = profile)",
-        "Each press turns force feedback off or back on (the kill switch, like Pause). The G923's + button.";
+        "Each press turns force feedback off or back on (the kill switch, like its key in the Keys group). The G923's + button.";
     gearbox_toggle_button: Int { -1, 127 } = -1,
         "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
     rev_lights_experimental: Bool = false,
         "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
-        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
+        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Turn off if the rim drifts, sticks off center or runs into its stop by itself.";
     input_mode: Choice { "off", "direct" } = 1,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only) or direct (written into the car; the default).";
@@ -271,7 +277,7 @@ settings! {
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
     pad_buttons: Bool = true,
         "input.pad_buttons", "Input", "Wheel buttons as pad buttons",
-        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
+        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (whatever the input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
     steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
@@ -328,7 +334,7 @@ settings! {
         "Auto-detect CyberpunkVR Port and apply VR compatibility: unfocused-window handling, VR menu safety gate, and live steering-curve conflict suppression.";
     vr_allow_unfocused: Bool = true,
         "vr.allow_unfocused", "VR", "Keep active when desktop window is unfocused",
-        "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/Pause) still require desktop focus.";
+        "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard keys (Keys group) still need the desktop window in front.";
     vr_suppress_hand_steering: Bool = true,
         "vr.suppress_hand_steering", "VR", "Suppress VR steering overrides",
         "Disable CyberpunkVR Port's live steering-curve physics override while the wheel is active and hold steering at center so VR hand-grab input does not fight the wheel. Restored automatically when disabled or unloaded.";
@@ -350,9 +356,18 @@ settings! {
     vr_hud_forward: Float { -0.3, 1.0 } = 0.0,
         "vr.hud_forward", "VR", "VR dash HUD: back / forward (m)",
         "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).";
+    key_record: Key = 0x75,
+        "keys.record", "Keys", "Record (debug tools)",
+        "Starts or stops recording: the telemetry CSV and the memory scan together. Only with the debug tools on (Debug group). Default F6.";
+    key_ffb_kill: Key = 0x13,
+        "keys.ffb_kill", "Keys", "Force feedback on/off",
+        "Each press turns force feedback off or back on: the kill switch, like the wheel's FFB on/off button. Default Pause.";
+    key_gearbox_toggle: Key = 0,
+        "keys.gearbox_toggle", "Keys", "Manual gearbox on/off",
+        "Each press turns the manual gearbox (Gearbox group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (the Keys group's record key, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
 }
 
 /// A parsed value.
@@ -443,6 +458,12 @@ fn parse(def: &Def, text: &str) -> Option<Value> {
             };
             Value::Int(index.clamp(0, names.len() as i32 - 1))
         }
+        // EInputKey values past 254 (pad, touch, mouse axes) aren't keyboard keys: none.
+        Kind::Key => Value::Int(
+            Some(number()?.round() as i32)
+                .filter(|k| (1..=254).contains(k))
+                .unwrap_or(0),
+        ),
     })
 }
 
@@ -542,8 +563,8 @@ fn reds_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-#[cfg(test)]
 /// `input_mode` -> `InputMode`.
+#[cfg(test)]
 fn camel(field: &str) -> String {
     field
         .split('_')
@@ -563,6 +584,18 @@ fn int_offset(def: &Def) -> i32 {
     match def.kind {
         Kind::Int { min, .. } if min < 0 => -min,
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+/// The `EInputKey` name of a default key (a virtual-key code). Only the codes the defaults
+/// use; add one here when a default needs it.
+fn key_name(code: i32) -> &'static str {
+    match code {
+        0 => "IK_None",
+        0x13 => "IK_Pause",
+        0x75 => "IK_F6",
+        _ => panic!("no EInputKey name for default key {code:#x}"),
     }
 }
 
@@ -664,6 +697,13 @@ pub fn reds() -> String {
                 let value = format!("{ty}.{}", names.get(index).unwrap_or(&names[0]));
                 (ty, value)
             }
+            Kind::Key => {
+                let code: i32 = default.parse().unwrap_or(0);
+                (
+                    "EInputKey".to_string(),
+                    format!("EInputKey.{}", key_name(code)),
+                )
+            }
         };
         lines.push(format!("  public let {}: {ty} = {value};", d.field));
         lines.push(String::new());
@@ -700,7 +740,7 @@ pub fn reds() -> String {
     );
     for d in SCHEMA {
         let value = match d.kind {
-            Kind::Choice(_) => format!("ToString(EnumInt(this.{}))", d.field),
+            Kind::Choice(_) | Kind::Key => format!("ToString(EnumInt(this.{}))", d.field),
             Kind::Int { .. } if int_offset(d) != 0 => {
                 format!("ToString(this.{} - {})", d.field, int_offset(d))
             }
@@ -752,7 +792,15 @@ pub fn reds() -> String {
         ]
         .map(String::from),
     );
-    lines.join("\n") + "\n"
+    // Written with two spaces per level above; the repo indents redscript with four.
+    let mut out = String::new();
+    for line in lines.join("\n").lines() {
+        let body = line.trim_start_matches(' ');
+        out.push_str(&" ".repeat(2 * (line.len() - body.len())));
+        out.push_str(body);
+        out.push('\n');
+    }
+    out
 }
 
 #[cfg(test)]
@@ -804,6 +852,24 @@ mod tests {
     }
 
     #[test]
+    fn keys_take_keyboard_codes_only() {
+        let mut s = Settings::default();
+        assert_eq!(
+            (s.key_record, s.key_ffb_kill, s.key_gearbox_toggle),
+            (0x75, 0x13, 0)
+        );
+        apply_to(
+            &mut s,
+            "keys.record=120\nkeys.ffb_kill=0\nkeys.gearbox_toggle=262",
+        );
+        // F9 binds; IK_None unbinds; a pad value (IK_Pad_Fake_LeftAxis) isn't a key.
+        assert_eq!(
+            (s.key_record, s.key_ffb_kill, s.key_gearbox_toggle),
+            (120, 0, 0)
+        );
+    }
+
+    #[test]
     fn slider_steps() {
         assert_eq!(slider_step(0.0, 1.0), 0.01);
         assert_eq!(slider_step(0.0, 0.2), 0.001);
@@ -811,7 +877,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_match_the_old_constants() {
+    fn defaults() {
         let s = Settings::default();
         assert_eq!(s.ffb_gain, 0.8);
         assert_eq!(s.steer_range_deg, 540.0);

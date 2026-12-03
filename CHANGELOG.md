@@ -2,6 +2,15 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.3.0-alpha.0 — CyberpunkVR Port support, linear steering & HUD in the bottom right
+
+- **CyberpunkVR Port:** Dryverpunk detects the VR Port at runtime and works alongside it. In VR, losing the desktop window's focus no longer turns force feedback off, and the VR menu and world map close the safety gate. The VR Port's own steering curve is turned off while the wheel is active and restored afterwards. An option matches the in-cabin wheel's 325° lock. The HUD can show on the car's dashboard in 3D.
+- **Linear steering:** every car uses the game's linear steering branch, so the wheel maps 1:1 to the car's steering (`steer.curve` defaults to 1.0). The game's reduction of steering lock at speed is cancelled for the player's car.
+- **Breaking: the XInput input mode is removed.** `input.mode` is off or direct, and `steer.xinput_deadzone` is gone. The wheel's buttons still reach the game as pad buttons.
+- **HUD:** it now sits in the bottom right, left of the weapon panel, clear of the driving key hints, and **Show the HUD** is on by default (a saved setting is kept).
+- **Keys:** the keyboard keys can be changed on the Mod Settings page (new Keys group): recording (F6), the force feedback kill switch (**Pause**, was F8) and a new manual gearbox toggle (unbound). The F10/F11 test pushes are removed.
+- **Under the hood:** `windows` crate 0.101; contributor guide, issue forms and linting for the CET Lua and Python scripts.
+
 ## v0.2.0-alpha.1 — Fix Nexus Mods upload action (2026-12-01)
 
 - **CI / release workflow:** pinned `Nexus-Mods/upload-action@v1.0.0-beta.11` (replacing the nonexistent `v1` tag) and bumped `astral-sh/setup-uv` to `v10.4.1`.

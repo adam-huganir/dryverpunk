@@ -185,7 +185,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
-/// The FFB kill switch (Pause, or the wheel's FFB button).
+/// The FFB kill switch (its key, Pause by default, or the wheel's FFB button).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {

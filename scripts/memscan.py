@@ -84,11 +84,13 @@ def change_score(ref: np.ndarray, values: np.ndarray) -> np.ndarray:
     if r.sum() == 0:
         return np.zeros(values.shape[1])
     v = np.diff(values, axis=0) != 0
+
     def dilate(m):
         out = m.copy()
         out[1:] |= m[:-1]
         out[:-1] |= m[1:]
         return out
+
     rd = dilate(r)[:, None]
     precision = (v & rd).sum(axis=0) / np.maximum(v.sum(axis=0), 1)
     recall = (dilate(v) & r[:, None]).sum(axis=0) / r.sum()
@@ -127,8 +129,14 @@ def main():
     ok = np.isfinite(ref)
     levels = np.unique(ref[ok])
     discrete = len(levels) <= 12 and np.allclose(levels, np.round(levels))
-    print(f"{path.name}: {len(time)} frames over {time[-1]:.1f} s, {len(regions)} regions; ref {args.ref}: "
-          + (f"levels {levels.tolist()}, {int((np.diff(ref[ok]) != 0).sum())} changes" if discrete else f"range {ref[ok].min():.2f}..{ref[ok].max():.2f}"))
+    print(
+        f"{path.name}: {len(time)} frames over {time[-1]:.1f} s, {len(regions)} regions; ref {args.ref}: "
+        + (
+            f"levels {levels.tolist()}, {int((np.diff(ref[ok]) != 0).sum())} changes"
+            if discrete
+            else f"range {ref[ok].min():.2f}..{ref[ok].max():.2f}"
+        )
+    )
 
     results = []
     for region in regions:
@@ -147,7 +155,9 @@ def main():
             for i in np.argsort(total)[::-1][: args.top]:
                 if total[i] <= 0:
                     break
-                results.append((total[i], kind, region, offsets[i], {k: s[i] for k, s in scores.items()}, values[:, i], r))
+                results.append(
+                    (total[i], kind, region, offsets[i], {k: s[i] for k, s in scores.items()}, values[:, i], r)
+                )
 
     # Best type per offset only (the same bytes read as i32, u8 and f32 score alike).
     results.sort(key=lambda x: x[0], reverse=True)
@@ -166,7 +176,7 @@ def main():
             sample = {f"{lv:g}": f"{np.median(values[r == lv]):g}" for lv in np.unique(r)}
         else:
             sample = {"min": f"{values.min():g}", "max": f"{values.max():g}"}
-        print(f"{score:.3f}  {kind:<3}  {region['name']} +{int(offset):#x}   poke \"{poke}\"   {detail}   {sample}")
+        print(f'{score:.3f}  {kind:<3}  {region["name"]} +{int(offset):#x}   poke "{poke}"   {detail}   {sample}')
 
 
 if __name__ == "__main__":

@@ -1,0 +1,27 @@
+# selene standard library for Cyber Engine Tweaks: the globals CET and the game expose to a mod.
+# Add a global here when the mod starts using one. (selene requires this name and extension.)
+base: lua53
+name: cet
+globals:
+  registerForEvent: { args: [{ type: string }, { type: function }] }
+  registerHotkey: { args: [{ type: string }, { type: string }, { type: function }] }
+  registerInput: { args: [{ type: string }, { type: string }, { type: function }] }
+  Game: { any: true }
+  GetAllBlackboardDefs: { args: [] }
+  GetPlayer: { args: [] }
+  GetMountedVehicle: { args: [{ type: any }] }
+  ImGui: { any: true }
+  ImGuiCond: { any: true }
+  ImGuiInputTextFlags: { any: true }
+  ImGuiWindowFlags: { any: true }
+  TweakDB: { any: true }
+  TweakDBID: { any: true }
+  TDBID: { any: true }
+  GameOptions: { any: true }
+  Reflection: { any: true }
+  CName: { any: true }
+  Vector4: { any: true }
+  Dump: { args: [{ type: any }, { type: bool, required: false }] }
+  gamedataStatPoolType: { any: true }
+  # Lua 5.4 functions missing from selene's 5.3 base.
+  math.type: { args: [{ type: number }] }

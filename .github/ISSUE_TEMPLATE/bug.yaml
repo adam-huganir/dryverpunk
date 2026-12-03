@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Dryverpunk doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Check the [docs](https://adam-huganir.github.io/dryverpunk/) and the open issues first.
+        Dryverpunk supports Cyberpunk 2077 **2.5** only; other game versions are expected to fail.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead. Steps to reproduce help most.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Dryverpunk version
+      description: Shown in the Dryverpunk window while the CET overlay is open.
+      placeholder: 0.3.0-alpha.0
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game version
+      placeholder: 2.5 (3.0.88.46235), Steam
+    validations:
+      required: true
+  - type: input
+    id: wheel
+    attributes:
+      label: Wheel and pedals
+      description: Model, and the VID:PID if you know it (shown by `task probe -- --list` or in the plugin's log).
+      placeholder: Logitech G923 Xbox/PC (046D:C26E)
+    validations:
+      required: true
+  - type: dropdown
+    id: vr
+    attributes:
+      label: VR
+      options:
+        - No
+        - CyberpunkVR Port
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Plugin log
+      description: The end of the newest `red4ext/logs/dryverpunk_plugin-*.log` in the game folder (`task plugin:log` shows it).
+      render: text
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings changed from the defaults
+      description: Anything you changed on the Mod Settings → Dryverpunk page.

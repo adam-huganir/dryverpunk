@@ -2,7 +2,7 @@
 
 Drive Cyberpunk 2077 with a Logitech G923: a real steering angle, analog pedals, an H-shifter and force feedback computed from the car's physics.
 
-**Status: early alpha (`0.2.0-alpha.1`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
+**Status: early alpha (`0.3.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
 
 ## Requirements
 
@@ -17,21 +17,25 @@ Drive Cyberpunk 2077 with a Logitech G923: a real steering angle, analog pedals,
 
 Download the zip from [Releases](https://github.com/adam-huganir/dryverpunk/releases) and extract it into the Cyberpunk 2077 folder. It holds `red4ext/plugins/dryverpunk/`, the scripts under `r6/scripts/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-Settings are in the game menu under Mod Settings → Dryverpunk. The Dryverpunk window shows while the CET overlay is open. **Pause** turns force feedback off and on.
+Settings are in the game menu under Mod Settings → Dryverpunk. The Dryverpunk window shows while the CET overlay is open. **Pause** turns force feedback off and on, and **F6** records with the debug tools on; both keys can be changed under Keys.
 
 ## Build
 
-Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools and [Task](https://taskfile.dev):
+Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev) and [pre-commit](https://pre-commit.com) ([prerequisites](docs/contributing/development.md#prerequisites)):
 
 ```sh
 task plugin   # build the DLL
 task deploy   # build and copy into the game (game closed)
-task check    # format, clippy and tests, as CI runs them
+task check    # format, clippy, tests and lint, as CI runs them
 ```
 
 ## Docs
 
 The design, hardware notes, test results and the memory layout are in the docs wiki, published at **<https://adam-huganir.github.io/dryverpunk/>** (source in [`docs/`](docs/index.md)). Start with the [overview](docs/design/overview.md) and [development](docs/contributing/development.md).
+
+## Contributing
+
+Bug reports, wheel reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a problem, set up and send a change.
 
 ## Contributors
 

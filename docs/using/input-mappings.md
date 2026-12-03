@@ -38,7 +38,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 8 RSB | RS | Reverse camera | Map: zoom to pin |
 | 9 LSB | LS | Autodrive; camera reset | Map: jump to player |
 | 10 Xbox | RB | Radio (`VehicleInsideWheel_Button`), and driver-combat shoot | Pocket radio is D-pad left on foot; RB elsewhere is next tab |
-| 18 + | — | Toggles force feedback (the plugin's [kill switch](../design/ffb/safety.md), like Pause; `wheel.ffb_toggle_button`) | same |
+| 18 + | — | Toggles force feedback (the plugin's [kill switch](../design/ffb/safety.md), like its key, Pause by default; `wheel.ffb_toggle_button`) | same |
 | 19 − | — | Toggles the manual gearbox (`gearbox.manual`; `wheel.gearbox_toggle_button`). The [Mod Settings page](settings.md) doesn't follow it: the next change on the page sends the page's value again | same |
 | 20 / 21 dial turns | — | Unassigned | |
 | 22 accept (dial press) | A | Handbrake (also the `wheel.handbrake_button` setting) | as A |

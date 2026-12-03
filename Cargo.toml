@@ -1,8 +1,15 @@
 [package]
 name = "dryverpunk"
+description = "Core library: the DirectInput8 wheel layer and wheel profiles, shared by the plugin and the probes"
 version.workspace = true
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [workspace]
 members = ["plugin"]
@@ -10,7 +17,19 @@ resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
 [workspace.package]
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.0"
+edition = "2024"
+# rust-toolchain.toml pins the exact compiler; red4ext-rs needs at least this.
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/adam-huganir/dryverpunk"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
 
 [workspace.dependencies]
 windows = { version = "0.101.0", features = [

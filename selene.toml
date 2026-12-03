@@ -1,0 +1,7 @@
+# selene (https://github.com/Kampfkarren/selene) for the CET mod. `cet.yml` declares the globals
+# CET and the game provide, on top of Lua 5.3 (the newest base selene ships; CET runs 5.4).
+std = "cet"
+
+[lints]
+# StyLua keeps short guards on one line (`if ok then return v end`).
+multiple_statements = "allow"

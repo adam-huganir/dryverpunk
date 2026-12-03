@@ -77,7 +77,7 @@ mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "defaul
 """
 MERMAID_BLOCK = 'class="language-mermaid"'
 
-FRONTMATTER = re.compile(r"\A---\n.*?^---[ \t]*$", re.M | re.S)
+FRONTMATTER = re.compile(r"\A---\n.*?^---[ \t]*$", re.MULTILINE | re.DOTALL)
 # Kiso 0.2.7 accepts only a bare date in sources[].last_modified and usage_window, though
 # OKF allows a datetime with an offset there.
 # Drop this rewrite when a Kiso release accepts the datetime form.
@@ -85,7 +85,9 @@ DATETIME_FIELD = re.compile(r"((?:last_modified|from|to):[ \t]*['\"]?)(\d{4}-\d{
 # The reverse for trust and lifecycle timestamps: Kiso 0.2.7 wants a datetime in generated.at,
 # verified[].at and stale_after, while OKF v0.3 §5 also allows a bare date, meaning the start of
 # that day in UTC. Expand bare dates to exactly that.
-DATE_ONLY_FIELD = re.compile(r"((?<![\w-])(?:at|stale_after):[ \t]*['\"]?)(\d{4}-\d{2}-\d{2})(?=['\"]?[ \t]*(?:$|[,}]))", re.M)
+DATE_ONLY_FIELD = re.compile(
+    r"((?<![\w-])(?:at|stale_after):[ \t]*['\"]?)(\d{4}-\d{2}-\d{2})(?=['\"]?[ \t]*(?:$|[,}]))", re.MULTILINE
+)
 
 
 def kiso_compatible(text: str) -> str:
@@ -102,7 +104,7 @@ def _fetch(url: str, path: Path) -> bytes:
     """`url`'s bytes, downloaded once into `path` (the caller verifies them on every use)."""
     if path.exists():
         return path.read_bytes()
-    with urllib.request.urlopen(url) as response:  # noqa: S310 - pinned https URLs only
+    with urllib.request.urlopen(url) as response:
         data = response.read()
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".part")
@@ -199,7 +201,7 @@ for (const code of document.querySelectorAll("code.kb-math-inline")) {
 """
 MATH_BLOCK = 'class="language-math"'
 # GitHub inline math $`x`$, as Kiso renders it.
-INLINE_MATH = re.compile(r"\$<code>(.*?)</code>\$", re.S)
+INLINE_MATH = re.compile(r"\$<code>(.*?)</code>\$", re.DOTALL)
 
 
 def add_math(site: Path) -> None:
@@ -214,7 +216,9 @@ def add_math(site: Path) -> None:
             pages.append(page)
     if not pages:
         return
-    wanted = lambda p: p in ("dist/katex.min.js", "dist/katex.min.css") or (p.startswith("dist/fonts/") and p.endswith(".woff2"))
+    wanted = lambda p: (
+        p in ("dist/katex.min.js", "dist/katex.min.css") or (p.startswith("dist/fonts/") and p.endswith(".woff2"))
+    )
     katex_dir = site / "assets" / "katex"
     for path, data in npm_files("katex", KATEX_VERSION, KATEX_URL, KATEX_INTEGRITY, wanted).items():
         target = katex_dir / path.removeprefix("dist/")
@@ -223,9 +227,11 @@ def add_math(site: Path) -> None:
     (katex_dir / "kb-math.js").write_text(KB_MATH_JS, encoding="utf-8")
     for page in pages:
         prefix = "../" * (len(page.relative_to(site).parts) - 1)
-        tags = (f'<link rel="stylesheet" href="{prefix}assets/katex/katex.min.css">\n'
-                f'<script src="{prefix}assets/katex/katex.min.js"></script>\n'
-                f'<script src="{prefix}assets/katex/kb-math.js"></script>\n')
+        tags = (
+            f'<link rel="stylesheet" href="{prefix}assets/katex/katex.min.css">\n'
+            f'<script src="{prefix}assets/katex/katex.min.js"></script>\n'
+            f'<script src="{prefix}assets/katex/kb-math.js"></script>\n'
+        )
         html = page.read_text(encoding="utf-8")
         head, body_end, tail = html.rpartition("</body>")
         page.write_text(f"{head}{tags}{body_end}{tail}" if body_end else html + tags, encoding="utf-8")
@@ -233,8 +239,8 @@ def add_math(site: Path) -> None:
 
 # Kiso 0.2.7 rewrites `page.md` links to `page.html` but leaves `page.md#heading` as is, and
 # gives headings no ids. A post-build step fixes both, so anchored links between pages work.
-HEADING = re.compile(r"<(h[1-6])((?:\s[^>]*)?)>(.*?)</\1>", re.S)
-MD_ANCHOR_HREF = re.compile(r'href="((?![a-z][a-z0-9+.-]*:)[^"#]*)\.md#([^"]*)"', re.I)
+HEADING = re.compile(r"<(h[1-6])((?:\s[^>]*)?)>(.*?)</\1>", re.DOTALL)
+MD_ANCHOR_HREF = re.compile(r'href="((?![a-z][a-z0-9+.-]*:)[^"#]*)\.md#([^"]*)"', re.IGNORECASE)
 
 
 def slug(text: str) -> str:
@@ -289,7 +295,7 @@ def java() -> str:
     candidate = candidate or shutil.which("java")
     if candidate is None:
         raise SystemExit(f"Kiso needs Java {MIN_JAVA} or later; set JAVA_HOME or put java on PATH")
-    run = subprocess.run([candidate, "-version"], capture_output=True, text=True)
+    run = subprocess.run([candidate, "-version"], capture_output=True, text=True, check=False)
     match = re.search(r'version "(\d+)(?:\.(\d+))?', run.stderr)
     major = int(match.group(2) if match and match.group(1) == "1" else match.group(1)) if match else 0
     if major < MIN_JAVA:
@@ -305,7 +311,9 @@ def build(source: Path, out: Path) -> None:
     with tempfile.TemporaryDirectory() as work:
         staging, site = Path(work) / "bundle", Path(work) / "site"
         stage(source, staging)
-        run = subprocess.run([java_exe, "-jar", str(jar), "build", f"--source={staging}", f"--destination={site}"])
+        run = subprocess.run(
+            [java_exe, "-jar", str(jar), "build", f"--source={staging}", f"--destination={site}"], check=False
+        )
         if run.returncode != 0:
             raise SystemExit(f"Kiso build failed (exit {run.returncode})")
         fix_anchors(site)

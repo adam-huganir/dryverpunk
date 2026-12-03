@@ -1,0 +1,49 @@
+name: Wheel report
+description: How Dryverpunk works with a wheel that hasn't been tested yet.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only the Logitech G923 is tested so far ([Wheels](https://adam-huganir.github.io/dryverpunk/using/hardware/wheels.html)).
+        A report like this is how another wheel gets a profile.
+  - type: input
+    id: wheel
+    attributes:
+      label: Wheel, pedals and shifter
+      placeholder: Logitech G29 with Driving Force Shifter
+    validations:
+      required: true
+  - type: input
+    id: vidpid
+    attributes:
+      label: VID:PID
+      description: From `task probe -- --list`, the plugin's log, or Windows Device Manager.
+      placeholder: 046D:C24F
+  - type: input
+    id: version
+    attributes:
+      label: Dryverpunk version
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works
+      options:
+        - label: Steering turns the car the right way
+        - label: Throttle and brake
+        - label: Clutch
+        - label: Force feedback pushes toward center (not away)
+        - label: Buttons and D-pad
+        - label: H-shifter or paddles (manual gearbox)
+        - label: Rev lights
+  - type: textarea
+    id: mapping
+    attributes:
+      label: Axes, buttons and settings
+      description: Which axis and button numbers you set, rotation, force sign, and anything else you had to change.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else, such as how the force feels or problems you saw.
