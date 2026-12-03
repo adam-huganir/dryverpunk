@@ -43,3 +43,9 @@ From the XInput mode removal (`79da2f0`). See [Settings](../using/settings.md).
 
 - [ ] **Saved input mode.** On a game with Dryverpunk settings saved before the update, open the Mod Settings page. Input mode should read direct. If it's blank, set it to direct once.
 - [ ] **Pad buttons.** The wheel's buttons and D-pad should still work as pad buttons (A handbrake, X horn, D-pad dialogue). The status text in the CET window has an `xinput` line with `hook on`.
+
+# Dependencies
+
+From PR #22 (`windows` crate 0.62.2 → 0.101.0). The bench probes pass ([log](../log.md)).
+
+- [ ] **Force feedback after the bump.** Drive a few minutes with every effect on. Forces, the rev lights and the wheel's buttons should behave as before. After quitting to the main menu and loading again, the force should come back. The plugin log should show no DirectInput errors.
