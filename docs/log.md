@@ -2,6 +2,7 @@
 
 ## 2026-12-03
 
+- **Creation** [In-game checks pending](contributing/in-game-checks.md): the in-game checks left from PR #19 (steering, VR, HUD, input), with what counts as a pass for each.
 - **Decision** No settings migrations until the first non-prerelease version (owner; [Development](contributing/development.md#conventions), [Settings](using/settings.md)): changed keys, choices and defaults are noted in the docs and marked breaking instead.
 - **Decision** XInput input mode removed (owner: "remove it"; [Task 4](tasks/04-xinput-steering-linearity.md), [Architecture](design/architecture.md#components)): `input.mode` is off or direct, and `steer.xinput_deadzone` is gone. It was limited by the game's stick deadzone, lacked the soft lock and autodrive follow, and was untested since task 4. The `XInputGetState` hook stays for the pad buttons and rumble capture, and its status now shows in every mode. Saved `input.mode` values 1 (xinput) and 2 (direct) both read as direct.
 
