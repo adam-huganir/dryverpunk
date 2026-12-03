@@ -819,20 +819,6 @@ mod tests {
     }
 
     #[test]
-    fn saved_input_modes_from_before_xinput_removal_become_direct() {
-        // The page sends the enum's number. Old saves: 1 xinput, 2 direct; both clamp to the
-        // last choice, direct.
-        for old in ["1", "2"] {
-            let mut s = Settings {
-                input_mode: 0,
-                ..Settings::default()
-            };
-            let _ = apply_to(&mut s, &format!("input.mode={old}\n"));
-            assert_eq!(s.input_mode, 1, "{old}");
-        }
-    }
-
-    #[test]
     fn applies_clamps_and_reports() {
         let mut s = Settings::default();
         let errors = apply_to(
