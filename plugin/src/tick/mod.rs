@@ -171,6 +171,9 @@ struct Tick {
     manual: bool,
     /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
     paddle_shift: bool,
+    /// The pedals from the wheel or the pedal device, before the gearbox routes them; `None`
+    /// without a wheel.
+    pedals: Option<Pedals>,
 }
 
 impl Probe {
@@ -281,6 +284,7 @@ impl Probe {
         let steer_range_deg = effective_steer_range_deg(&settings, vr.stereo_active, bike);
         let map = self.mapping(&settings, steer_range_deg);
         let input = self.device.input.clone();
+        let pedals = input.as_ref().map(|state| self.injected(state, &map));
         self.toggles(
             env,
             &settings,
@@ -305,6 +309,7 @@ impl Probe {
             bike,
             vehicle: game::player_vehicle::player_vehicle_ptr(),
             refs: car::fresh_refs(),
+            pedals,
         };
         let paused = self.pause_signals(env, &t.vr);
         self.car_physics(env, &mut t);
@@ -489,10 +494,7 @@ impl Probe {
             // The wall sits where direct mode reaches the car's full lock.
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
-            throttle: t
-                .input
-                .as_ref()
-                .map_or(0.0, |state| self.injected(state, map).throttle),
+            throttle: t.pedals.map_or(0.0, |p| p.throttle),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (chassis, t.mode, &t.input, car::max_wheel_turn()) {
@@ -794,8 +796,7 @@ impl Probe {
     /// Feed the game through the selected path while the wheel is readable.
     fn inject(&mut self, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
-        let injected = t.input.as_ref().map(|state| {
-            let mut values = self.injected(state, map);
+        let injected = t.pedals.map(|mut values| {
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
             if self.gearbox.stalled {
