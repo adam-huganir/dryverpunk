@@ -34,7 +34,7 @@ use windows::Win32::System::Memory::{
 };
 use windows::core::{s, w};
 
-use crate::vehicle_input::Vector4;
+use crate::game::types::Vector4;
 
 /// CyberpunkVR Port's transparent 3200x1600 UI quad template (`cyberpunkvrport.archive`,
 /// `vrp_menu_ui` `WorldWidgetComponent` backed by a dedicated `DynamicTexture` via `MenuSurface`).

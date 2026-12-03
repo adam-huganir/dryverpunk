@@ -8,7 +8,7 @@
 
 use dryverpunk_core::gearbox::{Decision, Inputs, STOPPED_SPEED, decide, stall_speed};
 
-use crate::memscan::{looks_like_pointer, read, write};
+use super::mem::{looks_like_pointer, read, write};
 
 // Offsets and what not to write: docs/internals/memory-layout.md#transmission.
 const TRANSMISSION: usize = 0xbc8;

@@ -6,27 +6,21 @@
 //! Off by default (`handbrake.enabled`): looking for a device means enumerating every game
 //! controller, which isn't free, and it retries every few seconds until one is found.
 
-use std::time::{Duration, Instant};
-
-use dryverpunk_core::directinput::{DeviceInfo, InputDevice, list_devices};
+use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{AXIS_MAX, AXIS_MIN};
 use dryverpunk_core::profile::AXIS_NAMES;
 use red4ext_rs::SdkEnv;
-use red4ext_rs::log::{info, warn};
 use windows::Win32::Foundation::HWND;
 
+use super::external_device::ExternalDevice;
 use crate::settings::Settings;
 
-const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 /// The lever turns off this far below `handbrake.on_at`.
 const HYSTERESIS: f32 = 0.1;
 
 #[derive(Default)]
 pub struct Handbrake {
-    device: Option<InputDevice>,
-    last_attempt: Option<Instant>,
-    /// The attached devices were logged (once per load, at the first search).
-    listed: bool,
+    device: ExternalDevice,
     /// The axis has reported a real value: until then it reads 0, half pulled.
     seen: bool,
     on: bool,
@@ -58,62 +52,26 @@ fn pulled(was_on: bool, value: f32, on_at: f32) -> bool {
     }
 }
 
-/// Log every attached game controller with its VID and PID, for the device settings.
-pub fn log_controllers(env: &SdkEnv) {
-    match list_devices() {
-        Ok(devices) => {
-            for d in devices {
-                info!(
-                    env,
-                    "game controller: {} ({:04X}:{:04X} = VID {} PID {}){}",
-                    d.name,
-                    d.vid,
-                    d.pid,
-                    d.vid,
-                    d.pid,
-                    if d.force_feedback {
-                        ", force feedback"
-                    } else {
-                        ""
-                    }
-                );
-            }
-        }
-        Err(e) => warn!(env, "could not list game controllers: {e}"),
-    }
-}
-
 impl Handbrake {
     /// Read the lever; true while pulled. Opens (and re-opens) the device as needed.
     pub fn update(&mut self, env: &SdkEnv, window: Option<HWND>, s: &Settings) -> bool {
-        if !s.lever_enabled {
-            *self = Handbrake {
-                listed: self.listed,
-                ..Default::default()
+        let state = if s.lever_enabled {
+            let mode = || match usize::try_from(s.lever_axis) {
+                Ok(a) => format!(", axis {}", AXIS_NAMES[a.min(7)]),
+                Err(_) => format!(", button {}", s.lever_button),
             };
-            self.value = f32::NAN;
-            return false;
-        }
-        if self.device.is_none() {
-            self.try_open(env, window, s);
-        }
-        let Some(device) = &mut self.device else {
-            self.value = f32::NAN;
-            return false;
+            self.device
+                .poll(env, window, "handbrake", |d| picks(d, s), mode)
+        } else {
+            self.device.close();
+            None
         };
-        let state = match device.poll() {
-            Ok(state) => state,
-            Err(e) => {
-                // Unplugged: not pulled, and look for it again.
-                warn!(env, "handbrake poll failed: {e}; reopening");
-                *self = Handbrake {
-                    listed: self.listed,
-                    last_attempt: Some(Instant::now()),
-                    ..Default::default()
-                };
-                self.value = f32::NAN;
-                return false;
-            }
+        let Some(state) = state else {
+            // Off, missing or unplugged: not pulled, and the axis unseen until it reports.
+            self.seen = false;
+            self.on = false;
+            self.value = f32::NAN;
+            return false;
         };
         self.on = match usize::try_from(s.lever_axis) {
             Ok(axis) => {
@@ -135,47 +93,19 @@ impl Handbrake {
         self.on
     }
 
-    fn try_open(&mut self, env: &SdkEnv, window: Option<HWND>, s: &Settings) {
-        if self
-            .last_attempt
-            .is_some_and(|t| t.elapsed() < RETRY_OPEN_EVERY)
-        {
-            return;
-        }
-        self.last_attempt = Some(Instant::now());
-        let Some(window) = window else { return };
-        if !self.listed {
-            self.listed = true;
-            log_controllers(env);
-        }
-        // A failure is quiet: it retries every few seconds until the lever is plugged in.
-        if let Ok(device) = InputDevice::open(window, |d| picks(d, s)) {
-            let i = device.info();
-            let mode = match usize::try_from(s.lever_axis) {
-                Ok(a) => format!("axis {}", AXIS_NAMES[a.min(7)]),
-                Err(_) => format!("button {}", s.lever_button),
-            };
-            info!(
-                env,
-                "opened handbrake {} ({:04X}:{:04X}), {mode}", i.name, i.vid, i.pid
-            );
-            self.device = Some(device);
-        }
-    }
-
     /// One line for the overlay.
     pub fn text(&self, s: &Settings) -> String {
         if !s.lever_enabled {
             return "off".into();
         }
-        match &self.device {
+        match self.device.info() {
             None => "searching".into(),
             Some(d) if self.value.is_nan() => {
-                format!("{}: {}", d.info().name, if self.on { "ON" } else { "off" })
+                format!("{}: {}", d.name, if self.on { "ON" } else { "off" })
             }
             Some(d) => format!(
                 "{}: {:.2} (on at {:.2}) {}",
-                d.info().name,
+                d.name,
                 self.value,
                 s.lever_on_at,
                 if self.on { "ON" } else { "off" }

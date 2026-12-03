@@ -15,40 +15,15 @@
 //! - a tick whose game values at the offsets don't look like inputs is skipped and
 //!   counted as `invalid`;
 //! - the detour reads only atomics.
-//!
-//! The same game-thread lookup also reads the player car's state for the FFB and gearbox:
-//! speed, velocity and heading, in the air, the game's wheel slip (`IsSkidding`), the time
-//! system's paused state and time dilation, and photo mode; and exposes the car's address
-//! (`player_vehicle_ptr`) for the memory scan and gearbox.
 
 use std::ffi::c_void;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use dryverpunk_core::car::Motion;
 use dryverpunk_core::steering::CENTER_EPSILON;
 use red4ext_rs::log::{error, info};
-use red4ext_rs::types::{
-    CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef,
-};
-use red4ext_rs::{NativeRepr, RttiSystem, SdkEnv, addr_hashes, call, hooks};
-use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
+use red4ext_rs::{SdkEnv, addr_hashes, hooks};
 
-/// The engine's `Vector4` (world space, z up), for script call results. Ours, not
-/// red4ext-rs-bindings': `call!` needs `Default` on return types, which the generated one
-/// doesn't derive (and can't be added to a foreign type).
-#[derive(Clone, Copy, Default, Debug)]
-#[repr(C, align(16))]
-pub struct Vector4 {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-    pub w: f32,
-}
-
-unsafe impl NativeRepr for Vector4 {
-    const NAME: &'static str = "Vector4";
-}
+use super::player_vehicle::{PLAYER_VEHICLE, bike};
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
@@ -63,43 +38,11 @@ hooks! {
     static UPDATE_HOOK: fn(vehicle: *mut c_void) -> ();
 }
 
-/// `IsSkidding` thresholds searched each tick, ascending.
-const SLIP_THRESHOLDS: [f32; 8] = [0.2, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
-
-/// The highest threshold in [`SLIP_THRESHOLDS`] the car exceeds (binary search: the answer
-/// is monotonic in the threshold), 0 if none.
-fn wheel_slip(vehicle: &Ref<VehicleObject>) -> f32 {
-    let skidding =
-        |threshold: f32| call!(vehicle, "IsSkidding" (threshold) -> bool).unwrap_or(false);
-    // First index whose threshold is not exceeded.
-    let (mut lo, mut hi) = (0, SLIP_THRESHOLDS.len());
-    while lo < hi {
-        let mid = (lo + hi) / 2;
-        if skidding(SLIP_THRESHOLDS[mid]) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    if lo == 0 {
-        0.0
-    } else {
-        SLIP_THRESHOLDS[lo - 1]
-    }
-}
-
-static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
-
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// When true (VR hand-steering suppression active without a drawn weapon), write `STEER`
 /// even inside `CENTER_EPSILON` so VR hand-grab input cannot steer around center.
 static HOLD_CENTER: AtomicBool = AtomicBool::new(false);
-static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
-/// The player's vehicle is a motorcycle (`vehicleBikeBaseObject`).
-static BIKE: AtomicBool = AtomicBool::new(false);
-/// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse), f32 bits.
-static SPEED: AtomicU32 = AtomicU32::new(0);
 static STEER: AtomicU32 = AtomicU32::new(0);
 static THROTTLE: AtomicU32 = AtomicU32::new(0);
 static BRAKE: AtomicU32 = AtomicU32::new(0);
@@ -131,67 +74,6 @@ pub fn install(env: &SdkEnv) {
     }
 }
 
-/// The vehicle the player is driving: the object pointer the detour receives, its speed, its
-/// motion and whether it's a motorcycle. Call from the game thread.
-fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
-    let player: Ref<GameObject> =
-        call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
-    if player.is_null() {
-        return None;
-    }
-    let vehicle: WeakRef<VehicleObject> =
-        call!("GetMountedVehicle;GameObject" (player) -> WeakRef<VehicleObject>).ok()?;
-    let vehicle = vehicle.upgrade()?;
-    if !call!(vehicle, "IsPlayerDriver" () -> bool).ok()? {
-        return None;
-    }
-    // A script method: its RTTI name carries the signature suffix (NativeDB "GetCurrentSpeed;").
-    let speed = call!(vehicle, "GetCurrentSpeed;" () -> f32).unwrap_or(0.0);
-    let motion = (|| {
-        let velocity = call!(vehicle, "GetLinearVelocity" () -> Vector4).ok()?;
-        let forward = call!(vehicle, "GetWorldForward" () -> Vector4).ok()?;
-        // Right of forward, flat (as in telemetry.lua).
-        let length = forward.x.hypot(forward.y);
-        if length < 1e-3 {
-            return None;
-        }
-        let (fx, fy) = (forward.x / length, forward.y / length);
-        Some(Motion {
-            v_x: velocity.x * fx + velocity.y * fy,
-            v_y: velocity.x * fy - velocity.y * fx,
-            heading: fy.atan2(fx),
-            world_velocity: [velocity.x, velocity.y, velocity.z],
-            forward: [fx, fy],
-            in_air: call!(vehicle, "IsInAir" () -> bool).unwrap_or(false),
-            wheel_slip: wheel_slip(&vehicle),
-        })
-    })();
-    let bike = vehicle.is_a::<BikeObject>();
-    let instance: &IScriptable = unsafe { vehicle.instance() }?.as_ref();
-    Some((instance as *const IScriptable as usize, speed, motion, bike))
-}
-
-/// Refresh which vehicle the player drives. Call every tick from the game thread.
-pub fn track_player_vehicle() {
-    let (vehicle, speed, motion, bike) = player_vehicle().unwrap_or((0, 0.0, None, false));
-    PLAYER_VEHICLE.store(vehicle, Ordering::Release);
-    BIKE.store(bike, Ordering::Relaxed);
-    store(&SPEED, speed);
-    *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = motion;
-}
-
-/// The player car's motion (`None` when not driving or unreadable), as of the last
-/// `track_player_vehicle`.
-pub fn motion() -> Option<Motion> {
-    *MOTION.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// The player car's forward speed in m/s (0 when not driving), as of the last
-/// `track_player_vehicle`.
-pub fn speed() -> f32 {
-    load(&SPEED)
-}
-
 /// Publish the wheel (-1..1, already scaled to the steering range) and pedals (0..1),
 /// and turn direct injection on. When `hold_center` is true, `steer` is written even inside
 /// [`CENTER_EPSILON`] so VR hand-grab steering does not leak through while centered.
@@ -201,59 +83,6 @@ pub fn publish(steer: f32, throttle: f32, brake: f32, hold_center: bool) {
     store(&BRAKE, brake.clamp(0.0, 1.0));
     HOLD_CENTER.store(hold_center, Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Release);
-}
-
-/// A native game system, looked up by its interface type first (where the game registers
-/// systems), then its class. Null if absent. Call from the game thread.
-fn system(interface: &str, class: &str) -> Ref<ScriptableSystem> {
-    let rtti = RttiSystem::get();
-    let game = GameEngine::get().game_instance();
-    [interface, class]
-        .into_iter()
-        .filter_map(|name| rtti.get_class(CName::new(name)))
-        .map(|class| game.get_system(class.as_type()))
-        .find(|system| !system.is_null())
-        .unwrap_or_default()
-}
-
-/// Whether photo mode is on. Photo mode doesn't stop `UpdateVehicleCameraInput`, so the FFB
-/// watchdog misses it. `None` = couldn't ask.
-pub fn photo_mode() -> Option<bool> {
-    let system = system("gameIPhotoModeSystem", "gamePhotoModeSystem");
-    let system = unsafe { system.instance() }?;
-    call!(system, "IsPhotoModeActive" () -> bool).ok()
-}
-
-/// The time system's paused state (false in the hub menus: map, inventory...).
-/// `None` = couldn't ask.
-pub fn paused() -> Option<bool> {
-    let system = system("gameITimeSystem", "gameTimeSystem");
-    let system = unsafe { system.instance() }?;
-    call!(system, "IsPausedState" () -> bool).ok()
-}
-
-/// The world's active time dilation (1 = normal), for the radial menu and the scanner,
-/// which slow time without pausing. `None` = couldn't ask.
-pub fn time_dilation() -> Option<f32> {
-    let system = system("gameITimeSystem", "gameTimeSystem");
-    let system = unsafe { system.instance() }?;
-    call!(system, "GetActiveTimeDilation" (CName::default(), false) -> f32).ok()
-}
-
-/// The player car's object address (0 when not driving), as of the last
-/// `track_player_vehicle`. For the memory scan (memscan.rs).
-pub fn player_vehicle_ptr() -> usize {
-    PLAYER_VEHICLE.load(Ordering::Relaxed)
-}
-
-/// Whether the player is riding a motorcycle (as of the last `track_player_vehicle`).
-pub fn bike() -> bool {
-    BIKE.load(Ordering::Relaxed)
-}
-
-/// Whether the player is driving a car (as of the last `track_player_vehicle`).
-pub fn driving() -> bool {
-    PLAYER_VEHICLE.load(Ordering::Relaxed) != 0
 }
 
 /// How many times the game has updated the player car's driving inputs. The FFB watchdog

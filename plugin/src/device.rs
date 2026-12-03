@@ -96,7 +96,7 @@ fn save_trace(samples: Vec<Sample>, trigger: f32) {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let path = crate::memscan::out_dir().join(format!("device-trace-{stamp}.csv"));
+        let path = crate::game::memscan::out_dir().join(format!("device-trace-{stamp}.csv"));
         let write = || -> std::io::Result<()> {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&path)?);
             writeln!(

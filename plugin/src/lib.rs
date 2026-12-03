@@ -1,17 +1,18 @@
 //! Dryverpunk RED4ext plugin. Each tick of the game's `Running` state (game thread):
 //!
 //! - reads the wheel (opened with the game's window, mapped by its profile and the settings)
-//!   and the player car's state (`vehicle_input.rs`);
-//! - writes the wheel and pedals into the player vehicle's driving inputs (`vehicle_input.rs`),
+//!   and the player car's state (`game/player_vehicle.rs`);
+//! - writes the wheel and pedals into the player vehicle's driving inputs (`game/input_hook.rs`),
 //!   unless the input mode setting (`settings.rs`, the Mod Settings page) is off;
 //! - computes force feedback (`dryverpunk_core::ffb`: safety gate, aligning torque, base
 //!   effects, slip vibration, impacts) and sends it to the wheel;
 //! - optionally drives a manual gearbox from the H-shifter or the paddles
-//!   (`dryverpunk_core::gearbox`, written by `transmission.rs`);
-//! - passes the wheel's buttons and D-pad, and an external handbrake lever (`handbrake.rs`),
-//!   to the game as Xbox pad buttons (`pad_buttons.rs`, through `xinput.rs`);
-//! - records memory scans and holds or watches test values (`memscan.rs`);
-//! - reads the car's per-wheel physics from memory for the CSV (`wheel_phys.rs`);
+//!   (`dryverpunk_core::gearbox`, written by `game/transmission.rs`);
+//! - passes the wheel's buttons and D-pad, and an external handbrake lever (`input/`), to the
+//!   game as Xbox pad buttons (`input/pad_buttons.rs`, through `input/xinput.rs`);
+//! - records memory scans and holds or watches test values (`game/memscan.rs`);
+//! - reads the car's per-wheel physics from memory for the FFB and the CSV
+//!   (`game/wheel_phys.rs`);
 //! - publishes a status text and values for the CET mod through global native functions
 //!   (`Dryverpunk_*`).
 //!
@@ -21,18 +22,12 @@
 //! exits or the plugin unloads.
 
 mod device;
-mod handbrake;
-mod memscan;
-mod pad_buttons;
-mod pedals;
+mod game;
+mod input;
 mod rev_lights;
 mod settings;
-mod transmission;
 mod triage;
-mod vehicle_input;
 mod vr;
-mod wheel_phys;
-mod xinput;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
@@ -175,8 +170,8 @@ impl Plugin for Dryverpunk {
     fn on_load(env: &SdkEnv) {
         info!(env, "loaded (version {BUILD_VERSION})");
         set_status("loaded; waiting for the game loop".into());
-        xinput::install(env);
-        vehicle_input::install(env);
+        input::xinput::install(env);
+        game::input_hook::install(env);
         let listener = StateListener::default()
             .with_on_update(on_running_update)
             .with_on_exit(on_running_exit);
@@ -221,7 +216,7 @@ fn vr_active() -> bool {
 
 /// `Dryverpunk_VrDashSpawn(pos: Vector4, rot: Quaternion) -> EntityID`: spawns a car-attached
 /// 3D VR dash HUD surface (`vrport\ui\vr_menu.ent`) through CyberpunkVR Port.
-fn vr_dash_spawn(pos: vehicle_input::Vector4, rot: vr::Quaternion) -> EntityId {
+fn vr_dash_spawn(pos: game::types::Vector4, rot: vr::Quaternion) -> EntityId {
     if !VR_ACTIVE.load(Ordering::Relaxed) {
         return EntityId::default();
     }
@@ -269,10 +264,10 @@ fn vr_dash_surface_ready(component: Ref<IComponent>, root: Ref<InkWidget>) -> bo
 /// `Dryverpunk_VrDashWorldRot(vehRight, vehUp, vehFwd, offsets) -> Quaternion`: computes the
 /// world orientation of the 3D dash quad angled toward the driver's seat.
 fn vr_dash_world_rot(
-    veh_right: vehicle_input::Vector4,
-    veh_up: vehicle_input::Vector4,
-    veh_fwd: vehicle_input::Vector4,
-    offsets: vehicle_input::Vector4,
+    veh_right: game::types::Vector4,
+    veh_up: game::types::Vector4,
+    veh_fwd: game::types::Vector4,
+    offsets: game::types::Vector4,
 ) -> vr::Quaternion {
     vr::dash_world_rot(veh_right, veh_up, veh_fwd, offsets)
 }
@@ -280,10 +275,10 @@ fn vr_dash_world_rot(
 /// `Dryverpunk_VrDashLocalPos(parentPos, parentRot, worldPos) -> Vector4`: transforms a world
 /// position into the parent slot's local space.
 fn vr_dash_local_pos(
-    parent_pos: vehicle_input::Vector4,
+    parent_pos: game::types::Vector4,
     parent_rot: vr::Quaternion,
-    world_pos: vehicle_input::Vector4,
-) -> vehicle_input::Vector4 {
+    world_pos: game::types::Vector4,
+) -> game::types::Vector4 {
     vr::local_pos(parent_pos, parent_rot, world_pos)
 }
 
@@ -318,7 +313,7 @@ fn record_presses() -> i32 {
 enum InputMode {
     /// No injection; keyboard/pad only.
     Off = 0,
-    /// Write the player vehicle's driving inputs directly (vehicle_input.rs).
+    /// Write the player vehicle's driving inputs directly (`game/input_hook.rs`).
     Direct = 1,
 }
 
@@ -469,11 +464,11 @@ fn pedal(index: i32) -> f32 {
         .map_or(f32::NAN, |p| f32::from_bits(p.load(Ordering::Relaxed)))
 }
 
-/// Memory scan (memscan.rs) requests from CET, handled on the next plugin tick: a toggle, a
+/// Memory scan (`game/memscan.rs`) requests from CET, handled on the next plugin tick: a toggle, a
 /// wanted state (-1 none, 0 stopped, 1 recording), and parsed poke commands.
 static MEMSCAN_TOGGLE: AtomicBool = AtomicBool::new(false);
 static MEMSCAN_SET: AtomicI32 = AtomicI32::new(-1);
-static MEMSCAN_POKE: Mutex<Vec<memscan::PokeCommand>> = Mutex::new(Vec::new());
+static MEMSCAN_POKE: Mutex<Vec<game::memscan::PokeCommand>> = Mutex::new(Vec::new());
 /// The memscan status line, and the current pokes as pasteable text, for CET.
 static MEMSCAN_STATUS: Mutex<String> = Mutex::new(String::new());
 static MEMSCAN_POKE_TEXT: Mutex<String> = Mutex::new(String::new());
@@ -614,11 +609,11 @@ fn memscan_set(on: bool) {
 }
 
 /// `Dryverpunk_MemscanPoke(text: String) -> String`: pasted poke lines, `path;kind[;value]`
-/// (memscan::parse_pokes), for example "0xbc8 0x1c4;i32;1". A line with a value holds it,
+/// (game::memscan::parse_pokes), for example "0xbc8 0x1c4;i32;1". A line with a value holds it,
 /// one without watches it, `clear` drops all; the same path replaces. Returns an error text
 /// (nothing applied), or "" when accepted.
 fn memscan_poke(text: RedString) -> RedString {
-    match memscan::parse_pokes(&text.to_string()) {
+    match game::memscan::parse_pokes(&text.to_string()) {
         Ok(commands) => {
             MEMSCAN_POKE
                 .lock()
@@ -641,20 +636,21 @@ fn memscan_poke_text() -> RedString {
 }
 
 /// `Dryverpunk_PhysNames() -> String`: the CSV column names of the physics readout
-/// (wheel_phys.rs), comma-separated, in `Dryverpunk_Phys` index order.
+/// (`game/wheel_phys.rs`), comma-separated, in `Dryverpunk_Phys` index order.
 fn phys_names() -> RedString {
-    RedString::from(wheel_phys::names().as_str())
+    RedString::from(game::wheel_phys::names().as_str())
 }
 
 /// `Dryverpunk_Phys(index: Int32) -> Float`: one physics readout value (NaN if unreadable).
 fn phys_value(index: i32) -> f32 {
-    usize::try_from(index).map_or(f32::NAN, wheel_phys::value)
+    usize::try_from(index).map_or(f32::NAN, game::wheel_phys::value)
 }
 
 /// `Dryverpunk_PhysSurface(wheel: Int32) -> String`: the surface under a wheel (its
 /// physics material name), or "" when unknown.
 fn phys_surface(wheel: i32) -> RedString {
-    let name = usize::try_from(wheel).map_or_else(|_| String::new(), wheel_phys::surface_name);
+    let name =
+        usize::try_from(wheel).map_or_else(|_| String::new(), game::wheel_phys::surface_name);
     RedString::from(name.as_str())
 }
 
@@ -891,9 +887,9 @@ struct Probe {
     /// The game's handbrake is held through the pad (the wheel's button or the lever), while
     /// focused and driving.
     handbrake: bool,
-    /// The external handbrake lever (handbrake.rs).
-    lever: handbrake::Handbrake,
-    pedals: pedals::Pedals,
+    /// The external handbrake lever (`input/handbrake.rs`).
+    lever: input::handbrake::Handbrake,
+    pedals: input::pedals::Pedals,
     /// The paddles' sequential gear.
     paddles: gearbox::Sequential,
     /// The H-shifter's positions past six forward gears.
@@ -904,10 +900,10 @@ struct Probe {
     paddles_for: (usize, bool),
     /// The FFB and manual gearbox toggle buttons as held last tick (they act on a press).
     toggles_held: (bool, bool),
-    /// Memory scan recorder and poke (memscan.rs).
-    memscan: memscan::Memscan,
-    /// Manual gearbox (transmission.rs).
-    gearbox: transmission::Gearbox,
+    /// Memory scan recorder and poke (`game/memscan.rs`).
+    memscan: game::memscan::Memscan,
+    /// Manual gearbox (`game/transmission.rs`).
+    gearbox: game::transmission::Gearbox,
     /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
     gear_written: Option<i32>,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
@@ -931,14 +927,14 @@ fn release() {
     if let Some(p) = probe.as_mut() {
         p.vr.restore();
     }
-    wheel_phys::restore_speed_taper();
+    game::steer_taper::restore();
     // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
     // let go of the pad's buttons.
     device::stop();
     *probe = None;
     VR_ACTIVE.store(false, Ordering::Relaxed);
-    xinput::deactivate_buttons();
-    vehicle_input::deactivate();
+    input::xinput::deactivate_buttons();
+    game::input_hook::deactivate();
     set_steer(f32::NAN);
     set_pedals([f32::NAN; 3]);
     set_status("released (game loop stopped)".into());
@@ -989,7 +985,7 @@ struct Mapping {
     pedals_released_at_max: [bool; 3],
     /// The clutch pedal brakes too and isn't a clutch (`wheel.clutch_as_brake`).
     clutch_as_brake: bool,
-    /// The pedal axes are on the separate pedal device (`pedals.rs`), not the wheel.
+    /// The pedal axes are on the separate pedal device (`input/pedals.rs`), not the wheel.
     separate_pedals: bool,
     force_sign: f32,
     shifter_reverse_button: Option<usize>,
@@ -1158,14 +1154,14 @@ impl Probe {
             keys_held: [false; 3],
             ffb: ffb::Ffb::new(),
             handbrake: false,
-            lever: handbrake::Handbrake::default(),
-            pedals: pedals::Pedals::default(),
+            lever: input::handbrake::Handbrake::default(),
+            pedals: input::pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
             paddles_for: (0, false),
             toggles_held: (false, false),
-            memscan: memscan::Memscan::default(),
-            gearbox: transmission::Gearbox::default(),
+            memscan: game::memscan::Memscan::default(),
+            gearbox: game::transmission::Gearbox::default(),
             gear_written: None,
             pedal_seen: [false; 3],
             pause_logged: (None, None, None, false, false),
@@ -1266,7 +1262,7 @@ impl Probe {
             device::toggle_kill();
         }
 
-        vehicle_input::track_player_vehicle();
+        game::player_vehicle::track_player_vehicle();
         // The separate pedal device, if enabled: its axes replace the wheel's pedals.
         let had_pedals = self.pedals.state.is_some();
         self.pedals.update(env, self.window, &settings);
@@ -1276,7 +1272,7 @@ impl Probe {
         }
         // The wheel's mapping: its profile with the settings' overrides (plus optional 325°
         // VR cabin-wheel lock match when VR stereo is active on a car).
-        let bike = vehicle_input::bike();
+        let bike = game::player_vehicle::bike();
         let steer_range_deg = effective_steer_range_deg(&settings, vr_state.stereo_active, bike);
         let mut map = Mapping::resolve(
             self.device
@@ -1325,11 +1321,11 @@ impl Probe {
         self.toggles_held = toggles;
 
         let (paused, photo_mode, menu) = (
-            vehicle_input::paused(),
-            vehicle_input::photo_mode(),
+            game::systems::paused(),
+            game::systems::photo_mode(),
             in_menu(),
         );
-        let dilation = vehicle_input::time_dilation();
+        let dilation = game::systems::time_dilation();
         let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
         // Which pause signals are up, when they change. The time system's state is logged
         // but doesn't close the gate (it reads true while driving).
@@ -1353,16 +1349,16 @@ impl Probe {
             && mode != InputMode::Off;
         vr_state.road_curve_suppressed =
             self.vr.set_suppress_road_curve(env, want_suppress_vr_curve);
-        // The car's physics from memory (wheel_phys.rs): the CSV values, the chassis
+        // The car's physics from memory (`game/wheel_phys.rs`): the CSV values, the chassis
         // state the FFB uses this tick, and linear-branch `c0(speed)` taper cancellation.
-        let player_vehicle = vehicle_input::player_vehicle_ptr();
-        wheel_phys::update(player_vehicle, bike);
+        let player_vehicle = game::player_vehicle::player_vehicle_ptr();
+        game::wheel_phys::update(player_vehicle, bike);
         // In every input mode: startup_tweaks.lua puts every car on the linear turn branch,
         // whose speed taper (`c0(speed)`) only this patch removes. Not while
         // autodrive steers (its inputs are tuned for the tapered lock), and not while VR
         // Port's own road curve is live (it writes maxWheelTurnDeg too).
         let vr_curve_live = vr_state.stereo_active && !vr_state.road_curve_suppressed;
-        wheel_phys::update_speed_taper(
+        game::steer_taper::update(
             player_vehicle,
             settings.enabled
                 && !bike
@@ -1370,24 +1366,27 @@ impl Probe {
                 && AUTODRIVE.get() != Some(true)
                 && !vr_curve_live,
         );
-        let chassis = wheel_phys::chassis();
+        let chassis = game::wheel_phys::chassis();
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let refs = fresh_refs();
         let conditions = ffb::Conditions {
             // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
-            enabled: ffb::Category::for_vehicle(settings.ffb_enabled(), vehicle_input::bike()),
+            enabled: ffb::Category::for_vehicle(
+                settings.ffb_enabled(),
+                game::player_vehicle::bike(),
+            ),
             gain: settings.ffb_gain,
             min_force: settings.ffb_min_force,
             rotation_deg: map.rotation_deg,
-            driving: vehicle_input::driving(),
+            driving: game::player_vehicle::driving(),
             // Not the time system's paused state: it reads true while driving. The pause
             // menu still closes the gate through the watchdog (the car's input update stops).
             paused: photo_mode == Some(true) || menu == Some(true) || slowed || vr_state.menu_open,
-            player_updates: vehicle_input::player_updates(),
-            speed: vehicle_input::speed(),
+            player_updates: game::input_hook::player_updates(),
+            speed: game::player_vehicle::speed(),
             // The wall sits where direct mode reaches the car's full lock.
             lock: (mode == InputMode::Direct).then_some(map.steer_range),
-            motion: vehicle_input::motion(),
+            motion: game::player_vehicle::motion(),
             throttle: input
                 .as_ref()
                 .map_or(0.0, |state| self.injected(state, &map).throttle),
@@ -1422,7 +1421,7 @@ impl Probe {
                 )),
                 _ => None,
             },
-            surfaces: [0, 1].map(wheel_phys::surface_name),
+            surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder,
@@ -1475,16 +1474,16 @@ impl Probe {
         }
 
         // The wheel's buttons and D-pad, and the external handbrake lever, as pad buttons
-        // (pad_buttons.rs), while focused. The paddles shift gears with the manual gearbox
+        // (`input/pad_buttons.rs`), while focused. The paddles shift gears with the manual gearbox
         // (unless it's set to the H-shifter only), and are the bumpers otherwise. With the pad
         // buttons off, only the handbrake still goes through.
         let manual = MANUAL_GEARBOX.load(Ordering::Relaxed);
         let paddle_shift = manual && settings.shift_mode != 0;
         let lever = self.lever.update(env, self.window, &settings);
         let pad = match &input {
-            Some(state) if focused && settings.enabled => pad_buttons::from_wheel(
+            Some(state) if focused && settings.enabled => input::pad_buttons::from_wheel(
                 state,
-                &pad_buttons::PadMap {
+                &input::pad_buttons::PadMap {
                     pass: if settings.pad_buttons {
                         map.pad_buttons
                     } else {
@@ -1500,15 +1499,15 @@ impl Probe {
             _ => 0,
         };
         if input.is_some() && settings.enabled {
-            xinput::publish_buttons(pad);
+            input::xinput::publish_buttons(pad);
         } else {
-            xinput::deactivate_buttons();
+            input::xinput::deactivate_buttons();
         }
-        self.handbrake = vehicle_input::driving() && pad & pad::HANDBRAKE != 0;
+        self.handbrake = game::player_vehicle::driving() && pad & pad::HANDBRAKE != 0;
 
         // Manual gearbox: the H-shifter's or the paddles' gear into the transmission, while
         // focused.
-        let vehicle = vehicle_input::player_vehicle_ptr();
+        let vehicle = game::player_vehicle::player_vehicle_ptr();
         if self.paddles_for != (vehicle, paddle_shift) {
             self.paddles_for = (vehicle, paddle_shift);
             self.paddles = gearbox::Sequential::default();
@@ -1537,7 +1536,7 @@ impl Probe {
                     map.gear(s),
                     forward,
                     self.gearbox.last_gear(),
-                    vehicle_input::speed(),
+                    game::player_vehicle::speed(),
                     &speeds,
                 )
             };
@@ -1552,7 +1551,7 @@ impl Probe {
                 // "both": the H-shifter's moves set the gear too.
                 h,
                 forward,
-                vehicle_input::speed(),
+                game::player_vehicle::speed(),
                 now,
             )
         });
@@ -1566,7 +1565,7 @@ impl Probe {
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,
-                speed: vehicle_input::speed(),
+                speed: game::player_vehicle::speed(),
                 forward_gears: (gear_count > 0).then_some(gear_count),
                 min_speeds: &min_speeds,
                 strict_clutch: settings.strict_clutch,
@@ -1609,7 +1608,7 @@ impl Probe {
                 | u8::from(settings.hud_cue) << 3) as f32
         });
         Hud::Scale.set(settings.hud_scale);
-        Hud::Bike.set(flag(vehicle_input::bike()));
+        Hud::Bike.set(flag(game::player_vehicle::bike()));
         Hud::Handbrake.set(flag(self.handbrake));
         Hud::Lever.set(self.lever.value);
         let paddle = |b: Option<usize>| {
@@ -1619,8 +1618,8 @@ impl Probe {
         };
         Hud::UpshiftPaddle.set(paddle(map.upshift_button));
         Hud::DownshiftPaddle.set(paddle(map.downshift_button));
-        xinput::set_pass_rumble(settings.game_rumble);
-        let (rumble_left, rumble_right, _) = xinput::rumble();
+        input::xinput::set_pass_rumble(settings.game_rumble);
+        let (rumble_left, rumble_right, _) = input::xinput::rumble();
         Hud::Autodrive.set(AUTODRIVE.get().map_or(f32::NAN, flag));
         Hud::FollowDeg.set(opt(conditions.follow.map(|p| p * map.rotation_deg / 2.0)));
         Hud::FlatTires.set(f32::from(flat_tires()));
@@ -1677,7 +1676,7 @@ impl Probe {
         self.memscan.tick(&[
             load(&REF_GEAR),
             load(&REF_RPM),
-            vehicle_input::speed(),
+            game::player_vehicle::speed(),
             pedal(0),
             pedal(1),
             steer,
@@ -1699,7 +1698,7 @@ impl Probe {
                     values.throttle,
                     values.brake,
                     self.gearbox.reverse,
-                    vehicle_input::speed(),
+                    game::player_vehicle::speed(),
                 );
             }
             values
@@ -1713,7 +1712,7 @@ impl Probe {
                     && settings.vr_enabled
                     && settings.vr_suppress_hand_steering
                     && !vr_state.weapon_drawn;
-                vehicle_input::publish(
+                game::input_hook::publish(
                     steer_command(
                         wheel,
                         map.steer_range,
@@ -1726,7 +1725,7 @@ impl Probe {
                     hold_center,
                 );
             }
-            _ => vehicle_input::deactivate(),
+            _ => game::input_hook::deactivate(),
         }
 
         let report = self.last_report.elapsed() >= REPORT_EVERY;
@@ -1763,7 +1762,7 @@ impl Probe {
         );
         let path = match mode {
             InputMode::Off => String::new(),
-            InputMode::Direct => format!(": {}", vehicle_input::status()),
+            InputMode::Direct => format!(": {}", game::input_hook::status()),
         };
         text += &format!(
             "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  |  pedals {}",
@@ -1773,7 +1772,7 @@ impl Probe {
             self.lever.text(&settings),
             self.pedals.text(&settings),
         );
-        text += &format!("\nxinput {}", xinput::status());
+        text += &format!("\nxinput {}", input::xinput::status());
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {
             if report {
@@ -1785,9 +1784,9 @@ impl Probe {
                     self.device.rate,
                     self.device.busy * 100.0,
                     self.device.write_max_ms,
-                    xinput::rumble().0,
-                    xinput::rumble().1,
-                    xinput::rumble().2,
+                    input::xinput::rumble().0,
+                    input::xinput::rumble().1,
+                    input::xinput::rumble().2,
                     if settings.game_rumble {
                         "passed"
                     } else {
