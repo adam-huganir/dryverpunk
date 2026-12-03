@@ -885,6 +885,7 @@ fn release() {
     if let Some(p) = probe.as_mut() {
         p.vr.restore();
     }
+    wheel_phys::restore_speed_taper();
     // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
     // let go of the pad's buttons.
     device::stop();
@@ -1324,9 +1325,14 @@ impl Probe {
             && mode != InputMode::Off;
         vr_state.road_curve_suppressed =
             self.vr.set_suppress_road_curve(env, want_suppress_vr_curve);
-        // The car's physics from memory (wheel_phys.rs): the CSV values, and the chassis
-        // state the FFB uses this tick.
-        wheel_phys::update(vehicle_input::player_vehicle_ptr(), vehicle_input::bike());
+        // The car's physics from memory (wheel_phys.rs): the CSV values, the chassis
+        // state the FFB uses this tick, and linear-branch `c0(speed)` taper cancellation.
+        let player_vehicle = vehicle_input::player_vehicle_ptr();
+        wheel_phys::update_speed_taper(
+            player_vehicle,
+            settings.enabled && mode == InputMode::Direct && !bike && player_vehicle != 0,
+        );
+        wheel_phys::update(player_vehicle, bike);
         let chassis = wheel_phys::chassis();
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let refs = fresh_refs();
