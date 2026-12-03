@@ -2,6 +2,7 @@
 
 ## 2026-12-03
 
+- **Update** `windows` crate 0.62.2 → 0.101.0 ([Development](contributing/development.md#dependency-pin)). Release 101 put every windows-rs crate on one version number. No code changes were needed; the `syn` 3.0.6 pin for bindgen still holds (`windows-implement` still uses `syn` 2). Builds, clippy and tests pass, and the probe lists the G923; not yet checked with force feedback on the bench or in game.
 - **Decision** No settings migrations until the first non-prerelease version (owner; [Development](contributing/development.md#conventions), [Settings](using/settings.md)): changed keys, choices and defaults are noted in the docs and marked breaking instead.
 - **Decision** XInput input mode removed (owner: "remove it"; [Task 4](tasks/04-xinput-steering-linearity.md), [Architecture](design/architecture.md#components)): `input.mode` is off or direct, and `steer.xinput_deadzone` is gone. It was limited by the game's stick deadzone, lacked the soft lock and autodrive follow, and was untested since task 4. The `XInputGetState` hook stays for the pad buttons and rumble capture, and its status now shows in every mode. Saved `input.mode` values 1 (xinput) and 2 (direct) both read as direct.
 
