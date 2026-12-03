@@ -1,4 +1,4 @@
-//! Task 3 probe: open the wheel outside the game, show its axes and buttons, and play a
+//! Wheel probe: open the wheel outside the game, show its axes and buttons, and play a
 //! constant force on a key press.
 //!
 //!     cargo run --example ffb_probe            # interactive probe

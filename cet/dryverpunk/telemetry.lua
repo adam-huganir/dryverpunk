@@ -26,11 +26,10 @@ local WHEELBASE = 2.8
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "direct" }
 
 -- Poke sets planned before a test run, one button each in the Memory scan section, so
--- nothing has to be typed in game. Temporary: replace them per test (docs/internals/memory-scan.md).
+-- nothing has to be typed in game; fill per test (docs/internals/memory-scan.md).
 -- Lines are path;kind[;value]: with a value it is held every tick (a WRITE, can crash the
 -- game if wrong), without one it is only watched. `find path;kind;value[;size]` searches
 -- once (path * = every block the vehicle points to). Each entry is { name = "...", lines = "..." }.
--- Empty since 2026-12-01; the old sets are in git history.
 local POKE_PRESETS = {}
 
 -- IsSkidding thresholds swept each tick, ascending.
@@ -218,8 +217,8 @@ local BB_INTS = { "IsHandbraking", "DamageState" }
 local BB_BOOLS = { "Collision", "IsInWater" }
 
 -- Steering pipeline parameters of the vehicle's drive model (TweakDB flats on
--- vehicleDriveModelData). The TurnUpdate* and WheelTurnMax* values look like the game's
--- steering smoothing and speed-dependent limit that task 4 measures.
+-- vehicleDriveModelData). The TurnUpdate* and WheelTurnMax* values are the game's
+-- steering smoothing and speed-dependent limit (docs/tasks/04-xinput-steering-linearity.md).
 local DRIVE_MODEL_FLATS = {
     "maxWheelTurnDeg", "perfectSteeringFactor", "useAlternativeTurnUpdate",
     "wheelTurnMaxAddPerSecond", "wheelTurnMaxSubPerSecond",
@@ -233,14 +232,13 @@ local DRIVE_MODEL_FLATS = {
     "total_mass", "momentOfInertia", "sideWeightTransferFactor", "forwardWeightTransferFactor",
 }
 
--- Read the drive model's steering parameters once per vehicle record.
 -- The engine's gear table (TweakDB vehicleEngineData.gears, gamedataVehicleGear_Record): each
 -- gear's speed band, RPM band and torque multiplier. Below a gear's minSpeed the game pushes
--- the car up to it (seen with a forced gear, memory-scan.md). Kept in state.gears for the
+-- the car up to it. Kept in state.gears for the
 -- gearbox (the plugin gets the count) and listed under the drive model.
 local GEAR_FLATS = { "minSpeed", "maxSpeed", "minEngineRPM", "maxEngineRPM", "torqueMultiplier" }
 
--- Wheel presets (task 10): where the car's tire and suspension values live in TweakDB, to
+-- Wheel presets: where the car's tire and suspension values live in TweakDB, to
 -- search for them in memory. Setups hang off the vehicle record and the drive model, each
 -- with a front and a back preset. Flat names follow the SDK fork's vehicle::Wheel fields;
 -- names that don't resolve are skipped, so the list can be generous.
@@ -314,7 +312,7 @@ local function readWheelPresets(recordId, model, name)
         end
         out:close()
     end
-    table.insert(state.driveModel, "wheel presets (TweakDB; searched by poke set 5; also in wheel-presets-<record>.txt)")
+    table.insert(state.driveModel, "wheel presets (TweakDB; searched by the tire values find; also in wheel-presets-<record>.txt)")
     if #state.wheelPresets == 0 then
         table.insert(state.driveModel, "  none found: the setup or preset flat names differ")
     end
@@ -375,13 +373,12 @@ local function readDriveModel(vehicle, debug)
         return
     end
     local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
-    state.driveModelId = model
     state.maxWheelTurnDeg = model and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".maxWheelTurnDeg")) end)
     if model == nil then
         table.insert(state.driveModel, "vehDriveModelData not found")
         return
     end
-    -- Record names, for targeting a TweakXL .yaml (task 4).
+    -- Record names, for targeting TweakDB edits.
     local name = function(id) return try(function() return TDBID.ToStringDEBUG(id) end) or tostring(id) end
     table.insert(state.driveModel, "vehicle record                     " .. name(recordId))
     state.driveModelName = name(model)
@@ -391,7 +388,7 @@ local function readDriveModel(vehicle, debug)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
     readGearTable(recordId, name)
-    -- Engine limits (vehEngineData maxRPM, minRPM; names unconfirmed), for the plugin's engine
+    -- Engine limits (vehEngineData maxRPM, minRPM), for the plugin's engine
     -- buzz and the CSV.
     local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
     local get = function(flat) return engine and try(function() return TweakDB:GetFlat(TweakDBID.new(engine, "." .. flat)) end) end
@@ -452,7 +449,7 @@ function Telemetry.update(dt, debug)
     -- The CSV keeps numbers only, so the car is identified by its full lock.
     put("max wheel turn deg", state.maxWheelTurnDeg, "deg")
     -- The plugin needs the car's full lock to turn the wheel into a road-wheel angle
-    -- (aligning torque, task 08.1).
+    -- (aligning torque).
     if type(state.maxWheelTurnDeg) == "number" then
         try(function() return Game.Dryverpunk_SetMaxWheelTurn(state.maxWheelTurnDeg) end)
     end
@@ -473,14 +470,14 @@ function Telemetry.update(dt, debug)
     put("IsLeaningOnOneWheel", try(function() return vehicle:IsLeaningOnOneWheel() end))
     put("AreFrontWheelsCentered", try(function() return vehicle:AreFrontWheelsCentered() end))
     put("GetTotalMass", try(function() return vehicle:GetTotalMass() end), "kg")
-    -- Damage (task 08.11; NativeDB "Vehicle damage"): the vehicle's Health stat pool as a
+    -- Damage (NativeDB "Vehicle damage"): the vehicle's Health stat pool as a
     -- percentage, and VehicleComponent.damageLevel (likely the smoke and fire stage).
     put("health", try(function()
         return Game.GetStatPoolsSystem():GetStatPoolValue(vehicle:GetEntityID(), gamedataStatPoolType.Health, true)
     end), "%")
     put("damage level", try(function() return vehicle:GetVehicleComponent().damageLevel end))
     -- Tires (NativeDB "Vehicle damage"): which tire the game says is flat: -1 none, else one index
-    -- (the lowest flat tire?, see docs/log.md 2026-12-01). "flat tire mask" is the plugin's view.
+    -- (likely the lowest flat tire). "flat tire mask" is the plugin's view.
     put("flat tire index", try(function() return vehicle:GetFlatTireIndex() end))
     -- Per-car constants: the engine's RPM range and the gear table's length (TweakDB).
     put("rpm max", state.rpmMax, "rpm")
@@ -516,7 +513,7 @@ function Telemetry.update(dt, debug)
             local yawRate = -wrapAngle(heading - p.heading) / dt
             put("yaw rate right+", math.deg(yawRate), "deg/s")
             -- Road-wheel angle the motion implies (no-slip bicycle: tan delta = yaw * L / v).
-            -- Compare with the commanded `wheel steer` (task 4).
+            -- Compare with the commanded `wheel steer`.
             put("road wheel est", vx > 4 and math.deg(math.atan(yawRate * WHEELBASE / vx)) or 0, "deg")
             local dv = { x = vel.x - p.vel.x, y = vel.y - p.vel.y, z = vel.z - p.vel.z }
             put("a_long", dot(dv, fwd) / dt / GRAVITY, "g")
@@ -599,7 +596,7 @@ function Telemetry.update(dt, debug)
     put("ffb speed damper", ffb(30))
     put("rim speed", ffb(31))
 
-    -- The car's physics read from memory by the plugin (wheel_phys.rs, task 10): the drive
+    -- The car's physics read from memory by the plugin (wheel_phys.rs): the drive
     -- model's maxWheelTurnDeg (should equal "max wheel turn deg" above), the rigid body, and
     -- each wheel's runtime data. Column names come from the plugin, once.
     if state.physNames == nil then
@@ -683,10 +680,7 @@ function Telemetry.drawControls()
         -- Read-only text box, so find results and values can be selected and copied.
         local memStatus = try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable"
         ImGui.InputTextMultiline("##memscanstatus", memStatus, #memStatus + 1, -1, 160, ImGuiInputTextFlags and ImGuiInputTextFlags.ReadOnly or 0)
-        -- Poke lines, one per line: path;kind[;value]. With a value it is held every tick,
-        -- without one it is watched (read only); "clear" drops all. Example:
-        --   0xbc8 0x1c4;i32;1
-        --   0x2d0 0xc50;f32
+        -- Poke lines, one per line: path;kind[;value] (format in the label below).
         ImGui.Text("poke lines: path;kind[;value]  (kinds i32 u32 i8 u8 i16 f32 u64; no value = watch; clear)")
         state.pokeText = ImGui.InputTextMultiline("##poke", state.pokeText or "", 4000, -1, 90)
         if ImGui.Button("Apply") then
@@ -700,18 +694,18 @@ function Telemetry.drawControls()
         if ImGui.Button("Copy current to box") then
             state.pokeText = try(function() return Game.Dryverpunk_MemscanPokeText() end) or state.pokeText
         end
-        -- Planned sets: replace whatever is held with the preset.
-        -- Set 5 is built from the current car's TweakDB wheel presets (readWheelPresets):
-        -- find where the engine keeps its copy of them. Read only. It searches a few thousand
-        -- blocks once, so park first; expect a short hitch.
+        -- The tire values find is built from the current car's TweakDB wheel presets
+        -- (readWheelPresets): find where the engine keeps its copy of them. Read only. It
+        -- searches a few thousand blocks once, so park first; expect a short hitch. Planned
+        -- sets replace whatever is held.
         if state.wheelFindLines and #state.wheelFindLines > 0 then
-            if ImGui.Button("Apply set 5: find this car's TweakDB tire values (read only, park first)") then
+            if ImGui.Button("Find this car's TweakDB tire values (read only, park first)") then
                 local lines = table.concat(state.wheelFindLines, "\n")
                 state.pokeText = lines
                 state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("clear\n" .. lines) end)
             end
         elseif state.inVehicle then
-            ImGui.Text("set 5 (TweakDB tire values): no wheel presets read for this car; see the Drive model section")
+            ImGui.Text("TweakDB tire values: no wheel presets read for this car; see the Drive model section")
         end
         for _, preset in ipairs(POKE_PRESETS) do
             if ImGui.Button("Apply set " .. preset.name) then

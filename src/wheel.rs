@@ -1,12 +1,11 @@
-//! DirectInput8 device layer for force-feedback wheels (docs/tasks/03-device-ffb-in-game.md,
-//! tested on the Logitech G923).
+//! DirectInput8 device layer for force-feedback wheels (docs/using/hardware/wheels.md).
 //!
 //! Opens the first force-feedback game controller, preferring one with a known profile
-//! (`profile.rs`), reads its axes and buttons, and owns one constant-force
-//! effect plus the device's own spring, damper and friction condition effects (docs/tasks/
-//! 08-ffb/08.2 and 08.3) and a sine vibration (08.7, slip), which run in the wheel's
-//! firmware at its own rate. The same code runs in the standalone probe (`task probe`) and in the game; the
-//! only difference is the window handle passed to [`Wheel::open`].
+//! (`profile.rs`), reads its axes and buttons, and owns one constant-force effect plus the
+//! device's own spring, damper and friction condition effects and a sine vibration, which run
+//! in the wheel's firmware at its own rate. The same code runs in the standalone probes
+//! (`examples/`) and in the game; the only difference is the window handle passed to
+//! [`Wheel::open`].
 
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -603,10 +602,8 @@ impl Wheel {
     /// An unchanged magnitude isn't sent again.
     ///
     /// The device gets the size as a non-negative magnitude and the side as the effect's
-    /// direction (+1 or -1 on X), both on every update. Until 2026-11-30 the effect had a
-    /// direction of 0, which DirectInput leaves undefined on one axis, and the side came
-    /// from the magnitude's sign. (That wasn't shown to cause the drift, which was the rev
-    /// lights; this is the documented form.)
+    /// direction (+1 or -1 on X), both on every update, as DirectInput documents for one axis
+    /// (a direction of 0 is undefined there).
     pub fn set_force(&mut self, force: f32) -> Result<()> {
         let Some(effect) = &self.effect else {
             return Ok(());
@@ -642,8 +639,9 @@ impl Wheel {
     /// Any units work as long as the three agree (0..1 here). This is the path behind
     /// the Logitech SDK's `LogiPlayLedsDInput`; the escape's layout (command 0, then size,
     /// version 1 and the three floats) is from ikt32's GTAVManualTransmission
-    /// (docs/references/credits.md). Nothing else opens the wheel (the HID++ way, removed
-    /// 2026-12-01, wrote through a second handle and broke the force feedback). Other wheels and drivers reject it or ignore it.
+    /// (docs/references/credits.md). It goes through this device, so nothing else opens the
+    /// wheel (a second handle breaks the force feedback). Other wheels and drivers reject it or
+    /// ignore it.
     pub fn play_leds(&mut self, rpm: f32, first_led_on: f32, red_line: f32) -> Result<()> {
         /// The escape's input, as the driver reads it.
         #[repr(C)]

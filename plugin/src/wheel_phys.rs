@@ -1,23 +1,17 @@
-//! Car physics readout (docs/tasks/10-wheel-physics.md; offsets in docs/internals/memory-layout.md): the game's per-wheel runtime data
-//! and the rigid body, read from memory each tick for the CET CSV.
+//! Car physics readout: the game's per-wheel runtime data and the rigid body, read from memory
+//! each tick for the FFB and the CET CSV (docs/tasks/10-wheel-physics.md).
 //!
-//! Layout from the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT, commit
-//! 21efd42, said to match game 2.5): `vehicle::BaseObject` holds `physics` at `+0x2D0` (a
-//! `vehicle::WheeledPhysics` for cars) and `physicsData` at `+0x2D8` (`vehicle::PhysicsData`,
-//! the rigid body). Checked on 2.5 (2026-11-26, find and memory scan
-//! `memscan-1795714431`; docs/internals/memory-layout.md):
+//! Game 2.5 layout, based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert,
+//! MIT); offsets and how each was checked are in docs/internals/memory-layout.md:
 //!
-//! - `WheeledPhysics`: `maxWheelTurnDeg` at `+0xC50` (fork `+0xC10`); the commanded steering
-//!   angle and input at `+0xF4`/`+0xF8` and again at `+0xE40`/`+0xE44`, with the inner and outer
-//!   front wheel angles at `+0xE38`/`+0xE3C`.
-//! - Four wheel blocks (`physicsVehiclePhysicsInsert2`) from `+0x5E0` as in the fork, but
-//!   `0x190` bytes each (fork `0x188`): each holds the rigid body pointer at `+0x40`, found
-//!   at `0x620`, `0x7B0`, `0x940`, `0xAD0`, and the surface at `+0xA0`, both as in the fork;
-//!   fields from somewhere after `+0xA8` sit 8 bytes later than the fork's.
-//!   The steering angle (+0x104, degrees, left positive) is confirmed; w0 is front left, w1
-//!   front right (the inside wheel turns more). The rest are the fork's names moved by 8,
-//!   checked only by their ranges.
-//! - The rigid body's back-pointer and masses (Kineticle, and here).
+//! - `vehicle::BaseObject` holds `physics` (`vehicle::WheeledPhysics` for cars) at `+0x2D0`
+//!   and `physicsData` (`vehicle::PhysicsData`, the rigid body) at `+0x2D8`.
+//! - `WheeledPhysics`: `maxWheelTurnDeg` at `+0xC50`; the commanded steering angle and input
+//!   at `+0xF4`/`+0xF8` and again at `+0xE40`/`+0xE44`, the inner and outer front wheel angles
+//!   at `+0xE38`/`+0xE3C`.
+//! - Four wheel blocks from `+0x5E0`, `0x190` bytes each, fronts first (w0 front left, w1
+//!   front right): the rigid body pointer at `+0x40`, the surface at `+0xA0`, the steering
+//!   angle at `+0x104` (degrees, left positive) and the fields in `WHEEL_FIELDS`.
 //!
 //! Reads go through `ReadProcessMemory` (memscan.rs), so a wrong pointer fails the read
 //! instead of crashing; the values are then NaN. The physics runs on its own threads, so a
@@ -36,8 +30,7 @@ use crate::memscan::{looks_like_pointer, read, write};
 
 /// Where the rigid body pointer is on 2.5; `locate` checks it and searches when it's wrong.
 const PHYSICS_DATA: usize = 0x2D8;
-/// The wheeled physics pointer sits just before the rigid body's: `+0x2C8`/`+0x2D0` on 2.31
-/// (Direct Wheel's fallbacks), `+0x2D0`/`+0x2D8` on 2.5.
+/// The wheeled physics pointer sits just before the rigid body's.
 const PHYSICS_BEFORE_DATA: usize = 8;
 /// Where `locate` searches the vehicle for the rigid body pointer, as Direct Wheel's probe
 /// does (`rtti_offsets.cpp`, MIT; docs/references/direct-wheel-comparison.md).
@@ -51,12 +44,9 @@ const WHEELS: usize = 0x5E0;
 const WHEEL_SIZE: usize = 0x190;
 /// In `PhysicsData`.
 const DATA_VELOCITY: usize = 0x18;
-/// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate. The fork's angular
-/// velocity is at `+0x24`; z checked on 2.5 against the heading of the wheel positions (corr
-/// 0.97 and 0.99, ratio 1.0, two cars).
+/// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate.
 const DATA_YAW_RATE: usize = 0x2C;
-/// The body's world position (the center of mass): between the axles at car 1's front load
-/// share (0.461) in its memory scan.
+/// The body's world position (the center of mass).
 const DATA_POSITION: usize = 0x170;
 const DATA_VEHICLE: usize = 0x180;
 const DATA_TOTAL_MASS: usize = 0x1BC;
@@ -72,10 +62,9 @@ const PHYS_FIELDS: [(&str, usize); 6] = [
     ("outer wheel deg", 0xE3C),
 ];
 
-/// Per-wheel floats: (name, offset in the 2.5 wheel block), named from two recordings
-/// (2026-11-26; docs/internals/memory-layout.md#wheel-runtime-data). `steerAngle`, `load` and
-/// `contact` are clear; the names with `?` fit their behavior but aren't proven. The `u..`
-/// ones are still unknown or constant.
+/// Per-wheel floats: (name, offset in the 2.5 wheel block;
+/// docs/internals/memory-layout.md#wheel-runtime-data). The names with `?` fit their behavior
+/// but aren't proven; the `u..` ones are unknown.
 const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("steerAngle", 0x104),
     ("rotation", 0x108),
@@ -109,15 +98,14 @@ const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
 const LOAD_FIELD: usize = 2;
 
-/// Highest wheel contact a plausible motorcycle read may have: the Arch read up to 1.13 on 7%
-/// of ticks (`telemetry-20261127-164155.csv`). Cars stay within 0..1.
+/// Highest wheel contact a plausible motorcycle read may have: motorcycles can read slightly
+/// above 1. Cars stay within 0..1.
 const BIKE_CONTACT_MAX: f32 = 1.5;
 
 /// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
 /// can't check the layout alone), each load finite and not negative, the loads summing to at
-/// most `1.1` m·g (cars never exceeded 1.00 in 14 recordings, the Arch motorcycle 1.04), and
-/// with any wheel touching at least `0.05` m·g (lowest seen about 0.2). Rejects other layouts
+/// most `1.1` m·g, and with any wheel touching at least `0.05` m·g. Rejects other layouts
 /// (a stale pointer) whose small floats would otherwise read as wheels on the ground. A
 /// motorcycle passes: its wheels 2 and 3 read all zeros.
 fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> bool {
@@ -131,13 +119,11 @@ fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> 
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
 }
 
-/// The wheel's surface (`physMaterial`, a CName hash) in the wheel block, at the fork's
-/// offset (the 2.5 shift starts after it): in the Delamain's scan it took 4-6 values per
-/// wheel and changed about 25 times in 46 s, while `+0xA8` stayed 0. An unknown hash looks
-/// up as "" (the SDK's `CNamePool::Get` never returns null).
+/// The wheel's surface (`physMaterial`, a CName hash) in the wheel block. An unknown hash
+/// looks up as "" (the SDK's `CNamePool::Get` never returns null).
 const SURFACE: usize = 0xA0;
 
-/// The car state the FFB uses, read straight from the engine (task 10). Wheels: 0 front
+/// The car state the FFB uses, read straight from the engine. Wheels: 0 front
 /// left, 1 front right, 2 rear right, 3 rear left; on a motorcycle 0 front and 1 rear, with
 /// 2 and 3 all zeros (docs/internals/memory-layout.md#motorcycles).
 #[derive(Clone, Copy, Debug)]
@@ -191,8 +177,8 @@ impl Chassis {
 
 /// This tick's chassis (`None` when not driving or unreadable), and the axle distances held
 /// for the current car. The wheel positions and the body position aren't updated at the same
-/// moment, so moving they disagree by up to about 0.2 m along the car (2026-11-26 drive:
-/// front 1.29-1.72 m on the Delamain); the distances are taken near standstill and held.
+/// moment, so moving they disagree by up to about 0.2 m along the car; the distances are
+/// taken near standstill and held.
 /// Wheel positions also go to infinity while a wheel is in the air.
 static CHASSIS: Mutex<Option<Chassis>> = Mutex::new(None);
 static AXLES: Mutex<Option<(f32, f32)>> = Mutex::new(None);
@@ -213,11 +199,10 @@ fn vec3_at(addr: usize) -> [f32; 3] {
 }
 
 /// Center of mass to the front and rear axle, from the wheel positions (four, or a
-/// motorcycle's two: the Arch's wheelbase reads 1.70 m) and the body's position, if they make
-/// sense.
+/// motorcycle's two) and the body's position, if they make sense.
 fn axle_distances(p: &[[f32; 3]; 4], two_wheels: bool, com: [f32; 3]) -> Option<(f32, f32)> {
     let mid = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
-    // Motorcycles get a lower floor: the Arch is 1.70 m, sport bikes are shorter.
+    // Motorcycles get a lower floor: their wheelbase is shorter.
     let (front, rear, min_length) = if two_wheels {
         (p[0], p[1], 1.0)
     } else {
@@ -367,7 +352,7 @@ pub fn value(index: usize) -> f32 {
 }
 
 /// Read everything for `vehicle` (0 = not driving: all NaN); `bike` is the class check
-/// (`vehicle_input::bike`). Returns `maxWheelTurnDeg` for the overlay.
+/// (`vehicle_input::bike`). Returns `maxWheelTurnDeg` (unused by the plugin for now).
 pub fn update(vehicle: usize, bike: bool) -> f32 {
     if AXLES_VEHICLE.swap(vehicle, Ordering::Relaxed) != vehicle {
         // Another vehicle may have different axles.
@@ -506,8 +491,8 @@ pub fn surface_name(w: usize) -> String {
 // update (`sub_14061F538` on 2.5) computes:
 //   road_angle = sign(n) * maxWheelTurnDeg * c0(speed) * c1(|n|)
 // ignoring `turnUpdateMid/MaxSpeedTurnMul` and instead reading the car's baked `.curveset` speed
-// curve `c0` (curve index 0) evaluated at `[vehicle_state + 0xCC]`. That cuts steering lock to
-// ~78% at 22 m/s and lower on the highway.
+// curve `c0` (curve index 0) evaluated at `[vehicle_state + 0xCC]`, which cuts steering lock
+// as speed rises.
 //
 // Here we verify the 2.5 instruction sites once, read `c0` via the engine's own curve evaluator,
 // and scale the player car's live `WheeledPhysics.maxWheelTurnDeg` (`+0xC50`) by `1 / c0` so

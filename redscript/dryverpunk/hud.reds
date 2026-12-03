@@ -1,8 +1,9 @@
-// Dryverpunk HUD (docs/tasks/11-hud-widgets.md): the game's own autodrive steering wheel icon
-// against the right edge of the screen, in the middle, turned with the rim while driving. It
-// is the top of a vertical stack; more widgets will go below it. Drawn with ink widgets on the
-// HUD layer. Values come from the plugin each frame (Dryverpunk_Hud); whether it shows and its
-// scale are plugin settings (hud.wheel, hud.scale).
+// Dryverpunk HUD (docs/tasks/11-hud-widgets.md): a stack against the right edge of the screen,
+// in the middle: the game's own autodrive steering wheel icon turned with the rim, with the
+// indicator lights and gear beside it, then the tachometer, the pedals and the force feedback
+// cue. Drawn with ink widgets on the HUD layer, or on a car-attached panel in VR. Values come
+// from the plugin each frame (Dryverpunk_Hud); which parts show and the scale are plugin
+// settings (hud.*).
 //
 // Needs Codeware (the HUD layer: GameInstance.GetInkSystem, inkWidget.Reparent). Installed by
 // `task deploy` to r6/scripts/dryverpunk/. Layout units are the HUD's virtual 3840 x 2160 screen.
@@ -44,7 +45,7 @@ enum DryverpunkHudValue {
     Widgets = 13,
     Scale = 14,
     Bike = 15,
-    // 16 handbrake, 17 lever, 18 and 19 paddles: for the CET telemetry CSV, not the HUD.
+    // 16 handbrake (also the HUD's parked light), 17 lever, 18 and 19 paddles (CSV only).
     Handbrake = 16,
     Lever = 17,
     UpshiftPaddle = 18,
@@ -67,7 +68,7 @@ public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {
 }
 
 // Segments of one pedal meter (the rpm_empty strip, 254 wide, holds 15 bars of 10).
-public func DryverpunkTachBars() -> Int32 { return 15; }
+public func DryverpunkPedalSegments() -> Int32 { return 15; }
 // RPM fraction where the bars turn red (ffb.rs LIMITER_START, the rev lights' red line).
 public func Dryverpunk_RpmRed() -> Float { return 0.93; }
 
@@ -94,16 +95,12 @@ public func DryverpunkWheelHeight() -> Float { return DryverpunkWheelWidth() * 4
 // The top row's height: the wheel and 20 below it.
 public func DryverpunkRowHeight() -> Float { return MaxF(DryverpunkWheelHeight() + 20.0, DryverpunkFrameHeight() + 8.0); }
 
-// Width of the tach and of the pedal meters together. The atlas strip is 254 wide; the meters
-// are squeezed horizontally to this.
-// The FFB name frame (cont_neo_01, 254 x 65) at the gauge width.
 // The cue's frame, rpg_cell_fg (333 x 53) at the gauge width.
 public func DryverpunkCueHeight() -> Float { return 53.0 * DryverpunkGaugeWidth() / 333.0; }
 
 // The container around the whole stack: cont_neo_01 nine-sliced to fit, with Pad inside.
 public func DryverpunkBoxPad() -> Float { return 20.0; }
-// The box keeps its first width (a 200 gauge and 20 of padding each side); the gauge is wider now,
-// so the side padding is what's left, 8.
+// The box's width; the side padding is what the gauge leaves.
 public func DryverpunkBoxWidth() -> Float { return 240.0; }
 public func DryverpunkBoxSidePad() -> Float { return (DryverpunkBoxWidth() - DryverpunkGaugeWidth()) / 2.0; }
 // The sections below the top row, each with its margin: the tach (bit 1 of the Widgets value),
@@ -139,11 +136,10 @@ public func DryverpunkGaugeWidth() -> Float { return 224.0; }
 // bars' mask (bars_10_l_mask, 523 x 123) at the same scale centered in it.
 public func DryverpunkTachScale() -> Float { return DryverpunkGaugeWidth() / 557.0; }
 public func DryverpunkTachHeight() -> Float { return 134.0 * DryverpunkTachScale(); }
-public func DryverpunkTachBarsWidth() -> Float { return 523.0 * DryverpunkTachScale(); }
 public func DryverpunkTachBarsHeight() -> Float { return 123.0 * DryverpunkTachScale(); }
-// The bars of bars_10_l_mask, measured on a screenshot of the part (atlas units, 523 x 123; 31
-// in the part, 32 here to fill the container's outline): 9.3 wide on a 16.1 pitch, all standing on the bottom edge, rising 4.3 per bar from
-// 32 tall to the full 118 at the 21st and flat after.
+// The bars of bars_10_l_mask (atlas units, 523 x 123; one more than the part has, to fill the
+// container's outline): 9.3 wide on a 16.1 pitch, all standing on the bottom edge, rising 4.3
+// per bar from 32 tall to the full 118 at the 21st and flat after.
 public func DryverpunkTachBarCount() -> Int32 { return 32; }
 // Where a bar's left edge is in the container (atlas units): the flipped container's outline
 // spans 22 to 542 of its 557, and 32 bars at that pitch fill it with 5.8 to spare each side.
@@ -162,7 +158,7 @@ public func DryverpunkPedalsWidth() -> Float { return DryverpunkGaugeWidth(); }
 public func DryverpunkPedalSegment() -> Float { return 10.0 * DryverpunkPedalScale(); }
 // Top of segment k (0 the first, at the bottom).
 public func DryverpunkPedalSegmentTop(k: Int32) -> Float {
-    return DryverpunkPedalHeight() - DryverpunkPedalSegment() - Cast<Float>(k) * 244.0 * DryverpunkPedalScale() / Cast<Float>(DryverpunkTachBars() - 1);
+    return DryverpunkPedalHeight() - DryverpunkPedalSegment() - Cast<Float>(k) * 244.0 * DryverpunkPedalScale() / Cast<Float>(DryverpunkPedalSegments() - 1);
 }
 
 // Bit n of a 4-bit mask (redscript has no shifts); 0 outside 0..3.
@@ -372,7 +368,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         stack.SetMargin(new inkMargin(DryverpunkBoxSidePad(), DryverpunkBoxPad(), 0.0, 0.0));
         stack.Reparent(box);
 
-        // The top row: the wheel in the middle, the gear to its right.
+        // The top row: the indicators, the wheel and the gear.
         let head = new inkCanvas();
         head.SetName(n"dryverpunk_head");
         // Extra 20 below the wheel.
@@ -384,7 +380,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         image.SetName(n"dryverpunk_wheel");
         image.SetAtlasResource(r"base\\gameplay\\gui\\widgets\\autodrive\\autodrive.inkatlas");
         image.SetTexturePart(n"wheel");
-        // The icon is 62 wide x 42 tall; drawn at 2x.
+        // The icon is 62 wide x 42 tall, scaled to DryverpunkWheelWidth.
         image.SetSize(new Vector2(DryverpunkWheelWidth(), DryverpunkWheelHeight()));
         image.SetRenderTransformPivot(new Vector2(0.5, 0.5));
         image.SetAnchor(inkEAnchor.TopLeft);
@@ -394,8 +390,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
 
         // Tachometer: the bars_10_l_cont container (flipped horizontally so its slope rises to
         // the right like the bars) with 32 rectangles shaped like the bars of bars_10_l_mask,
-        // dim, and opaque when lit. (An inkMask with that part as the mask crashed the game
-        // when the HUD was built: "Can only FlushCounter() from the main thread", 2026-12-01.)
+        // dim, and opaque when lit. (An inkMask with that part as the mask crashes the game
+        // when the HUD is built: "Can only FlushCounter() from the main thread".)
         this.tach = new inkCanvas();
         this.tach.SetName(n"dryverpunk_tach");
         this.tach.SetSize(new Vector2(DryverpunkGaugeWidth(), DryverpunkTachHeight()));
@@ -495,8 +491,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         auto.SetVisible(false);
         auto.Reparent(head);
         this.autoDrive = auto;
-        // The third row, both slots wide: FLAT in amber when a tire is flat (the CSV's "has flat
-        // tire"), centered on the frame, on the row's middle.
+        // The third row, both slots wide: FLAT in amber when a tire is flat (the game's own
+        // HasFlatTire check), centered on the frame, on the row's middle.
         let tire = new inkText();
         tire.SetName(n"dryverpunk_flat_tire");
         tire.SetFontFamily("base\\gameplay\\gui\\fonts\\digital_readout\\digitalreadout.inkfontfamily");
@@ -583,7 +579,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             strip.SetOpacity(0.25);
             strip.Reparent(pedals);
             let k = 0;
-            while k < DryverpunkTachBars() {
+            while k < DryverpunkPedalSegments() {
                 let seg = new inkRectangle();
                 seg.SetAnchor(inkEAnchor.TopLeft);
                 seg.SetMargin(new inkMargin(x, DryverpunkPedalSegmentTop(k), 0.0, 0.0));
@@ -627,7 +623,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     }
 
     // The game's autodrive: the autodrive blackboard's AutoDriveEnabled (what the game's own HUD
-    // listens to; the vehicle blackboard's IsAutopilotOn never changed in game, 2026-12-01).
+    // listens to; the vehicle blackboard's IsAutopilotOn doesn't change).
     private func AutodriveOn() -> Bool {
         let board = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_AutodriveData);
         return IsDefined(board) && board.GetBool(GetAllBlackboardDefs().UI_AutodriveData.AutoDriveEnabled);
@@ -915,10 +911,10 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             let p = 0;
             while p < 3 {
                 let v = Dryverpunk_Known(pedalValues[p]) ? ClampF(pedalValues[p], 0.0, 1.0) : 0.0;
-                let lit_segments = RoundF(v * Cast<Float>(DryverpunkTachBars()));
+                let lit_segments = RoundF(v * Cast<Float>(DryverpunkPedalSegments()));
                 let k = 0;
-                while k < DryverpunkTachBars() {
-                    this.pedalFills[p * DryverpunkTachBars() + k].SetVisible(k < lit_segments);
+                while k < DryverpunkPedalSegments() {
+                    this.pedalFills[p * DryverpunkPedalSegments() + k].SetVisible(k < lit_segments);
                     k += 1;
                 }
                 p += 1;

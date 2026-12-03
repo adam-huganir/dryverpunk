@@ -311,15 +311,12 @@ fn record_presses() -> i32 {
     RECORD_PRESSES.load(Ordering::Relaxed)
 }
 
-/// How wheel input reaches the game (docs/tasks/04-xinput-steering-linearity.md). An XInput
-/// mode (the wheel as Xbox controller 0's stick and triggers, task 4's Option A) was removed
-/// on 2026-12-03: limited by the game's stick deadzone, without soft lock or autodrive follow,
-/// and untested since task 4.
+/// How wheel input reaches the game (setting `input.mode`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InputMode {
     /// No injection; keyboard/pad only.
     Off = 0,
-    /// Write the player vehicle's driving inputs directly (task 4's Option B).
+    /// Write the player vehicle's driving inputs directly (vehicle_input.rs).
     Direct = 1,
 }
 
@@ -424,8 +421,8 @@ fn in_menu() -> Option<bool> {
 }
 
 /// Direct-mode steering: ±`range` of wheel (`Mapping::steer_range`) is full lock, with the
-/// response curve `scaled^(1/curve)` (setting `steer.curve`, default 1.0 since
-/// `startup_tweaks.lua` disables `useAlternativeTurnUpdate`'s squared-input branch). Past
+/// response curve `scaled^(1/curve)` (setting `steer.curve`; 1.0 is linear, because
+/// `startup_tweaks.lua` puts every car on the game's linear turn branch). Past
 /// [`CENTER_EPSILON`], the magnitude is rescaled from `0..1` so `curve > 1` never jumps
 /// discontinuously off center, and the output starts at `CENTER_EPSILON`: below that the
 /// detour (`vehicle_input`) would leave the game's own steering in place, widening the
@@ -587,8 +584,7 @@ fn fresh_refs() -> Option<(f32, f32)> {
 /// `maxRPM`, names unconfirmed), f32 bits; NaN until CET sends them.
 static RPM_IDLE: AtomicU32 = AtomicU32::new(0x7FC0_0000);
 static RPM_MAX: AtomicU32 = AtomicU32::new(0x7FC0_0000);
-/// Fallbacks when the range is missing or not sensible: idle as measured (task 5), max the
-/// limiter seen in transmission test 1 (task 9).
+/// Fallbacks when the range is missing or not sensible: a typical idle and limiter.
 const RPM_IDLE_DEFAULT: f32 = 800.0;
 const RPM_MAX_DEFAULT: f32 = 9000.0;
 
@@ -1042,8 +1038,8 @@ struct Mapping {
     /// Wheel buttons passed to the pad as they are (the profile's).
     pad_buttons: &'static [(usize, u16)],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
-    /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°; ±180° ran out of lock in
-    /// corners, task 4). Also the soft-lock wall in direct mode.
+    /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°). Also the soft-lock wall in
+    /// direct mode.
     steer_range: f32,
 }
 
@@ -1391,7 +1387,7 @@ impl Probe {
         let player_vehicle = vehicle_input::player_vehicle_ptr();
         wheel_phys::update(player_vehicle, bike);
         // In every input mode: startup_tweaks.lua puts every car on the linear turn branch,
-        // whose taper the old Mid/MaxSpeedTurnMul = 1 tweaks no longer remove. Not while
+        // whose speed taper (`c0(speed)`) only this patch removes. Not while
         // autodrive steers (its inputs are tuned for the tapered lock), and not while VR
         // Port's own road curve is live (it writes maxWheelTurnDeg too).
         let vr_curve_live = vr_state.stereo_active && !vr_state.road_curve_suppressed;
@@ -1415,9 +1411,8 @@ impl Probe {
             wheel: self.device.device.is_some(),
             focused,
             driving: vehicle_input::driving(),
-            // Not the time system's paused state: it reads true while driving (2026-11-30,
-            // for 18 s to a whole drive at up to 20 m/s). The pause menu still closes the
-            // gate through the watchdog (the car's input update stops).
+            // Not the time system's paused state: it reads true while driving. The pause
+            // menu still closes the gate through the watchdog (the car's input update stops).
             paused: photo_mode == Some(true) || menu == Some(true) || slowed || vr_state.menu_open,
             player_updates: vehicle_input::player_updates(),
             position: input.as_ref().map(|s| map.steer(s)),
@@ -1428,9 +1423,8 @@ impl Probe {
             throttle: input
                 .as_ref()
                 .map_or(0.0, |state| self.injected(state, &map).throttle),
-            // The engine's front wheel angles (task 10); else, in direct mode, the commanded
-            // angle: direct_steer(wheel) as TurnX, applied as that fraction of the car's full
-            // lock (steering pass-through, task 4).
+            // The engine's front wheel angles; else, in direct mode, the commanded angle:
+            // direct_steer(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (chassis, mode, &input, max_wheel_turn()) {
                 (Some(ch), ..) => Some(ch.road_wheel()),
                 (None, InputMode::Direct, Some(state), Some(max)) => Some(
@@ -1464,7 +1458,7 @@ impl Probe {
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder,
-            // The gear (task 08.8): the one the manual gearbox wrote last tick, else the
+            // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
             gear: self.gear_written.or(refs
@@ -1477,7 +1471,7 @@ impl Probe {
             shift_kick: settings.ffb_shift_kick,
             centering: settings.ffb_centering,
             centering_damper: settings.ffb_centering_damper,
-            // Steering weight by the car's mass (memory, task 10); not on motorcycles.
+            // Steering weight by the car's mass (from memory); not on motorcycles.
             mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
                 ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
             }),
@@ -1947,9 +1941,9 @@ mod tests {
     }
 
     #[test]
-    fn g923_defaults_keep_the_old_mapping() {
+    fn g923_default_mapping() {
         let map = Mapping::resolve(&profile::G923, &settings::Settings::default(), false);
-        // The old constants: ±0.6 of the wheel (540° of 900°), curve 1.4, deadzone 0.24.
+        // Full lock at ±0.6 of the wheel (540° of 900°).
         assert!((map.steer_range - 0.6).abs() < 1e-6);
         assert_eq!(
             (map.steer_axis, map.throttle_axis, map.brake_axis),

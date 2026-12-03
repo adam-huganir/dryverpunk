@@ -472,7 +472,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.order", "17")
   @runtimeProperty("ModSettings.displayName", "Rev lights (experimental)")
-  @runtimeProperty("ModSettings.description", "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.")
+  @runtimeProperty("ModSettings.description", "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Turn off if the rim drifts, sticks off center or runs into its stop by itself.")
   public let rev_lights_experimental: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -496,7 +496,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.order", "2")
   @runtimeProperty("ModSettings.displayName", "Wheel buttons as pad buttons")
-  @runtimeProperty("ModSettings.description", "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.")
+  @runtimeProperty("ModSettings.description", "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (whatever the input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.")
   public let pad_buttons: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")

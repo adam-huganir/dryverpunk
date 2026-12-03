@@ -1,26 +1,25 @@
-//! Manual gearbox, first version (docs/tasks/09-manual-gearbox.md): the H-shifter selects the
-//! gear by writing the transmission state the memory scan found (docs/internals/memory-scan.md):
+//! Manual gearbox (docs/tasks/09-manual-gearbox.md): the H-shifter or the paddles select the
+//! gear by writing the transmission state (docs/internals/memory-layout.md#transmission):
 //!
 //! - `[vehicle+0xbc8]+0x1c4` target gear: the last real gear, also in neutral (the game
-//!   indexes a gear table with it; writing −1 while moving crashed), except −1 during the
+//!   indexes a gear table with it, so never write −1 while moving), except −1 during the
 //!   standstill hold below (only from under 0.3 m/s, at most 1 m/s);
 //! - `[vehicle+0xbc8]+0x1c8` engaged gear: the gear while driving, −1 for neutral or with the
-//!   clutch in (the game does this during every shift; tested safe).
+//!   clutch in (the game does this during every shift).
 //!
 //! The game's automatic must be off (the CET mod turns on `Vehicle/BlockChangeGear` while
 //! this is enabled): otherwise its shift attempts fight the writes and surge the car.
 //!
-//! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch while braking hard or
-//! braking near a stop (each gear holds a minimum speed, so a stop needs the clutch in). Strict
-//! clutch turns the automatic clutch off (below).
+//! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch
+//! while braking hard or braking near a stop (each gear holds a minimum speed, so a stop needs
+//! the clutch in). Strict clutch turns the automatic clutch off (below).
 //!
 //! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
-//! so 6th from a stop launched the car. Instead, in 2nd or higher with the clutch out below
-//! that gear's stall speed (the stall share of its minimum speed, half by default; the full
-//! minimum with strict clutch) the
-//! engine stalls: the gear is disengaged (no push), the throttle
-//! gives nothing and the FFB plays a low shudder (ffb.rs). Shifting down to a gear the speed
-//! allows (1st always does), or the clutch, ends it. Nothing is latched.
+//! so a high gear would launch the car from a stop. Instead, in 2nd or higher with the clutch
+//! out below that gear's stall speed (the stall share of its minimum speed, half by default;
+//! the full minimum with strict clutch) the engine stalls: the gear is disengaged (no push),
+//! the throttle gives nothing and the FFB plays a low shudder (ffb.rs). Shifting down to a
+//! gear the speed allows (1st always does), or the clutch, ends it. Nothing is latched.
 //!
 //! Pedals (lib.rs, [`route_pedals`]): the game's inputs mean different things by direction:
 //! while it counts the car as reversing, decelerate drives backward and accelerate brakes. So
@@ -28,18 +27,16 @@
 //! decelerate rolling forward and to accelerate rolling backward. The game's own `isReversing`
 //! can't choose: the brake pressed at a standstill sets it (it means "reverse" there).
 //!
-//! Hold: stopped, the game only holds a car with target gear −1 (on the automatic it sits at
-//! exactly 0; with a real target gear even full brake left a steady ~0.1 m/s creep and let
-//! the car turn in place). So once under [`HOLD_SPEED`] with the gear disengaged and the brake
-//! or handbrake on, the target gear is written −1 (the engaged gear is −1 already, and is
-//! written first); the brake keeps braking until the car is under [`STOPPED_SPEED`], then
-//! sends nothing (decelerate at a standstill only revs). The hold stays until the brake and handbrake are both released, the
-//! gear engages or the car passes [`HOLD_RELEASE_SPEED`]: a first version also ended it above
-//! `HOLD_SPEED`, and with the car sitting at 0.29–0.30 m/s the target gear flipped several
-//! times a second. Released, the target gear is the selected one again and neutral rolls
-//! freely. If the gearbox stops writing during a hold (alt-tab, out of the car, no wheel), the
-//! held transmission gets its real target gear back at once. Target −1 crashed the game while
-//! moving (speed not recorded), hence the low thresholds.
+//! Hold: stopped, the game only holds a car still with target gear −1 (with a real target
+//! gear it creeps). So once under [`HOLD_SPEED`] with the gear disengaged and the brake or
+//! handbrake on, the target gear is written −1 (the engaged gear is −1 already, and is written
+//! first); the brake keeps braking until the car is under [`STOPPED_SPEED`], then sends
+//! nothing (decelerate at a standstill only revs). The hold stays until the brake and
+//! handbrake are both released, the gear engages or the car passes [`HOLD_RELEASE_SPEED`]; the
+//! gap between the two speeds keeps a car sitting near [`HOLD_SPEED`] from flipping the target
+//! gear. Released, the target gear is the selected one again and neutral rolls freely. If the
+//! gearbox stops writing during a hold (alt-tab, out of the car, no wheel), the held
+//! transmission gets its real target gear back at once.
 //!
 //! Handbrake: without strict clutch, near a stop it also disengages the gear (like the
 //! brake's automatic clutch), so in 1st the handbrake holds the car instead of the gear
@@ -52,8 +49,8 @@
 //! minimum speed (else the stall share). The throttle keeps the engine running against the
 //! brakes, so a hill start on the handbrake works. Once stopped, a stop stall is silent (the
 //! engine is off; the shudder only plays while the car slows), so waiting at a light in gear
-//! doesn't buzz. Deliberately mild, like every stall here: nothing latches and there's no
-//! restart, so the clutch, neutral, the throttle or letting go of the brake ends it at once.
+//! doesn't buzz. Every stall is mild: nothing latches and there's no restart, so the clutch,
+//! neutral, the throttle or letting go of the brake ends it at once.
 //!
 //! Game 2.5 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
@@ -65,7 +62,6 @@ use dryverpunk_core::wheel::Gear;
 use crate::memscan::{looks_like_pointer, read, write};
 
 // Offsets and what not to write: docs/internals/memory-layout.md#transmission.
-// `[vehicle+0x5f8]+0x1e0` reached the same object on some loads but not after a reload.
 const TRANSMISSION: usize = 0xbc8;
 const TARGET_GEAR: usize = 0x1c4;
 const ENGAGED_GEAR: usize = 0x1c8;
@@ -393,9 +389,8 @@ const STOPPED_SPEED: f32 = 0.05;
 /// forward gear and would drive the car in R (a light brake, under the automatic clutch's
 /// 0.1, leaves the gear engaged). A stopped car with the brake over 0.1 is held instead
 /// (target −1). While moving the brake keeps braking, also during a hold: target −1 keeps a
-/// stopped car still but doesn't brake a moving one, and withholding the brake for the whole
-/// hold let the car roll away downhill, end the hold over 1 m/s and start it again, about
-/// once a second (`telemetry-20261126-212137.csv`).
+/// stopped car still but doesn't brake a moving one, so without the brake a held car could
+/// roll away downhill.
 pub fn route_pedals(throttle: f32, brake: f32, reverse_gear: bool, speed: f32) -> (f32, f32) {
     let (mut accel, mut decel) = if reverse_gear {
         (0.0, throttle)

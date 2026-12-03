@@ -16,8 +16,8 @@
 //! Poke: hold values at region paths while recording or not, to test candidates, or watch a
 //! path's current value; several at once, since some state needs more than one field set
 //! together. Pasted as text lines, `path;kind[;value]` (see [`parse_pokes`]), and printed back
-//! in the same form so a test can be repeated by pasting it again. Exploratory: a write to
-//! the wrong place can crash the game.
+//! in the same form so a test can be repeated by pasting it again. A write to the wrong place
+//! can crash the game.
 
 use std::ffi::c_void;
 use std::fs::File;
@@ -35,8 +35,8 @@ const CHILD_SIZE: usize = 0x400;
 const MAX_DEPTH: usize = 2;
 
 /// Children copied larger than `CHILD_SIZE`, by path from the vehicle: known big objects
-/// whose interesting fields lie further in. `[vehicle+0x2D0]` is the wheeled physics (task
-/// 10: drive model parameters near `0xC50`, wheel runtime data from about `0x5E0`).
+/// whose interesting fields lie further in. `[vehicle+0x2D0]` is the wheeled physics (drive
+/// model parameters near `0xC50`, wheel runtime data from about `0x5E0`).
 const LARGE_CHILDREN: [(&[usize], usize); 1] = [(&[0x2D0], 0x1000)];
 /// Cap on regions, to bound the frame size.
 const MAX_REGIONS: usize = 400;

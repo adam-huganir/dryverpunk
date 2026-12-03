@@ -1,107 +1,41 @@
-//! Force feedback: the effects, the safety gate and output shaping (docs/tasks/08-ffb/08.10
-//! and 08.9), in two stages (docs/design/ffb/model.md#update-rate). [`Ffb::effects`] runs each
-//! game frame and computes the effects from the car into a [`Target`]; the device thread
-//! (device.rs) runs a [`Shaper`] on the latest target at its own rate, against the wheel's
-//! position read that device tick: the gate, the fade-in, the slew limit, the gain and the
-//! soft lock. Every force goes through the shaper before it reaches the wheel. A target older
-//! than [`WATCHDOG`] closes the gate, so a stopped or hung game loop can't leave a force on.
+//! Force feedback: the effects, the safety gate and output shaping. The model is described in
+//! `docs/design/ffb/model.md` and the gate in `docs/design/ffb/safety.md`.
 //!
-//! Gate (docs/design/ffb/safety.md): the force is zero unless the wheel is open, the game window
-//! is focused, the player drives a car, the kill switch is off, the game isn't in a menu,
-//! slowed down (radial menu, scanner) or in photo mode, and the game updated that car's driving inputs within
-//! [`WATCHDOG`]. The watchdog uses the `UpdateVehicleCameraInput` detour (vehicle_input.rs),
-//! which stops in the pause menu and while loading but not in photo mode or the hub menus
-//! (map, inventory...) or slowed time, hence the separate menu / slowed / photo mode check (the time system's paused state
-//! isn't used: it reads true while driving). After any closed state the force fades back
-//! in over [`FADE_IN`].
+//! Two stages (`docs/design/ffb/model.md#update-rate`):
+//! - [`Ffb::effects`] runs each game frame and turns the car's state into a [`Target`].
+//! - A [`Shaper`] runs on the device thread (device.rs) at the device rate, on the latest target
+//!   and the rim position read that tick: the gate, the fade-in, the slew limit, the gain, the
+//!   soft lock and the rim-position effects (high-speed centering and damper, autodrive follow).
+//!   Every force goes through the shaper before it reaches the wheel.
 //!
-//! Shaping (docs/design/ffb/model.md#output-shaping): clamp to ±1 (counted as clipping), lift
-//! small forces past the G923's weak zone near zero (setting `ffb.min_force`) with a ramp
-//! through center ([`shape`]), limit the slew rate, then apply the master gain and the fade.
+//! Gate: the force is zero unless the wheel is open, the game window is focused, the player
+//! drives a car, the kill switch is off, the game isn't in a menu, slowed down or in photo mode,
+//! and the `UpdateVehicleCameraInput` detour ran within [`WATCHDOG`]. The detour stops in the
+//! pause menu and while loading, but not in photo mode, the hub menus or slowed time, hence the
+//! separate checks; the time system's paused flag isn't used because it reads true while
+//! driving. After any closed state the force fades back in over [`FADE_IN`].
 //!
-//! Car state (task 10): when the engine's chassis is readable (`wheel_phys::Chassis`), the
-//! yaw rate, the front road-wheel angle, the wheels' ground contact and the axle distances
-//! come from it; otherwise from estimates (heading change, commanded angle, `IsInAir`,
-//! 1.4 m axles).
+//! Shaping: clamp to ±1 (counted as clipping), lift small forces past the wheel's weak zone
+//! ([`shape`], setting `ffb.min_force`), limit the slew rate, then apply the master gain and
+//! the fade.
 //!
-//! Aligning torque (docs/tasks/08-ffb/08.1, brush model): torque = lateral force x trail. The
-//! lateral force comes from the car's measured lateral acceleration (v_x * yaw rate). The
-//! trail is the brush model's pneumatic trail at the grip in use: lateral acceleration over
-//! a fixed grip limit, so the wheel goes light as the car nears the limit (understeer),
-//! plus a small constant mechanical-trail share. A requested force (so it gets the shaping
-//! above).
+//! Effects (one [`Category`] switch each; see the effect pages under `docs/tasks/08-ffb/`):
+//! - aligning torque: lateral acceleration times the brush model's trail at the grip in use,
+//!   so the wheel goes light near the limit;
+//! - slip vibration: a fine buzz near the front grip limit, a coarser rumble when the rear
+//!   slides, and a wheelspin buzz from the game's wheel slip (lock-up isn't detectable);
+//! - impacts: a jump in world velocity within one tick jolts the wheel toward the side that
+//!   was hit, plus a thump on hits and landings;
+//! - road texture: the front dampers' force minus its short average, with a floor per surface
+//!   material ([`SURFACES`]);
+//! - engine and drivetrain: engine buzz with RPM, shift kick, rev limiter and stall shudder;
+//! - base effects in the wheel's firmware (spring, damper, friction, strengths set each device
+//!   tick) and, on the device thread, the soft lock, high-speed centering and damper.
 //!
-//! Slip vibration (docs/tasks/08-ffb/08.7): the device's sine effect, a fine buzz as the car
-//! nears its grip limit and a coarser rumble when the rear slides. A steady oversteer pull
-//! was tried first; at the limit it pushed the same way the aligning torque let go, so the
-//! two cancelled and neither was felt (task 08.1 result).
-//!
-//! Earlier versions took the trail from a front slip angle estimated from the commanded
-//! road-wheel angle; the game turns far less than commanded, so that estimate followed the
-//! wheel angle, not grip (task 08.1 result). The slip angle is still computed for the CSV.
-//!
-//! Impacts (docs/tasks/08-ffb/08.6): a hit shows up as a jump in the car's world velocity
-//! within one tick (over 1 m/s; normal driving stays under about 0.4; ticks over 50 ms,
-//! frame hitches, aren't checked). Its sideways part
-//! jolts the wheel toward the side that was hit (a front wheel hitting something is yanked
-//! that way), as a decaying pulse added after the slew limit like the soft lock, capped at
-//! [`IMPACT_GAIN`]. Any hit, and landing after a jump, also gives a short low thump on the
-//! vibration effect. In the air the aligning torque goes to zero and the spring drops.
-//!
-//! Road texture (docs/tasks/08-ffb/08.5): the front wheels' damper force, from the engine's
-//! wheel data, minus its 0.05 s average is the bumps. Over about 2,000 N a 30 Hz vibration starts
-//! (full at 8,000 N, strength 0.12), faded in with speed; each front surface material also sets a
-//! steady texture floor (`SURFACES`; unknown ones go to the triage file), and the larger of the two
-//! plays; it only plays when no slip cue is active, and the impact thump replaces it. Off in the
-//! air (only wheels on the ground count).
-//!
-//! Stall (task 9): while the manual gearbox has stalled the engine, an 8 Hz shudder
-//! (`STALL_VIB`) on the same vibration effect; a strict-clutch stop stall goes quiet once
-//! the car has stopped (`Conditions::stall_shudder`).
-//!
-//! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
-//! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, on by
-//! default), played when no other vibration cue is, or over a weaker road texture; and a short pulse when the engaged
-//! gear changes while moving (setting `ffb.shift_kick`). Neutral in between doesn't count, so
-//! 2-N-3 on the H-shifter is one shift.
-//!
-//! Rev limiter (task 08.8): at the top of the RPM range, a steady shudder like the stall's
-//! but faster (`LIMITER_VIB`), on the same vibration effect.
-//!
-//! Wheelspin (docs/tasks/08-ffb/08.7): the game's wheel slip (`IsSkidding` searched over
-//! thresholds) while on the throttle gives a 25 Hz vibration. Lock-up isn't detectable: the
-//! same signal reads 0 under hard braking (task 08.7 result).
-//!
-//! Base effects (docs/tasks/08-ffb/08.2-08.4), behind the same gate and fade:
-//! - centering: the device spring, fading in with speed (sims cut spring force when parked
-//!   because it oscillates), then handing over to aligning torque above 10 m/s;
-//! - parking weight: the device friction, strongest at a standstill;
-//! - damping: the device damper, a little stronger at a standstill, and stronger again at
-//!   high speed (against the aligning torque's lag);
-//! - soft lock: a constant-force wall past the steering range, full force within
-//!   [`SOFT_LOCK_RAMP_DEG`], added after the gain (OpenFFBoard's endstop pattern) and not slewed;
-//! - high-speed centering: a constant-force pull toward center from the rim position, computed
-//!   on the device thread (no game-frame lag). It fades in as the spring hands over to aligning
-//!   torque and saturates past [`CENTER_SAT_DEG`]. It stands in for real aligning torque's
-//!   small-angle part, which the lateral-acceleration torque misses (zero going straight, and
-//!   about 100 ms late). It doesn't fade with the grip in use: that reads 1 in a spin too
-//!   (yaw rate), and the first version let go of the wheel at 90 degrees there (08.2 result);
-//! - high-speed damper: a constant-force drag against the rim's speed, also on the device
-//!   thread (the speed from the 500/s positions), fading in with the centering. With the
-//!   centering and the late aligning torque, the released wheel otherwise swung past center
-//!   further each time (about 1 Hz, to 90 degrees at 29 m/s); the device damper alone was too
-//!   weak;
-//! - the frame's request (aligning torque) fades while the rim turns fast
-//!   ([`ALIGN_FADE_SPEED`]): it's built from the car's yaw, about 100 ms behind the rim, so on
-//!   a fast swing it pushes with the rim, not against it. Device traces of released swerves
-//!   showed it doing positive work on every swing (08.2 result).
-//!
-//! The device effects run in the wheel's firmware; we only set their strength each device
-//! tick.
-//!
-//! Exploratory: constants in the code. Only the master gain (`Conditions::gain`) and the engine
-//! buzz and shift kick strengths are settings (the Mod Settings page,
-//! docs/using/settings.md), plus an on/off switch per [`Category`]; tuning is paused.
+//! Car state comes from the engine's chassis data when readable (`wheel_phys::Chassis`),
+//! otherwise from estimates (heading change, commanded angle, `IsInAir`, 1.4 m axles).
+//! Tuning values are constants here; the settings cover the master gain, the minimum force,
+//! the effect strengths that players adjust and a switch per category.
 
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};
@@ -114,7 +48,7 @@ const WATCHDOG: Duration = Duration::from_millis(100);
 const FADE_IN: Duration = Duration::from_millis(500);
 /// Requests up to this size ramp linearly from zero up to the lifted force (see [`shape`]),
 /// so the minimum force (setting `ffb.min_force`, `m` in the FFB model) has no step at
-/// center: ±0.01 of noise gives ±0.02 out, not ±0.05 (2026-11-30; was a step at 0.01).
+/// center: ±0.01 of noise gives ±0.02 out.
 const MIN_FORCE_RAMP: f32 = 0.04;
 /// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
 const SLEW_PER_SECOND: f32 = 9.0;
@@ -133,19 +67,19 @@ const CENTER_SPEEDS: (f32, f32) = (10.0, 20.0);
 const CENTER_SAT_DEG: f32 = 40.0;
 /// High-speed damper: force per rim degree per second at full strength (setting
 /// `ffb.centering_damper` 1, mass weight 1), about 0.4 of critical damping for the centering
-/// on the G923's rim (inertia estimated from the 2026-11-30 release), and its cap.
+/// on the G923's rim (estimated inertia), and its cap.
 const SPEED_DAMPER: f32 = 0.0009;
 const SPEED_DAMPER_MAX: f32 = 0.8;
 /// Rim speed (deg/s) at which the frame's request is halved; a quarter at twice that.
 /// Ordinary steering stays well under it (median about 30 deg/s at speed).
 const ALIGN_FADE_SPEED: f32 = 200.0;
-/// Flat tires are noisier (owner): the road texture and wheelspin vibrations are this much
+/// Flat tires are noisier: the road texture and wheelspin vibrations are this much
 /// stronger with any tire flat.
 const FLAT_NOISE: f32 = 1.4;
 
 /// Autodrive: the rim follows the tires like a hand-off wheel. The pull per unit of rim
 /// position error (position ±1 is half the rotation), its cap, and the damping per rim degree
-/// per second (about critical for the rim's estimated inertia, untested).
+/// per second (about critical for the rim's estimated inertia).
 const FOLLOW_STIFFNESS: f32 = 5.0;
 const FOLLOW_MAX: f32 = 0.75;
 const FOLLOW_DAMPER: f32 = 0.0015;
@@ -153,7 +87,7 @@ const FOLLOW_DAMPER: f32 = 0.0015;
 const RIM_SPEED_TAU: f32 = 0.015;
 
 /// Device effect strengths (0..1 of the device maximum) parked → moving, and the speeds
-/// (m/s) over which they blend. First guesses, to tune by feel.
+/// (m/s) over which they blend.
 const SPRING: (f32, f32) = (0.0, 0.35);
 const SPRING_SPEEDS: (f32, f32) = (1.0, 8.0);
 /// Spring taken away at speed, handing the weight over to aligning torque (which changes
@@ -166,7 +100,7 @@ const DAMPER: (f32, f32) = (0.25, 0.12);
 const DAMPER_SPEEDS: (f32, f32) = (0.0, 10.0);
 /// Extra damping added at high speed. The aligning torque follows the car's lateral
 /// acceleration, which lags the wheel by about 100 ms, so it acts as a late spring that
-/// feeds a 1.4 Hz wheel oscillation at 30+ m/s (task 08.1 result); damping on the wheel
+/// feeds a 1.4 Hz wheel oscillation at 30+ m/s; damping on the wheel
 /// itself has no lag and cancels that.
 const DAMPER_HIGH_SPEED: (f32, f32) = (0.0, 0.2);
 const DAMPER_HIGH_SPEEDS: (f32, f32) = (15.0, 35.0);
@@ -177,10 +111,8 @@ const LAT_ACCEL_FULL: f32 = 9.81;
 /// have been read (`wheel_phys::Chassis::axles`).
 const FRONT_AXLE: f32 = 1.4;
 const REAR_AXLE: f32 = 1.4;
-/// Grip limit, lateral acceleration in m/s^2: the 95th percentile of v_x * yaw rate in
-/// three recorded drives with the rear gripping (rear slip under 2 deg). Learning it per car
-/// from the max didn't work: both v_x * yaw rate and the velocity-derived lateral
-/// acceleration spike to 2-4 g in slaloms, slides and bumps. Per car later (Phase 1 config).
+/// Grip limit, lateral acceleration in m/s^2, the same for every car (how it was chosen:
+/// `docs/tasks/08-ffb/08.1-aligning-torque.md`).
 const GRIP_LIMIT: f32 = 1.2 * LAT_ACCEL_FULL;
 /// Rear slide: rear slip angle where it starts and reaches full (normal corners stay under
 /// 2-3 deg, slides reach 8-40 deg).
@@ -194,13 +126,13 @@ const FRONT_VIB_HZ: f32 = 40.0;
 const REAR_VIB: f32 = 0.25;
 const REAR_VIB_HZ: f32 = 15.0;
 /// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
-/// Small, so the drop at the grip limit is large (0.25 hid it).
+/// Small, so the drop at the grip limit is large.
 const MECH_TRAIL: f32 = 0.1;
 /// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
 /// Steering weight by car mass (setting `ffb.mass_weight`, the exponent): the steering
 /// effects scale by (mass / `REFERENCE_MASS`)^exponent, within `MASS_WEIGHT_LIMITS`. The
-/// reference is about the middle of the cars measured in task 10 (960, 1,750 and 1,930 kg).
+/// reference is a mid-weight car.
 const REFERENCE_MASS: f32 = 1500.0;
 const MASS_WEIGHT_LIMITS: (f32, f32) = (0.7, 1.4);
 /// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
@@ -211,12 +143,11 @@ const SPIN_FULL: f32 = 5.0;
 const SPIN_THROTTLE: f32 = 0.3;
 const SPIN_VIB: f32 = 0.2;
 const SPIN_HZ: f32 = 25.0;
-/// Road texture (task 08.5): the front wheels' damper force minus its short average (time
-/// constant `ROAD_TAU`, s; 0.3 let weight transfer under braking through) is the bumps. Its size (N) where the buzz starts and is full
-/// (its mean is about 430 on asphalt and 1,060 on concrete and dirt, p99 on rough ground
-/// 7,000; replayed on a recording, 2,000 to 8,000 left asphalt nearly silent), the
-/// strongest buzz (it only plays when no slip cue is active) and its frequency, and the
-/// speed (m/s) over which it fades in (nothing to feel when parked).
+/// Road texture: the front wheels' damper force minus its short average (time constant
+/// `ROAD_TAU`, s; short enough to keep weight transfer under braking out) is the bumps. Its
+/// size (N) where the buzz starts and is full (asphalt stays below the start), the strongest
+/// buzz (it only plays when no slip cue is active) and its frequency, and the speed (m/s)
+/// over which it fades in (nothing to feel when parked).
 const ROAD_TAU: f32 = 0.05;
 const ROAD_MIN: f32 = 2000.0;
 const ROAD_FULL: f32 = 8000.0;
@@ -226,13 +157,13 @@ const ROAD_HZ: f32 = 30.0;
 /// amplitude doesn't change faster than its period.
 const ROAD_HOLD: f32 = 0.1;
 const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
-/// Per-surface texture floor (task 08.5 surface survey): the damper force follows the
+/// Per-surface texture floor: the damper force follows the
 /// ground's shape more than its material, so each material also gets a steady texture,
 /// 0..1 of the road cue's full scale, fading in over `SURFACE_SPEEDS` (m/s). Names without
 /// `.physmat`. A material not listed gets `SURFACE_UNKNOWN` and is written to the triage
 /// file (triage.rs) to be given a value here.
 const SURFACES: [(&str, f32); 27] = [
-    // A light floor so smooth roads aren't dead (2026-11-29; was 0).
+    // A light floor so smooth roads aren't dead.
     ("asphalt", 0.08),
     // Running people over: the impact cues cover it.
     ("character_flesh", 0.0),
@@ -245,7 +176,7 @@ const SURFACES: [(&str, f32); 27] = [
     ("cardboard", 0.2),
     ("plastic", 0.2),
     ("plastic_electronics", 0.2),
-    // Seen around a wall crash: probably scraping along a wall.
+    // Scraping along a wall.
     ("plaster", 0.2),
     ("trash", 0.2),
     ("trash_bag", 0.2),
@@ -255,7 +186,7 @@ const SURFACES: [(&str, f32); 27] = [
     ("metal_painted", 0.25),
     ("metal_techpiercable", 0.25),
     ("metal_transparent", 0.25),
-    // Probably driving over other cars.
+    // Driving over other cars.
     ("metal_car", 0.3),
     ("vehicle_chassis", 0.3),
     ("grass", 0.35),
@@ -267,8 +198,8 @@ const SURFACES: [(&str, f32); 27] = [
 ];
 const SURFACE_UNKNOWN: f32 = 0.2;
 const SURFACE_SPEEDS: (f32, f32) = (2.0, 15.0);
-/// Impacts: world-velocity change in one tick (m/s) that counts as a hit (normal driving
-/// p99 0.42, impacts 1.9-7.1 in task 5), and the change for full strength.
+/// Impacts: world-velocity change in one tick (m/s) that counts as a hit (well above normal
+/// driving), and the change for full strength.
 const IMPACT_DV_MIN: f32 = 1.0;
 const IMPACT_DV_FULL: f32 = 6.0;
 /// Longest tick (s) checked for hits: the thresholds are per tick, so over a frame hitch
@@ -285,17 +216,16 @@ const THUMP_TAU: f32 = 0.12;
 /// Stalled engine (manual gearbox, gearbox.rs): a steady low shudder until the driver shifts down.
 const STALL_VIB: f32 = 0.25;
 const STALL_HZ: f32 = 8.0;
-/// Rev limiter (task 08.8): RPM fraction where the shudder starts (steady, like the stall's,
-/// at a higher frequency), its strength and frequency. 0.93: a car held at the limiter in 1st
-/// read 8,600 rpm (task 9 write test 2), 95% of the fallback 800-9,000 range.
+/// Rev limiter: RPM fraction where the shudder starts (steady, like the stall's, at a higher
+/// frequency), its strength and frequency. Just below where cars sit at the limiter.
 const LIMITER_START: f32 = 0.93;
 const LIMITER_VIB: f32 = 0.2;
 const LIMITER_HZ: f32 = 18.0;
-/// Engine buzz (task 08.8): strength and frequency at idle and at max RPM, linear in the RPM
+/// Engine buzz: strength and frequency at idle and at max RPM, linear in the RPM
 /// fraction between; times the `ffb.engine_buzz` setting.
 const ENGINE_VIB: (f32, f32) = (0.02, 0.05);
 const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
-/// Shift kick (task 08.8): least speed (m/s; selecting a gear at a standstill gives none), the
+/// Shift kick: least speed (m/s; selecting a gear at a standstill gives none), the
 /// pulse's strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
 const SHIFT_MIN_SPEED: f32 = 1.0;
 const SHIFT_VIB: f32 = 0.3;
@@ -369,7 +299,6 @@ fn wrap_angle(a: f32) -> f32 {
     (a + PI).rem_euclid(2.0 * PI) - PI
 }
 
-/// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
 /// The steering weight factor for a car of `mass` kg (see [`REFERENCE_MASS`]); 1 for an
 /// unknown mass or an exponent of 0. Heavier cars get heavier steering: aligning torque,
 /// centering spring, damper and friction scale by it.
@@ -382,13 +311,15 @@ pub fn mass_weight(mass: f32, exponent: f32) -> f32 {
         .clamp(MASS_WEIGHT_LIMITS.0, MASS_WEIGHT_LIMITS.1)
 }
 
+/// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
 fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
     let t = ((speed.abs() - from) / (to - from)).clamp(0.0, 1.0);
     parked + (moving - parked) * t
 }
 
-/// The texture floor under the front wheels on the ground (the rougher one; a motorcycle's one front wheel), 0..1, from
-/// `SURFACES`; an unlisted material gets `SURFACE_UNKNOWN` and goes to the triage file.
+/// The texture floor under the front wheels on the ground (the rougher one; a motorcycle's
+/// one front wheel), 0..1, from `SURFACES`; an unlisted material gets `SURFACE_UNKNOWN` and
+/// goes to the triage file.
 fn front_surface(surfaces: &[String; 2], chassis: Option<crate::wheel_phys::Chassis>) -> f32 {
     let Some(ch) = chassis else {
         return 0.0;
@@ -506,8 +437,7 @@ impl Category {
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
-    /// corners) doesn't fit a bike. On the Arch they were at their cap on 13% of ticks and fired
-    /// on 267 moving ticks (`telemetry-20261127-164155.csv`).
+    /// corners) doesn't fit a bike.
     pub const BIKE_OFF: [Category; 2] = [Category::Aligning, Category::FrontBuzz];
 
     /// `enabled` with the [`Self::BIKE_OFF`] categories cleared when on a motorcycle.
@@ -1166,7 +1096,7 @@ impl Ffb {
         let dt = now.duration_since(self.last_tick).as_secs_f32();
         self.last_tick = now;
 
-        // Yaw rate: the engine's when read (task 10), else from the heading change, smoothed.
+        // Yaw rate: the engine's when read, else from the heading change, smoothed.
         // Tracked whether or not the gate is open.
         match c.motion {
             Some(m) => {

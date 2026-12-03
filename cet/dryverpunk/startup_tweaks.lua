@@ -1,8 +1,9 @@
--- Drive-model changes applied from CET's onInit, before any save or car is loaded (task 4).
+-- Drive-model changes applied from CET's onInit, before any save or car is loaded
+-- (docs/tasks/04-xinput-steering-linearity.md).
 --
 -- The game reads drive-model flats when a vehicle spawns, so writing them here covers
 -- every car from its first spawn. (A write while playing only affects cars spawned later.)
--- Values can be computed per car from its original. Replaces the old TweakXL steering.yaml.
+-- Values can be computed per car from its original.
 
 local StartupTweaks = {}
 
@@ -31,10 +32,9 @@ local function try(f)
     return nil
 end
 
--- Plain SetFlat call, deliberately NOT inside pcall: inside pcall every form failed at onInit
--- with "stack index -1, expected userdata, received nil", for both name and ID and for
--- integer and float values. CET's SetFlat looks up the calling mod's environment, which may
--- be lost inside pcall. If this throws, CET logs the error and onInit stops.
+-- Plain SetFlat call, NOT inside pcall: inside pcall it fails at onInit ("stack index -1,
+-- expected userdata, received nil"), likely because CET's SetFlat looks up the calling mod's
+-- environment. If this throws, CET logs the error and onInit stops.
 local function setFlat(name, flatId, value)
     TweakDB:SetFlat(name or flatId, value)
     local now = try(function() return TweakDB:GetFlat(flatId) end)
@@ -65,8 +65,8 @@ function StartupTweaks.apply()
                 if type(original) == "number" or type(original) == "boolean" then
                     originals = originals + 1
                     local target = change(original)
-                    -- CET runs Lua 5.4, where 10 is an integer. A Float flat may need a float
-                    -- value (the integer 10 failed with "expected userdata, received nil").
+                    -- CET runs Lua 5.4, where 10 is an integer; a Float flat needs a float
+                    -- value.
                     if type(original) == "number" and math.type and math.type(original) == "float" then
                         target = target + 0.0
                     end

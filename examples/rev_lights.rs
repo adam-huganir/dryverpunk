@@ -46,7 +46,7 @@ fn hidden_window() -> Result<HWND> {
 }
 
 /// The first light at 0.1, all lit from just below 0.9. Over the red line the driver keeps
-/// them all lit (it doesn't flash them on the G923, 2026-12-01), so the probe blinks them the
+/// them all lit (it doesn't flash them on the G923), so the probe blinks them the
 /// way the plugin does: all lit, then dark, every 100 ms.
 fn driver() -> Result<()> {
     let mut wheel = Wheel::open(hidden_window()?)?;

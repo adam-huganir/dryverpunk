@@ -48,8 +48,8 @@ local function readDebug()
 end
 
 -- F6 (record the CSV and the memory scan together) is read by the plugin, because CET
--- hotkeys can't have default keys. There is deliberately no CET hotkey for it: binding one to
--- the same key fired the action twice per press, so F6 acted like hold-to-record.
+-- hotkeys can't have default keys. Don't also bind a CET hotkey to it: both would fire on
+-- each press.
 
 -- Last seen plugin press counters; nil until the first read, so presses made before
 -- this mod loaded don't fire.
@@ -57,16 +57,15 @@ local seenRecordPresses = nil
 
 local function pollPluginKeys()
     local record = Game.Dryverpunk_RecordPresses()
-
     if type(record) ~= "number" then return end
     -- The plugin only counts F6 with the debug tools on.
     if seenRecordPresses and record > seenRecordPresses and debug then Telemetry.toggleRecording() end
     seenRecordPresses = record
 end
 
--- Before any save loads: drive-model steering for every car (task 4; flats are read at spawn).
+-- Before any save loads: drive-model steering for every car (flats are read at spawn).
 registerForEvent("onInit", function()
-    StartupTweaks.apply() -- not in pcall: SetFlat failed inside pcall (startup_tweaks.lua)
+    StartupTweaks.apply() -- not in pcall: SetFlat fails inside pcall (startup_tweaks.lua)
 end)
 
 registerForEvent("onUpdate", function(deltaTime)

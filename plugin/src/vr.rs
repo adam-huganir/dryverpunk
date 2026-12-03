@@ -241,7 +241,7 @@ pub fn local_rot(parent_rot: Quaternion, world_rot: Quaternion) -> Quaternion {
 }
 
 /// Lock-to-lock cabin steering wheel rotation shipped by CyberpunkVR Port's animation archive
-/// (±162.5° = 325°, `mulFactor = 2.5` over the vanilla ±65°; docs/tasks/07-ingame-wheel-lock-to-lock.md).
+/// (±162.5° = 325°, `mulFactor = 2.5` over the vanilla ±65°).
 pub const VR_CABIN_LOCK_DEG: f32 = 325.0;
 /// Linear and cubic coefficients of CyberpunkVR Port's car cabin wheel animation curve
 /// (`cabin_deg(n) = 112.375 * n + 50.125 * n^3`, summing to `162.5°` at `n = 1`).

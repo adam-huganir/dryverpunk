@@ -1,15 +1,15 @@
 -- Dryverpunk export telemetry: the values an external dashboard, sim-racing telemetry app
 -- or HUD overlay would want (speed, RPM, gear, pedals, steering, g-forces, flags).
 --
--- For now it only shows them, as a section of the Dryverpunk window (debug tools). Each channel has a stable id (snake_case)
--- and a unit, so a later exporter (UDP, shared memory, file) can send the same list.
+-- They show as a section of the Dryverpunk window (debug tools). Each channel has a stable id
+-- (snake_case) and a unit, so an exporter (UDP, shared memory, file) can send the same list.
 -- Most values come from the telemetry explorer (telemetry.lua), which reads the vehicle
 -- every tick; the wheel's own pedals come from the plugin (Dryverpunk_Pedal).
 
 local Export = {}
 
 -- The wheel's rotation lock to lock (its profile or the wheel.rotation_deg setting), from the
--- plugin; 900 (the G923) until it answers.
+-- plugin; 900 (the G923) when it doesn't answer.
 local wheelRotationDeg = 900
 
 local state = {
@@ -42,7 +42,7 @@ end
 function Export.update(Telemetry, debug)
     state.channels = {}
     if not Telemetry.inVehicle() then return end
-    -- The RPM range for the plugin's engine buzz (ffb.rs, task 08.8), read in telemetry.lua;
+    -- The RPM range for the plugin's engine buzz (ffb.rs), read in telemetry.lua;
     -- nil sends NaN, and the plugin falls back to its defaults.
     local rpmIdle, rpmMax = Telemetry.rpmRange()
     try(function() return Game.Dryverpunk_SetRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0) end)
@@ -85,9 +85,10 @@ function Export.update(Telemetry, debug)
     add("wheel_slip", num(v("wheel slip >=")), "")
     -- State
     add("in_air", flag(v("IsInAir")), "")
-    -- The blackboard Collision flag is stuck true and DamageState stays 0 on cars (task 5).
+    -- The blackboard Collision flag is stuck true and DamageState stays 0 on cars, so
+    -- collisions come from GetCollisionForce.
     add("collision", (num(v("collision |F|")) or 0) > 0, "")
-    -- Damage (task 08.11), read in telemetry.lua: Health stat pool %, VehicleComponent.damageLevel.
+    -- Damage, read in telemetry.lua: Health stat pool %, VehicleComponent.damageLevel.
     add("health", num(v("health")), "%")
     add("damage_level", num(v("damage level")), "")
 end

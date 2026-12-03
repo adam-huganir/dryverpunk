@@ -5,8 +5,8 @@
 //!     cargo run --release --example ffb_release
 //!
 //! Each case turns the rim to +60 or -60 degrees with a soft hold, then lets go into the
-//! effects of a car at about 30 m/s as the plugin would send them (the values from the
-//! 2026-11-30 drives, after the 0.8 gain), and records 3 s at 500 writes a second:
+//! effects of a car at about 30 m/s as the plugin would send them (typical values at the
+//! default 0.8 gain), and records 3 s at 500 writes a second:
 //!
 //! - the constant force: high-speed centering −0.24·tanh(rim/40°) plus the high-speed damper
 //!   −0.00072·(rim speed), capped at 0.64, lifted past the weak zone like `ffb::shape`
@@ -17,8 +17,7 @@
 //! Options: `--rev-lights` (and `--rev-lights-every MS`, default 50) writes the rev lights
 //! meanwhile, as the plugin does: through the Logitech driver, as a DirectInput escape on
 //! the probe's own wheel device (`Wheel::play_leds`), sweeping the RPM. `--restart` restarts
-//! every effect after each write. (Until 2026-12-01 `--rev-lights` wrote them over HID++,
-//! which broke the force feedback; that way was removed.)
+//! every effect after each write.
 //!
 //! Cases switch parts off, so a wrong sign or a bad part shows as the one case that swings,
 //! drifts or runs away. Prints where the rim went (overshoot past center, where it settled)
@@ -170,7 +169,6 @@ struct Rig {
     restart: bool,
     seen_writes: u32,
     half: f32,
-    start: Instant,
     csv: BufWriter<File>,
     rim: f32,
     speed: f32,
@@ -184,7 +182,7 @@ struct Rig {
 
 impl Rig {
     /// Read the rim, then sleep to the next 2 ms tick. With `--restart`, every effect is
-    /// restarted after each rev-light write (it helps, but not reliably).
+    /// restarted after each rev-light write.
     fn read(&mut self) -> Result<f32> {
         let now = Instant::now();
         // The driver path runs here, on the thread that owns the wheel: an RPM sweep from
@@ -374,7 +372,6 @@ fn main() -> Result<()> {
         restart: std::env::args().any(|a| a == "--restart"),
         seen_writes: 0,
         half,
-        start: now,
         csv,
         rim: 0.0,
         speed: 0.0,
@@ -384,17 +381,16 @@ fn main() -> Result<()> {
         led_at: now,
         led_step: 0,
     };
-    let _ = rig.start;
     std::thread::sleep(Duration::from_secs(2));
-    // --rev-lights (or --rev-lights-driver, its old name): write the rev lights through the
-    // driver from the probe's loop, a new RPM every --rev-lights-every MS (default 50).
+    // --rev-lights: write the rev lights through the driver from the probe's loop, a new RPM
+    // every --rev-lights-every MS (default 50).
     let args: Vec<String> = std::env::args().collect();
     let gap = args
         .iter()
         .position(|a| a == "--rev-lights-every")
         .and_then(|i| args.get(i + 1)?.parse().ok())
         .unwrap_or(50u64);
-    if args.iter().any(|a| a.starts_with("--rev-lights")) {
+    if args.iter().any(|a| a == "--rev-lights") {
         match rig.wheel.play_leds(0.0, 0.1, 0.9) {
             Ok(()) => {
                 println!("rev lights on through the driver, a new RPM every {gap} ms");

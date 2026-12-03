@@ -4,8 +4,7 @@
 //! the page, `redscript/dryverpunk/settings.reds`. The page sends `key=value` lines
 //! (`Dryverpunk_SetNativeSettings`) at start and after every change.
 //!
-//! The defaults are the values the code used before they were settings. To add a setting, add
-//! a line here, read it where it's used, and run `task settings:reds`.
+//! To add a setting, add a line here, read it where it's used, and run `task settings:reds`.
 
 use std::sync::RwLock;
 
@@ -262,7 +261,7 @@ settings! {
         "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
     rev_lights_experimental: Bool = false,
         "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
-        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
+        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Turn off if the rim drifts, sticks off center or runs into its stop by itself.";
     input_mode: Choice { "off", "direct" } = 1,
         "input.mode", "Input", "Input mode",
         "How the wheel reaches the game: off (keyboard/pad only) or direct (written into the car; the default).";
@@ -271,7 +270,7 @@ settings! {
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
     pad_buttons: Bool = true,
         "input.pad_buttons", "Input", "Wheel buttons as pad buttons",
-        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (in every input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
+        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons (whatever the input mode), so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
     steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
@@ -542,8 +541,8 @@ fn reds_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-#[cfg(test)]
 /// `input_mode` -> `InputMode`.
+#[cfg(test)]
 fn camel(field: &str) -> String {
     field
         .split('_')
@@ -811,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_match_the_old_constants() {
+    fn defaults() {
         let s = Settings::default();
         assert_eq!(s.ffb_gain, 0.8);
         assert_eq!(s.steer_range_deg, 540.0);

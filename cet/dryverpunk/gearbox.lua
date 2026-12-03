@@ -27,8 +27,8 @@ local function try(f)
     return nil
 end
 
--- SetBool first, then the string form (write test 4 ran with this fallback; SetBool alone
--- fails in game). The message keeps the errors.
+-- SetBool first, then the string form (SetBool alone fails in game). The message keeps the
+-- errors.
 local function setBlock(on)
     local ok, err = pcall(function() GameOptions.SetBool("Vehicle", "BlockChangeGear", on) end)
     if not ok then
@@ -97,10 +97,6 @@ function Gearbox.update(Telemetry)
     try(function() return Game.Dryverpunk_SetGearMinSpeeds(state.minSpeeds) end)
     try(function() return Game.Dryverpunk_SetGearMaxSpeeds(state.maxSpeeds) end)
     try(function() return Game.Dryverpunk_SetGearMaxRpms(state.maxRpms) end)
-end
-
-function Gearbox.enabled()
-    return state.enabled
 end
 
 -- An error setting the game option, or nil.
