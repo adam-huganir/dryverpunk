@@ -2,12 +2,14 @@
 -- blocked (game option Vehicle/BlockChangeGear; without it the automatic's shift attempts
 -- fight the plugin's writes and surge the car) and the plugin's gearbox (transmission.rs) writes
 -- the H-shifter's gear into the transmission. The plugin also needs the car's forward gear
--- count, from the TweakDB gear table (telemetry.lua; the first record is reverse).
+-- count, from the TweakDB gear table (vehicle_data.lua; the first record is reverse).
 -- Turning it off, or the mod unloading, sets the option back to false, the game's default.
 -- It isn't restored to the value found at start: after a crash with the box on, that value
 -- would be our own block, and the automatic would stay blocked. The switch is the plugin
 -- setting gearbox.manual (the Mod Settings page): each tick this follows it, and only tells the
 -- plugin's gearbox to run (Dryverpunk_SetManualGearbox) once the block is set.
+
+local Plugin = require("plugin_bridge")
 
 local Gearbox = {}
 
@@ -27,12 +29,6 @@ local state = {
 -- up to MAX_TRIES, then gives up until the setting changes.
 local RETRY_EVERY = 1.0
 local MAX_TRIES = 30
-
-local function try(f)
-    local ok, result = pcall(f)
-    if ok then return result end
-    return nil
-end
 
 -- SetBool first, then the string form (SetBool alone fails in game). The message keeps the
 -- errors.
@@ -55,13 +51,13 @@ function Gearbox.setEnabled(on)
         setBlock(false)
     end
     state.enabled = on
-    try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
+    Plugin.setManualGearbox(on)
 end
 
 -- Each tick (game thread), whatever telemetry does: follow the gearbox.manual setting.
 -- Turning off always applies at once; turning on is retried with a limit (MAX_TRIES).
 function Gearbox.follow()
-    local wanted = try(function() return Game.Dryverpunk_Setting("gearbox.manual") end) == "1"
+    local wanted = Plugin.setting("gearbox.manual") == "1"
     if wanted ~= state.wanted then
         state.wanted, state.tries, state.nextTry = wanted, 0, 0
     end
@@ -84,7 +80,7 @@ end
 function Gearbox.update(Telemetry)
     local gears = Telemetry.inVehicle() and Telemetry.gears() or nil
     local forward = (type(gears) == "table" and #gears > 1) and (#gears - 1) or 0
-    try(function() return Game.Dryverpunk_SetGearCount(forward) end)
+    Plugin.setGearCount(forward)
     -- Each forward gear's minSpeed and maxSpeed (m/s: the plugin's stall check, and which gear
     -- an H-shifter position means past 6th) and maxEngineRPM (the rev lights), 1st first;
     -- rebuilt when the gear table changes.
@@ -101,9 +97,9 @@ function Gearbox.update(Telemetry)
         state.maxSpeeds = table.concat(maxSpeeds, ";")
         state.maxRpms = table.concat(rpms, ";")
     end
-    try(function() return Game.Dryverpunk_SetGearMinSpeeds(state.minSpeeds) end)
-    try(function() return Game.Dryverpunk_SetGearMaxSpeeds(state.maxSpeeds) end)
-    try(function() return Game.Dryverpunk_SetGearMaxRpms(state.maxRpms) end)
+    Plugin.setGearMinSpeeds(state.minSpeeds)
+    Plugin.setGearMaxSpeeds(state.maxSpeeds)
+    Plugin.setGearMaxRpms(state.maxRpms)
 end
 
 -- An error setting the game option, or nil.
