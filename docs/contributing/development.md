@@ -13,7 +13,7 @@ generated:
 
 - The code is a Rust RED4ext plugin (`plugin/`), a shared wheel library (`src/`), a CET Lua mod (`cet/`) and redscript (`redscript/`). See the [layout](#layout).
 - Day to day: `task plugin` builds, `task deploy` installs into the game (game closed), `task start` launches it and `task plugin:log` shows the log. `task check` runs what CI runs.
-- Work happens on branches merged into `main` by pull request. A `v*` tag builds a release and uploads it to Nexus ([CI and releases](#ci-and-releases)).
+- Work happens on branches squash-merged into `main` by pull request; commit messages and PR titles follow [Conventional Commits](#conventions). A `v*` tag builds a release and uploads it to Nexus ([CI and releases](#ci-and-releases)).
 - Building needs Rust (pinned), the MSVC build tools, CMake and LLVM ([Prerequisites](#prerequisites)).
 
 # Layout
@@ -50,6 +50,8 @@ generated:
 
 # Conventions
 
+- **Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)** (from 2026-12-02; older history doesn't). The form is `type(scope): summary`, for example `feat(ffb): ramp the minimum force through center` or `fix(hud): end a stale tick chain after detach`. Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. The scope is optional; use the area (`ffb`, `hud`, `vr`, `steer`, `settings`, `cet`, `wheel`). Mark a breaking change, such as a renamed setting key, with `!` (`feat(settings)!: ...`). A squash merge uses the PR title as the commit on `main`, so the PR title must follow the form too.
+- **Pull requests are squash-merged, and a branch ends when its PR merges.** Commits pushed to a branch after its PR merges never reach `main`. Branch again from the current `main` for follow-up work. This is what happened to PR #20: its review fixes were committed on a side branch of PR #11's branch, #11 was squash-merged without them, and they were ported to current code by hand three days later.
 - **YAML files use the `.yaml` extension**, never `.yml` (for example `Taskfile.yaml`).
 - **Credit every outside source.** When code, data, offsets, hashes, techniques or ideas from another project, site or write-up go into the repo, add or update its entry in [Credits and attribution](../references/credits.md) in the same change. Say what was taken, where it's used, and its license.
 - **The project is MIT** (`LICENSE`). **Don't copy code from GPL-licensed sources** (for example Immersive Driving or Cyber Engine Tweaks) without asking first. Facts such as hashes, offsets and call order, and calling their APIs, are fine with credit. If real GPL code turns out to be needed, the owner is open to relicensing the project under the GPL. Raise it as a decision; don't do it implicitly.
@@ -93,7 +95,7 @@ generated:
 
 # CI and releases
 
-The repo is public on GitHub at `adam-huganir/dryverpunk`. Work happens on feature branches merged into `main` through pull requests.
+The repo is public on GitHub at `adam-huganir/dryverpunk`. Work happens on feature branches squash-merged into `main` through pull requests ([Conventions](#conventions)).
 
 - **CI** (`.github/workflows/ci.yaml`) runs on pushes to `main` and on pull requests, on `windows-latest`, which has MSVC, CMake and LLVM. It runs fmt (`cargo fmt --check`), clippy (`-D warnings`), the tests and a release build of the plugin; each step blocks. The fmt step was advisory until 2026-11-30, while the code hadn't had a rustfmt pass. The root `rustfmt.toml` pins `style_edition = "2024"` (added 2026-12-01). Without it, rustfmt used a `rustfmt.toml` in a parent folder (one in the home folder set style 2015), so local formatting sorted imports differently from CI.
 - **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
