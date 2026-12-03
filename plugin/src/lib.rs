@@ -3,7 +3,7 @@
 //! - reads the wheel (opened with the game's window, mapped by its profile and the settings)
 //!   and the player car's state (`game/player_vehicle.rs`);
 //! - writes the wheel and pedals into the player vehicle's driving inputs (`game/input_hook.rs`),
-//!   unless the input mode setting (`settings.rs`, the Mod Settings page) is off;
+//!   unless the input mode setting (`settings/`, the Mod Settings page) is off;
 //! - computes force feedback (`dryverpunk_core::ffb`: safety gate, aligning torque, base
 //!   effects, slip vibration, impacts) and sends it to the wheel;
 //! - optionally drives a manual gearbox from the H-shifter or the paddles

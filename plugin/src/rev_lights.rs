@@ -1,7 +1,7 @@
 //! Rev lights (docs/using/hardware/g923.md#rev-lights): the wheel's LEDs follow the engine RPM,
 //! lit by the Logitech driver from a DirectInput escape on the wheel device
 //! (`Wheel::play_leds`). The tick stores the RPM fraction here and the device thread, which
-//! owns the wheel, sends it (`device.rs`), paced: a change at most every `MIN_GAP`, and the
+//! owns the wheel, sends it (`device/`), paced: a change at most every `MIN_GAP`, and the
 //! same value again every `KEEPALIVE`. Writing the lights over HID++ instead breaks the
 //! G923's force feedback (docs/using/hardware/g923.md#rev-lights).
 
