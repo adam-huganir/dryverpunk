@@ -22,7 +22,7 @@ generated:
 | --- | --- |
 | `src/` | `dryverpunk` library (`src/lib.rs`). Code shared by the plugin and the tools: the DirectInput8 device layer `src/wheel.rs` and the wheel profiles `src/profile.rs` ([Wheels](../using/hardware/wheels.md)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, the global natives (`Dryverpunk_*`) for CET and redscript, and the per-tick loop that reads the wheel, the settings and the car and drives everything else. |
-| `plugin/src/vehicle_input.rs`, `plugin/src/xinput.rs` | Input injection ([Architecture](../design/architecture.md#components)): the `UpdateVehicleCameraInput` detour that writes steering and pedals and reads the car's state on the game thread (direct mode), and the `XInputGetState` detour (XInput mode, and the pad buttons in every mode). |
+| `plugin/src/vehicle_input.rs`, `plugin/src/xinput.rs` | Input injection ([Architecture](../design/architecture.md#components)): the `UpdateVehicleCameraInput` detour that writes steering and pedals and reads the car's state on the game thread (direct mode), and the `XInputGetState` detour (the pad buttons, in every mode; it injected the axes in the XInput mode, removed 2026-12-03). |
 | `plugin/src/ffb.rs` | The FFB model, output shaping and [safety gate](../design/ffb/safety.md) ([task 8](../tasks/08-ffb.md)). |
 | `plugin/src/device.rs` | The device thread: owns the wheel, reads it and shapes and sends the force at 250–1000/s (setting `ffb.device_rate`, 500 by default), apart from the game frame ([Update rate](../design/ffb/model.md#update-rate)). |
 | `plugin/src/settings.rs` | The plugin's settings: the struct, the defaults, and the generator of the Mod Settings page ([Settings](../using/settings.md)). |

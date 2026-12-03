@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-03
+
+- **Decision** XInput input mode removed (owner: "remove it"; [Task 4](tasks/04-xinput-steering-linearity.md), [Architecture](design/architecture.md#components)): `input.mode` is off or direct, and `steer.xinput_deadzone` is gone. It was limited by the game's stick deadzone, lacked the soft lock and autodrive follow, and was untested since task 4. The `XInputGetState` hook stays for the pad buttons and rumble capture, and its status now shows in every mode. Saved `input.mode` values 1 (xinput) and 2 (direct) both read as direct.
+
 ## 2026-12-02
 
 - **Update** PR #19 review fixes ([Task 4](tasks/04-xinput-steering-linearity.md), [VR compatibility](using/vr-compatibility.md), [FFB model](design/ffb/model.md#autodrive-the-rim-follows-the-tires)): the `c0(speed)` taper cancellation now runs in every input mode (the linear-branch flat applies to all cars), pauses while autodrive steers, and stays off while VR Port's road curve is live, so the two no longer fight over `maxWheelTurnDeg`; the CSV's `maxWheelTurnDeg` column shows the car's own value and the physics search runs once per tick. The VR dash HUD falls back to the flat HUD after 600 frames without mounting. Autodrive follow inverts the cabin cubic with `vr.match_cabin_lock`. `direct_steer` output starts at `CENTER_EPSILON`, so the detour no longer widens the center band. Unit tested, `task reds` passes; not yet driven in game.

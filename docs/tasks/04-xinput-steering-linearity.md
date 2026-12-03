@@ -56,7 +56,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 Left for [Phase 1](../design/overview.md#roadmap): steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
 
-Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
+Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting. It stayed selectable as the XInput input mode until 2026-12-03, then was removed (with `steer.xinput_deadzone`): it lacked the soft lock and autodrive follow, and wasn't tested after this task. A saved `input.mode` of xinput now reads as direct.
 
 # Findings
 
@@ -73,7 +73,7 @@ Changes made after this drive (`plugin/src/lib.rs`, `stick_from_wheel`):
 - **Steering range:** ±270° of wheel (540° lock to lock, `STEER_RANGE = 0.6`) now gives full stick.
 - **Deadzone compensation:** the wheel's center maps just past the game's deadzone (`GAME_STICK_DEADZONE = 0.24`), so any rotation steers. Within ±0.002 of center the stick stays at 0.
 
-Both are now settings (`steer.range_deg`, `steer.xinput_deadzone`; [Settings](../using/settings.md)).
+Both became settings (`steer.range_deg`, and `steer.xinput_deadzone` until the XInput mode's removal on 2026-12-03; [Settings](../using/settings.md)).
 
 Second wheel drive, 2026-11-24 (43 s, up to 21 m/s, CSV `telemetry-20261124-220948.csv`), with the new mapping:
 
@@ -170,7 +170,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 - **Mixing:**
   - Steering is the wheel over ±270° (`DIRECT_STEER_RANGE` 0.6) with a mild curve: it sends wheel^(1/1.4) (`STEER_CURVE_EXP`, since 2026-11-25). No deadzone compensation. Tried before: linear ±270° (unresponsive), curve 1.65 (twitchy), linear ±180° (lock too early). XInput mode keeps `STEER_RANGE` ±270°. (Since 2026-11-26 the range, curve and deadzone are settings: [Settings](../using/settings.md). The curve's default has since changed; see below.)
   - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
-- **Modes:** `Dryverpunk_InputMode()`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; choose with the `input.mode` setting ([Settings](../using/settings.md)) (until 2026-11-26 an **Input** button in the Dryverpunk window cycled it). The CSV has an `input mode` column.
+- **Modes:** `Dryverpunk_InputMode()`: 0 off, 1 XInput (Option A), **2 direct (default)**. (Since 2026-12-03: 0 off, **1 direct**; the XInput mode was removed, see Result.) Only the selected path injects. There's no automatic fallback; choose with the `input.mode` setting ([Settings](../using/settings.md)) (until 2026-11-26 an **Input** button in the Dryverpunk window cycled it). The CSV has an `input mode` column.
 - **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.
 - **Known risks** (accepted while exploring; from the code review):
   - RED4ext terminates the game if the hash is missing, so on another game build the plugin closes the game at load.

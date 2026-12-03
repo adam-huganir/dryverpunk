@@ -2,9 +2,8 @@
 //!
 //! - reads the wheel (opened with the game's window, mapped by its profile and the settings)
 //!   and the player car's state (`vehicle_input.rs`);
-//! - feeds the wheel and pedals to the game in one of three modes, chosen in the settings
-//!   (`settings.rs`, the Mod Settings page): off, XInput (Xbox controller 0, `xinput.rs`) or direct (written
-//!   into the player vehicle's driving inputs, `vehicle_input.rs`; the default);
+//! - writes the wheel and pedals into the player vehicle's driving inputs (`vehicle_input.rs`),
+//!   unless the input mode setting (`settings.rs`, the Mod Settings page) is off;
 //! - computes force feedback (`ffb.rs`: safety gate, aligning torque, base effects, slip
 //!   vibration, impacts) and sends it to the wheel;
 //! - optionally drives a manual gearbox from the H-shifter or the paddles (`gearbox.rs`);
@@ -312,22 +311,22 @@ fn record_presses() -> i32 {
     RECORD_PRESSES.load(Ordering::Relaxed)
 }
 
-/// How wheel input reaches the game (docs/tasks/04-xinput-steering-linearity.md).
+/// How wheel input reaches the game (docs/tasks/04-xinput-steering-linearity.md). An XInput
+/// mode (the wheel as Xbox controller 0's stick and triggers, task 4's Option A) was removed
+/// on 2026-12-03: limited by the game's stick deadzone, without soft lock or autodrive follow,
+/// and untested since task 4.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InputMode {
     /// No injection; keyboard/pad only.
     Off = 0,
-    /// Option A: the G923 as Xbox controller 0.
-    XInput = 1,
-    /// Option B: write the player vehicle's driving inputs directly.
-    Direct = 2,
+    /// Write the player vehicle's driving inputs directly (task 4's Option B).
+    Direct = 1,
 }
 
 impl InputMode {
     fn from_i32(v: i32) -> Self {
         match v {
-            1 => InputMode::XInput,
-            2 => InputMode::Direct,
+            1 => InputMode::Direct,
             _ => InputMode::Off,
         }
     }
@@ -335,13 +334,12 @@ impl InputMode {
     fn name(self) -> &'static str {
         match self {
             InputMode::Off => "off",
-            InputMode::XInput => "xinput",
             InputMode::Direct => "direct",
         }
     }
 }
 
-/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 XInput, 2 direct (setting `input.mode`).
+/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 direct (setting `input.mode`).
 fn get_input_mode() -> i32 {
     settings::get().input_mode
 }
@@ -469,6 +467,13 @@ fn steer() -> f32 {
 /// Pedals as 0 (released) .. 1 (pressed), f32 bits: throttle, brake, clutch. NaN without a
 /// wheel. Read by the CET export telemetry window.
 static PEDALS: [AtomicU32; 3] = [const { AtomicU32::new(NO_STEER) }; 3];
+
+/// The pedals to inject this tick, 0..1.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pedals {
+    throttle: f32,
+    brake: f32,
+}
 
 fn set_pedals(values: [f32; 3]) {
     for (slot, value) in PEDALS.iter().zip(values) {
@@ -970,7 +975,6 @@ fn release() {
     device::stop();
     *probe = None;
     VR_ACTIVE.store(false, Ordering::Relaxed);
-    xinput::deactivate();
     xinput::deactivate_buttons();
     vehicle_input::deactivate();
     set_steer(f32::NAN);
@@ -1139,19 +1143,6 @@ impl Mapping {
     }
 }
 
-/// The stick value for a wheel position (-1..1 over the full wheel range): scaled so
-/// ±`range` is full stick, then shifted past the game's stick deadzone (setting
-/// `steer.xinput_deadzone`; task 4's first wheel drive saw no front-wheel response up to
-/// ~0.24, the standard XInput left-thumb deadzone 7849 / 32767) so the smallest wheel
-/// movement already steers.
-fn stick_from_wheel(wheel: f32, range: f32, deadzone: f32) -> f32 {
-    let s = (wheel / range).clamp(-1.0, 1.0);
-    if s.abs() < CENTER_EPSILON {
-        return 0.0;
-    }
-    s.signum() * (deadzone + (1.0 - deadzone) * s.abs())
-}
-
 /// A pedal axis as 0 (released) .. 1 (fully pressed): released at +max and pressed at -max,
 /// or the other way round.
 fn pedal_value(raw: i32, released_at_max: bool) -> f32 {
@@ -1246,15 +1237,10 @@ impl Probe {
         device::start(window);
     }
 
-    /// What to inject into controller 0: steering (as an XInput stick), and the pedals as
-    /// 0..1. A pedal counts as released until its axis has reported once, because every
-    /// axis reads 0 (half pressed) before the device's first report.
-    fn injected(
-        &mut self,
-        state: &State,
-        map: &Mapping,
-        s: &settings::Settings,
-    ) -> xinput::Injected {
+    /// The throttle and brake to inject, 0..1. A pedal counts as released until its axis has
+    /// reported once, because every axis reads 0 (half pressed) before the device's first
+    /// report.
+    fn injected(&mut self, state: &State, map: &Mapping) -> Pedals {
         // The separate pedal device's axes when it's in use, else the wheel's.
         let pedals = match (&self.pedals.state, map.separate_pedals) {
             (Some(p), true) => p,
@@ -1280,11 +1266,7 @@ impl Probe {
             (brake, clutch)
         };
         set_pedals([throttle, brake, clutch]);
-        xinput::Injected {
-            steer: stick_from_wheel(map.steer(state), map.steer_range, s.xinput_deadzone),
-            throttle,
-            brake,
-        }
+        Pedals { throttle, brake }
     }
 
     fn update(&mut self, env: &SdkEnv) {
@@ -1445,7 +1427,7 @@ impl Probe {
             motion: vehicle_input::motion(),
             throttle: input
                 .as_ref()
-                .map_or(0.0, |state| self.injected(state, &map, &settings).throttle),
+                .map_or(0.0, |state| self.injected(state, &map).throttle),
             // The engine's front wheel angles (task 10); else, in direct mode, the commanded
             // angle: direct_steer(wheel) as TurnX, applied as that fraction of the car's full
             // lock (steering pass-through, task 4).
@@ -1735,7 +1717,7 @@ impl Probe {
 
         // Feed the game through the selected path while the wheel is readable.
         let injected = input.as_ref().map(|state| {
-            let mut values = self.injected(state, &map, &settings);
+            let mut values = self.injected(state, &map);
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (gearbox.rs).
             if self.gearbox.stalled {
@@ -1752,10 +1734,6 @@ impl Probe {
             values
         });
         match (injected, mode) {
-            (Some(values), InputMode::XInput) => {
-                xinput::publish(values);
-                vehicle_input::deactivate();
-            }
             // Direct writes bypass the game's input contexts, so only while the game (or VR
             // headset session) has focus and no VR menu/world map is open.
             (Some(values), InputMode::Direct) if focused && !vr_state.menu_open => {
@@ -1776,12 +1754,8 @@ impl Probe {
                     values.brake,
                     hold_center,
                 );
-                xinput::deactivate();
             }
-            _ => {
-                xinput::deactivate();
-                vehicle_input::deactivate();
-            }
+            _ => vehicle_input::deactivate(),
         }
 
         let report = self.last_report.elapsed() >= REPORT_EVERY;
@@ -1818,7 +1792,6 @@ impl Probe {
         );
         let path = match mode {
             InputMode::Off => String::new(),
-            InputMode::XInput => format!(": {}", xinput::status()),
             InputMode::Direct => format!(": {}", vehicle_input::status()),
         };
         text += &format!(
@@ -1829,6 +1802,7 @@ impl Probe {
             self.lever.text(&settings),
             self.pedals.text(&settings),
         );
+        text += &format!("\nxinput {}", xinput::status());
         text += &format!("\ngearbox {}", self.gearbox.status);
         if let Some(state) = &input {
             if report {
@@ -2000,8 +1974,6 @@ mod tests {
             direct_steer(CENTER_EPSILON * map.steer_range, map.steer_range, 1.9),
             0.0
         );
-        let stick = stick_from_wheel(0.3, map.steer_range, 0.24);
-        assert!((stick - (0.24 + 0.76 * 0.5)).abs() < 1e-5);
     }
 
     #[test]

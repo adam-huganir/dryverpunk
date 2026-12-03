@@ -19,8 +19,7 @@ enum DryverpunkFfbDeviceRate {
 
 enum DryverpunkInputMode {
   off = 0,
-  xinput = 1,
-  direct = 2,
+  direct = 1,
 }
 
 public class DryverpunkSettings extends ScriptableService {
@@ -481,7 +480,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Input mode")
-  @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).")
+  @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only) or direct (written into the car; the default).")
   public let input_mode: DryverpunkInputMode = DryverpunkInputMode.direct;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -521,17 +520,6 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.max", "3")
   @runtimeProperty("ModSettings.step", "0.01")
   public let steer_curve: Float = 1.0;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Steering")
-  @runtimeProperty("ModSettings.category.order", "6")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "XInput stick deadzone compensation")
-  @runtimeProperty("ModSettings.description", "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "0.5")
-  @runtimeProperty("ModSettings.step", "0.001")
-  public let xinput_deadzone: Float = 0.24;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
@@ -845,7 +833,6 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
     text = text + "steer.range_deg=" + ToString(this.steer_range_deg) + "\n";
     text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
-    text = text + "steer.xinput_deadzone=" + ToString(this.xinput_deadzone) + "\n";
     text = text + "handbrake.enabled=" + ToString(this.lever_enabled) + "\n";
     text = text + "handbrake.vid=" + ToString(this.lever_vid) + "\n";
     text = text + "handbrake.pid=" + ToString(this.lever_pid) + "\n";

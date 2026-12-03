@@ -23,7 +23,7 @@ local GRAVITY = 9.81
 -- Assumed wheelbase for the road-wheel angle estimate (m); the real one isn't read yet.
 local WHEELBASE = 2.8
 -- Plugin input modes (Dryverpunk_InputMode).
-local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
+local INPUT_MODE_NAMES = { [0] = "off", [1] = "direct" }
 
 -- Poke sets planned before a test run, one button each in the Memory scan section, so
 -- nothing has to be typed in game. Temporary: replace them per test (docs/internals/memory-scan.md).

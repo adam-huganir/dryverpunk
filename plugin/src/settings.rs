@@ -263,9 +263,9 @@ settings! {
     rev_lights_experimental: Bool = false,
         "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
         "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
-    input_mode: Choice { "off", "xinput", "direct" } = 2,
+    input_mode: Choice { "off", "direct" } = 1,
         "input.mode", "Input", "Input mode",
-        "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
+        "How the wheel reaches the game: off (keyboard/pad only) or direct (written into the car; the default).";
     game_rumble: Bool = false,
         "input.game_rumble", "Input", "Pass the game's controller rumble",
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
@@ -278,9 +278,6 @@ settings! {
     steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering", "Steering curve (1 = linear)",
         "Direct mode sends scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
-    xinput_deadzone: Float { 0.0, 0.5 } = 0.24,
-        "steer.xinput_deadzone", "Steering", "XInput stick deadzone compensation",
-        "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.";
     lever_enabled: Bool = false,
         "handbrake.enabled", "External handbrake", "External handbrake",
         "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.";
@@ -818,7 +815,21 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.ffb_gain, 0.8);
         assert_eq!(s.steer_range_deg, 540.0);
-        assert_eq!(s.input_mode, 2);
+        assert_eq!(s.input_mode, 1);
+    }
+
+    #[test]
+    fn saved_input_modes_from_before_xinput_removal_become_direct() {
+        // The page sends the enum's number. Old saves: 1 xinput, 2 direct; both clamp to the
+        // last choice, direct.
+        for old in ["1", "2"] {
+            let mut s = Settings {
+                input_mode: 0,
+                ..Settings::default()
+            };
+            let _ = apply_to(&mut s, &format!("input.mode={old}\n"));
+            assert_eq!(s.input_mode, 1, "{old}");
+        }
     }
 
     #[test]
@@ -826,12 +837,12 @@ mod tests {
         let mut s = Settings::default();
         let errors = apply_to(
             &mut s,
-            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ninput.mode=xinput\nnope=1\nwheel.steer_axis=abc\n",
+            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ninput.mode=off\nnope=1\nwheel.steer_axis=abc\n",
         );
         assert_eq!(s.ffb_gain, 0.5);
         assert_eq!(s.steer_range_deg, 3600.0);
         assert!(s.invert_force);
-        assert_eq!(s.input_mode, 1);
+        assert_eq!(s.input_mode, 0);
         assert_eq!(s.steer_axis, -1);
         assert_eq!(errors.lines().count(), 2);
         assert!(errors.contains("nope"));
