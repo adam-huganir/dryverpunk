@@ -1,0 +1,7 @@
+# Ruff (https://docs.astral.sh/ruff/) for scripts/*.py: `task lint` and pre-commit.
+target-version = "py311"
+line-length = 120
+
+[lint]
+# The defaults (pyflakes and the error-level pycodestyle rules), import order, pyupgrade and bugbear.
+extend-select = ["I", "UP", "B"]

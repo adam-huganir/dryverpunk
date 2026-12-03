@@ -1,0 +1,9 @@
+# StyLua (https://github.com/JohnnyMorganz/StyLua) for the CET mod: `task lint` and pre-commit.
+syntax = "Lua54"
+column_width = 120
+indent_type = "Spaces"
+indent_width = 4
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"
+# Keeps one-line guards such as `if ok then return v end`.
+collapse_simple_statement = "Always"

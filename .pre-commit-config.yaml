@@ -11,8 +11,29 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
 
+  # The CET mod (cet/): formatting and lint. Configured in stylua.toml, selene.toml and cet.yml.
+  - repo: https://github.com/JohnnyMorganz/StyLua
+    rev: v2.6.0
+    hooks:
+      - id: stylua-github
+
+  # scripts/*.py. Configured in ruff.toml.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+
   - repo: local
     hooks:
+      # selene has no pre-commit hook of its own; pre-commit builds it with cargo once.
+      - id: selene
+        name: selene
+        entry: selene
+        language: rust
+        additional_dependencies: ["cli:selene:0.33.0"]
+        types: [lua]
+
       # Formats the staged Rust files. rustfmt also formats the modules a file declares, so
       # touching lib.rs can reformat its modules too; stage those and commit again.
       - id: rustfmt
