@@ -9,7 +9,8 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::wheel::{DeviceInfo, InputDevice, State};
+use dryverpunk_core::directinput::{DeviceInfo, InputDevice};
+use dryverpunk_core::input::State;
 use red4ext_rs::SdkEnv;
 use red4ext_rs::log::{info, warn};
 use windows::Win32::Foundation::HWND;

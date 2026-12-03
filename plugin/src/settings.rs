@@ -902,7 +902,7 @@ mod tests {
 
     #[test]
     fn each_effect_switch_clears_its_own_category() {
-        use crate::ffb::Category as C;
+        use dryverpunk_core::ffb::Category as C;
         let switches = [
             ("ffb.fx.aligning", C::Aligning),
             ("ffb.fx.soft_lock", C::SoftLock),

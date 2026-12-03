@@ -1,6 +1,6 @@
 -- Manual gearbox switch (docs/tasks/09-manual-gearbox.md). While on, the game's automatic is
 -- blocked (game option Vehicle/BlockChangeGear; without it the automatic's shift attempts
--- fight the plugin's writes and surge the car) and the plugin's gearbox (gearbox.rs) writes
+-- fight the plugin's writes and surge the car) and the plugin's gearbox (transmission.rs) writes
 -- the H-shifter's gear into the transmission. The plugin also needs the car's forward gear
 -- count, from the TweakDB gear table (telemetry.lua; the first record is reverse).
 -- Turning it off, or the mod unloading, sets the option back to false, the game's default.

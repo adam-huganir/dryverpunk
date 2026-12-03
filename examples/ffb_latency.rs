@@ -20,7 +20,8 @@ use std::io::{BufWriter, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dryverpunk::wheel::{AXIS_MAX, Condition, Wheel};
+use dryverpunk::directinput::{Condition, Wheel};
+use dryverpunk::input::AXIS_MAX;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;

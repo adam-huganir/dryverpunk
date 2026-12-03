@@ -40,7 +40,7 @@ local function add(id, value, unit) table.insert(state.channels, { id = id, valu
 function Export.update(Telemetry, debug)
     state.channels = {}
     if not Telemetry.inVehicle() then return end
-    -- The RPM range for the plugin's engine buzz (ffb.rs), read in telemetry.lua;
+    -- The RPM range for the plugin's engine buzz (`src/ffb/`), read in telemetry.lua;
     -- nil sends NaN, and the plugin falls back to its defaults.
     local rpmIdle, rpmMax = Telemetry.rpmRange()
     try(function() return Game.Dryverpunk_SetRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0) end)

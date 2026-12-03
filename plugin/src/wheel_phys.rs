@@ -20,6 +20,7 @@
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use dryverpunk_core::car::Chassis;
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::CName;
@@ -122,58 +123,6 @@ fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> 
 /// The wheel's surface (`physMaterial`, a CName hash) in the wheel block. An unknown hash
 /// looks up as "" (the SDK's `CNamePool::Get` never returns null).
 const SURFACE: usize = 0xA0;
-
-/// The car state the FFB uses, read straight from the engine. Wheels: 0 front
-/// left, 1 front right, 2 rear right, 3 rear left; on a motorcycle 0 front and 1 rear, with
-/// 2 and 3 all zeros (docs/internals/memory-layout.md#motorcycles).
-#[derive(Clone, Copy, Debug)]
-pub struct Chassis {
-    /// Yaw rate, rad/s, counter-clockwise from above (left turn positive).
-    pub yaw_rate: f32,
-    /// Front wheels' steering angles, degrees, left positive.
-    pub steer_deg: [f32; 2],
-    /// Each wheel touching the ground (contact above 0; the engine's value is a fraction, 0..1,
-    /// below 1 on rough ground).
-    pub contact: [bool; 4],
-    /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
-    /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
-    pub damper_force: [f32; 4],
-    /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
-    /// been readable).
-    pub axles: Option<(f32, f32)>,
-    /// Two wheels (a motorcycle): wheels 2 and 3 sit at exactly (0, 0, 0).
-    pub two_wheels: bool,
-    /// The rigid body's total mass, kg (docs/internals/memory-layout.md#rigid-body).
-    pub mass: f32,
-}
-
-impl Chassis {
-    /// No wheel on the ground.
-    pub fn airborne(&self) -> bool {
-        self.contact.iter().all(|c| !c)
-    }
-
-    /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
-    pub fn front_wheels(&self) -> &'static [usize] {
-        if self.two_wheels { &[0] } else { &[0, 1] }
-    }
-
-    /// No front wheel on the ground.
-    pub fn front_off(&self) -> bool {
-        self.front_wheels().iter().all(|&w| !self.contact[w])
-    }
-
-    /// Mean front road-wheel angle, rad, right positive (the FFB's convention).
-    pub fn road_wheel(&self) -> f32 {
-        let front = self.front_wheels();
-        -front
-            .iter()
-            .map(|&w| self.steer_deg[w])
-            .sum::<f32>()
-            .to_radians()
-            / front.len() as f32
-    }
-}
 
 /// This tick's chassis (`None` when not driving or unreadable), and the axle distances held
 /// for the current car. The wheel positions and the body position aren't updated at the same
@@ -760,9 +709,8 @@ pub fn restore_speed_taper() {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Chassis, LOAD_FIELD, WHEEL_FIELDS, axle_distances, compensate_max_wheel_turn, plausible,
-    };
+    use super::{LOAD_FIELD, WHEEL_FIELDS, axle_distances, compensate_max_wheel_turn, plausible};
+    use dryverpunk_core::car::Chassis;
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
         Chassis {

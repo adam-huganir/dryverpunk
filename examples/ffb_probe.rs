@@ -15,8 +15,9 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use dryverpunk::directinput::{self, Wheel};
+use dryverpunk::input::AXIS_MAX;
 use dryverpunk::profile;
-use dryverpunk::wheel::{self, AXIS_MAX, Wheel};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Console::SetConsoleCtrlHandler;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -83,7 +84,7 @@ fn pressed(key: VIRTUAL_KEY, was: &mut bool) -> bool {
 }
 
 fn list() -> Result<()> {
-    let devices = wheel::list_devices()?;
+    let devices = directinput::list_devices()?;
     if devices.is_empty() {
         println!("no game controllers attached");
     }

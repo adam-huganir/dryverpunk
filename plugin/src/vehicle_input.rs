@@ -25,6 +25,8 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
+use dryverpunk_core::car::Motion;
+use dryverpunk_core::steering::CENTER_EPSILON;
 use red4ext_rs::log::{error, info};
 use red4ext_rs::types::{
     CName, GameEngine, GameInstance, IScriptable, Ref, ScriptableSystem, WeakRef,
@@ -57,32 +59,8 @@ const DECELERATE: usize = 0x268; // 0..1
 const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)
 const TURN_X: usize = 0x278; // -1..1, right positive
 
-/// Wheel within this of center leaves the game's own steering (keyboard) untouched.
-const CENTER_EPSILON: f32 = 0.002;
-
 hooks! {
     static UPDATE_HOOK: fn(vehicle: *mut c_void) -> ();
-}
-
-/// The player car's motion in its own frame, for the FFB (aligning torque).
-#[derive(Clone, Copy, Debug)]
-pub struct Motion {
-    /// Forward speed, m/s.
-    pub v_x: f32,
-    /// Lateral speed, m/s, right positive.
-    pub v_y: f32,
-    /// Heading, radians, counter-clockwise from world +x (a right turn lowers it).
-    pub heading: f32,
-    /// World-space velocity, m/s (z up), for impacts: its change between ticks doesn't
-    /// include the frame rotating with the car, unlike v_x/v_y.
-    pub world_velocity: [f32; 3],
-    /// Flat forward unit vector (x, y), world space.
-    pub forward: [f32; 2],
-    /// `IsInAir()`.
-    pub in_air: bool,
-    /// The highest `IsSkidding(threshold)` threshold exceeded, from [`SLIP_THRESHOLDS`]
-    /// (0 if none): the game's own wheel slip, mostly driven-wheel spin.
-    pub wheel_slip: f32,
 }
 
 /// `IsSkidding` thresholds searched each tick, ascending.
@@ -279,7 +257,7 @@ pub fn driving() -> bool {
 }
 
 /// How many times the game has updated the player car's driving inputs. The FFB watchdog
-/// (ffb.rs) closes the gate when this stops changing.
+/// (`dryverpunk_core::ffb`) closes the gate when this stops changing.
 pub fn player_updates() -> u32 {
     PLAYER_CALLS.load(Ordering::Relaxed)
 }

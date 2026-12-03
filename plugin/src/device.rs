@@ -24,8 +24,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
+use dryverpunk_core::ffb::{Gate, Shaped, Shaper, Target};
+use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::WheelProfile;
-use dryverpunk_core::wheel::{AXIS_MAX, Condition, DeviceInfo, State, Wheel};
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{error, info, warn};
 use windows::Win32::Foundation::HWND;
@@ -35,7 +37,6 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
-use crate::ffb::{Gate, Shaped, Shaper, Target};
 use crate::rev_lights;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.

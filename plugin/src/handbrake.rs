@@ -8,8 +8,9 @@
 
 use std::time::{Duration, Instant};
 
+use dryverpunk_core::directinput::{DeviceInfo, InputDevice, list_devices};
+use dryverpunk_core::input::{AXIS_MAX, AXIS_MIN};
 use dryverpunk_core::profile::AXIS_NAMES;
-use dryverpunk_core::wheel::{AXIS_MAX, AXIS_MIN, DeviceInfo, InputDevice, list_devices};
 use red4ext_rs::SdkEnv;
 use red4ext_rs::log::{info, warn};
 use windows::Win32::Foundation::HWND;

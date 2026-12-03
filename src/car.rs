@@ -1,0 +1,88 @@
+//! The player car's state as the plugin reads it from the game each tick: what the force
+//! feedback and the manual gearbox work from.
+
+/// The player car's motion in its own frame, from the game's vehicle API.
+#[derive(Clone, Copy, Debug)]
+pub struct Motion {
+    /// Forward speed, m/s.
+    pub v_x: f32,
+    /// Lateral speed, m/s, right positive.
+    pub v_y: f32,
+    /// Heading, radians, counter-clockwise from world +x (a right turn lowers it).
+    pub heading: f32,
+    /// World-space velocity, m/s (z up), for impacts: its change between ticks doesn't
+    /// include the frame rotating with the car, unlike v_x/v_y.
+    pub world_velocity: [f32; 3],
+    /// Flat forward unit vector (x, y), world space.
+    pub forward: [f32; 2],
+    /// `IsInAir()`.
+    pub in_air: bool,
+    /// The highest `IsSkidding(threshold)` threshold the car exceeds (0 if none): the game's
+    /// own wheel slip, mostly driven-wheel spin.
+    pub wheel_slip: f32,
+}
+
+/// The car state read straight from the engine's physics. Wheels: 0 front left, 1 front
+/// right, 2 rear right, 3 rear left; on a motorcycle 0 front and 1 rear, with 2 and 3 all
+/// zeros (docs/internals/memory-layout.md#motorcycles).
+#[derive(Clone, Copy, Debug)]
+pub struct Chassis {
+    /// Yaw rate, rad/s, counter-clockwise from above (left turn positive).
+    pub yaw_rate: f32,
+    /// Front wheels' steering angles, degrees, left positive.
+    pub steer_deg: [f32; 2],
+    /// Each wheel touching the ground (contact above 0; the engine's value is a fraction, 0..1,
+    /// below 1 on rough ground).
+    pub contact: [bool; 4],
+    /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
+    /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
+    pub damper_force: [f32; 4],
+    /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
+    /// been readable).
+    pub axles: Option<(f32, f32)>,
+    /// Two wheels (a motorcycle): wheels 2 and 3 sit at exactly (0, 0, 0).
+    pub two_wheels: bool,
+    /// The rigid body's total mass, kg (docs/internals/memory-layout.md#rigid-body).
+    pub mass: f32,
+}
+
+impl Chassis {
+    /// No wheel on the ground.
+    pub fn airborne(&self) -> bool {
+        self.contact.iter().all(|c| !c)
+    }
+
+    /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
+    pub fn front_wheels(&self) -> &'static [usize] {
+        if self.two_wheels { &[0] } else { &[0, 1] }
+    }
+
+    /// No front wheel on the ground.
+    pub fn front_off(&self) -> bool {
+        self.front_wheels().iter().all(|&w| !self.contact[w])
+    }
+
+    /// Mean front road-wheel angle, rad, right positive (the FFB's convention).
+    pub fn road_wheel(&self) -> f32 {
+        let front = self.front_wheels();
+        -front
+            .iter()
+            .map(|&w| self.steer_deg[w])
+            .sum::<f32>()
+            .to_radians()
+            / front.len() as f32
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
+    Chassis {
+        yaw_rate: 0.0,
+        steer_deg: [0.0; 2],
+        contact: [contact; 4],
+        damper_force: [front_damper[0], front_damper[1], 0.0, 0.0],
+        axles: None,
+        two_wheels: false,
+        mass: 1500.0,
+    }
+}

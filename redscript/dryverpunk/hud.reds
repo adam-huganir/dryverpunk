@@ -69,7 +69,7 @@ public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {
 
 // Segments of one pedal meter (the rpm_empty strip, 254 wide, holds 15 bars of 10).
 public func DryverpunkPedalSegments() -> Int32 { return 15; }
-// RPM fraction where the bars turn red (ffb.rs LIMITER_START, the rev lights' red line).
+// RPM fraction where the bars turn red (`src/ffb/vibration.rs` LIMITER_START, the rev lights' red line).
 public func Dryverpunk_RpmRed() -> Float { return 0.93; }
 
 // The indicator lights' frame, left of the wheel: 2 x 2 slots. Light n (0 top left, 1 top

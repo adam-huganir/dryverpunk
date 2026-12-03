@@ -13,7 +13,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use dryverpunk_core::profile::pad;
+use dryverpunk_core::pad;
 use red4ext_rs::log::{error, info};
 use red4ext_rs::{SdkEnv, hooks};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};

@@ -6,7 +6,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use dryverpunk::wheel::Wheel;
+use dryverpunk::directinput::Wheel;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{

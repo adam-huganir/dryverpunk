@@ -652,7 +652,7 @@ function Telemetry.update(dt, debug)
     put("paddle down", hud(19))
     put("game rumble left", hud(20))
     put("game rumble right", hud(21))
-    -- Force feedback after the safety gate and output shaping (plugin ffb.rs). Gate: 0 open,
+    -- Force feedback after the safety gate and output shaping (`src/ffb/`). Gate: 0 open,
     -- 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 menu / slowed / photo mode.
     local ffb = function(i)
         return try(function() return Game.Dryverpunk_Ffb(i) end)
