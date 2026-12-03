@@ -14,8 +14,9 @@
 //! - publishes a status text and values for the CET mod through global native functions
 //!   (`Dryverpunk_*`).
 //!
-//! Keys (with the game focused): F6 recording, the CSV and the memory scan together (counted
-//! here, toggled by CET), Pause FFB kill switch. Every effect is released when `Running`
+//! Keys (with the game focused; set in the Keys group, `keys.*`): recording, the CSV and the
+//! memory scan together (counted here, toggled by CET; F6 by default), the FFB kill switch
+//! (Pause) and the manual gearbox toggle (unbound). Every effect is released when `Running`
 //! exits or the plugin unloads.
 
 mod device;
@@ -48,7 +49,7 @@ use red4ext_rs::{
 use red4ext_rs_bindings::{Entity, IComponent, InkWidget};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_F6, VK_PAUSE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
     IsWindowVisible,
@@ -300,13 +301,13 @@ fn set_steer(value: f32) {
     STEER.store(value.to_bits(), Ordering::Relaxed);
 }
 
-/// F6 presses (with the game focused, debug tools on) since load. The CET mod polls this
+/// Record key presses (`keys.record`, with the game focused, debug tools on) since load. The CET mod polls this
 /// counter and, when it grows, toggles CSV recording and sets the memory scan to match
 /// (`Dryverpunk_MemscanSet`). CET can't give its own hotkeys default keys, so the plugin reads
 /// the key instead.
 static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
 
-/// `Dryverpunk_RecordPresses() -> Int32`: F6 presses so far.
+/// `Dryverpunk_RecordPresses() -> Int32`: record key presses so far.
 fn record_presses() -> i32 {
     RECORD_PRESSES.load(Ordering::Relaxed)
 }
@@ -919,8 +920,8 @@ struct Probe {
     rate: f32,
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
-    f6_down: bool,
-    pause_down: bool,
+    /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
+    keys_held: [bool; 3],
     ffb: ffb::Ffb,
     /// The game's handbrake is held through the pad (the wheel's button or the lever), while
     /// focused and driving.
@@ -1192,8 +1193,7 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             device: device::snapshot(),
-            f6_down: false,
-            pause_down: false,
+            keys_held: [false; 3],
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: handbrake::Handbrake::default(),
@@ -1284,19 +1284,25 @@ impl Probe {
         let vr_focused =
             settings.vr_enabled && settings.vr_allow_unfocused && vr_state.session_active;
         let focused = window_focused || vr_focused;
-        // F6: count presses (rising edges) for the CET mod, which toggles the CSV and sets the
-        // memory scan to match. Debug tools only. Desktop hotkeys always require real desktop
-        // window focus so keys pressed in another app never trigger Dryverpunk in VR.
-        let f6 = settings.debug && window_focused && down(VK_F6);
-        if f6 && !self.f6_down {
+        // The Keys group, on each press. Keys need the game's own window in front, even in
+        // VR, so keys typed in another app never reach Dryverpunk. Record counts presses for
+        // the CET mod, which toggles the CSV and sets the memory scan to match (debug tools
+        // only); the FFB key is the kill switch; the gearbox key is handled with the wheel's
+        // toggle button below.
+        let key = |code: i32| window_focused && code > 0 && down(VIRTUAL_KEY(code as u16));
+        let keys = [
+            settings.debug && key(settings.key_record),
+            key(settings.key_ffb_kill),
+            key(settings.key_gearbox_toggle),
+        ];
+        let pressed: [bool; 3] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
+        self.keys_held = keys;
+        if pressed[0] {
             RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
         }
-        // Pause toggles the FFB kill switch.
-        let pause = window_focused && down(VK_PAUSE);
-        if pause && !self.pause_down {
+        if pressed[1] {
             device::toggle_kill();
         }
-        (self.f6_down, self.pause_down) = (f6, pause);
 
         vehicle_input::track_player_vehicle();
         // The separate pedal device, if enabled: its axes replace the wheel's pedals.
@@ -1328,7 +1334,8 @@ impl Probe {
         // The wheel's latest state, read by the device thread.
         let input = self.device.input.clone();
         // Toggle buttons, on each press while focused: force feedback (the kill switch, like
-        // Pause) and the manual gearbox (the gearbox.manual setting, which the CET mod follows).
+        // its key) and the manual gearbox (the gearbox.manual setting, which the CET mod
+        // follows), which its key also toggles.
         let held = |b: Option<usize>| {
             input
                 .as_ref()
@@ -1341,13 +1348,15 @@ impl Probe {
             if toggles.0 && !self.toggles_held.0 {
                 device::toggle_kill();
             }
-            if toggles.1 && !self.toggles_held.1 {
+            let button = toggles.1 && !self.toggles_held.1;
+            if button || pressed[2] {
                 let on = !settings.gearbox_manual;
                 settings::apply(&format!("gearbox.manual={}", u8::from(on)));
                 info!(
                     env,
-                    "manual gearbox {} (wheel button)",
-                    if on { "on" } else { "off" }
+                    "manual gearbox {} ({})",
+                    if on { "on" } else { "off" },
+                    if button { "wheel button" } else { "key" }
                 );
             }
         }
@@ -1780,7 +1789,7 @@ impl Probe {
             text += &format!("\n{vr_line}");
         }
         text += &format!(
-            "\nffb: gate {}  out {force:+.2}{}  (Pause kill)",
+            "\nffb: gate {}  out {force:+.2}{}  (kill switch key)",
             ffb_out.gate.name(),
             if ffb_out.in_air { "  IN AIR" } else { "" },
         );

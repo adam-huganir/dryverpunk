@@ -45,6 +45,14 @@ From the XInput mode removal (`79da2f0`). See [Settings](../using/settings.md).
 - [ ] **Saved input mode.** On a game with Dryverpunk settings saved before the update, open the Mod Settings page. Input mode should read direct. If it's blank, set it to direct once.
 - [ ] **Pad buttons.** The wheel's buttons and D-pad should still work as pad buttons (A handbrake, X horn, D-pad dialogue). The status text in the CET window has an `xinput` line with `hook on`.
 
+# Keys
+
+From the key bindings change (2026-12-03). See [Settings](../using/settings.md).
+
+- [ ] **Bindings on the page.** Mod Settings → Dryverpunk → Keys shows three key rows: F6, Pause and an empty one. Binding a key there takes one key press.
+- [ ] **Rebound keys work.** Bind the kill switch to another key: that key toggles force feedback and Pause no longer does. Bind the gearbox key: each press toggles Manual gearbox (the plugin log says `manual gearbox on (key)`). With the debug tools on, a rebound record key starts and stops a recording.
+- [ ] **Unbinding.** Check whether the page can clear a binding (back to none). If it can't, note it in [Settings](../using/settings.md).
+
 # Dependencies
 
 From PR #22 (`windows` crate 0.62.2 → 0.101.0). The bench probes pass ([log](../log.md)).

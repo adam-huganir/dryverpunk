@@ -8,7 +8,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Linear steering:** every car uses the game's linear steering branch, so the wheel maps 1:1 to the car's steering (`steer.curve` defaults to 1.0). The game's reduction of steering lock at speed is cancelled for the player's car.
 - **Breaking: the XInput input mode is removed.** `input.mode` is off or direct, and `steer.xinput_deadzone` is gone. The wheel's buttons still reach the game as pad buttons.
 - **HUD:** it now sits in the bottom right, left of the weapon panel, clear of the driving key hints, and **Show the HUD** is on by default (a saved setting is kept).
-- **Hotkeys:** the force feedback kill switch is **Pause** (was F8), and the F10/F11 test pushes are removed.
+- **Keys:** the keyboard keys can be changed on the Mod Settings page (new Keys group): recording (F6), the force feedback kill switch (**Pause**, was F8) and a new manual gearbox toggle (unbound). The F10/F11 test pushes are removed.
 - **Under the hood:** `windows` crate 0.101; contributor guide, issue forms and linting for the CET Lua and Python scripts.
 
 ## v0.2.0-alpha.1 — Fix Nexus Mods upload action (2026-12-01)

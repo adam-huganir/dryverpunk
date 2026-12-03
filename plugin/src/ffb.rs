@@ -400,7 +400,7 @@ impl Gate {
             Gate::Unfocused => "unfocused",
             Gate::NotDriving => "not driving",
             Gate::Watchdog => "watchdog (car not updated)",
-            Gate::Killed => "killed (Pause or the FFB button)",
+            Gate::Killed => "killed (kill switch key or FFB button)",
             Gate::Paused => "menu / slowed / photo mode",
         }
     }

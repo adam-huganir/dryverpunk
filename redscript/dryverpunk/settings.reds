@@ -450,7 +450,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "4")
     @runtimeProperty("ModSettings.order", "15")
     @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
-    @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like Pause). The G923's + button. On this page every number is 1 higher than in the plugin log.")
+    @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like its key in the Keys group). The G923's + button. On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "128")
     @runtimeProperty("ModSettings.step", "1")
@@ -678,7 +678,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "10")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Keep active when desktop window is unfocused")
-    @runtimeProperty("ModSettings.description", "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/Pause) still require desktop focus.")
+    @runtimeProperty("ModSettings.description", "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard keys (Keys group) still need the desktop window in front.")
     public let vr_allow_unfocused: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -747,11 +747,35 @@ public class DryverpunkSettings extends ScriptableService {
     public let vr_hud_forward: Float = 0.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category", "Keys")
     @runtimeProperty("ModSettings.category.order", "11")
     @runtimeProperty("ModSettings.order", "0")
+    @runtimeProperty("ModSettings.displayName", "Record (debug tools)")
+    @runtimeProperty("ModSettings.description", "Starts or stops recording: the telemetry CSV and the memory scan together. Only with the debug tools on (Debug group). Default F6.")
+    public let key_record: EInputKey = EInputKey.IK_F6;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Keys")
+    @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Force feedback on/off")
+    @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on: the kill switch, like the wheel's FFB on/off button. Default Pause.")
+    public let key_ffb_kill: EInputKey = EInputKey.IK_Pause;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Keys")
+    @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off")
+    @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Gearbox group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.")
+    public let key_gearbox_toggle: EInputKey = EInputKey.IK_None;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category.order", "12")
+    @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Debug tools")
-    @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
+    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Keys group's record key, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
     public let debug: Bool = false;
 
     // Whether Mod Settings is there and this registered with it.
@@ -857,6 +881,9 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "vr.hud_right=" + ToString(this.vr_hud_right) + "\n";
         text = text + "vr.hud_up=" + ToString(this.vr_hud_up) + "\n";
         text = text + "vr.hud_forward=" + ToString(this.vr_hud_forward) + "\n";
+        text = text + "keys.record=" + ToString(EnumInt(this.key_record)) + "\n";
+        text = text + "keys.ffb_kill=" + ToString(EnumInt(this.key_ffb_kill)) + "\n";
+        text = text + "keys.gearbox_toggle=" + ToString(EnumInt(this.key_gearbox_toggle)) + "\n";
         text = text + "debug.enabled=" + ToString(this.debug) + "\n";
         // Errors are in the plugin's log.
         Dryverpunk_SetNativeSettings(text);

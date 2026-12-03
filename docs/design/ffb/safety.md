@@ -20,7 +20,7 @@ generated:
 
 `plugin/src/ffb.rs` and `plugin/src/device.rs` ([task 08.10](../../tasks/08-ffb/08.10-safety-gate.md) has the gate states and the in-game checks). The gate runs on the device thread at 500/s ([Update rate](model.md#update-rate)) and closes when any of these holds:
 
-- **Kill switch:** **Pause** (game focused) or the wheel's FFB toggle button. `ffb.enabled` off does the same.
+- **Kill switch:** its key, `keys.ffb_kill` (**Pause** by default; game focused), or the wheel's FFB toggle button. `ffb.enabled` off does the same.
 - **No focus:** the game window isn't in front. In VR with `vr.allow_unfocused` on, the OpenXR heartbeat counts as focus (`device::Frame::vr_focused`; [VR compatibility](../../using/vr-compatibility.md)).
 - **Not driving:** the player isn't the driver.
 - **Menus and photo mode:** the photo mode system, the `UI_System` blackboard's `IsInMenu` (pushed by the CET mod; hub menus), the world's time dilation below 0.95 (radial menu, scanner), and in VR CyberpunkVR Port's menu slot (`[81]`). All confirmed in game.

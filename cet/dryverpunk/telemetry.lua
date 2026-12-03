@@ -743,7 +743,7 @@ local function mountedVehicle()
     return player and try(function() return Game.GetMountedVehicle(player) end)
 end
 
--- Start or stop CSV recording (Record CSV button, F6).
+-- Start or stop CSV recording (Record CSV button, the record key).
 function Telemetry.toggleCsv()
     if state.csv then
         stopCsv()
@@ -754,7 +754,7 @@ function Telemetry.toggleCsv()
     end
 end
 
--- Start or stop the CSV and the plugin's memory scan together (F6, the record button): the
+-- Start or stop the CSV and the plugin's memory scan together (the record key, F6 by default, or the record button): the
 -- scan is set to match the CSV, so a start that failed on one side is evened out next press.
 function Telemetry.toggleRecording()
     Telemetry.toggleCsv()
@@ -775,7 +775,7 @@ end
 -- No value table: the dashboard values are in the export telemetry window, and everything
 -- else is in the CSV.
 function Telemetry.drawControls()
-    if ImGui.Button(state.csv and "Stop recording (F6)" or "Record CSV + memory scan (F6)") then
+    if ImGui.Button(state.csv and "Stop recording (record key)" or "Record CSV + memory scan (record key)") then
         Telemetry.toggleRecording()
     end
     ImGui.SameLine()
