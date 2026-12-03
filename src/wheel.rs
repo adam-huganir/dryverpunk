@@ -504,11 +504,6 @@ impl Wheel {
         }
     }
 
-    /// Whether the device created this condition effect.
-    pub fn has_condition(&self, kind: Condition) -> bool {
-        self.conditions[kind as usize].is_some()
-    }
-
     /// Set a condition effect's strength, 0..1 of the device maximum (clamped), centered,
     /// symmetric, no deadband. Only sent to the device when it changes.
     pub fn set_condition(&mut self, kind: Condition, coefficient: f32) -> Result<()> {
@@ -529,11 +524,6 @@ impl Wheel {
         unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS)? };
         *last = value;
         Ok(())
-    }
-
-    /// Whether the device created the vibration effect.
-    pub fn has_vibration(&self) -> bool {
-        self.vibration.is_some()
     }
 
     /// Set the sine vibration: `magnitude` 0..1 of the device maximum (clamped) at

@@ -59,9 +59,9 @@ Paste lines into the poke box and press **Apply**. Each line is `path;kind[;valu
 
 Example: `0xbc8 0x1c4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `maxWheelTurnDeg`. A new path adds a poke and the same path replaces it; they're applied in order, since some state needs fields set together. The status box (selectable, to copy from) shows each one's current value, write count and failed resolves. **Copy current to box** prints the active set back as lines, ready to save or paste again. The analysis prints a ready watch line for each candidate.
 
-**Set 5** is built from the current car: the CET mod reads the car's wheel presets from TweakDB (listed in the Drive model section) and makes `findset` lines from their distinctive values, one search of the physics object and one sweep with `**`. Park before pressing it: the sweep reads a few thousand blocks once.
+**Find this car's TweakDB tire values** is built from the current car: the CET mod reads the car's wheel presets from TweakDB (listed in the Drive model section) and makes `findset` lines from their distinctive values, one search of the physics object and one sweep with `**`. Park before pressing it: the sweep reads a few thousand blocks once.
 
-**Planned sets:** when a test's pokes are known beforehand, they go in `POKE_PRESETS` at the top of `cet/dryverpunk/telemetry.lua`, one **Apply set** button each (it clears first). They're temporary and replaced per test, so the list is usually empty. The **Find this car's TweakDB tire values** button is built from the car and always there.
+**Planned sets:** when a test's pokes are known beforehand, keep them as lines on the test's task page and paste them into the box in game. **Copy current to box** prints a working set back for saving.
 
 **Writes can crash the game** if a candidate is wrong; test in a throwaway save.
 

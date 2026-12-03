@@ -25,13 +25,6 @@ local WHEELBASE = 2.8
 -- Plugin input modes (Dryverpunk_InputMode).
 local INPUT_MODE_NAMES = { [0] = "off", [1] = "direct" }
 
--- Poke sets planned before a test run, one button each in the Memory scan section, so
--- nothing has to be typed in game; fill per test (docs/internals/memory-scan.md).
--- Lines are path;kind[;value]: with a value it is held every tick (a WRITE, can crash the
--- game if wrong), without one it is only watched. `find path;kind;value[;size]` searches
--- once (path * = every block the vehicle points to). Each entry is { name = "...", lines = "..." }.
-local POKE_PRESETS = {}
-
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
 
@@ -816,8 +809,8 @@ function Telemetry.drawControls()
         end
         -- The tire values find is built from the current car's TweakDB wheel presets
         -- (readWheelPresets): find where the engine keeps its copy of them. Read only. It
-        -- searches a few thousand blocks once, so park first; expect a short hitch. Planned
-        -- sets replace whatever is held.
+        -- searches a few thousand blocks once, so park first; expect a short hitch. It
+        -- replaces whatever is held.
         if state.wheelFindLines and #state.wheelFindLines > 0 then
             if ImGui.Button("Find this car's TweakDB tire values (read only, park first)") then
                 local lines = table.concat(state.wheelFindLines, "\n")
@@ -826,12 +819,6 @@ function Telemetry.drawControls()
             end
         elseif state.inVehicle then
             ImGui.Text("TweakDB tire values: no wheel presets read for this car; see the Drive model section")
-        end
-        for _, preset in ipairs(POKE_PRESETS) do
-            if ImGui.Button("Apply set " .. preset.name) then
-                state.pokeText = preset.lines
-                state.pokeError = try(function() return Game.Dryverpunk_MemscanPoke("clear\n" .. preset.lines) end)
-            end
         end
         if state.pokeError and state.pokeError ~= "" then ImGui.Text(state.pokeError) end
     end
