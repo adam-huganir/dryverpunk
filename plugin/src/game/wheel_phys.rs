@@ -294,8 +294,8 @@ pub fn value(index: usize) -> f32 {
 }
 
 /// Read everything for `vehicle` (0 = not driving: all NaN); `bike` is the class check
-/// (`player_vehicle::bike`). Returns `maxWheelTurnDeg` (unused by the plugin for now).
-pub fn update(vehicle: usize, bike: bool) -> f32 {
+/// (`player_vehicle::bike`).
+pub fn update(vehicle: usize, bike: bool) {
     {
         let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
         if axles.vehicle != vehicle {
@@ -399,7 +399,6 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
     }
     *SURFACES.lock().unwrap_or_else(|e| e.into_inner()) = surfaces;
     *CHASSIS.lock().unwrap_or_else(|e| e.into_inner()) = chassis;
-    v[0]
 }
 
 /// The surface under a wheel block: its name (or the hash in hex if the name pool doesn't
