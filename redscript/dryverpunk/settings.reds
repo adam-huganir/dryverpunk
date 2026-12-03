@@ -627,8 +627,8 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "9")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Show the HUD")
-  @runtimeProperty("ModSettings.description", "In-game panel while driving, against the right edge of the screen: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.")
-  public let hud_wheel: Bool = false;
+  @runtimeProperty("ModSettings.description", "In-game panel while driving, in the bottom right of the screen left of the weapon panel: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.")
+  public let hud_wheel: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "HUD")

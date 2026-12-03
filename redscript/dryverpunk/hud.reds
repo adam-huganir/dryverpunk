@@ -1,5 +1,5 @@
 // Dryverpunk HUD (docs/tasks/11-hud-widgets.md): the game's own autodrive steering wheel icon
-// against the right edge of the screen, in the middle, turned with the rim while driving. It
+// in the bottom right of the screen, left of the weapon panel, turned with the rim while driving. It
 // is the top of a vertical stack; more widgets will go below it. Drawn with ink widgets on the
 // HUD layer. Values come from the plugin each frame (Dryverpunk_Hud); whether it shows and its
 // scale are plugin settings (hud.wheel, hud.scale).
@@ -99,6 +99,11 @@ public func DryverpunkRowHeight() -> Float { return MaxF(DryverpunkWheelHeight()
 // The FFB name frame (cont_neo_01, 254 x 65) at the gauge width.
 // The cue's frame, rpg_cell_fg (333 x 53) at the gauge width.
 public func DryverpunkCueHeight() -> Float { return 53.0 * DryverpunkGaugeWidth() / 333.0; }
+
+// Flat HUD position: in from the right edge past the weapon panel (ammo count and weapon icon),
+// and up from the bottom edge level with the panel's bottom.
+public func DryverpunkFlatRightMargin() -> Float { return 340.0; }
+public func DryverpunkFlatBottomMargin() -> Float { return 90.0; }
 
 // The container around the whole stack: cont_neo_01 nine-sliced to fit, with Pad inside.
 public func DryverpunkBoxPad() -> Float { return 20.0; }
@@ -345,11 +350,12 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             box.SetRenderTransformPivot(new Vector2(0.5, 0.5));
             box.SetMargin(new inkMargin(1600.0, 800.0, 0.0, 0.0));
         } else {
-            // Against the right edge, centered vertically; top margin moves it away from the mission line.
-            box.SetAnchor(inkEAnchor.CenterRight);
-            box.SetAnchorPoint(new Vector2(1.0, 0.5));
-            box.SetRenderTransformPivot(new Vector2(0.5, 0.5));
-            box.SetMargin(new inkMargin(0.0, 320.0, 60.0, 0.0));
+            // Bottom right, left of the weapon panel and below the driving key hints; scaled
+            // from that corner (hud.scale), so a larger HUD grows up and to the left.
+            box.SetAnchor(inkEAnchor.BottomRight);
+            box.SetAnchorPoint(new Vector2(1.0, 1.0));
+            box.SetRenderTransformPivot(new Vector2(1.0, 1.0));
+            box.SetMargin(new inkMargin(0.0, 0.0, DryverpunkFlatRightMargin(), DryverpunkFlatBottomMargin()));
         }
         box.SetVisible(false);
         box.Reparent(parent);

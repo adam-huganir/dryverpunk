@@ -35,6 +35,7 @@ From PR #19. See [VR compatibility](../using/vr-compatibility.md).
 
 # HUD
 
+- [ ] **Bottom-right position at a larger scale** (PR #24; seen at `hud.scale` 1). Set `hud.scale` to 2: the HUD should grow up and to the left and stay clear of the weapon panel.
 - [ ] **Tick generation** (`hud.reds`, ported from PR #20). Load a save, quit to the main menu and load again, two or three times. The HUD should still update smoothly at the same rate, not faster or twice per frame.
 
 # Input
