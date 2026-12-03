@@ -24,21 +24,17 @@
 //! and writes every sample to `target/ffb_release.csv`. Esc or Ctrl+C stops it; the force is
 //! released either way.
 
+mod common;
+
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use dryverpunk::directinput::{Condition, Wheel};
+use dryverpunk::ffb::shape;
 use dryverpunk::input::AXIS_MAX;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Console::SetConsoleCtrlHandler;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED,
-};
-use windows::core::{BOOL, Result, w};
+use windows::core::Result;
 
 const PERIOD: Duration = Duration::from_micros(2000);
 const START_DEG: f32 = 60.0;
@@ -51,7 +47,6 @@ const CENTER_SAT_DEG: f32 = 40.0;
 const SPEED_DAMPER: f32 = 0.00072;
 const SPEED_DAMPER_MAX: f32 = 0.64;
 const MIN_FORCE: f32 = 0.04;
-const MIN_FORCE_RAMP: f32 = 0.04;
 
 #[derive(Clone, Copy)]
 struct Case {
@@ -107,63 +102,8 @@ const CASES: [Case; 6] = [
     },
 ];
 
-static QUIT: AtomicBool = AtomicBool::new(false);
 /// Bumped after each rev-light write.
 static LIGHT_WRITES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-unsafe extern "system" fn on_ctrl(_: u32) -> BOOL {
-    QUIT.store(true, Ordering::SeqCst);
-    BOOL(1)
-}
-
-unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    unsafe { DefWindowProcW(hwnd, msg, w, l) }
-}
-
-/// An invisible top-level window: DirectInput needs one for exclusive (FFB) access.
-fn hidden_window() -> Result<HWND> {
-    unsafe {
-        let instance = GetModuleHandleW(None)?.into();
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(window_proc),
-            hInstance: instance,
-            lpszClassName: w!("dryverpunk_release"),
-            ..Default::default()
-        };
-        RegisterClassW(&class);
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("dryverpunk_release"),
-            w!("Dryverpunk release probe"),
-            WS_OVERLAPPED,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(instance),
-            None,
-        )
-    }
-}
-
-fn quit() -> bool {
-    QUIT.load(Ordering::SeqCst)
-        || unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000 != 0 }
-}
-
-/// `ffb::shape`: small forces lifted past the weak zone, with a ramp through center.
-fn shape(t: f32, m: f32) -> f32 {
-    let a = t.abs();
-    let lifted = |a: f32| m + (1.0 - m) * a;
-    let v = if a >= MIN_FORCE_RAMP {
-        lifted(a)
-    } else {
-        lifted(MIN_FORCE_RAMP) * a / MIN_FORCE_RAMP
-    };
-    v.copysign(t)
-}
 
 struct Rig {
     wheel: Wheel,
@@ -237,7 +177,7 @@ impl Rig {
         self.effects(0.0, 0.0, 0.0, 0.0)?;
         let start = Instant::now();
         while start.elapsed() < HOLD_MAX {
-            if quit() {
+            if common::quit() {
                 return Ok(false);
             }
             self.read()?;
@@ -261,7 +201,7 @@ impl Rig {
         self.effects(0.0, 0.0, 0.0, 0.0)?;
         let from = self.read()?;
         let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(200) && !quit() {
+        while start.elapsed() < Duration::from_millis(200) && !common::quit() {
             self.wheel.set_force(0.2)?;
             self.read()?;
             self.wait();
@@ -286,7 +226,7 @@ impl Rig {
         let start = Instant::now();
         let mut out = Vec::new();
         while start.elapsed() < RECORD {
-            if quit() {
+            if common::quit() {
                 break;
             }
             self.read()?;
@@ -352,8 +292,8 @@ fn summary(samples: &[(f32, f32)], from: f32) -> String {
 }
 
 fn main() -> Result<()> {
-    unsafe { SetConsoleCtrlHandler(Some(on_ctrl), true)? };
-    let wheel = Wheel::open(hidden_window()?)?;
+    common::stop_on_ctrl_c()?;
+    let wheel = Wheel::open(common::hidden_window("Dryverpunk release probe")?)?;
     println!(
         "opened {} ({}); hands off the wheel; Esc stops",
         wheel.info().name,
@@ -422,7 +362,7 @@ fn main() -> Result<()> {
                 summary(&samples, from),
                 rig.wheel.reacquires()
             );
-            if quit() {
+            if common::quit() {
                 break 'cases;
             }
         }
