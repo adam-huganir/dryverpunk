@@ -1,118 +1,128 @@
 [size=5][b]Dryverpunk[/b][/size]
 
-Drive Cyberpunk 2077 with a steering wheel: a real steering angle, analog pedals, an H-shifter and paddle manual gearbox with clutch, and force feedback computed directly from the car's physics.
-
-[b]GitHub:[/b] [url=https://github.com/adam-huganir/dryverpunk]Source Code[/url] · [url=https://github.com/adam-huganir/dryverpunk/issues]Bug Reports & Requests[/url] · [url=https://adam-huganir.github.io/dryverpunk/]Docs Wiki[/url]
+Drive Cyberpunk 2077 with a real steering wheel, pedals, shifter and force feedback.
 
 [youtube]541X_-hrqiE[/youtube]
 
-[line]
-[size=4][b]EARLY ALPHA — READ BEFORE INSTALLING[/b][/size]
-[b]This mod is in very early alpha.[/b] It is experimental, built and tested on a single setup (a Logitech G923 on Cyberpunk 2077 2.5), and [b]is currently being released specifically to gather bug reports, feature requests, and wheel/hardware compatibility requests[/b] — not as a finished, plug-and-play mod.
+[b]EARLY ALPHA:[/b] Expect bugs and changes between builds. It's out now to collect bug reports and wheel compatibility results.
 [list]
-[*][b]Expect rough edges and bugs:[/b] Settings, defaults, and behavior may change between alpha builds, and things may break.
-[*][b]Game version 2.5 only:[/b] Because the plugin reads and writes game memory found by scanning, it supports [b]Cyberpunk 2077 2.5 (executable 3.0.88.46235)[/b] only. Running on another game version will likely fail to hook or crash the game.
-[*][b]Driving only:[/b] Combat is not addressed by this mod — there is no way to aim or fire without a mouse.
-[*][b]Feedback welcome:[/b] Please report bugs, crashes, wheel compatibility results, and feature ideas on the Nexus Bugs/Posts tabs or [url=https://github.com/adam-huganir/dryverpunk/issues]GitHub Issues[/url] (include your wheel model and red4ext/logs/dryverpunk_plugin-*.log when reporting issues).
+[*]Game version [b]2.5 only[/b] (executable 3.0.88.46235). Other versions will likely crash or not work.
+[*]Tested on one setup: Logitech G923 (Xbox/PC) with Logitech shifter.
+[*]Driving only. You still need a mouse to aim and fire.
 [/list]
-
-[line]
-[size=4][b]AI Disclosure[/b][/size]
-This mod (code and documentation) was developed with substantial AI assistance, directed, reviewed, and tested in-game by a full-time senior Rust developer who doesn't want to spend all of his free time writing this mod and manually probing game memory locations. The full source code is open on [url=https://github.com/adam-huganir/dryverpunk]GitHub[/url] (MIT) if you want to inspect or build it yourself, and the [url=https://adam-huganir.github.io/dryverpunk/]Open Knowledge Format (OKF) docs wiki[/url] keeps a full record of the development log, design decisions, hardware/memory findings, test results, and per-page provenance.
 
 [line]
 [size=4][b]Features[/b][/size]
 [list]
-[*][b]Direct Steering & Analog Pedals:[/b] True linear wheel steering (adjustable lock-to-lock range and curve) plus separate analog throttle, brake, and clutch axes — without stick-emulation smoothing.
-[*][b]Physics-Based Force Feedback:[/b] Self-aligning torque, speed-sensitive centering, per-car steering weight scaled by mass, road texture and surface feel, front/rear slip cues, wheelspin, collision jolts, engine buzz, shift kick, rev limiter shudder, and a soft-lock endstop.
-[*][b]Safety Gate & Watchdog:[/b] Automatically cuts force to zero outside active driving (menus, pause, photo mode, time dilation, alt-tab, or stalled ticks). Instant FFB kill switch on [b]F8[/b] (or the wheel's [b]+[/b] button).
-[*][b]Manual Gearbox (Optional):[/b] Drive with an H-shifter (including 7th+ high gears), paddles, or both, with clutch pedal bite point, optional strict clutch, and stall feedback. Toggleable in settings or with the wheel's [b]−[/b] button.
-[*][b]Rev Lights (Off by Default):[/b] The wheel's RPM LEDs fill toward each gear's shift point and blink at the limit, lit through the Logitech driver (G HUB must be running). Checked with force feedback on the bench and in a drive on the G923; turn them on in Mod Settings.
-[*][b]Wheel Button Pass-Through & External Handbrake:[/b] Maps wheel buttons and D-pad to Xbox controller buttons (context-aware across driving, menus, and dialogue) and supports a standalone USB handbrake lever.
-[*][b]Separate Pedals & Pedal Options:[/b] Read throttle, brake, and clutch from a pedal set on its own USB device (e.g. Moza or Fanatec pedals with a Logitech wheel), invert each pedal separately, or use the clutch pedal as a brake.
-[*][b]In-Game Settings & Optional HUD:[/b] Full configuration in [b]Settings -> Mod Settings -> Dryverpunk[/b], plus an optional driving HUD on the right edge of the screen (steering wheel icon, indicator lights, gear/mode readout, tachometer, pedals, and active FFB cue; off by default, sections toggleable).
+[*]Direct steering with adjustable rotation and curve
+[*]Analog throttle, brake and clutch
+[*]Force feedback from the car's physics (full list below)
+[*]Optional manual gearbox: H-shifter, paddles, clutch and stalling
+[*]Wheel buttons work in driving, menus and dialogue
+[*]USB handbrake and separate pedal sets (pedal sets untested)
+[*]Optional driving HUD and rev lights (both off by default)
+[*]Works with CyberpunkVR Port
+[*]Force feedback cuts out in menus, pause, alt-tab and similar
 [/list]
 
 [line]
-[size=4][b]Supported Hardware[/b][/size]
+[size=4][b]Force feedback[/b][/size]
+[b]Cornering and grip[/b]
 [list]
-[*][b]Tested:[/b] Logitech G923 Xbox One / PC (046D:C26E) with 3-pedal set and Logitech Driving Force Shifter.
-[*][b]Other Wheels:[/b] Other Logitech wheels receive a vendor-wide Logitech profile; any other DirectInput force-feedback driving wheel falls back to a generic profile. Rotation, axes, pedal direction, force sign, and button numbers can all be overridden in the [b]Wheel[/b] section of Mod Settings.
-[*][b]Separate USB Pedals:[/b] Supported but untested (turn on [b]Separate pedals[/b] in Mod Settings). Pick the device by name or VID/PID, and set its axes in the [b]Wheel[/b] section. If you have a separate pedal set, please report how it goes!
+[*]Aligning torque from the car's lateral acceleration and a tire model: the wheel goes light as you near the grip limit (not on motorcycles)
+[*]Fine buzz as the front nears its grip limit (not on motorcycles)
+[*]Rumble when the rear slides
+[*]Wheelspin vibration
 [/list]
+[b]Road and impacts[/b]
+[list]
+[*]Bumps read from the front suspension
+[*]Texture for each road surface material, such as asphalt, dirt, metal or sand
+[*]Collision jolt toward the side that was hit
+[*]Thump on hits and landings
+[*]Lighter wheel while airborne
+[*]Rougher feel with a flat tire
+[/list]
+[b]Engine and gearbox[/b]
+[list]
+[*]Engine buzz that rises with RPM
+[*]Rev limiter shudder
+[*]Gear shift kick
+[*]Stall shudder (manual gearbox)
+[/list]
+[b]Steering feel[/b]
+[list]
+[*]Centering spring that builds as you start moving
+[*]Extra centering and damping at high speed
+[*]Heavy steering when parked
+[*]General damping
+[*]Heavier steering in heavier cars
+[*]Soft lock at the end of the steering range
+[*]The wheel turns by itself to follow autodrive
+[/list]
+The effects are computed every game frame, and the wheel is updated 500 times a second, so centering and soft lock react to the rim without waiting for the game. You can switch effects off individually.
 
 [line]
-[size=4][b]How Does This Compare to the Moza / Logitech Wheel Mod?[/b][/size]
-[url=https://github.com/natpoh/cp2077-wheel-mod-moza]Moza & Direct Drive Wheel Support[/url] (natpoh), a fork of [url=https://github.com/clevergrant/cp2077-wheel-mod]Logitech G-series Wheel Mod[/url] (Grant Perdue), came first and is a good, released wheel mod. Both are MIT licensed and inject steering the same way, so [b]install only one of them[/b]. Several Dryverpunk features were inspired by it (see Credits). In short:
-[list]
-[*][b]Game version:[/b] Dryverpunk targets [b]2.5[/b] (built for use alongside the CyberpunkVR Port); the Moza mod targets [b]2.31[/b].
-[*][b]Choose Dryverpunk for:[/b] a manual gearbox (H-shifter, paddles, clutch, stalling), soft lock at full steering lock, force feedback built from the car's measured physics (aligning torque that goes light at the grip limit, engine and gear-shift cues), a fuller safety gate (menus, pause, photo mode, alt-tab, watchdog, kill switch), a measured steering curve, and an optional HUD.
-[*][b]Choose the Moza mod for:[/b] a finished release with a Vortex installer, testing on Moza direct-drive bases, Let There Be Flight support, binding any wheel button to any of 48 actions, and a strength slider for every effect.
-[*][b]Both have:[/b] direct steering and pedal injection, DirectInput force feedback, Mod Settings pages, and separate pedal devices.
-[/list]
-The full feature-by-feature comparison is in the [url=https://adam-huganir.github.io/dryverpunk/references/direct-wheel-comparison.html]docs wiki[/url].
+[size=4][b]Wheels[/b][/size]
+Only the G923 is tested. Other Logitech wheels get a Logitech profile, and other DirectInput force feedback wheels get a generic one. You can remap axes and buttons in the settings. Please report how yours goes!
 
 [line]
 [size=4][b]Requirements[/b][/size]
 [list]
-[*][b]Cyberpunk 2077 2.5[/b] (executable 3.0.88.46235)
-[*][url=https://github.com/WopsS/RED4ext]RED4ext[/url] (for game 2.5)
-[*][url=https://github.com/maximegmd/CyberEngineTweaks]Cyber Engine Tweaks (CET)[/url]
+[*][url=https://github.com/WopsS/RED4ext]RED4ext[/url]
+[*][url=https://github.com/maximegmd/CyberEngineTweaks]Cyber Engine Tweaks[/url]
 [*][url=https://github.com/jac3km4/redscript]redscript[/url]
 [*][url=https://github.com/psiberx/cp2077-codeware]Codeware[/url]
-[*][url=https://github.com/jackhumbert/mod_settings]Mod Settings[/url] — strongly recommended for in-game configuration (without it, the plugin runs on defaults)
-[*][b]Logitech G HUB[/b] (Logitech wheels) — must be running for the rev lights
+[*][url=https://github.com/jackhumbert/mod_settings]Mod Settings[/url] (strongly recommended)
+[*]Logitech G HUB, only for rev lights
 [/list]
 
 [line]
-[size=4][b]Incompatible Mods & Tools[/b][/size]
-Most mods have not been tested alongside Dryverpunk. The list below covers only what is known or expected to clash; if you find another conflict (or confirm something works), please report it.
+[size=4][b]Install[/b][/size]
+Use Vortex or Mod Organizer 2, or extract the zip into your Cyberpunk 2077 folder.
+
+[line]
+[size=4][b]Controls[/b][/size]
 [list]
-[*][b]Manual Transmission V10[/b] (Nexus 28342): [b]Incompatible (tested).[/b] It reads the pedals from the game's input actions, which Dryverpunk bypasses, and both mods drive the gearbox. Use Dryverpunk's own manual gearbox instead.
-[*][b]Other manual gearbox mods[/b] (e.g. Manual Transmission by khaganmv): [b]Expected to conflict[/b] — two mods changing gears at once.
-[*][b]Other wheel or steering plugins[/b] (e.g. Immersive Driving, Moza & Direct Drive Wheel Support / Logitech G-series Wheel Mod): [b]Expected to conflict[/b] — they hook the same per-tick vehicle input or open the wheel themselves. Use one wheel mod at a time.
-[*][b]Controller bridges and emulators[/b] (Limitless Bridge, x360ce, ViGEm/DS4Windows-style virtual pads, Steam Input on the wheel): [b]Expected to conflict[/b] — double or fighting input. Remove or disable them for the wheel.
-[*][b]Tools that drive the G923 rev lights over HID++[/b] (e.g. SimHub's G923 LED plugin): [b]Breaks force feedback (tested).[/b] Writing the LEDs that way makes the G923 stop following the force. Dryverpunk's own rev lights use the Logitech driver instead, which passed the same bench test.
-[*][b]Other apps using the wheel's force feedback at the same time[/b] (another game, SimHub FFB, test tools): only one program can own the wheel's force feedback; close them before driving.
-[*][b]Handling overhauls[/b] (e.g. Cyber Vehicle Overhaul): [b]Untested.[/b] Dryverpunk removes the game's steering smoothing and speed limit for every car at startup, which may override part of a handling mod's tuning.
+[*][b]Settings:[/b] Mod Settings -> Dryverpunk
+[*][b]Force feedback on/off:[/b] Pause key, or [b]+[/b] on the G923
+[*][b]Manual gearbox on/off:[/b] [b]−[/b] on the G923
+[*][b]Status window:[/b] open the CET overlay
 [/list]
 
 [line]
-[size=4][b]Installation[/b][/size]
-Install with Vortex / Mod Organizer 2, or extract the archive directly into your Cyberpunk 2077 root folder. The zip installs:
+[size=4][b]Conflicts[/b][/size]
 [list]
-[*]red4ext/plugins/dryverpunk/dryverpunk_plugin.dll
-[*]bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/*.lua
-[*]r6/scripts/dryverpunk/*.reds
-[*]dryverpunk-LICENSE.txt
-[/list]
-
-[b]Uninstalling:[/b] Remove through your mod manager, or delete those three dryverpunk folders and dryverpunk-LICENSE.txt.
-
-[line]
-[size=4][b]Controls & Configuration[/b][/size]
-[list]
-[*][b]Settings:[/b] Main Menu / Pause Menu -> [b]Mod Settings -> Dryverpunk[/b].
-[*][b]Status Window:[/b] Open the CET overlay to view the [b]Dryverpunk[/b] window (shows version, plugin status, active wheel profile, and mapping).
-[*][b]F8[/b] (or G923 [b]+[/b]): Toggle force feedback on/off (safety kill switch).
-[*][b]G923 −[/b]: Toggle manual gearbox on/off.
-[*][b]G923 Xbox button:[/b] Mapped to RB (in-car radio) while paddles shift gears. Turn off Windows Game Bar's controller shortcut if it intercepts the button.
+[*]Other wheel or steering mods (use only one)
+[*]Other manual gearbox mods, including Manual Transmission V10
+[*]Controller emulators on the wheel (x360ce, virtual pads, Steam Input)
+[*]Tools that drive the G923 rev lights over HID++, such as SimHub's plugin (breaks force feedback)
+[*]Other programs using the wheel's force feedback
+[*]Handling overhauls are untested
 [/list]
 
 [line]
-[size=4][b]Known Limitations[/b][/size]
+[size=4][b]Known limitations[/b][/size]
 [list]
-[*][b]Very early alpha:[/b] Only tested on Cyberpunk 2077 2.5 with a Logitech G923 (Xbox/PC). Expect bugs, untuned defaults on other wheels, and breaking changes between builds.
-[*][b]Combat is not addressed:[/b] This mod focuses on driving only — there is no way to aim or fire without a mouse.
-[*][b]Partial motorcycle support:[/b] Bikes only have partial support since steering-wheel mechanics only partially translate to motorcycles — aligning torque and front grip buzz are disabled automatically on bikes, and bike lean is not driven by the wheel.
-[*]The map cursor still requires a mouse or controller stick.
-[*]Separate USB pedal sets are supported but untested — please let me know if you have one to test!
+[*]Motorcycles are only partly supported
+[*]The map cursor needs a mouse or controller stick
+[*]If Windows Game Bar grabs the G923's Xbox button, turn off its controller shortcut
 [/list]
 
 [line]
-[size=4][b]Bug Reports, Requests & Source[/b][/size]
+[size=4][b]Other wheel mods[/b][/size]
+On game 2.31, or want a finished release? Try [url=https://github.com/natpoh/cp2077-wheel-mod-moza]Moza & Direct Drive Wheel Support[/url] or the original [url=https://github.com/clevergrant/cp2077-wheel-mod]Logitech G-series Wheel Mod[/url]. Here is a [url=https://adam-huganir.github.io/dryverpunk/references/direct-wheel-comparison.html]full comparison[/url].
+
+[line]
+[size=4][b]Bugs and source[/b][/size]
+Report on the Bugs/Posts tabs or [url=https://github.com/adam-huganir/dryverpunk/issues]GitHub Issues[/url]. Include your wheel model and red4ext/logs/dryverpunk_plugin-*.log.
+
+[url=https://github.com/adam-huganir/dryverpunk]Source code (MIT)[/url] · [url=https://adam-huganir.github.io/dryverpunk/]Docs wiki[/url]
+
+[line]
+[size=4][b]Contributors[/b][/size]
 [list]
-[*][b]Bug Reports, Feature & Wheel Compatibility Requests:[/b] [url=https://github.com/adam-huganir/dryverpunk/issues]GitHub Issues[/url] (or the Nexus Bugs / Posts tabs)
-[*][b]Source Code (MIT):[/b] [url=https://github.com/adam-huganir/dryverpunk]GitHub Repository[/url]
-[*][b]Documentation & Technical Wiki (OKF):[/b] [url=https://adam-huganir.github.io/dryverpunk/]Dryverpunk Docs[/url] — full development log, design decisions, hardware/memory records, and test results
+[*][url=https://github.com/adam-huganir]adam-huganir[/url]
 [/list]
+
+[b]AI disclosure:[/b] Built with substantial AI assistance, directed, reviewed and tested in game by a senior Rust developer.

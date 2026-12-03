@@ -1,12 +1,12 @@
 //! Force feedback: the effects, the safety gate and output shaping (docs/tasks/08-ffb/08.10
-//! and 08.9), in two stages (docs/ffb/model-v1.md#update-rate). [`Ffb::effects`] runs each
+//! and 08.9), in two stages (docs/design/ffb/model.md#update-rate). [`Ffb::effects`] runs each
 //! game frame and computes the effects from the car into a [`Target`]; the device thread
 //! (device.rs) runs a [`Shaper`] on the latest target at its own rate, against the wheel's
 //! position read that device tick: the gate, the fade-in, the slew limit, the gain and the
 //! soft lock. Every force goes through the shaper before it reaches the wheel. A target older
 //! than [`WATCHDOG`] closes the gate, so a stopped or hung game loop can't leave a force on.
 //!
-//! Gate (docs/ffb/safety.md): the force is zero unless the wheel is open, the game window
+//! Gate (docs/design/ffb/safety.md): the force is zero unless the wheel is open, the game window
 //! is focused, the player drives a car, the kill switch is off, the game isn't in a menu,
 //! slowed down (radial menu, scanner) or in photo mode, and the game updated that car's driving inputs within
 //! [`WATCHDOG`]. The watchdog uses the `UpdateVehicleCameraInput` detour (vehicle_input.rs),
@@ -15,7 +15,7 @@
 //! isn't used: it reads true while driving). After any closed state the force fades back
 //! in over [`FADE_IN`].
 //!
-//! Shaping (docs/ffb/model-v1.md#output-shaping): clamp to ±1 (counted as clipping), lift
+//! Shaping (docs/design/ffb/model.md#output-shaping): clamp to ±1 (counted as clipping), lift
 //! small forces past the G923's weak zone near zero (setting `ffb.min_force`) with a ramp
 //! through center ([`shape`]), limit the slew rate, then apply the master gain and the fade.
 //!
@@ -60,7 +60,7 @@
 //! the car has stopped (`Conditions::stall_shudder`).
 //!
 //! Engine and drivetrain (docs/tasks/08-ffb/08.8): a faint engine buzz whose strength and
-//! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, off by
+//! pitch rise with RPM (from the vehicle blackboard via CET; setting `ffb.engine_buzz`, on by
 //! default), played when no other vibration cue is, or over a weaker road texture; and a short pulse when the engaged
 //! gear changes while moving (setting `ffb.shift_kick`). Neutral in between doesn't count, so
 //! 2-N-3 on the H-shifter is one shift.
@@ -91,7 +91,7 @@
 //!   centering and the late aligning torque, the released wheel otherwise swung past center
 //!   further each time (about 1 Hz, to 90 degrees at 29 m/s); the device damper alone was too
 //!   weak;
-//! - the frame's request (aligning torque, test push) fades while the rim turns fast
+//! - the frame's request (aligning torque) fades while the rim turns fast
 //!   ([`ALIGN_FADE_SPEED`]): it's built from the car's yaw, about 100 ms behind the rim, so on
 //!   a fast swing it pushes with the rim, not against it. Device traces of released swerves
 //!   showed it doing positive work on every swing (08.2 result).
@@ -101,7 +101,7 @@
 //!
 //! Exploratory: constants in the code. Only the master gain (`Conditions::gain`) and the engine
 //! buzz and shift kick strengths are settings (the Mod Settings page,
-//! docs/settings.md), plus an on/off switch per [`Category`]; tuning is paused.
+//! docs/using/settings.md), plus an on/off switch per [`Category`]; tuning is paused.
 
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};
@@ -341,8 +341,6 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
     rear_slip.signum() * amount
 }
 
-/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
-/// frequency, Hz.
 /// The minimum-force curve on a request `t` in -1..=1: past [`MIN_FORCE_RAMP`],
 /// `m + (1 - m)|t|` (small forces lifted past the weak zone, full scale unchanged); below
 /// it, a straight line from 0 to that value, so the curve is continuous through center.
@@ -357,6 +355,8 @@ fn shape(t: f32, m: f32) -> f32 {
     t.signum() * v
 }
 
+/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
+/// frequency, Hz.
 fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
     let t = rpm_fraction.clamp(0.0, 1.0);
     (
@@ -469,7 +469,7 @@ impl Gate {
             Gate::Unfocused => "unfocused",
             Gate::NotDriving => "not driving",
             Gate::Watchdog => "watchdog (car not updated)",
-            Gate::Killed => "killed (F8 or the FFB button)",
+            Gate::Killed => "killed (Pause or the FFB button)",
             Gate::Paused => "menu / slowed / photo mode",
         }
     }
@@ -590,7 +590,7 @@ pub struct Conditions {
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
-    /// Total requested force: the test push plus aligning torque.
+    /// Total requested force: aligning torque plus any extra request (tests).
     pub requested: f32,
     /// Front slip angle estimate, degrees (NaN when not computed).
     pub slip_angle: f32,
@@ -656,7 +656,7 @@ pub struct Output {
 /// own rate.
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
-    /// Total requested force (test push plus aligning torque), full scale ±1, unclamped.
+    /// Total requested force (aligning torque plus any extra request), full scale ±1, unclamped.
     pub requested: f32,
     pub gain: f32,
     pub min_force: f32,
@@ -1158,7 +1158,7 @@ impl Ffb {
 
     /// The frame stage: the effects from this frame's car state, as the frame's [`Output`]
     /// (its device-stage fields still empty; see [`Output::apply`]) and the [`Target`] for the
-    /// device stage. `requested` is the test push, full scale ±1, right positive.
+    /// device stage. `requested` is an optional extra force (used by tests), full scale ±1, right positive.
     pub fn effects(&mut self, requested: f32, c: &Conditions) -> (Output, Target) {
         let on = |category: Category| c.enabled >> category as u32 & 1 == 1;
         let level = |category: Category| if on(category) { 1.0 } else { 0.0 };

@@ -27,7 +27,7 @@ A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
 | Shifter reverse button (gears 1–6 follow it) | 11 | none |
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
-| FFB toggle, manual gearbox toggle | 18 (+), 19 (−) | none |
+| FFB toggle, [manual gearbox](../../tasks/09-manual-gearbox.md) toggle | 18 (+), 19 (−) | none |
 | Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
 
 Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile with the G923's values, which is how every Logitech wheel was driven before profiles; unverified.
@@ -44,13 +44,13 @@ The steering range (`steer.range_deg`) is in wheel degrees, so it works out to t
 
 1. Run `task probe` with the wheel attached. Note its VID:PID, which axis moves with the wheel and each pedal, whether the pedals read +1 or -1 when released, and the button numbers of the shifter and of a button for the handbrake.
 2. Hold the right arrow key in the probe. If the wheel turns left, its force sign is the opposite of the generic profile's.
-3. Add a `WheelProfile` to `PROFILES` in `src/profile.rs` and a page under `docs/hardware/`.
+3. Add a `WheelProfile` to `PROFILES` in `src/profile.rs` and a page under `docs/using/hardware/`.
 
 Until then, the Wheel settings can do the same in game.
 
 # Separate pedals
 
-Pedals on their own USB device (for example a Moza or Fanatec pedal set next to a Logitech wheel), added 2026-12-01 after [Direct Wheel](../references/direct-wheel-comparison.md), which has the same feature. Not yet checked with real pedals.
+Pedals on their own USB device (for example a Moza or Fanatec pedal set next to a Logitech wheel), added 2026-12-01 after [Direct Wheel](../../references/direct-wheel-comparison.md), which has the same feature. Not yet checked with real pedals.
 
 - **Turn on** `pedals.enabled` (group "Separate pedals"). The plugin opens the first game controller without force feedback whose name contains "pedal", or the one with `pedals.vid` (and `pedals.pid`, if set), in decimal as the plugin log lists them. It's opened non-exclusively (`InputDevice`, as for the [external handbrake](handbrake.md)), read once per game frame (`plugin/src/pedals.rs`), and reopened every few seconds if it's unplugged.
 - **Axes:** while the pedal device is in use, the Wheel group's throttle, brake and clutch axis settings pick its axes, which default to X, Y and Z. The pedals count as released at the low end of the axis (most standalone pedals); **Invert pedals** and the per-pedal inversions flip that. The steering stays on the wheel.

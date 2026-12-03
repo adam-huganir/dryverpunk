@@ -1,5 +1,5 @@
 // GENERATED from plugin/src/settings.rs by `task settings:reds`; don't edit.
-// The Dryverpunk page in Mod Settings (docs/settings.md#how-it-works). Each
+// The Dryverpunk page in Mod Settings (docs/using/settings.md#how-it-works). Each
 // field is one plugin setting; the class sends them all to the plugin at start and
 // after each change. Without Mod Settings installed it does nothing.
 
@@ -19,8 +19,7 @@ enum DryverpunkFfbDeviceRate {
 
 enum DryverpunkInputMode {
   off = 0,
-  xinput = 1,
-  direct = 2,
+  direct = 1,
 }
 
 public class DryverpunkSettings extends ScriptableService {
@@ -399,7 +398,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.order", "10")
   @runtimeProperty("ModSettings.displayName", "Invert force direction")
-  @runtimeProperty("ModSettings.description", "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).")
+  @runtimeProperty("ModSettings.description", "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.")
   public let invert_force: Bool = false;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -451,7 +450,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "4")
   @runtimeProperty("ModSettings.order", "15")
   @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
-  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button. On this page every number is 1 higher than in the plugin log.")
+  @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like Pause). The G923's + button. On this page every number is 1 higher than in the plugin log.")
   @runtimeProperty("ModSettings.min", "0")
   @runtimeProperty("ModSettings.max", "128")
   @runtimeProperty("ModSettings.step", "1")
@@ -481,7 +480,7 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "5")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Input mode")
-  @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).")
+  @runtimeProperty("ModSettings.description", "How the wheel reaches the game: off (keyboard/pad only) or direct (written into the car; the default).")
   public let input_mode: DryverpunkInputMode = DryverpunkInputMode.direct;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -516,22 +515,11 @@ public class DryverpunkSettings extends ScriptableService {
   @runtimeProperty("ModSettings.category.order", "6")
   @runtimeProperty("ModSettings.order", "1")
   @runtimeProperty("ModSettings.displayName", "Steering curve (1 = linear)")
-  @runtimeProperty("ModSettings.description", "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.")
+  @runtimeProperty("ModSettings.description", "Direct mode sends scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.")
   @runtimeProperty("ModSettings.min", "1")
   @runtimeProperty("ModSettings.max", "3")
   @runtimeProperty("ModSettings.step", "0.01")
-  public let steer_curve: Float = 1.9;
-
-  @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Steering")
-  @runtimeProperty("ModSettings.category.order", "6")
-  @runtimeProperty("ModSettings.order", "2")
-  @runtimeProperty("ModSettings.displayName", "XInput stick deadzone compensation")
-  @runtimeProperty("ModSettings.description", "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.")
-  @runtimeProperty("ModSettings.min", "0")
-  @runtimeProperty("ModSettings.max", "0.5")
-  @runtimeProperty("ModSettings.step", "0.001")
-  public let xinput_deadzone: Float = 0.24;
+  public let steer_curve: Float = 1.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
   @runtimeProperty("ModSettings.category", "External handbrake")
@@ -678,8 +666,89 @@ public class DryverpunkSettings extends ScriptableService {
   public let hud_scale: Float = 1.0;
 
   @runtimeProperty("ModSettings.mod", "Dryverpunk")
-  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category", "VR")
   @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "0")
+  @runtimeProperty("ModSettings.displayName", "CyberpunkVR Port compatibility")
+  @runtimeProperty("ModSettings.description", "Auto-detect CyberpunkVR Port and apply VR compatibility: unfocused-window handling, VR menu safety gate, and live steering-curve conflict suppression.")
+  public let vr_enabled: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "1")
+  @runtimeProperty("ModSettings.displayName", "Keep active when desktop window is unfocused")
+  @runtimeProperty("ModSettings.description", "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/Pause) still require desktop focus.")
+  public let vr_allow_unfocused: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "2")
+  @runtimeProperty("ModSettings.displayName", "Suppress VR steering overrides")
+  @runtimeProperty("ModSettings.description", "Disable CyberpunkVR Port's live steering-curve physics override while the wheel is active and hold steering at center so VR hand-grab input does not fight the wheel. Restored automatically when disabled or unloaded.")
+  public let vr_suppress_hand_steering: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "3")
+  @runtimeProperty("ModSettings.displayName", "Match VR cabin wheel lock (325 deg)")
+  @runtimeProperty("ModSettings.description", "While VR is active on a car, override Steering range to 325 degrees lock to lock (+/-162.5 deg) and invert CyberpunkVR Port's cabin wheel cubic curve so the in-game steering wheel matches your physical wheel 1:1.")
+  public let vr_match_cabin_lock: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "4")
+  @runtimeProperty("ModSettings.displayName", "Hide Dryverpunk HUD in VR")
+  @runtimeProperty("ModSettings.description", "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.")
+  public let vr_hide_hud: Bool = false;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "5")
+  @runtimeProperty("ModSettings.displayName", "Mount HUD on car dash in VR")
+  @runtimeProperty("ModSettings.description", "While VR is active, attach the Dryverpunk HUD as a 3D panel directly to the vehicle's dash (via CyberpunkVR Port) so it rides rigidly with the car inside your field of view instead of off the screen edge.")
+  public let vr_hud_dash: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "6")
+  @runtimeProperty("ModSettings.displayName", "VR dash HUD: left / right (m)")
+  @runtimeProperty("ModSettings.description", "Horizontal adjustment of the VR dash HUD from the car's default dash mount (-0.25, 0, 0 m from the steering wheel hub), in meters (positive = right).")
+  @runtimeProperty("ModSettings.min", "-0.8")
+  @runtimeProperty("ModSettings.max", "0.8")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let vr_hud_right: Float = 0.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "7")
+  @runtimeProperty("ModSettings.displayName", "VR dash HUD: down / up (m)")
+  @runtimeProperty("ModSettings.description", "Vertical adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = up).")
+  @runtimeProperty("ModSettings.min", "-0.5")
+  @runtimeProperty("ModSettings.max", "0.6")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let vr_hud_up: Float = 0.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "VR")
+  @runtimeProperty("ModSettings.category.order", "10")
+  @runtimeProperty("ModSettings.order", "8")
+  @runtimeProperty("ModSettings.displayName", "VR dash HUD: back / forward (m)")
+  @runtimeProperty("ModSettings.description", "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).")
+  @runtimeProperty("ModSettings.min", "-0.3")
+  @runtimeProperty("ModSettings.max", "1")
+  @runtimeProperty("ModSettings.step", "0.01")
+  public let vr_hud_forward: Float = 0.0;
+
+  @runtimeProperty("ModSettings.mod", "Dryverpunk")
+  @runtimeProperty("ModSettings.category", "Debug")
+  @runtimeProperty("ModSettings.category.order", "11")
   @runtimeProperty("ModSettings.order", "0")
   @runtimeProperty("ModSettings.displayName", "Debug tools")
   @runtimeProperty("ModSettings.description", "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
@@ -764,7 +833,6 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
     text = text + "steer.range_deg=" + ToString(this.steer_range_deg) + "\n";
     text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
-    text = text + "steer.xinput_deadzone=" + ToString(this.xinput_deadzone) + "\n";
     text = text + "handbrake.enabled=" + ToString(this.lever_enabled) + "\n";
     text = text + "handbrake.vid=" + ToString(this.lever_vid) + "\n";
     text = text + "handbrake.pid=" + ToString(this.lever_pid) + "\n";
@@ -780,6 +848,15 @@ public class DryverpunkSettings extends ScriptableService {
     text = text + "hud.pedals=" + ToString(this.hud_pedals) + "\n";
     text = text + "hud.cue=" + ToString(this.hud_cue) + "\n";
     text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
+    text = text + "vr.enabled=" + ToString(this.vr_enabled) + "\n";
+    text = text + "vr.allow_unfocused=" + ToString(this.vr_allow_unfocused) + "\n";
+    text = text + "vr.suppress_hand_steering=" + ToString(this.vr_suppress_hand_steering) + "\n";
+    text = text + "vr.match_cabin_lock=" + ToString(this.vr_match_cabin_lock) + "\n";
+    text = text + "vr.hide_hud=" + ToString(this.vr_hide_hud) + "\n";
+    text = text + "vr.hud_dash=" + ToString(this.vr_hud_dash) + "\n";
+    text = text + "vr.hud_right=" + ToString(this.vr_hud_right) + "\n";
+    text = text + "vr.hud_up=" + ToString(this.vr_hud_up) + "\n";
+    text = text + "vr.hud_forward=" + ToString(this.vr_hud_forward) + "\n";
     text = text + "debug.enabled=" + ToString(this.debug) + "\n";
     // Errors are in the plugin's log.
     Dryverpunk_SetNativeSettings(text);

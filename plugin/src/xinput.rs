@@ -1,17 +1,13 @@
-//! Input injection, Option A (docs/architecture.md, docs/tasks/04-xinput-steering-linearity.md):
-//! detour `XInputGetState` so the game sees the G923 as Xbox controller 0.
+//! The `XInputGetState` detour: the wheel's buttons and D-pad as Xbox controller 0's buttons
+//! ([`publish_buttons`], in every input mode; docs/using/input-mappings.md). They're ORed
+//! onto a real pad's; the sticks and triggers stay the real pad's (or zero). With no real pad,
+//! controller 0 reports as connected while buttons are on.
 //!
-//! - wheel → left stick X, throttle pedal → right trigger, brake pedal → left trigger;
-//! - a real pad on index 0 still works: its other inputs pass through, and the triggers
-//!   use whichever of pad and pedal is pressed further;
-//! - with no real pad, controller 0 reports as connected while injection is active.
+//! Until 2026-12-03 it also injected the wheel as the left stick and the pedals as the
+//! triggers (the XInput input mode, task 4's Option A; docs/tasks/04-xinput-steering-linearity.md).
 //!
-//! Buttons are separate from the axes ([`publish_buttons`]), so they work in every input mode:
-//! the wheel's buttons are ORed onto controller 0's (docs/input-mappings.md). With only
-//! buttons on, the sticks and triggers are the real pad's (or zero).
-//!
-//! The game loop publishes values with [`publish`]; the detour only reads atomics, so it
-//! never blocks whichever thread the game polls input on.
+//! The game loop publishes values with [`publish_buttons`]; the detour only reads atomics, so
+//! it never blocks whichever thread the game polls input on.
 //!
 //! Rumble: `XInputSetState` for controller 0 is detoured too. The game's two motor levels are
 //! recorded ([`rumble`]) and, unless the setting `input.game_rumble` is on, dropped (the call
@@ -19,7 +15,7 @@
 //! force while driving, and only in the game (docs/tasks/08-ffb/08.2-centering.md); the
 //! game's rumble reaching the wheel is the suspect.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use dryverpunk_core::profile::pad;
 use red4ext_rs::log::{error, info};
@@ -80,10 +76,6 @@ static RUMBLE: AtomicU32 = AtomicU32::new(0);
 static RUMBLE_CALLS: AtomicU32 = AtomicU32::new(0);
 static PASS_RUMBLE: AtomicBool = AtomicBool::new(false);
 
-static ACTIVE: AtomicBool = AtomicBool::new(false);
-static STEER: AtomicI32 = AtomicI32::new(0);
-static THROTTLE: AtomicU32 = AtomicU32::new(0);
-static BRAKE: AtomicU32 = AtomicU32::new(0);
 static BUTTONS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static BUTTONS: AtomicU32 = AtomicU32::new(0);
 /// Bumped whenever the published values change, so the packet number changes too.
@@ -92,27 +84,6 @@ static PACKET: AtomicU32 = AtomicU32::new(0);
 static CALLS: AtomicU32 = AtomicU32::new(0);
 static REAL_PAD: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
-
-/// Values injected into controller 0.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Injected {
-    /// -1 (full left) .. 1 (full right).
-    pub steer: f32,
-    /// 0 .. 1.
-    pub throttle: f32,
-    /// 0 .. 1.
-    pub brake: f32,
-}
-
-impl Injected {
-    fn stick(&self) -> i32 {
-        (self.steer.clamp(-1.0, 1.0) * 32767.0).round() as i32
-    }
-
-    fn trigger(value: f32) -> u32 {
-        (value.clamp(0.0, 1.0) * 255.0).round() as u32
-    }
-}
 
 /// Attach the `XInputGetState` detour. Call once from `on_load`.
 pub fn install(env: &SdkEnv) {
@@ -155,27 +126,10 @@ pub fn install(env: &SdkEnv) {
         }
         return;
     }
-    error!(env, "no XInput module loaded; wheel input injection is off");
-}
-
-/// Publish the values for controller 0 and turn injection on.
-pub fn publish(values: Injected) {
-    let stick = values.stick();
-    let throttle = Injected::trigger(values.throttle);
-    let brake = Injected::trigger(values.brake);
-    let changed = (STEER.swap(stick, Ordering::Relaxed) != stick)
-        | (THROTTLE.swap(throttle, Ordering::Relaxed) != throttle)
-        | (BRAKE.swap(brake, Ordering::Relaxed) != brake);
-    if changed {
-        PACKET.fetch_add(1, Ordering::Relaxed);
-    }
-    ACTIVE.store(true, Ordering::Release);
-}
-
-/// Stop injecting the axes; controller 0's sticks and triggers are the real pad's again.
-pub fn deactivate() {
-    ACTIVE.store(false, Ordering::Release);
-    PACKET.fetch_add(1, Ordering::Relaxed);
+    error!(
+        env,
+        "no XInput module loaded; wheel buttons as pad buttons are off"
+    );
 }
 
 /// Publish the held pad buttons (`XINPUT_GAMEPAD_*` bits) and turn button injection on.
@@ -265,26 +219,14 @@ unsafe extern "C" fn detour(
     }
     CALLS.fetch_add(1, Ordering::Relaxed);
     REAL_PAD.store(result == ERROR_SUCCESS, Ordering::Relaxed);
-    let axes = ACTIVE.load(Ordering::Acquire);
-    let buttons = BUTTONS_ACTIVE.load(Ordering::Acquire);
-    if !(axes || buttons) || state.is_null() {
+    if !BUTTONS_ACTIVE.load(Ordering::Acquire) || state.is_null() {
         return result;
     }
     let state = unsafe { &mut *state };
     if result != ERROR_SUCCESS {
         *state = XInputState::default();
     }
-    let pad = &mut state.gamepad;
-    if axes {
-        pad.thumb_lx = STEER.load(Ordering::Relaxed) as i16;
-        pad.right_trigger = pad
-            .right_trigger
-            .max(THROTTLE.load(Ordering::Relaxed) as u8);
-        pad.left_trigger = pad.left_trigger.max(BRAKE.load(Ordering::Relaxed) as u8);
-    }
-    if buttons {
-        pad.buttons |= BUTTONS.load(Ordering::Relaxed) as u16;
-    }
+    state.gamepad.buttons |= BUTTONS.load(Ordering::Relaxed) as u16;
     // The game treats an unchanged packet number as unchanged input.
     state.packet_number = state
         .packet_number

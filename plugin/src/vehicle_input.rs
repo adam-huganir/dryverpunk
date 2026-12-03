@@ -37,11 +37,11 @@ use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
 /// doesn't derive (and can't be added to a foreign type).
 #[derive(Clone, Copy, Default, Debug)]
 #[repr(C, align(16))]
-struct Vector4 {
-    x: f32,
-    y: f32,
-    z: f32,
-    w: f32,
+pub struct Vector4 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub w: f32,
 }
 
 unsafe impl NativeRepr for Vector4 {
@@ -51,7 +51,7 @@ unsafe impl NativeRepr for Vector4 {
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
 const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
 
-/// Driving input fields of `vehicle::BaseObject` (f32 each; docs/memory-layout.md#vehicle).
+/// Driving input fields of `vehicle::BaseObject` (f32 each; docs/internals/memory-layout.md#vehicle).
 const ACCELERATE: usize = 0x264; // 0..1
 const DECELERATE: usize = 0x268; // 0..1
 const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)
@@ -114,6 +114,9 @@ static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// When true (VR hand-steering suppression active without a drawn weapon), write `STEER`
+/// even inside `CENTER_EPSILON` so VR hand-grab input cannot steer around center.
+static HOLD_CENTER: AtomicBool = AtomicBool::new(false);
 static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
 /// The player's vehicle is a motorcycle (`vehicleBikeBaseObject`).
 static BIKE: AtomicBool = AtomicBool::new(false);
@@ -212,11 +215,13 @@ pub fn speed() -> f32 {
 }
 
 /// Publish the wheel (-1..1, already scaled to the steering range) and pedals (0..1),
-/// and turn direct injection on.
-pub fn publish(steer: f32, throttle: f32, brake: f32) {
+/// and turn direct injection on. When `hold_center` is true, `steer` is written even inside
+/// [`CENTER_EPSILON`] so VR hand-grab steering does not leak through while centered.
+pub fn publish(steer: f32, throttle: f32, brake: f32, hold_center: bool) {
     store(&STEER, steer.clamp(-1.0, 1.0));
     store(&THROTTLE, throttle.clamp(0.0, 1.0));
     store(&BRAKE, brake.clamp(0.0, 1.0));
+    HOLD_CENTER.store(hold_center, Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Release);
 }
 
@@ -283,6 +288,7 @@ pub fn player_updates() -> u32 {
 /// Stop writing; the game's own inputs pass through.
 pub fn deactivate() {
     ACTIVE.store(false, Ordering::Release);
+    HOLD_CENTER.store(false, Ordering::Relaxed);
 }
 
 /// One status line for the overlay: hook state and the counters that show it working.
@@ -305,6 +311,15 @@ pub fn status() -> String {
 /// flags read as f32 are denormals, so they fail).
 fn in_range(v: f32, lo: f32, hi: f32) -> bool {
     (v == 0.0 || v.is_normal()) && v >= lo - 0.01 && v <= hi + 0.01
+}
+
+/// Choose the `TurnX` output from the wheel and the game's own steering input.
+fn resolve_turn(wheel: f32, game_turn: f32, hold_center: bool) -> f32 {
+    if hold_center || wheel.abs() > CENTER_EPSILON {
+        wheel
+    } else {
+        game_turn
+    }
 }
 
 unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn(*mut c_void)) {
@@ -338,11 +353,7 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
     }
 
     let wheel = load(&STEER);
-    let turn_out = if wheel.abs() > CENTER_EPSILON {
-        wheel
-    } else {
-        turn
-    };
+    let turn_out = resolve_turn(wheel, turn, HOLD_CENTER.load(Ordering::Relaxed));
     let accel_out = accel.max(load(&THROTTLE));
     let decel_out = decel.max(load(&BRAKE));
     // Keep the combined axis consistent with the pedals, preserving whatever else the game
@@ -356,4 +367,22 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
         field(TURN_X).write_unaligned(turn_out);
     }
     WRITES.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_turn_passes_game_input_at_center_unless_held() {
+        // Without hold_center, keyboard/pad steering passes through when wheel is centered.
+        assert_eq!(resolve_turn(0.0, 0.4, false), 0.4);
+        assert_eq!(resolve_turn(0.001, -0.3, false), -0.3);
+        // Outside CENTER_EPSILON, the wheel wins.
+        assert_eq!(resolve_turn(0.25, -0.3, false), 0.25);
+        // With hold_center (VR), the wheel holds center even at 0.0.
+        assert_eq!(resolve_turn(0.0, 0.4, true), 0.0);
+        assert_eq!(resolve_turn(0.001, -0.3, true), 0.001);
+        assert_eq!(resolve_turn(-0.5, 0.4, true), -0.5);
+    }
 }

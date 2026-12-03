@@ -9,7 +9,15 @@ generated:
   at: 2026-11-25
 ---
 
-Some game state isn't reachable from scripts. The transmission's live gear is the first case: the blackboard `GearValue` is a display copy, and writing it doesn't shift ([log, 2026-11-25](log.md)); NativeDB lists no transmission fields. This framework finds such values in memory. Everything found is specific to game 2.5 (exe 3.0.88.46235), like the [input offsets](tasks/04-xinput-steering-linearity.md).
+# In short
+
+- Finds game state that scripts can't see (the first case was the transmission's live gear). Record memory around the player's car while driving, rank every offset against a known value, then hold a write on the best candidate to see whether it controls anything.
+- Three pieces: the recorder in the plugin (F6, with the debug tools on), `task memscan -- --ref <value>` to rank, and the poke box in the CET Dryverpunk window.
+- What it finds goes on [Memory layout](memory-layout.md).
+
+# Why
+
+Some game state isn't reachable from scripts. The transmission's live gear is the first case: the blackboard `GearValue` is a display copy, and writing it doesn't shift ([log, 2026-11-25](../log.md)); [NativeDB](../references/game-api/nativedb.md) lists no transmission fields. This framework finds such values in memory. Everything found is specific to game 2.5 (exe 3.0.88.46235), like the [input offsets](../tasks/04-xinput-steering-linearity.md).
 
 # Pieces
 
@@ -60,7 +68,7 @@ Example: `0xbc8 0x1c4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `max
 # Workflow
 
 1. Plan the drive so the reference changes often and independently of the others. For the gear: the automatic, shifting through several gears, some coasting in each, reverse, neutral at a stop.
-2. Turn on the debug tools (Mod Settings → Dryverpunk → Debug), then press **F6**, drive, press F6 again. F6 records the telemetry CSV and the memory scan together, the CSV being useful context; to scan alone use Dryverpunk window → Memory scan → **Start / stop memory scan alone**. (Before 2026-11-29 the scan had its own key, F7.)
+2. Turn on the debug tools (Mod Settings → Dryverpunk → Debug), then press **F6**, drive, press F6 again. F6 records the [telemetry CSV](../tasks/05-vehicle-telemetry.md) and the memory scan together, the CSV being useful context; to scan alone use Dryverpunk window → Memory scan → **Start / stop memory scan alone**. (Before 2026-11-29 the scan had its own key, F7.)
 3. `task memscan -- --ref gear`, then confirm the top candidates against a second recording (offsets that survive both are real; pointer layouts can differ per car).
 4. Poke the best candidate while driving and watch whether the car's behavior follows.
 5. Record what was found, the car it was found on, and the drive, in the relevant task page and the log.
@@ -91,11 +99,11 @@ First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user
 - **The engaged gear drives:** with `+0x3a4` = 2 and `+0x3a8` still 1, the car stayed in 1st (crawl, 1.4–2.4 m/s) until `+0x3a8` was set to 2.
 - **The automatic keeps fighting:** its shift timer `+0x38c` restarted every 1–2.5 s (the blackboard gear flickered to −1 with each), and in forced 2nd at 2–3 m/s its downshift attempts set the post-shift RPM `+0x3b0` (7,279, then 8,150). The engine took that RPM in 2nd and the car **surged with no throttle**: 2.9 → 7.6 → 11.4 m/s, then to 13.3 and 14.8 m/s. That also explains test 2's lost speed in 2nd. Fix to test: the `Vehicle/BlockChangeGear` option (stops the automatic's decisions) together with the writes.
 
-**Write test 4** (2026-11-25, `memscan-1795667675`, `BlockChangeGear` on): the automatic stopped attempting shifts (timer `+0x38c` idle the whole run) and the blackboard gear followed `+0x3a4`. The car still moved on its own, for a different reason: each gear holds a minimum speed. In 1st it crawled at 1.3–1.5 m/s; switched to 2nd it went from 1.4 to 7.7 m/s in 0.5 s and held 7.8 m/s, all with no throttle and RPM at 800. Neutral coasted to a stop. Continued in [task 9](tasks/09-manual-gearbox.md).
+**Write test 4** (2026-11-25, `memscan-1795667675`, `BlockChangeGear` on): the automatic stopped attempting shifts (timer `+0x38c` idle the whole run) and the blackboard gear followed `+0x3a4`. The car still moved on its own, for a different reason: each gear holds a minimum speed. In 1st it crawled at 1.3–1.5 m/s; switched to 2nd it went from 1.4 to 7.7 m/s in 0.5 s and held 7.8 m/s, all with no throttle and RPM at 800. Neutral coasted to a stop. Continued in [task 9](../tasks/09-manual-gearbox.md).
 
 # Limits
 
 - Regions are fixed at the start; if the game reallocates an object mid-recording, its region reads stale or invalid data for the rest of it.
 - Only memory reachable within 2 pointer levels of the vehicle object is searched. If nothing scores, deepen (`MAX_DEPTH`), widen (`CHILD_SIZE`), or start from another root.
 - About 100–400 KB per frame at 10 frames a second: a minute is tens of MB.
-- Prior work: no public map of the vehicle's transmission state was found (2026-11-25). The [RED4ext SDK fork](https://github.com/jackhumbert/RED4ext.SDK) used by Let There Be Flight (MIT) leaves `vehicle::BaseObject`'s ranges `0x240–0x3B0`, `0x3C8–0x6F2` and `0x6F3–0xBC0` unmapped, which is where the recorder's root block looks first. Its physics structs (`vehicle::WheeledPhysics` at `+0x2D0`, `vehicle::PhysicsData` at `+0x2D8`) map the wheels, outside the recorder's 0x400-byte child blocks; see [task 10](tasks/10-wheel-physics.md).
+- Prior work: no public map of the vehicle's transmission state was found (2026-11-25). The [RED4ext SDK fork](https://github.com/jackhumbert/RED4ext.SDK) used by Let There Be Flight (MIT) leaves `vehicle::BaseObject`'s ranges `0x240–0x3B0`, `0x3C8–0x6F2` and `0x6F3–0xBC0` unmapped, which is where the recorder's root block looks first. Its physics structs (`vehicle::WheeledPhysics` at `+0x2D0`, `vehicle::PhysicsData` at `+0x2D8`) map the wheels, outside the recorder's 0x400-byte child blocks; see [task 10](../tasks/10-wheel-physics.md).

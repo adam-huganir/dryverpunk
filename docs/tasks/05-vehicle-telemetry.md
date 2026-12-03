@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-What vehicle state can be read every tick? This feeds the [FFB model](../ffb/model-v1.md#inputs).
+What vehicle state can be read every tick? This feeds the [FFB model](../design/ffb/model.md#inputs).
 
 # Pass
 
@@ -24,7 +24,7 @@ Note which fields need physics internals (tire load, slip) and park them.
 
 # Approach
 
-Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` drew a **dryverpunk telemetry** CET window. For each field it showed the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stayed at age 0 while driving. Since 2026-11-25 the table is gone: the reads feed the CSV, the export telemetry window and a few plots in the Dryverpunk window.
+Discover what's available in Lua first, then port the fields we need into the Rust plugin for the FFB loop. `cet/dryverpunk/telemetry.lua` drew a **dryverpunk telemetry** CET window. For each field it showed the value, the unit and the **age**, which is the number of ticks since the value last changed. A field that updates every tick stayed at age 0 while driving. Since 2026-11-25 the table is gone: the reads feed the CSV and the export telemetry section of the Dryverpunk window (its plots were removed on 2026-12-01).
 
 - **Direct:** the vehicle blackboard (`GetAllBlackboardDefs().Vehicle`: `SpeedValue`, `RPMValue`, `GearValue`), `GetCurrentSpeed()`, `GetLinearVelocity()`, `GetWorldForward()`, `GetAngularVelocity()` (unconfirmed), and the flags `IsSkidding`, `IsOnPavement`, `IsEngineTurnedOn`, `IsPlayerDriver` and `IsPerformingAWheelieOrEndo`. Installed mods (Authentic Shift GUI, Manual Transmission) already use the confirmed calls.
 - **Derived:** forward and lateral velocity (`v_x`, `v_y`, right positive), body slip angle, yaw rate (right turn positive, from the heading change), longitudinal and lateral g (from the velocity change), and the per-tick |Δv| for collision jolts.
@@ -33,11 +33,11 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 - **Tools:**
   - **All blackboard entries** lists every `VehicleDef` entry, found through Codeware reflection.
   - **Dump vehicle methods** writes the vehicle class hierarchy's functions and properties to `vehicle-methods.txt`.
-  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** ran the dump (moved to the memory scan on 2026-11-25; the dump is button-only now). The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record. Since 2026-11-29 F7 is gone: F6 records the CSV and the memory scan together (the CET mod toggles the CSV, then sets the scan to match with `Dryverpunk_MemscanSet`).
+  - **Record CSV** (or **F6**) writes every numeric field once per tick to `telemetry-<time>.csv`. **F7** ran the dump (moved to the [memory scan](../internals/memory-scan.md) on 2026-11-25; the dump is button-only now). The plugin reads F6/F7 while the game has focus and exports press counters (`Dryverpunk_RecordPresses()`, `Dryverpunk_DumpPresses()`) that the CET mod polls, because CET hotkeys can't ship with default keys. There are deliberately no CET hotkeys for these two actions: binding one to the same key fired twice per press, which turned F6 into hold-to-record. Since 2026-11-29 F7 is gone: F6 records the CSV and the memory scan together (the CET mod toggles the CSV, then sets the scan to match with `Dryverpunk_MemscanSet`).
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-- **Export telemetry** (`export_telemetry.lua`; a window until 2026-11-30, now a section of the Dryverpunk window with the debug tools on): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../overview.md) packet and is CET-only for now. The channels are:
+- **Export telemetry** (`export_telemetry.lua`; a window until 2026-11-30, now a section of the Dryverpunk window with the debug tools on): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../design/overview.md) packet and is CET-only for now. The channels are:
   - **Drivetrain:** speed in km/h, mph and m/s forward; RPM, plus max and idle RPM and the fraction of max; gear and gear count; reversing; engine on. Max and idle RPM and the gear count are read from the vehicle record's `vehEngineData` (`maxRPM`, `minRPM`, `gears`); these names are unconfirmed.
   - **Inputs:**
     - the throttle and brake the game applies (`acceleration`, `deceleration`)
@@ -82,7 +82,7 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 | Brake input | property `deceleration` | 0/1 with the keyboard | Brake/reverse key. Mean `a_long` is -0.69 g when 1, and it also reads 1 while reversing. |
 | Reversing | property `isReversing` | 0/1 | Set in gears 0 and -1, and briefly in 1 |
 | Burnout | property `burnout` | 0/1 | A standing launch |
-| Airborne | `IsInAir()`, property `isOnGround` | bool | Exact complements of each other. Airborne 7.5% of this drive. Useful to drop aligning torque in the air. |
+| Airborne | `IsInAir()`, property `isOnGround` | bool | Exact complements of each other. Airborne 7.5% of this drive. Useful to drop [aligning torque](08-ffb/08.1-aligning-torque.md) in the air. |
 | Steering active | `AreFrontWheelsCentered()` | bool | False while steering: mean \|yaw rate\| is 60 deg/s off-center and 23 deg/s centered. On/off only, not an angle. |
 | Wheel slip | `IsSkidding(wheelSlipThreshold: Float)` | bool | The game computes wheel slip internally. Threshold 0.5 was true 71% of the time, at standstill too, so the scale is unknown. The explorer now sweeps 0.02–5.0 each tick and records the highest threshold exceeded as `wheel slip >=`. |
 | Collision | `GetCollisionForce()` | Vector4, world | Nonzero on about 3% of ticks, during impacts. Its size follows the per-tick \|Δv\| (3.2 vs 3.3, 5.7 vs 5.6, 8.9 vs 20.7), and its direction gives the hit side in the vehicle frame. A few \|Δv\| spikes with almost no force (a landing at 47 m/s) are probably ground hits, not collisions. |
@@ -92,13 +92,13 @@ Second recording, 2026-11-24: 34 s (1,697 ticks), keyboard driving up to 50 m/s 
 
 `VehicleComponent` → `GetVehicleController()` returns a `vehicleController`, which only controls lights (third dump), so it's a dead end for telemetry. `VehicleComponent` also has `SetSteeringLimitAnimFeature(limit: Int32)` and an input `OnAction` listener, which are leads for task 4.
 
-Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game didn't receive G923 input yet at the time; [task 4](04-xinput-steering-linearity.md) added injection later.
+Third recording, 2026-11-24 (two CSVs, 18 s and 25 s): the car parked, with the wheel and pedals in use. The game didn't receive [G923](../using/hardware/g923.md) input yet at the time; [task 4](04-xinput-steering-linearity.md) added injection later.
 
 - `wheel steer` swept the full -1.00 to +1.00, so the plugin sees full lock both ways.
 - `acceleration`, `deceleration` and `AreFrontWheelsCentered` didn't move. They reflect the game's own input, not the device, which makes them a check for task 4 injection.
 - `wheel slip >=` read the lowest threshold (0.02) the whole time at rest. The slip scale still needs a moving recording.
 
-NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. Fourth recording, 2026-11-24 (43 s, wheel driving, up to 21 m/s, CSV `telemetry-20261124-220948.csv`):
+NativeDB search, 2026-11-24 ([NativeDB vehicle findings](../references/game-api/nativedb.md)): the vehicle blackboard also has `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `Collision`, `DeclutchTimer`, `HandlingPenalty`, `IsInWater`, `DamageState` and `BikeTilt`. The explorer now reads them every tick and plots the two suspension forces and the slip ratio. Fourth recording, 2026-11-24 (43 s, wheel driving, up to 21 m/s, CSV `telemetry-20261124-220948.csv`):
 
 - `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at exactly 0 the whole drive. The game doesn't fill them for this car, so **there's no ready-made lateral force**. Aligning torque stays on the model's estimated slip angle from v_y and yaw rate.
 - `Collision` read true the whole drive, so it's stale.

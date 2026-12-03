@@ -1,4 +1,4 @@
-//! Force feedback latency probe (docs/ffb/model-v1.md#update-rate): does the wheel apply
+//! Force feedback latency probe (docs/design/ffb/model.md#update-rate): does the wheel apply
 //! forces later when the plugin writes them faster? Run with the game closed and **hands off
 //! the wheel**; it moves the rim by itself (at most 0.3 force, about 20 degrees).
 //!

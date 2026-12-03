@@ -1,4 +1,4 @@
-//! Settings (docs/settings.md): values set on the Dryverpunk page of Mod Settings in the game
+//! Settings (docs/using/settings.md): values set on the Dryverpunk page of Mod Settings in the game
 //! menu, which saves them. The plugin is the source of truth for what exists: one list below
 //! generates the [`Settings`] struct and its defaults, and (as a test, `task settings:reds`)
 //! the page, `redscript/dryverpunk/settings.reds`. The page sends `key=value` lines
@@ -241,7 +241,7 @@ settings! {
         "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
     invert_force: Bool = false,
         "wheel.invert_force", "Wheel", "Invert force direction",
-        "Flip the profile's force sign: use it if the wheel pushes away from center (F10 should push left, F11 right).";
+        "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.";
     shifter_reverse_button: Int { -1, 120 } = -1,
         "wheel.shifter_reverse_button", "Wheel", "Shifter reverse button (-1 = profile)",
         "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them.";
@@ -256,16 +256,16 @@ settings! {
         "Shifts down with the manual gearbox (Gearbox: shift with), otherwise the pad's left bumper.";
     ffb_toggle_button: Int { -1, 127 } = -1,
         "wheel.ffb_toggle_button", "Wheel", "FFB on/off button (-1 = profile)",
-        "Each press turns force feedback off or back on (the kill switch, like F8). The G923's + button.";
+        "Each press turns force feedback off or back on (the kill switch, like Pause). The G923's + button.";
     gearbox_toggle_button: Int { -1, 127 } = -1,
         "wheel.gearbox_toggle_button", "Wheel", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Gearbox group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
     rev_lights_experimental: Bool = false,
         "wheel.rev_lights_experimental", "Wheel", "Rev lights (experimental)",
         "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Checked with force feedback on the bench and in game (2026-12-01); turn off if the rim drifts, sticks off center or runs into its stop by itself.";
-    input_mode: Choice { "off", "xinput", "direct" } = 2,
+    input_mode: Choice { "off", "direct" } = 1,
         "input.mode", "Input", "Input mode",
-        "How the wheel reaches the game: off (keyboard/pad only), xinput (as Xbox controller 0) or direct (written into the car; the default).";
+        "How the wheel reaches the game: off (keyboard/pad only) or direct (written into the car; the default).";
     game_rumble: Bool = false,
         "input.game_rumble", "Input", "Pass the game's controller rumble",
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
@@ -275,12 +275,9 @@ settings! {
     steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Steering", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends (direct mode).";
-    steer_curve: Float { 1.0, 3.0 } = 1.9,
+    steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering", "Steering curve (1 = linear)",
-        "Direct mode sends wheel^(1/curve): above 1 turns more near center. The game turns the front wheels by about the square of what it's sent, so 1.9 gives a near-linear wheel.";
-    xinput_deadzone: Float { 0.0, 0.5 } = 0.24,
-        "steer.xinput_deadzone", "Steering", "XInput stick deadzone compensation",
-        "XInput mode only: the game's stick deadzone that the smallest wheel movement skips past.";
+        "Direct mode sends scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
     lever_enabled: Bool = false,
         "handbrake.enabled", "External handbrake", "External handbrake",
         "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.";
@@ -326,6 +323,33 @@ settings! {
     hud_scale: Float { 0.5, 2.0 } = 1.0,
         "hud.scale", "HUD", "Widget scale",
         "Size of the in-game widgets.";
+    vr_enabled: Bool = true,
+        "vr.enabled", "VR", "CyberpunkVR Port compatibility",
+        "Auto-detect CyberpunkVR Port and apply VR compatibility: unfocused-window handling, VR menu safety gate, and live steering-curve conflict suppression.";
+    vr_allow_unfocused: Bool = true,
+        "vr.allow_unfocused", "VR", "Keep active when desktop window is unfocused",
+        "In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the headset is rendering even if the game's desktop mirror window loses focus. Keyboard hotkeys (F6/Pause) still require desktop focus.";
+    vr_suppress_hand_steering: Bool = true,
+        "vr.suppress_hand_steering", "VR", "Suppress VR steering overrides",
+        "Disable CyberpunkVR Port's live steering-curve physics override while the wheel is active and hold steering at center so VR hand-grab input does not fight the wheel. Restored automatically when disabled or unloaded.";
+    vr_match_cabin_lock: Bool = false,
+        "vr.match_cabin_lock", "VR", "Match VR cabin wheel lock (325 deg)",
+        "While VR is active on a car, override Steering range to 325 degrees lock to lock (+/-162.5 deg) and invert CyberpunkVR Port's cabin wheel cubic curve so the in-game steering wheel matches your physical wheel 1:1.";
+    vr_hide_hud: Bool = false,
+        "vr.hide_hud", "VR", "Hide Dryverpunk HUD in VR",
+        "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.";
+    vr_hud_dash: Bool = true,
+        "vr.hud_dash", "VR", "Mount HUD on car dash in VR",
+        "While VR is active, attach the Dryverpunk HUD as a 3D panel directly to the vehicle's dash (via CyberpunkVR Port) so it rides rigidly with the car inside your field of view instead of off the screen edge.";
+    vr_hud_right: Float { -0.8, 0.8 } = 0.0,
+        "vr.hud_right", "VR", "VR dash HUD: left / right (m)",
+        "Horizontal adjustment of the VR dash HUD from the car's default dash mount (-0.25, 0, 0 m from the steering wheel hub), in meters (positive = right).";
+    vr_hud_up: Float { -0.5, 0.6 } = 0.0,
+        "vr.hud_up", "VR", "VR dash HUD: down / up (m)",
+        "Vertical adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = up).";
+    vr_hud_forward: Float { -0.3, 1.0 } = 0.0,
+        "vr.hud_forward", "VR", "VR dash HUD: back / forward (m)",
+        "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).";
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (F6: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
@@ -480,6 +504,7 @@ impl Settings {
             self.rev_lights_experimental = false;
             self.lever_enabled = false;
             self.pedals_enabled = false;
+            self.vr_enabled = false;
         }
         self
     }
@@ -548,7 +573,7 @@ fn slider_step(min: f32, max: f32) -> f32 {
 }
 
 #[cfg(test)]
-/// The Mod Settings page (docs/settings.md#how-it-works): a redscript class with one
+/// The Mod Settings page (docs/using/settings.md#how-it-works): a redscript class with one
 /// annotated field per setting, generated from `SCHEMA` into
 /// `redscript/dryverpunk/settings.reds` (`task settings:reds`; a test checks it's current).
 /// Mod Settings shows the fields in the game's menu and saves them in its `user.ini`; the
@@ -566,7 +591,7 @@ pub fn reds() -> String {
 
     let mut lines: Vec<String> = vec![
         "// GENERATED from plugin/src/settings.rs by `task settings:reds`; don't edit.".into(),
-        "// The Dryverpunk page in Mod Settings (docs/settings.md#how-it-works). Each".into(),
+        "// The Dryverpunk page in Mod Settings (docs/using/settings.md#how-it-works). Each".into(),
         "// field is one plugin setting; the class sends them all to the plugin at start and"
             .into(),
         "// after each change. Without Mod Settings installed it does nothing.".into(),
@@ -769,11 +794,13 @@ mod tests {
         s.enabled = false;
         let e = s.effective();
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
-        assert!(!e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled);
+        assert!(
+            !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
+        );
         assert!(e.game_rumble);
         assert_eq!(e.input_mode, 0);
         // The saved values stay.
-        assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble);
+        assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble && s.vr_enabled);
     }
 
     #[test]
@@ -788,7 +815,7 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.ffb_gain, 0.8);
         assert_eq!(s.steer_range_deg, 540.0);
-        assert_eq!(s.input_mode, 2);
+        assert_eq!(s.input_mode, 1);
     }
 
     #[test]
@@ -796,12 +823,12 @@ mod tests {
         let mut s = Settings::default();
         let errors = apply_to(
             &mut s,
-            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ninput.mode=xinput\nnope=1\nwheel.steer_axis=abc\n",
+            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ninput.mode=off\nnope=1\nwheel.steer_axis=abc\n",
         );
         assert_eq!(s.ffb_gain, 0.5);
         assert_eq!(s.steer_range_deg, 3600.0);
         assert!(s.invert_force);
-        assert_eq!(s.input_mode, 1);
+        assert_eq!(s.input_mode, 0);
         assert_eq!(s.steer_axis, -1);
         assert_eq!(errors.lines().count(), 2);
         assert!(errors.contains("nope"));

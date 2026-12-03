@@ -17,7 +17,7 @@ Drive Cyberpunk 2077 with a Logitech G923: a real steering angle, analog pedals,
 
 Download the zip from [Releases](https://github.com/adam-huganir/dryverpunk/releases) and extract it into the Cyberpunk 2077 folder. It holds `red4ext/plugins/dryverpunk/`, the scripts under `r6/scripts/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-Settings are in the game menu under Mod Settings → Dryverpunk. The Dryverpunk window shows while the CET overlay is open. **F8** turns force feedback off and on.
+Settings are in the game menu under Mod Settings → Dryverpunk. The Dryverpunk window shows while the CET overlay is open. **Pause** turns force feedback off and on.
 
 ## Build
 
@@ -31,7 +31,11 @@ task check    # format, clippy and tests, as CI runs them
 
 ## Docs
 
-The design, hardware notes, test results and the memory layout are in the docs wiki, published at **<https://adam-huganir.github.io/dryverpunk/>** (source in [`docs/`](docs/index.md)). Start with the [overview](docs/overview.md) and [development](docs/development.md).
+The design, hardware notes, test results and the memory layout are in the docs wiki, published at **<https://adam-huganir.github.io/dryverpunk/>** (source in [`docs/`](docs/index.md)). Start with the [overview](docs/design/overview.md) and [development](docs/contributing/development.md).
+
+## Contributors
+
+- [adam-huganir](https://github.com/adam-huganir)
 
 ## License
 

@@ -1,4 +1,4 @@
-//! The device thread (docs/ffb/model-v1.md#update-rate): owns the wheel and ticks at its own
+//! The device thread (docs/design/ffb/model.md#update-rate): owns the wheel and ticks at its own
 //! rate (setting `ffb.device_rate`: 250, 500 or 1000 per second), not the game's frame rate. Each device tick it reads the wheel, shapes
 //! the latest game frame's force target against the position just read (`ffb::Shaper`: the
 //! gate, fade-in, slew limit, gain and soft lock), and sends the force and the device effects.
@@ -65,6 +65,9 @@ pub struct Frame {
     pub rate: i32,
     /// The debug tools are on (`debug.enabled`): keep and save the device trace.
     pub debug: bool,
+    /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
+    /// stays open even if the desktop mirror window loses focus.
+    pub vr_focused: bool,
 }
 
 /// One device tick, for the trace.
@@ -182,7 +185,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
-/// The FFB kill switch (F8, or the wheel's FFB button).
+/// The FFB kill switch (Pause, or the wheel's FFB button).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
@@ -267,7 +270,7 @@ fn run(window: HWND) {
                     let i = w.info();
                     info!(
                         env,
-                        "opened {} ({:04X}:{:04X}), profile {}, device thread at {hz}/s; hold F10/F11 with the game focused to push left/right",
+                        "opened {} ({:04X}:{:04X}), profile {}, device thread at {hz}/s",
                         i.name,
                         i.vid,
                         i.pid,
@@ -299,7 +302,8 @@ fn run(window: HWND) {
                 hz = wanted;
             }
         }
-        let focused = unsafe { GetForegroundWindow() } == window;
+        let focused =
+            unsafe { GetForegroundWindow() } == window || frame.is_some_and(|f| f.vr_focused);
         shaper.set_killed(KILLED.load(Ordering::Relaxed) || !crate::settings::get().ffb_on);
         let mut input = None;
         let mut shaped = Shaped::closed(if wheel.is_some() {

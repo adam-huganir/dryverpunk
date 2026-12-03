@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-How is rumble produced? Can `XInputSetState` calls be tied to in-game events (collision, road surface, weapons)? This feeds the Phase 3 texture layer ([Overview](../overview.md#roadmap)).
+How is rumble produced? Can `XInputSetState` calls be tied to in-game events (collision, road surface, weapons)? This feeds the Phase 3 texture layer ([Overview](../design/overview.md#roadmap)).
 
 # Pass
 
@@ -29,4 +29,4 @@ Pending.
 # Findings
 
 - Event names or call sites that produce rumble:
-- 2026-11-30: the plugin detours `XInputSetState` for controller 0 (`plugin/src/xinput.rs`). The game's two motor levels are in the telemetry CSV (`game rumble left`, `game rumble right`) and the plugin log's tick line, and they're dropped by default (`input.game_rumble` off), because the G923 Xbox edition may turn them into rim torque ([08.2](08-ffb/08.2-centering.md#high-speed-centering)). The recorded levels are a start for tying rumble to events.
+- 2026-11-30: the plugin detours `XInputSetState` for controller 0 (`plugin/src/xinput.rs`). The game's two motor levels are in the [telemetry CSV](05-vehicle-telemetry.md) (`game rumble left`, `game rumble right`) and the plugin log's tick line, and they're dropped by default (`input.game_rumble` off), because the [G923](../using/hardware/g923.md) Xbox edition may turn them into rim torque ([08.2](08-ffb/08.2-centering.md#high-speed-centering)). The recorded levels are a start for tying rumble to events.

@@ -1,4 +1,4 @@
-//! Memory scan recorder (docs/memory-scan.md): find game state that scripts can't see, such
+//! Memory scan recorder (docs/internals/memory-scan.md): find game state that scripts can't see, such
 //! as the transmission's gear, by recording raw memory around the player's car together with
 //! values we already know, then ranking offsets against those values offline
 //! (`scripts/memscan.py`).

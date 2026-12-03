@@ -23,10 +23,10 @@ local GRAVITY = 9.81
 -- Assumed wheelbase for the road-wheel angle estimate (m); the real one isn't read yet.
 local WHEELBASE = 2.8
 -- Plugin input modes (Dryverpunk_InputMode).
-local INPUT_MODE_NAMES = { [0] = "off", [1] = "xinput", [2] = "direct" }
+local INPUT_MODE_NAMES = { [0] = "off", [1] = "direct" }
 
 -- Poke sets planned before a test run, one button each in the Memory scan section, so
--- nothing has to be typed in game. Temporary: replace them per test (docs/memory-scan.md).
+-- nothing has to be typed in game. Temporary: replace them per test (docs/internals/memory-scan.md).
 -- Lines are path;kind[;value]: with a value it is held every tick (a WRITE, can crash the
 -- game if wrong), without one it is only watched. `find path;kind;value[;size]` searches
 -- once (path * = every block the vehicle points to). Each entry is { name = "...", lines = "..." }.
@@ -678,7 +678,7 @@ function Telemetry.drawControls()
     ImGui.SameLine()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
     if state.csv then ImGui.Text(string.format("recording %s: %d rows", state.csvPath, state.csvRows)) end
-    if ImGui.CollapsingHeader("Memory scan (docs/memory-scan.md)") then
+    if ImGui.CollapsingHeader("Memory scan (docs/internals/memory-scan.md)") then
         if ImGui.Button("Start / stop memory scan alone") then try(function() return Game.Dryverpunk_MemscanToggle() end) end
         -- Read-only text box, so find results and values can be selected and copied.
         local memStatus = try(function() return Game.Dryverpunk_MemscanStatus() end) or "plugin not reachable"

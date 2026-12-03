@@ -10,7 +10,7 @@ RECORDING is the path of a memscan-<time>.json (its .bin sits next to it); by de
 newest one in --dir (the CET mod's folder; `task memscan` passes it, found through Steam). --ref is one of the recorded reference values (see the
 JSON header: gear, rpm, speed, throttle, brake, steer, handbrake, shifter).
 
-Three tests per offset and type (docs/memory-scan.md):
+Three tests per offset and type (docs/internals/memory-scan.md):
 - code: within each value of the reference the offset holds one value, and different
   reference values give different offset values (catches a gear stored as 0-based, or
   reverse as 7). For discrete references.

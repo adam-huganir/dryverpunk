@@ -1,11 +1,11 @@
-//! Car physics readout (docs/tasks/10-wheel-physics.md; offsets in docs/memory-layout.md): the game's per-wheel runtime data
+//! Car physics readout (docs/tasks/10-wheel-physics.md; offsets in docs/internals/memory-layout.md): the game's per-wheel runtime data
 //! and the rigid body, read from memory each tick for the CET CSV.
 //!
 //! Layout from the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT, commit
 //! 21efd42, said to match game 2.5): `vehicle::BaseObject` holds `physics` at `+0x2D0` (a
 //! `vehicle::WheeledPhysics` for cars) and `physicsData` at `+0x2D8` (`vehicle::PhysicsData`,
 //! the rigid body). Checked on 2.5 (2026-11-26, find and memory scan
-//! `memscan-1795714431`; docs/memory-layout.md):
+//! `memscan-1795714431`; docs/internals/memory-layout.md):
 //!
 //! - `WheeledPhysics`: `maxWheelTurnDeg` at `+0xC50` (fork `+0xC10`); the commanded steering
 //!   angle and input at `+0xF4`/`+0xF8` and again at `+0xE40`/`+0xE44`, with the inner and outer
@@ -23,15 +23,16 @@
 //! instead of crashing; the values are then NaN. The physics runs on its own threads, so a
 //! value can be a step old or torn.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::CName;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
 use crate::Dryverpunk;
-use crate::memscan::{looks_like_pointer, read};
+use crate::memscan::{looks_like_pointer, read, write};
 
 /// Where the rigid body pointer is on 2.5; `locate` checks it and searches when it's wrong.
 const PHYSICS_DATA: usize = 0x2D8;
@@ -72,7 +73,7 @@ const PHYS_FIELDS: [(&str, usize); 6] = [
 ];
 
 /// Per-wheel floats: (name, offset in the 2.5 wheel block), named from two recordings
-/// (2026-11-26; docs/memory-layout.md#wheel-runtime-data). `steerAngle`, `load` and
+/// (2026-11-26; docs/internals/memory-layout.md#wheel-runtime-data). `steerAngle`, `load` and
 /// `contact` are clear; the names with `?` fit their behavior but aren't proven. The `u..`
 /// ones are still unknown or constant.
 const WHEEL_FIELDS: [(&str, usize); 25] = [
@@ -138,7 +139,7 @@ const SURFACE: usize = 0xA0;
 
 /// The car state the FFB uses, read straight from the engine (task 10). Wheels: 0 front
 /// left, 1 front right, 2 rear right, 3 rear left; on a motorcycle 0 front and 1 rear, with
-/// 2 and 3 all zeros (docs/memory-layout.md#motorcycles).
+/// 2 and 3 all zeros (docs/internals/memory-layout.md#motorcycles).
 #[derive(Clone, Copy, Debug)]
 pub struct Chassis {
     /// Yaw rate, rad/s, counter-clockwise from above (left turn positive).
@@ -156,7 +157,7 @@ pub struct Chassis {
     pub axles: Option<(f32, f32)>,
     /// Two wheels (a motorcycle): wheels 2 and 3 sit at exactly (0, 0, 0).
     pub two_wheels: bool,
-    /// The rigid body's total mass, kg (docs/memory-layout.md#rigid-body).
+    /// The rigid body's total mass, kg (docs/internals/memory-layout.md#rigid-body).
     pub mass: f32,
 }
 
@@ -300,7 +301,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
             FAILED_SEARCHES.store(0, Ordering::Relaxed);
             info!(
                 Dryverpunk::env(),
-                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/memory-layout.md)",
+                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/internals/memory-layout.md)",
                 offset - PHYSICS_BEFORE_DATA,
                 PHYSICS_DATA - PHYSICS_BEFORE_DATA
             );
@@ -312,7 +313,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
             if FAILED_SEARCHES.fetch_add(1, Ordering::Relaxed) + 1 == WARN_AFTER {
                 warn!(
                     Dryverpunk::env(),
-                    "no rigid body pointing back at the vehicle in +{:#X}..+{:#X}; physics reads will fail (has the game been patched? docs/memory-layout.md)",
+                    "no rigid body pointing back at the vehicle in +{:#X}..+{:#X}; physics reads will fail (has the game been patched? docs/internals/memory-layout.md)",
                     SEARCH.start,
                     SEARCH.end
                 );
@@ -320,6 +321,18 @@ fn locate(vehicle: usize) -> (usize, usize) {
             as_pair(PHYSICS_DATA)
         }
     }
+}
+
+/// The offsets [`locate`] last found for `vehicle`, else 2.5's, without searching: for a
+/// second reader in the same tick, so the search pacing and the warning count once per tick.
+fn located(vehicle: usize) -> (usize, usize) {
+    let located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
+    let data = if located.0 == vehicle {
+        located.1
+    } else {
+        PHYSICS_DATA
+    };
+    (data - PHYSICS_BEFORE_DATA, data)
 }
 
 fn f32_at(addr: usize) -> f32 {
@@ -367,7 +380,8 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
     if vehicle != 0 {
         let (physics_at, data_at) = locate(vehicle);
         if let Some(physics) = ptr_at(vehicle + physics_at) {
-            v[0] = f32_at(physics + MAX_WHEEL_TURN);
+            // The car's own lock, not the speed-taper patch's compensated value.
+            v[0] = taper_own_max(physics).unwrap_or_else(|| f32_at(physics + MAX_WHEEL_TURN));
             for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
                 v[PHYS_START + i] = f32_at(physics + off);
             }
@@ -486,9 +500,284 @@ pub fn surface_name(w: usize) -> String {
         .unwrap_or_default()
 }
 
+// ---- Linear steering speed-taper (c0) compensation (game 2.5) ----------------------------------
+//
+// With `useAlternativeTurnUpdate = false` (cet/dryverpunk/startup_tweaks.lua), the engine's turn
+// update (`sub_14061F538` on 2.5) computes:
+//   road_angle = sign(n) * maxWheelTurnDeg * c0(speed) * c1(|n|)
+// ignoring `turnUpdateMid/MaxSpeedTurnMul` and instead reading the car's baked `.curveset` speed
+// curve `c0` (curve index 0) evaluated at `[vehicle_state + 0xCC]`. That cuts steering lock to
+// ~78% at 22 m/s and lower on the highway.
+//
+// Here we verify the 2.5 instruction sites once, read `c0` via the engine's own curve evaluator,
+// and scale the player car's live `WheeledPhysics.maxWheelTurnDeg` (`+0xC50`) by `1 / c0` so
+// steering stays 100% linear across all speeds. Always restored on dismount, car change, disable,
+// or plugin unload; NPC vehicles are untouched.
+
+const VEH_CURVES: usize = 0x2E0;
+const VEH_STATE: usize = 0x5F0;
+const STATE_SPEED_CURVE_X: usize = 0xCC;
+const PHYS_OWNER_A: usize = 0x60;
+const PHYS_OWNER_B: usize = 0x108;
+const PHYS_ALT_TURN: usize = 0xC5C;
+const CURVE_SET_ENTRIES: usize = 0x40;
+const CURVE_SET_COUNT: usize = 0x4C;
+const CURVE_ENTRY_STRIDE: usize = 0x40;
+const CURVE_EVAL_RVA: usize = 0x61FB14;
+const CURVE_VALUE_RVA: usize = 0x62008C;
+
+/// Verified 2.5 instruction byte witnesses (offsets & RVAs from CyberpunkVR Port's
+/// `VehicleSteerCurve.cpp`, MIT; docs/references/credits.md).
+const TURN_SITES: [(usize, &[u8]); 9] = [
+    (0x61F5A1, &[0x48, 0x8B, 0x93, 0x08, 0x01, 0x00, 0x00]),
+    (0x61F5AF, &[0x48, 0x8B, 0xBA, 0xF0, 0x05, 0x00, 0x00]),
+    (
+        0x61F5F6,
+        &[0xF3, 0x44, 0x0F, 0x10, 0x9F, 0xCC, 0x00, 0x00, 0x00],
+    ),
+    (0x61F709, &[0x48, 0x8B, 0x43, 0x60]),
+    (0x61F71E, &[0x80, 0xBB, 0x5C, 0x0C, 0x00, 0x00, 0x00]),
+    (0x61F965, &[0xF3, 0x0F, 0x10, 0xA3, 0x50, 0x0C, 0x00, 0x00]),
+    (
+        CURVE_EVAL_RVA,
+        &[0x48, 0x83, 0xEC, 0x28, 0x41, 0x8B, 0xD0, 0x48, 0x8D, 0x05],
+    ),
+    (
+        CURVE_VALUE_RVA,
+        &[
+            0x40, 0x55, 0x48, 0x8B, 0xEC, 0x48, 0x83, 0xEC, 0x50, 0x0F, 0xB6, 0x51, 0x38,
+        ],
+    ),
+    (0x6E3964, &[0x48, 0x8B, 0x91, 0xE0, 0x02, 0x00, 0x00]),
+];
+
+type CurveValueFn = unsafe extern "system" fn(usize, f32) -> f32;
+
+struct CurveApi {
+    curve_value: CurveValueFn,
+    key_c0: u64,
+}
+
+static CURVE_API: OnceLock<Option<CurveApi>> = OnceLock::new();
+
+fn u8_at(addr: usize) -> Option<u8> {
+    let mut b = [0u8; 1];
+    read(addr, &mut b).then_some(b[0])
+}
+
+fn u32_at(addr: usize) -> Option<u32> {
+    let mut b = [0u8; 4];
+    read(addr, &mut b).then_some(u32::from_le_bytes(b))
+}
+
+fn u64_at(addr: usize) -> Option<u64> {
+    let mut b = [0u8; 8];
+    read(addr, &mut b).then_some(u64::from_le_bytes(b))
+}
+
+fn curve_api() -> Option<&'static CurveApi> {
+    CURVE_API
+        .get_or_init(|| {
+            let exe = unsafe { GetModuleHandleW(None) }.ok()?.0 as usize;
+            if exe == 0 {
+                return None;
+            }
+            for &(rva, want) in &TURN_SITES {
+                let mut have = vec![0u8; want.len()];
+                if !read(exe + rva, &mut have) || have != want {
+                    warn!(
+                        Dryverpunk::env(),
+                        "steering speed-taper check failed at +{rva:#X}; leaving car speed curve untouched"
+                    );
+                    return None;
+                }
+            }
+            let mut rel_bytes = [0u8; 4];
+            if !read(exe + CURVE_EVAL_RVA + 10, &mut rel_bytes) {
+                return None;
+            }
+            let rel = i32::from_le_bytes(rel_bytes);
+            let curve_keys = (exe + CURVE_EVAL_RVA + 14).wrapping_add_signed(rel as isize);
+            let key_c0 = u64_at(curve_keys).filter(|&k| k != 0)?;
+            // SAFETY: instruction prologue at CURVE_VALUE_RVA was just verified byte-for-byte.
+            let curve_value = unsafe { std::mem::transmute::<usize, CurveValueFn>(exe + CURVE_VALUE_RVA) };
+            Some(CurveApi {
+                curve_value,
+                key_c0,
+            })
+        })
+        .as_ref()
+}
+
+/// Evaluates the car's `c0` speed-taper curve at its live speed input (`[state + 0xCC]`).
+/// Returns `(c0, x)` when found, or `(1.0, x)` if the car has no speed curve.
+fn eval_speed_taper(api: &CurveApi, vehicle: usize) -> (f32, f32) {
+    let x = ptr_at(vehicle + VEH_STATE)
+        .map(|s| f32_at(s + STATE_SPEED_CURVE_X))
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0);
+    let Some(holder) = ptr_at(vehicle + VEH_CURVES) else {
+        return (1.0, x);
+    };
+    let Some(set) = ptr_at(holder + 8) else {
+        return (1.0, x);
+    };
+    let Some(entries) = ptr_at(set + CURVE_SET_ENTRIES) else {
+        return (1.0, x);
+    };
+    let Some(count) = u32_at(set + CURVE_SET_COUNT).filter(|&c| c <= 64) else {
+        return (1.0, x);
+    };
+    for i in 0..count as usize {
+        let entry = entries + CURVE_ENTRY_STRIDE * i;
+        if u64_at(entry) == Some(api.key_c0) {
+            // SAFETY: live curve entry belonging to the mounted player vehicle, verified by key.
+            let v = unsafe { (api.curve_value)(entry, x) };
+            if v.is_finite() && v > 0.0 {
+                return (v.clamp(0.05, 1.0), x);
+            }
+            break;
+        }
+    }
+    (1.0, x)
+}
+
+/// Compensated `maxWheelTurnDeg` that cancels a speed taper `c0` in `(0, 1]`.
+fn compensate_max_wheel_turn(own_max: f32, c0: f32) -> f32 {
+    if !c0.is_finite() || c0 >= 0.9999 {
+        own_max
+    } else {
+        (own_max / c0.max(0.15)).clamp(own_max, own_max * 6.0)
+    }
+}
+
+#[derive(Default)]
+struct TaperPatch {
+    vehicle: usize,
+    phys: usize,
+    own_max: f32,
+    written: f32,
+    applied: bool,
+    logged_active: bool,
+}
+
+static TAPER_PATCH: Mutex<TaperPatch> = Mutex::new(TaperPatch {
+    vehicle: 0,
+    phys: 0,
+    own_max: 0.0,
+    written: 0.0,
+    applied: false,
+    logged_active: false,
+});
+
+fn taper_owned(p: &TaperPatch) -> bool {
+    p.phys != 0
+        && p.vehicle != 0
+        && ptr_at(p.phys + PHYS_OWNER_A) == Some(p.vehicle)
+        && ptr_at(p.phys + PHYS_OWNER_B) == Some(p.vehicle)
+}
+
+fn restore_taper_inner(p: &mut TaperPatch) {
+    if !p.applied {
+        return;
+    }
+    p.applied = false;
+    if taper_owned(p)
+        && f32_at(p.phys + MAX_WHEEL_TURN).to_bits() == p.written.to_bits()
+        && p.written.to_bits() != p.own_max.to_bits()
+    {
+        let _ = write(p.phys + MAX_WHEEL_TURN, &p.own_max.to_le_bytes());
+    }
+}
+
+/// The car's own `maxWheelTurnDeg` while the speed-taper patch holds `phys`'s.
+fn taper_own_max(phys: usize) -> Option<f32> {
+    let p = TAPER_PATCH.lock().unwrap_or_else(|e| e.into_inner());
+    (p.applied && p.phys == phys).then_some(p.own_max)
+}
+
+/// Cancel the linear turn branch's `c0(speed)` steering-lock taper on the mounted player car
+/// while `active` is true (lib.rs decides: enabled, a car, no autodrive, VR Port's road curve
+/// not live); only on cars with `useAlternativeTurnUpdate == false`. Call after [`update`],
+/// which locates the physics for this tick.
+pub fn update_speed_taper(vehicle: usize, active: bool) {
+    let mut p = TAPER_PATCH.lock().unwrap_or_else(|e| e.into_inner());
+    let target_vehicle = if active && vehicle != 0 { vehicle } else { 0 };
+    if p.vehicle != target_vehicle {
+        restore_taper_inner(&mut p);
+        *p = TaperPatch {
+            vehicle: target_vehicle,
+            ..TaperPatch::default()
+        };
+    }
+    if target_vehicle == 0 {
+        return;
+    }
+    let Some(api) = curve_api() else {
+        return;
+    };
+    let (phys_offset, _) = located(target_vehicle);
+    let Some(phys) = ptr_at(target_vehicle + phys_offset) else {
+        return;
+    };
+    if p.applied && p.phys != phys {
+        restore_taper_inner(&mut p);
+        p.phys = 0;
+    }
+    p.phys = phys;
+    // Only touch cars owned by this vehicle and running the linear branch (`alt == 0`).
+    if !taper_owned(&p) || u8_at(phys + PHYS_ALT_TURN) != Some(0) {
+        restore_taper_inner(&mut p);
+        p.phys = 0;
+        return;
+    }
+    let current = f32_at(phys + MAX_WHEEL_TURN);
+    if !p.applied {
+        if !current.is_finite() || !(5.0..=120.0).contains(&current) {
+            return;
+        }
+        p.own_max = current;
+        p.written = current;
+        p.applied = true;
+    } else if current.to_bits() != p.written.to_bits() {
+        // The game (or another mod) replaced maxWheelTurnDeg; re-latch its value as own_max.
+        if !current.is_finite() || !(5.0..=120.0).contains(&current) {
+            p.applied = false;
+            return;
+        }
+        p.own_max = current;
+        p.written = current;
+    }
+
+    let (c0, speed_x) = eval_speed_taper(api, target_vehicle);
+    let target = compensate_max_wheel_turn(p.own_max, c0);
+    if target.to_bits() != p.written.to_bits()
+        && write(phys + MAX_WHEEL_TURN, &target.to_le_bytes())
+    {
+        p.written = target;
+        if !p.logged_active && c0 < 0.99 {
+            p.logged_active = true;
+            info!(
+                Dryverpunk::env(),
+                "linear steering speed-taper compensation active: own maxWheelTurnDeg {:.1}, c0({speed_x:.2})={c0:.3} -> {target:.1} deg",
+                p.own_max
+            );
+        }
+    }
+}
+
+/// Restore the mounted player car's original `maxWheelTurnDeg` immediately (on exit / unload).
+pub fn restore_speed_taper() {
+    let mut p = TAPER_PATCH.lock().unwrap_or_else(|e| e.into_inner());
+    restore_taper_inner(&mut p);
+    *p = TaperPatch::default();
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Chassis, LOAD_FIELD, WHEEL_FIELDS, axle_distances, plausible};
+    use super::{
+        Chassis, LOAD_FIELD, WHEEL_FIELDS, axle_distances, compensate_max_wheel_turn, plausible,
+    };
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
         Chassis {
@@ -575,5 +864,13 @@ mod tests {
         // zero.
         let bike_load = [1_550.0, 1_950.0, 0.0, 0.0];
         assert!(plausible([1.13, 0.98, 0.0, 0.0], bike_load, 380.0, true));
+    }
+
+    #[test]
+    fn speed_taper_compensation_inverts_and_clamps() {
+        assert_eq!(compensate_max_wheel_turn(52.0, 1.0), 52.0);
+        assert_eq!(compensate_max_wheel_turn(52.0, f32::NAN), 52.0);
+        assert!((compensate_max_wheel_turn(52.0, 0.78) - 52.0 / 0.78).abs() < 1e-4);
+        assert_eq!(compensate_max_wheel_turn(52.0, 0.05), 52.0 * 6.0);
     }
 }

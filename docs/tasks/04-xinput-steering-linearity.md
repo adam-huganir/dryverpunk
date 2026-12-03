@@ -12,7 +12,7 @@ generated:
 
 # Question
 
-Is steering through XInput linear? This task decides between input injection Option A (hook `XInputGetState`) and Option B (write the vehicle's steering input directly). See [Architecture](../architecture.md#components) and the top item in [Risks](../risks.md).
+Is steering through XInput linear? This task decides between input injection Option A (hook `XInputGetState`) and Option B (write the vehicle's steering input directly). See [Architecture](../design/architecture.md#components) and the top item in [Risks](../design/risks.md).
 
 # Pass
 
@@ -28,7 +28,7 @@ Find where the vehicle stores its steering input and write it directly (Option B
 
 # The game's steering pipeline
 
-NativeDB shows the steering smoothing and speed limit as TweakDB flats on each car's `vehicleDriveModelData`: `turnUpdateInput*` (input rate limiting), `turnUpdate*Speed*` (speed-dependent lock and rate), `wheelTurnMaxAdd/SubPerSecond` (road-wheel slew), and `maxWheelTurnDeg` (lock). See [NativeDB vehicle findings](../references/nativedb.md#steering-pipeline-tweakdb-vehicledrivemodeldata). The telemetry explorer shows them per car. The plan was to try overriding these flats before Option B. In the end both were needed: Option B for the deadzone and delay, and the flats for the smoothing and speed limit (see Result).
+NativeDB shows the steering smoothing and speed limit as TweakDB flats on each car's `vehicleDriveModelData`: `turnUpdateInput*` (input rate limiting), `turnUpdate*Speed*` (speed-dependent lock and rate), `wheelTurnMaxAdd/SubPerSecond` (road-wheel slew), and `maxWheelTurnDeg` (lock). See [NativeDB vehicle findings](../references/game-api/nativedb.md#steering-pipeline-tweakdb-vehicledrivemodeldata). The telemetry explorer shows them per car. The plan was to try overriding these flats before Option B. In the end both were needed: Option B for the deadzone and delay, and the flats for the smoothing and speed limit (see Result).
 
 # Option A implementation
 
@@ -54,9 +54,9 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 - **Drive-model steering pass-through for every car**, set from CET `onInit` (`cet/dryverpunk/startup_tweaks.lua`): input change speeds 100, wheel slew 2000°/s, speed-lock multipliers 1.0. It removes the drive model's input smoothing, slew limit and speed-dependent lock. The game reads these flats when a car spawns, so they're written before any save loads. A TweakXL `steering.yaml` did the same for the Caliburn during testing. `TweakDB:SetFlat` must not be called inside `pcall`: there it fails with "expected userdata, received nil", which is why the earlier CET runtime override never wrote anything.
 - **Wheel mapping:** ±270° of wheel to full lock, with a mild curve (wheel^(1/1.4)). The car's turning follows the wheel in about 64 ms. The user's verdict: "a little better", with more tuning possible.
 
-Left for Phase 1: steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
+Left for [Phase 1](../design/overview.md#roadmap): steering range, curve and per-car values as config; checking the pass-through values on other cars (only the Caliburn was driven); gating for scenes with locked driving and autodrive (untested).
 
-Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting.
+Option A (XInput) also works, but it's limited by the game's 0.24 stick deadzone and its input rate limiting. It stayed selectable as the XInput input mode until 2026-12-03, then was removed (with `steer.xinput_deadzone`): it lacked the soft lock and autodrive follow, and wasn't tested after this task. A saved `input.mode` of xinput now reads as direct.
 
 # Findings
 
@@ -73,7 +73,7 @@ Changes made after this drive (`plugin/src/lib.rs`, `stick_from_wheel`):
 - **Steering range:** ±270° of wheel (540° lock to lock, `STEER_RANGE = 0.6`) now gives full stick.
 - **Deadzone compensation:** the wheel's center maps just past the game's deadzone (`GAME_STICK_DEADZONE = 0.24`), so any rotation steers. Within ±0.002 of center the stick stays at 0.
 
-Both are now settings (`steer.range_deg`, `steer.xinput_deadzone`; [Settings](../settings.md)).
+Both became settings (`steer.range_deg`, and `steer.xinput_deadzone` until the XInput mode's removal on 2026-12-03; [Settings](../using/settings.md)).
 
 Second wheel drive, 2026-11-24 (43 s, up to 21 m/s, CSV `telemetry-20261124-220948.csv`), with the new mapping:
 
@@ -168,9 +168,9 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 - **Offset sanity check:** the game's own values at the four offsets must be in range and either exactly 0 or a normal float. A tick that fails is skipped and counted as `invalid`.
 - **Focus gate:** direct values are published only while the game window has focus. The writes bypass the game's input contexts, so an alt-tabbed pedal press must not move the car.
 - **Mixing:**
-  - Steering is the wheel over ±270° (`DIRECT_STEER_RANGE` 0.6) with a mild curve: it sends wheel^(1/1.4) (`STEER_CURVE_EXP`, since 2026-11-25). No deadzone compensation. Tried before: linear ±270° (unresponsive), curve 1.65 (twitchy), linear ±180° (lock too early). XInput mode keeps `STEER_RANGE` ±270°. (Since 2026-11-26 the range, curve and deadzone are settings, with these values as defaults: [Settings](../settings.md).)
+  - Steering is the wheel over ±270° (`DIRECT_STEER_RANGE` 0.6) with a mild curve: it sends wheel^(1/1.4) (`STEER_CURVE_EXP`, since 2026-11-25). No deadzone compensation. Tried before: linear ±270° (unresponsive), curve 1.65 (twitchy), linear ±180° (lock too early). XInput mode keeps `STEER_RANGE` ±270°. (Since 2026-11-26 the range, curve and deadzone are settings: [Settings](../using/settings.md). The curve's default has since changed; see below.)
   - Throttle and brake are the larger of the game's value and the pedal, with no pedal deadzone. The pedals rest at exactly +1.00, which decodes to 0; add a deadzone in the Phase 1 config only if one ever drifts.
-- **Modes:** `Dryverpunk_InputMode()`: 0 off, 1 XInput (Option A), **2 direct (default)**. Only the selected path injects. There's no automatic fallback; choose with the `input.mode` setting ([Settings](../settings.md)) (until 2026-11-26 an **Input** button in the Dryverpunk window cycled it). The CSV has an `input mode` column.
+- **Modes:** `Dryverpunk_InputMode()`: 0 off, 1 XInput (Option A), **2 direct (default)**. (Since 2026-12-03: 0 off, **1 direct**; the XInput mode was removed, see Result.) Only the selected path injects. There's no automatic fallback; choose with the `input.mode` setting ([Settings](../using/settings.md)) (until 2026-11-26 an **Input** button in the Dryverpunk window cycled it). The CSV has an `input mode` column.
 - **Overlay `direct:` line:** hook on/off, whether the player car is found, calls, player calls, writes, invalid, the injected steer/throttle/brake, and the game's own turn/accelerate/decelerate before our write.
 - **Known risks** (accepted while exploring; from the code review):
   - RED4ext terminates the game if the hash is missing, so on another game build the plugin closes the game at load.
@@ -231,6 +231,7 @@ Writing TurnX directly skips the XInput stick, its deadzone and the game's input
 
 - **The game turns the front wheels by about the square of TurnX.** Over 2,674 steady samples, the angle as a fraction of full lock fits 0.81 · TurnX^1.86, at every speed band from 0 to 40 m/s (so it isn't the speed lock). A second drive (`telemetry-20261130-215100.csv`, 35 samples) fits TurnX^2.03. The startup tweaks remove the smoothing and the speed lock, not this curve.
 - **With `steer.curve` 1.4 the net mapping is still convex** (about wheel^1.33): under 3° of rim the front wheels don't move, 10° of rim gives about 0.4°, 40° about 3°. That's the dead-feeling center. A curve near 1.9 would cancel it (net about wheel^0.98).
-- The engine's wheel angle follows the rim within the same frame (r 0.97). Yaw rate lags by about 90 ms, and the aligning torque (built on yaw rate) and the force output by about 90–110 ms. The front slip angle from the engine's wheel angle lags by one frame (r 0.94).
+- The engine's wheel angle follows the rim within the same frame (r 0.97). Yaw rate lags by about 90 ms, and the [aligning torque](08-ffb/08.1-aligning-torque.md) (built on yaw rate) and the force output by about 90–110 ms. The front slip angle from the engine's wheel angle lags by one frame (r 0.94).
 - Nothing in the CSV marks rain or wet roads (`bb IsInWater` 0, no surface names), so its share can't be split out. Lateral acceleration still reached 1.37 g (p99).
 - **Default changed to `steer.curve` 1.9** (2026-11-30). A value saved by Mod Settings stays, so set it on the page. Next drive: same car, dry if possible, with the new high-speed centering ([08.2](08-ffb/08.2-centering.md#high-speed-centering)).
+- **Default changed to `steer.curve` 1.0** (2026-12-02). `startup_tweaks.lua` now sets the drive model's `useAlternativeTurnUpdate` to false, which turns off the game's squared turn branch, so the front wheels follow TurnX linearly and no counter-curve is needed ([Settings](../using/settings.md)). The flat applies to every car in every input mode, so pad and keyboard steering is linear too. The linear branch applies the car's `c0(speed)` lock taper, which the plugin cancels (`wheel_phys::update_speed_taper`) whenever it's enabled, on cars, in any input mode, except while autodrive steers or VR Port's own road curve is live. With `general.enabled` off the taper applies.

@@ -9,6 +9,12 @@ generated:
   at: 2026-11-26
 ---
 
+# In short
+
+- Every game memory offset Dryverpunk reads or writes, for Cyberpunk 2077 **2.5** only. Recheck them all after a game patch.
+- Everything starts at the player car's `vehicle::BaseObject`: the driving inputs written directly ([Vehicle](#vehicle)), the [transmission](#transmission) at `[vehicle+0xBC8]`, the [wheeled physics](#wheeled-physics) at `[vehicle+0x2D0]` (drive model, per-wheel runtime data and wheel setup) and the [rigid body](#rigid-body) at `[vehicle+0x2D8]`. [Motorcycles](#motorcycles) differ.
+- Each row has a status (confirmed in game, or from the SDK fork and unchecked) and a source. Don't write any field a table says not to.
+
 # How to use this page
 
 This page is the source of truth for game memory offsets. The code's constants and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
@@ -19,7 +25,7 @@ This page is the source of truth for game memory offsets. The code's constants a
   - **Confirmed**: checked in game on 2.5, with the date and how.
   - **Fork**: from the [SDK fork](#sources), not yet checked on 2.5.
   - **Wrong on 2.5**: the fork's offset doesn't hold.
-- **When adding:** put the offset in the right table with its status and source, log it in [the log](log.md), and credit an outside source in [credits](references/credits.md).
+- **When adding:** put the offset in the right table with its status and source, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
 
 # Vehicle
 
@@ -34,7 +40,7 @@ This page is the source of truth for game memory offsets. The code's constants a
 | `+0x2D0` | ptr | `vehicle::WheeledPhysics` (cars): drive model and wheels, [below](#wheeled-physics) | Confirmed 2026-11-26 (`maxWheelTurnDeg` found in it) | Fork | `wheel_phys.rs` |
 | `+0x2D8` | ptr | `vehicle::PhysicsData`, the rigid body, [below](#rigid-body) | Confirmed 2026-11-26 (back-pointer, mass) | Fork, Kineticle | `wheel_phys.rs` |
 
-**Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 (Direct Wheel's fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.5 (NativeDB dump, checked 2026-12-01).
+**Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.5 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
 
 | `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `gearbox.rs` |
 | `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
@@ -55,7 +61,7 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 | `+0x1D0` | f32 | RPM after a shift; the automatic's downshift attempts set it and surge the car | Confirmed (test 3) | Our scan |
 | `+0x16C` | f32 | 45 on the user's car, then 4100 and 9000 (likely engine RPM figures) | Seen (find) | Our scan |
 
-**Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Exception: the gearbox's standstill hold writes −1 near a stop (started under 0.3 m/s with the gear out and the brake or handbrake on, ended by 1 m/s, the engaged gear set to −1 first), which is the state the game itself leaves a stopped car in; no crash so far. Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](tasks/09-manual-gearbox.md).
+**Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Exception: the gearbox's standstill hold writes −1 near a stop (started under 0.3 m/s with the gear out and the brake or handbrake on, ended by 1 m/s, the engaged gear set to −1 first), which is the state the game itself leaves a stopped car in; no crash so far. Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](../tasks/09-manual-gearbox.md).
 
 # Wheeled physics
 
@@ -97,14 +103,14 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x11C` | `+0x114` | f32 | Visual displacement (0.36–0.57) | Fits |
 | `+0x120` | `+0x118` | f32 | Logical spring compression (0–0.62); fronts compress under braking | Fits |
 | `+0x124` | `+0x11C` | f32 | Swaybar displacement (mirrored between left and right) | Fits well |
-| `+0x128` | `+0x120` | f32 | Damped spring force (−13,000 to 40,000; −44,000 to 52,000 across four drives). Not load (correlation 0.2–0.4 with `+0xFC`) but spring compression (0.7–0.85); its fast part is about 2.5 times larger on concrete and dirt than on asphalt. Drives the road texture ([08.5](tasks/08-ffb/08.5-road-suspension.md)) | Fits; used |
+| `+0x128` | `+0x120` | f32 | Damped spring force (−13,000 to 40,000; −44,000 to 52,000 across four drives). Not load (correlation 0.2–0.4 with `+0xFC`) but spring compression (0.7–0.85); its fast part is about 2.5 times larger on concrete and dirt than on asphalt. Drives the road texture ([08.5](../tasks/08-ffb/08.5-road-suspension.md)) | Fits; used |
 | `+0x134` | `+0x12C` | f32 | **Time in the air** (s; `airTime`), per wheel: 0 on the ground, counts up off it; car 2's jumps of 0.70 and 0.48 s read 0.75 and 0.52 | **Confirmed**, three cars |
 | `+0x170`, `+0x180` | | f32 | 0.1 and 0.025 on both cars | Constant |
 | `+0x18C` | | f32 | Recorded in the CSV as `u18C`; not yet looked at | Unknown |
 | `+0x178`, `+0x17C` | | f32 | Equal pair, scales with the tire (0.37–0.45 on car 1, about 0.27 on car 2); slightly larger than the radius from rotation | Tire size related |
 | `+0x164` | | f32 | 56–65 grounded (39–73 on the Caliburn in Dogtown, `telemetry-20261129-205829.csv`), inf in the air | Unknown |
 
-**Braking slip depends on the car** (and maybe the surface, which isn't read yet): cars 1 and 2 keep slip within ±0.1 under full braking, but the Delamain's front wheels slip (0.3–0.94) on a straight full stop from 18 m/s, and `IsSkidding` registers it. No car showed a wheel fully stopped. So braking slip is readable per wheel on cars that have it, and a lock-up cue (task 08.7) can use `slip?` there; on cars that don't slip, it would have to be synthesized.
+**Braking slip depends on the car** (and maybe the surface, which isn't read yet): cars 1 and 2 keep slip within ±0.1 under full braking, but the Delamain's front wheels slip (0.3–0.94) on a straight full stop from 18 m/s, and `IsSkidding` registers it. No car showed a wheel fully stopped. So braking slip is readable per wheel on cars that have it, and a lock-up cue (task [08.7](../tasks/08-ffb/08.7-slip-effects.md)) can use `slip?` there; on cars that don't slip, it would have to be synthesized.
 
 # Wheel setup
 
@@ -180,6 +186,6 @@ The blackboard has `BikeTilt` (degrees, −72 to 87 in this ride). No crash in t
 - **Our scan:** [Memory scan](memory-scan.md) recordings and pokes.
 - **Fork:** jackhumbert's [RED4ext SDK fork](https://github.com/jackhumbert/RED4ext.SDK) (Let There Be Flight, MIT), commit `21efd42`: `vehicleBaseObject.hpp`, `vehiclePhysics.hpp`, `vehiclePhysicsData.hpp`, `vehiclePhysicsInsert1/2.hpp`.
 - **Kineticle:** [m1nsook/CP2077 Kineticle](https://github.com/m1nsook/CP2077/tree/main/Kineticle) (MIT), which uses the fork on 2.5.
-- **Immersive Driving:** ArthurHub (GPL-3.0; facts only, no code), the input hook and fields ([task 4](tasks/04-xinput-steering-linearity.md)).
+- **Immersive Driving:** ArthurHub (GPL-3.0; facts only, no code), the input hook and fields ([task 4](../tasks/04-xinput-steering-linearity.md)).
 
-All are credited in [credits](references/credits.md).
+All are credited in [credits](../references/credits.md).
