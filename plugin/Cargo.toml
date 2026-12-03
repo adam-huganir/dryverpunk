@@ -1,10 +1,15 @@
 [package]
 name = "dryverpunk-plugin"
 version.workspace = true
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish = false
-description = "RED4ext plugin: Logitech G923 wheel input and force feedback for Cyberpunk 2077"
+description = "RED4ext plugin: racing wheel input and force feedback for Cyberpunk 2077"
+
+[lints]
+workspace = true
 
 [lib]
 name = "dryverpunk_plugin"

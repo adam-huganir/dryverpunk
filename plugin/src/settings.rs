@@ -751,7 +751,15 @@ pub fn reds() -> String {
         ]
         .map(String::from),
     );
-    lines.join("\n") + "\n"
+    // Written with two spaces per level above; the repo indents redscript with four.
+    let mut out = String::new();
+    for line in lines.join("\n").lines() {
+        let body = line.trim_start_matches(' ');
+        out.push_str(&" ".repeat(2 * (line.len() - body.len())));
+        out.push_str(body);
+        out.push('\n');
+    }
+    out
 }
 
 #[cfg(test)]

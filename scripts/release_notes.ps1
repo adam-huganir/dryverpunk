@@ -1,4 +1,4 @@
-﻿# Generates a GitHub release title, markdown release body, and concise Nexus Mods changelog
+# Generates a GitHub release title, markdown release body, and concise Nexus Mods changelog
 # from CHANGELOG.md (if a section matches the tag), an annotated tag message (if present),
 # and the git commit log since the previous v* tag.
 param(
