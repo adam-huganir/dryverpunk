@@ -323,6 +323,18 @@ fn locate(vehicle: usize) -> (usize, usize) {
     }
 }
 
+/// The offsets [`locate`] last found for `vehicle`, else 2.5's, without searching: for a
+/// second reader in the same tick, so the search pacing and the warning count once per tick.
+fn located(vehicle: usize) -> (usize, usize) {
+    let located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
+    let data = if located.0 == vehicle {
+        located.1
+    } else {
+        PHYSICS_DATA
+    };
+    (data - PHYSICS_BEFORE_DATA, data)
+}
+
 fn f32_at(addr: usize) -> f32 {
     let mut b = [0u8; 4];
     if read(addr, &mut b) {
@@ -368,7 +380,8 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
     if vehicle != 0 {
         let (physics_at, data_at) = locate(vehicle);
         if let Some(physics) = ptr_at(vehicle + physics_at) {
-            v[0] = f32_at(physics + MAX_WHEEL_TURN);
+            // The car's own lock, not the speed-taper patch's compensated value.
+            v[0] = taper_own_max(physics).unwrap_or_else(|| f32_at(physics + MAX_WHEEL_TURN));
             for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
                 v[PHYS_START + i] = f32_at(physics + off);
             }
@@ -677,8 +690,16 @@ fn restore_taper_inner(p: &mut TaperPatch) {
     }
 }
 
+/// The car's own `maxWheelTurnDeg` while the speed-taper patch holds `phys`'s.
+fn taper_own_max(phys: usize) -> Option<f32> {
+    let p = TAPER_PATCH.lock().unwrap_or_else(|e| e.into_inner());
+    (p.applied && p.phys == phys).then_some(p.own_max)
+}
+
 /// Cancel the linear turn branch's `c0(speed)` steering-lock taper on the mounted player car
-/// while `active` is true (Direct mode, enabled, car with `useAlternativeTurnUpdate == false`).
+/// while `active` is true (lib.rs decides: enabled, a car, no autodrive, VR Port's road curve
+/// not live); only on cars with `useAlternativeTurnUpdate == false`. Call after [`update`],
+/// which locates the physics for this tick.
 pub fn update_speed_taper(vehicle: usize, active: bool) {
     let mut p = TAPER_PATCH.lock().unwrap_or_else(|e| e.into_inner());
     let target_vehicle = if active && vehicle != 0 { vehicle } else { 0 };
@@ -695,7 +716,7 @@ pub fn update_speed_taper(vehicle: usize, active: bool) {
     let Some(api) = curve_api() else {
         return;
     };
-    let (phys_offset, _) = locate(target_vehicle);
+    let (phys_offset, _) = located(target_vehicle);
     let Some(phys) = ptr_at(target_vehicle + phys_offset) else {
         return;
     };

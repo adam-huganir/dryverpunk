@@ -429,7 +429,9 @@ fn in_menu() -> Option<bool> {
 /// response curve `scaled^(1/curve)` (setting `steer.curve`, default 1.0 since
 /// `startup_tweaks.lua` disables `useAlternativeTurnUpdate`'s squared-input branch). Past
 /// [`CENTER_EPSILON`], the magnitude is rescaled from `0..1` so `curve > 1` never jumps
-/// discontinuously off center.
+/// discontinuously off center, and the output starts at `CENTER_EPSILON`: below that the
+/// detour (`vehicle_input`) would leave the game's own steering in place, widening the
+/// center band.
 fn direct_steer(wheel: f32, range: f32, curve: f32) -> f32 {
     let s = (wheel / range).clamp(-1.0, 1.0);
     let mag = s.abs();
@@ -437,7 +439,7 @@ fn direct_steer(wheel: f32, range: f32, curve: f32) -> f32 {
         0.0
     } else {
         let scaled = (mag - CENTER_EPSILON) / (1.0 - CENTER_EPSILON);
-        s.signum() * scaled.powf(1.0 / curve)
+        s.signum() * (CENTER_EPSILON + (1.0 - CENTER_EPSILON) * scaled.powf(1.0 / curve))
     }
 }
 
@@ -739,11 +741,20 @@ fn flat_tires() -> u8 {
 }
 
 /// The rim position (±1 over the half rotation) that matches the front tires' angle:
-/// `road_wheel` rad (right positive) as a fraction of the car's full lock `max_turn_deg`,
-/// scaled linearly to `steer_range` (`direct_steer`'s `1/curve` cancels the game's
-/// `TurnX^~1.86` curve so rim-to-tire response is near-linear).
-fn follow_position(road_wheel: f32, max_turn_deg: f32, steer_range: f32) -> f32 {
-    (road_wheel.to_degrees() / max_turn_deg).clamp(-1.0, 1.0) * steer_range
+/// `road_wheel` rad (right positive) as a fraction `n` of the car's full lock `max_turn_deg`.
+/// Normally `n` maps linearly to `steer_range` (the drive model's linear turn branch, without
+/// the steering curve). With `cabin_lock` (`vr_cabin_lock_active`) direct steering sends the
+/// inverse of VR Port's cabin cubic, so the rim goes where that cubic puts `n`:
+/// `cabin_deg(n) / 162.5°` of `steer_range`.
+fn follow_position(road_wheel: f32, max_turn_deg: f32, steer_range: f32, cabin_lock: bool) -> f32 {
+    let n = (road_wheel.to_degrees() / max_turn_deg).clamp(-1.0, 1.0);
+    let rim = if cabin_lock {
+        (vr::VR_CABIN_LINEAR_DEG * n + vr::VR_CABIN_CUBIC_DEG * n * n * n)
+            / vr::VR_CABIN_HALF_LOCK_DEG
+    } else {
+        n
+    };
+    rim * steer_range
 }
 
 /// The last FFB tick as f32 bits: requested, output, gate (0 open, else `ffb::Gate`), fade,
@@ -1396,11 +1407,20 @@ impl Probe {
         // The car's physics from memory (wheel_phys.rs): the CSV values, the chassis
         // state the FFB uses this tick, and linear-branch `c0(speed)` taper cancellation.
         let player_vehicle = vehicle_input::player_vehicle_ptr();
+        wheel_phys::update(player_vehicle, bike);
+        // In every input mode: startup_tweaks.lua puts every car on the linear turn branch,
+        // whose taper the old Mid/MaxSpeedTurnMul = 1 tweaks no longer remove. Not while
+        // autodrive steers (its inputs are tuned for the tapered lock), and not while VR
+        // Port's own road curve is live (it writes maxWheelTurnDeg too).
+        let vr_curve_live = vr_state.stereo_active && !vr_state.road_curve_suppressed;
         wheel_phys::update_speed_taper(
             player_vehicle,
-            settings.enabled && mode == InputMode::Direct && !bike && player_vehicle != 0,
+            settings.enabled
+                && !bike
+                && player_vehicle != 0
+                && AUTODRIVE.get() != Some(true)
+                && !vr_curve_live,
         );
-        wheel_phys::update(player_vehicle, bike);
         let chassis = wheel_phys::chassis();
         let load = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
         let refs = fresh_refs();
@@ -1450,9 +1470,12 @@ impl Probe {
                 chassis,
                 max_wheel_turn(),
             ) {
-                (true, Some(ch), Some(max)) => {
-                    Some(follow_position(ch.road_wheel(), max, map.steer_range))
-                }
+                (true, Some(ch), Some(max)) => Some(follow_position(
+                    ch.road_wheel(),
+                    max,
+                    map.steer_range,
+                    vr_cabin_lock_active(&settings, vr_state.stereo_active, bike),
+                )),
                 _ => None,
             },
             surfaces: [0, 1].map(wheel_phys::surface_name),
@@ -1867,13 +1890,27 @@ mod tests {
     fn follow_position_maps_road_wheel_linearly() {
         let (range, max) = (0.6, 35.0_f32);
         for fraction in [-1.0_f32, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0] {
-            let back = follow_position((fraction * max).to_radians(), max, range);
+            let back = follow_position((fraction * max).to_radians(), max, range, false);
             assert!(
                 (back - fraction * range).abs() < 1e-4,
                 "{fraction} -> {back}"
             );
         }
-        assert!((follow_position((2.0 * max).to_radians(), max, range) - range).abs() < 1e-4);
+        assert!(
+            (follow_position((2.0 * max).to_radians(), max, range, false) - range).abs() < 1e-4
+        );
+    }
+
+    #[test]
+    fn follow_position_inverts_direct_steer_with_cabin_lock() {
+        // The rim follow puts the wheel where cabin-lock direct steering sends the same TurnX.
+        let (range, max) = (325.0 / 900.0, 35.0_f32);
+        for n in [-1.0_f32, -0.6, -0.2, 0.0, 0.3, 0.5, 0.9] {
+            let rim = follow_position((n * max).to_radians(), max, range, true);
+            let deg = (rim / range).clamp(-1.0, 1.0) * vr::VR_CABIN_HALF_LOCK_DEG;
+            let back = vr::cabin_input_for_angle(deg);
+            assert!((back - n).abs() < 1e-3, "{n} -> rim {rim} -> {back}");
+        }
     }
 
     #[test]
@@ -1947,17 +1984,18 @@ mod tests {
         assert_eq!(map.clutch_axis, Some(6));
         assert_eq!(map.force_sign, -1.0);
         assert_eq!(map.handbrake_button, Some(22));
-        let old_direct = |w: f32| {
-            let s = (w / 0.6_f32).clamp(-1.0, 1.0);
-            let scaled = (s.abs() - CENTER_EPSILON) / (1.0 - CENTER_EPSILON);
-            s.signum() * scaled.powf(1.0 / 1.4)
-        };
-        for w in [-0.9, -0.3, 0.1, 0.45, 0.6] {
-            assert!((direct_steer(w, map.steer_range, 1.4) - old_direct(w)).abs() < 1e-5);
-        }
-        // Continuous at CENTER_EPSILON: just past the deadband stays near zero (no step jump).
+        // Pinned values: full lock at and past the range, linear with curve 1, and the
+        // half-range point under curve 1.4 (0.5^(1/1.4) = 0.6095 after the epsilon rescale).
+        assert_eq!(direct_steer(-0.9, map.steer_range, 1.4), -1.0);
+        assert_eq!(direct_steer(0.6, map.steer_range, 1.4), 1.0);
+        assert!((direct_steer(0.3, map.steer_range, 1.0) - 0.5).abs() < 1e-3);
+        assert!((direct_steer(0.3, map.steer_range, 1.4) - 0.6095).abs() < 1e-3);
+        assert!((direct_steer(-0.3, map.steer_range, 1.4) + 0.6095).abs() < 1e-3);
+        // Just past the deadband: no step jump, but at least CENTER_EPSILON so the detour
+        // writes it instead of leaving the game's own steering in place.
         let just_past = (CENTER_EPSILON + 1e-4) * map.steer_range;
-        assert!(direct_steer(just_past, map.steer_range, 1.9) < 0.01);
+        let out = direct_steer(just_past, map.steer_range, 1.9);
+        assert!(out > CENTER_EPSILON && out < 0.01, "{out}");
         assert_eq!(
             direct_steer(CENTER_EPSILON * map.steer_range, map.steer_range, 1.9),
             0.0

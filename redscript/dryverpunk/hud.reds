@@ -191,6 +191,9 @@ public func DryverpunkVrDashCanvasScale() -> Float { return 1.9; }
 public func DryverpunkVrDashFallbackRight() -> Float { return -0.25; }
 public func DryverpunkVrDashFallbackUp() -> Float { return 0.0; }
 public func DryverpunkVrDashFallbackForward() -> Float { return 0.0; }
+// Frames the VR dash HUD may take to mount before the flat HUD is used instead (several
+// seconds; the entity spawn alone may wait 180 frames).
+public func DryverpunkVrDashGiveUpFrames() -> Int32 { return 600; }
 
 // Runs the HUD every frame through the delay system. `generation` is the system's when this
 // was scheduled, so a callback left queued from before a detach ends its chain.
@@ -221,7 +224,6 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     let pedalFills: array<ref<inkRectangle>>;
     let pedals: ref<inkCanvas>;
     let cueBox: ref<inkCanvas>;
-    let hudRoot: wref<inkVirtualWindow>;
     let stackInWorld: Bool;
     let vrDashId: EntityID;
     let vrDashEntity: wref<Entity>;
@@ -238,6 +240,11 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     let vrDashFwd: Float;
     let vrDashSpawnWait: Int32;
     let vrDashReadyWait: Int32;
+    // Frames in a row the dash HUD hasn't mounted, and whether it gave up for this drive (a
+    // VR Port build without the spawn natives, or a template that won't load): the flat HUD
+    // shows instead until the player leaves the car.
+    let vrDashFailed: Int32;
+    let vrDashGaveUp: Bool;
     // The Widgets bits the layout was made for, plus 1 (0: not laid out).
     let parts: Int32;
 
@@ -255,7 +262,6 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         this.TeardownVrDash();
         Dryverpunk_VrDashCleanupAll();
         this.ClearWidgets();
-        this.hudRoot = null;
     }
 
     private func ClearWidgets() -> Void {
@@ -322,7 +328,6 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         if !IsDefined(layer) { return false; }
         let root = layer.GetVirtualWindow();
         if !IsDefined(root) { return false; }
-        this.hudRoot = root;
         return this.BuildInto(root, false);
     }
 
@@ -859,6 +864,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let on = (bits & 1) != 0;
         let show = on && Dryverpunk_Hud_Get(DryverpunkHudValue.Driving) > 0.5;
         if !show {
+            this.vrDashFailed = 0;
+            this.vrDashGaveUp = false;
             this.TeardownVrDash();
             if IsDefined(this.stack) {
                 this.stack.SetVisible(false);
@@ -868,14 +875,20 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let player = GetPlayer(this.GetGameInstance());
         let vehicle = GetMountedVehicle(player);
         let vrDash = Dryverpunk_Hud_Get(DryverpunkHudValue.VrDash) > 0.5;
-        if vrDash {
+        if vrDash && !this.vrDashGaveUp {
             // Hide any flat-layer copy while the 3D dash entity is streaming in.
             if IsDefined(this.stack) && !this.stackInWorld {
                 this.stack.SetVisible(false);
             }
             if !this.EnsureVrDash(player, vehicle) {
+                this.vrDashFailed += 1;
+                if this.vrDashFailed > DryverpunkVrDashGiveUpFrames() {
+                    this.vrDashGaveUp = true;
+                    this.TeardownVrDash();
+                }
                 return;
             }
+            this.vrDashFailed = 0;
         } else {
             this.TeardownVrDash();
             if !IsDefined(this.stack) || this.stackInWorld {
