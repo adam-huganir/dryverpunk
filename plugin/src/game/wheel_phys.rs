@@ -18,7 +18,7 @@
 //! value can be a step old or torn.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use dryverpunk_core::car::Chassis;
 use red4ext_rs::PluginOps;
@@ -28,6 +28,7 @@ use red4ext_rs::types::CName;
 use super::mem::{f32_at, ptr_at, read};
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
+use crate::atomic::AtomicF32;
 
 /// Where the rigid body pointer is on 2.5; `locate` checks it and searches when it's wrong.
 const PHYSICS_DATA: usize = 0x2D8;
@@ -130,13 +131,22 @@ const SURFACE: usize = 0xA0;
 /// taken near standstill and held.
 /// Wheel positions also go to infinity while a wheel is in the air.
 static CHASSIS: Mutex<Option<Chassis>> = Mutex::new(None);
-static AXLES: Mutex<Option<(f32, f32)>> = Mutex::new(None);
-/// Whether `AXLES` has been measured near standstill for this car.
-static AXLES_SETTLED: Mutex<bool> = Mutex::new(false);
-/// The vehicle `AXLES` was measured on; another one (or none) clears them.
-static AXLES_VEHICLE: AtomicUsize = AtomicUsize::new(0);
+static AXLES: Mutex<Axles> = Mutex::new(Axles {
+    vehicle: 0,
+    distances: None,
+    settled: false,
+});
 /// Speed (m/s) under which the axle distances are measured.
 const AXLE_SPEED: f32 = 0.5;
+
+/// The axle distances held for a car: front and rear from the center of mass, and whether
+/// they were measured near standstill.
+struct Axles {
+    /// The vehicle they were measured on; another one (or none) clears them.
+    vehicle: usize,
+    distances: Option<(f32, f32)>,
+    settled: bool,
+}
 
 /// This tick's chassis state from the engine, for the FFB.
 pub fn chassis() -> Option<Chassis> {
@@ -185,7 +195,7 @@ const PHYS_START: usize = CAR_FIELDS.len();
 const WHEEL_START: usize = PHYS_START + PHYS_FIELDS.len();
 const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
-static VALUES: [AtomicU32; COUNT] = [const { AtomicU32::new(0x7FC0_0000) }; COUNT];
+static VALUES: [AtomicF32; COUNT] = [const { AtomicF32::nan() }; COUNT];
 
 /// The vehicle `locate` last found the rigid body pointer for, and its offset.
 static LOCATED: Mutex<(usize, usize)> = Mutex::new((0, PHYSICS_DATA));
@@ -280,18 +290,22 @@ pub fn names() -> String {
 }
 
 pub fn value(index: usize) -> f32 {
-    VALUES
-        .get(index)
-        .map_or(f32::NAN, |v| f32::from_bits(v.load(Ordering::Relaxed)))
+    VALUES.get(index).map_or(f32::NAN, AtomicF32::load)
 }
 
 /// Read everything for `vehicle` (0 = not driving: all NaN); `bike` is the class check
 /// (`player_vehicle::bike`). Returns `maxWheelTurnDeg` (unused by the plugin for now).
 pub fn update(vehicle: usize, bike: bool) -> f32 {
-    if AXLES_VEHICLE.swap(vehicle, Ordering::Relaxed) != vehicle {
-        // Another vehicle may have different axles.
-        *AXLES.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        *AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    {
+        let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
+        if axles.vehicle != vehicle {
+            // Another vehicle may have different axles.
+            *axles = Axles {
+                vehicle,
+                distances: None,
+                settled: false,
+            };
+        }
     }
     let mut v = [f32::NAN; COUNT];
     let mut chassis = None;
@@ -333,7 +347,6 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
                 && plausible(contact, load, mass, two_wheels)
             {
                 let mut axles = AXLES.lock().unwrap_or_else(|e| e.into_inner());
-                let mut axles_settled = AXLES_SETTLED.lock().unwrap_or_else(|e| e.into_inner());
                 let speed = vec3_at(data + DATA_VELOCITY)
                     .iter()
                     .map(|x| x * x)
@@ -344,17 +357,17 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
                 {
                     // Moving: only a first guess until the car has stopped once. Near
                     // standstill: take it, then average further readings in.
-                    *axles = match (*axles, speed < AXLE_SPEED, *axles_settled) {
+                    axles.distances = match (axles.distances, speed < AXLE_SPEED, axles.settled) {
                         (None, _, _) | (Some(_), true, false) => Some(found),
                         (Some((f, r)), true, true) => {
                             Some((f + (found.0 - f) * 0.05, r + (found.1 - r) * 0.05))
                         }
                         (Some(held), false, _) => Some(held),
                     };
-                    *axles_settled |= speed < AXLE_SPEED;
+                    axles.settled |= speed < AXLE_SPEED;
                 }
                 v[5] = yaw_rate;
-                if let Some((front, rear)) = *axles {
+                if let Some((front, rear)) = axles.distances {
                     (v[6], v[7]) = (front, rear);
                 }
                 chassis = Some(Chassis {
@@ -362,7 +375,7 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
                     steer_deg,
                     contact: contact.map(|c| c > 0.0),
                     damper_force,
-                    axles: *axles,
+                    axles: axles.distances,
                     two_wheels,
                     mass,
                 });
@@ -382,7 +395,7 @@ pub fn update(vehicle: usize, bike: bool) -> f32 {
         }
     }
     for (slot, x) in VALUES.iter().zip(v) {
-        slot.store(x.to_bits(), Ordering::Relaxed);
+        slot.store(x);
     }
     *SURFACES.lock().unwrap_or_else(|e| e.into_inner()) = surfaces;
     *CHASSIS.lock().unwrap_or_else(|e| e.into_inner()) = chassis;

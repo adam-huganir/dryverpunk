@@ -562,6 +562,7 @@ impl Probe {
             rate: settings.ffb_device_rate,
             debug: settings.debug,
             vr_focused: t.vr_focused,
+            ffb_on: settings.ffb_on,
         });
         if let Some(shaped) = &self.device.shaped {
             out.apply(shaped);

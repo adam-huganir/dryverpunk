@@ -187,7 +187,11 @@ impl Wheel {
             vibration: None,
             _di: di,
         };
-        wheel.effect = Some(wheel.create_constant_force()?);
+        wheel.effect = Some(create_effect(
+            &wheel.device,
+            &GUID_ConstantForce,
+            &mut DICONSTANTFORCE { lMagnitude: 0 },
+        )?);
         // Optional: the wheel still works for constant force without them.
         for (slot, kind) in wheel.conditions.iter_mut().zip(Condition::ALL) {
             *slot = create_condition(&wheel.device, kind)
@@ -214,37 +218,6 @@ impl Wheel {
     /// [`Wheel::set_force`].
     pub fn set_force_sign(&mut self, sign: f32) {
         self.force_sign = sign;
-    }
-
-    fn create_constant_force(&self) -> Result<IDirectInputEffect> {
-        let mut axes = [0u32]; // X axis offset in our data format
-        // A one-axis direction must be +1 or -1; 0 is undefined (see `set_force`).
-        let mut directions = [1i32];
-        let mut force = DICONSTANTFORCE { lMagnitude: 0 };
-        let mut params = DIEFFECT {
-            dwSize: size_of::<DIEFFECT>() as u32,
-            dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
-            dwDuration: INFINITE,
-            dwSamplePeriod: 0,
-            dwGain: DI_FFNOMINALMAX,
-            dwTriggerButton: DIEB_NOTRIGGER,
-            dwTriggerRepeatInterval: 0,
-            cAxes: 1,
-            rgdwAxes: axes.as_mut_ptr(),
-            rglDirection: directions.as_mut_ptr(),
-            lpEnvelope: null_mut(),
-            cbTypeSpecificParams: size_of::<DICONSTANTFORCE>() as u32,
-            lpvTypeSpecificParams: &mut force as *mut _ as *mut c_void,
-            dwStartDelay: 0,
-        };
-        let mut effect = None;
-        unsafe {
-            self.device
-                .CreateEffect(&GUID_ConstantForce, &mut params, &mut effect, None)?;
-            let effect = effect.expect("CreateEffect succeeded without an effect");
-            effect.Start(1, 0)?;
-            Ok(effect)
-        }
     }
 
     /// Set a condition effect's strength, 0..1 of the device maximum (clamped), centered,
