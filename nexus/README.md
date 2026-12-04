@@ -18,6 +18,7 @@ Nexus Mods' Upload API (`Nexus-Mods/upload-action` in `.github/workflows/release
 - **Main image (required):** 16:9 (e.g. `1920x1080`), PNG or JPG, clear title/visual with no clipped edges when cropped to thumbnail.
 - **Header banner (optional):** `2560x640` (or `1920x480`), dark/low-contrast lower area for page title legibility.
 - **Gallery screenshots:** In-game shots of the Mod Settings -> Dryverpunk page, optional HUD widgets (wheel, tachometer, pedals, force feedback cue), and the CET Dryverpunk status window.
+- **Images in the description (GIFs too):** upload them on the mod page's **Images** tab, then use the image's direct `staticdelivery.nexusmods.com` URL in an `[img]` tag in `description.bbcode`. Nexus serves animated GIFs from there. Don't commit large GIFs or videos: they would stay in the git history for good.
 
 ## Initial Publish Checklist
 
