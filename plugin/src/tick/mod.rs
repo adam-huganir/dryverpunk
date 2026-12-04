@@ -114,6 +114,10 @@ struct Probe {
     last_export_tick: Instant,
     export_distance_m: f32,
     export_vehicle: usize,
+    /// The last `player_updates` count seen by the export and when it changed: the pause menu
+    /// and loading screens stop it, and `conditions.paused` doesn't cover them.
+    export_player_updates: u32,
+    export_player_update_at: Option<Instant>,
 }
 
 // SAFETY: the state callbacks run on the game's main thread, and `on_unload` only drops the
@@ -226,6 +230,8 @@ impl Probe {
             last_export_tick: Instant::now(),
             export_distance_m: 0.0,
             export_vehicle: 0,
+            export_player_updates: 0,
+            export_player_update_at: None,
         }
     }
 
@@ -815,8 +821,16 @@ impl Probe {
         if self.export_vehicle != t.vehicle {
             self.export_vehicle = t.vehicle;
             self.export_distance_m = 0.0;
+            self.accel.reset();
         }
-        let active = conditions.driving && !conditions.paused;
+        if conditions.player_updates != self.export_player_updates {
+            self.export_player_updates = conditions.player_updates;
+            self.export_player_update_at = Some(now);
+        }
+        let simulating = self
+            .export_player_update_at
+            .is_some_and(|at| now.saturating_duration_since(at) <= ffb::WATCHDOG);
+        let active = conditions.driving && !conditions.paused && simulating;
         if active && dt > 0.0 && dt < 0.5 {
             self.export_distance_m += t.speed.abs() * dt;
         }
@@ -861,9 +875,10 @@ impl Probe {
         // telemetry_export's wheel order is [FL, FR, RL, RR]; these are the chassis wheels in
         // that order: [FL, FR, RR, RL] on a car, front 0 and rear 1 on a bike (both shown on
         // each side).
-        let wheel_map: [usize; 4] = match conditions.chassis {
-            Some(ch) if ch.two_wheels => [0, 0, 1, 1],
-            _ => [0, 1, 3, 2],
+        let wheel_map: [usize; 4] = if conditions.chassis.map_or(t.bike, |ch| ch.two_wheels) {
+            [0, 0, 1, 1]
+        } else {
+            [0, 1, 3, 2]
         };
         let reorder = |w: [f32; 4]| wheel_map.map(|i| w[i]);
         let (

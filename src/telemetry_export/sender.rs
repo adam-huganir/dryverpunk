@@ -116,8 +116,21 @@ impl Exporter {
         }
         let mut sock = self.socket.take();
         let sent = self.send_with(config, sample, now, |payload, target| {
+            // A socket of the target's address family: rebound when the target switches.
+            let family_mismatch = sock
+                .as_ref()
+                .and_then(|s| s.local_addr().ok())
+                .is_some_and(|local| local.is_ipv6() != target.is_ipv6());
+            if family_mismatch {
+                sock = None;
+            }
             if sock.is_none() {
-                let s = UdpSocket::bind("0.0.0.0:0")?;
+                let bind_addr = if target.is_ipv6() {
+                    "[::]:0"
+                } else {
+                    "0.0.0.0:0"
+                };
+                let s = UdpSocket::bind(bind_addr)?;
                 s.set_nonblocking(true)?;
                 sock = Some(s);
             }

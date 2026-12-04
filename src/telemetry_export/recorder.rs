@@ -160,7 +160,9 @@ enum State {
     Pending {
         vehicle: usize,
         rate_hz: u16,
-        started_at: Instant,
+        /// The first active (driving, unpaused) frame: the wait for metadata starts there, and
+        /// no file is opened before it.
+        first_active_at: Option<Instant>,
         buffered: Vec<[u8; dryverpunk_debug::PACKET_LEN]>,
     },
     Recording {
@@ -270,7 +272,7 @@ impl Recorder {
             self.state = State::Pending {
                 vehicle,
                 rate_hz,
-                started_at: now,
+                first_active_at: None,
                 buffered: Vec::new(),
             };
         }
@@ -280,15 +282,17 @@ impl Recorder {
         match &mut self.state {
             State::Idle | State::Failed { .. } => {}
             State::Pending {
-                started_at,
+                first_active_at,
                 buffered,
                 ..
             } => {
                 if due {
+                    first_active_at.get_or_insert(now);
                     buffered.push(dryverpunk_debug::encode_packet(sample));
                 }
-                let settled =
-                    metadata_ready || now.saturating_duration_since(*started_at) >= SETTLE_WAIT;
+                let settled = first_active_at.is_some_and(|started_at| {
+                    metadata_ready || now.saturating_duration_since(started_at) >= SETTLE_WAIT
+                });
                 if settled {
                     let pending = std::mem::replace(&mut self.state, State::Idle);
                     if let State::Pending {
@@ -619,6 +623,27 @@ mod tests {
         let done = rec.stop().expect("closed");
         assert_eq!(done.packets, 1);
         assert!(done.error.is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_file_is_opened_before_the_first_active_frame() {
+        let dir = temp_dir("pending_paused");
+        let mut rec = Recorder::new();
+        let t0 = Instant::now();
+        let paused = Sample::default();
+        let meta = |unix| CarMetadata {
+            started_unix: unix,
+            ..CarMetadata::default()
+        };
+        // Sitting in a car in the pause menu, well past SETTLE_WAIT.
+        for ms in (0..2000).step_by(20) {
+            let at = t0 + Duration::from_millis(ms);
+            rec.tick(true, 1, 60, &paused, false, &dir, at, meta);
+        }
+        assert!(rec.stop().is_none());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
 
         let _ = fs::remove_dir_all(&dir);
     }

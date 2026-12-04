@@ -433,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
                 out_stream.write(json.dumps({"type": "packet", "index": idx * step, **pkt}) + "\n")
         elif args.format == "csv" and pkts:
             rows = [_flatten_packet(p) for p in pkts]
-            writer = csv.DictWriter(out_stream, fieldnames=list(rows[0].keys()))
+            writer = csv.DictWriter(out_stream, fieldnames=list(rows[0].keys()), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
     finally:

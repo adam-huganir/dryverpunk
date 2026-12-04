@@ -142,8 +142,12 @@ fn write_sled(buf: &mut [u8], s: &Sample) {
     write_f32(buf, 44, 0.0);
     write_f32(buf, 48, s.yaw_rate);
     write_f32(buf, 52, 0.0);
-    // 56..68: f32 Yaw, Pitch, Roll, rad
-    write_f32(buf, 56, s.heading);
+    // 56..68: f32 Yaw, Pitch, Roll, rad. Forza's yaw turns clockwise from +Z (Cyberpunk +y,
+    // see the position mapping) in -pi..pi; Cyberpunk's heading turns counter-clockwise from +x.
+    let yaw = (std::f32::consts::FRAC_PI_2 - finite(s.heading) + std::f32::consts::PI)
+        .rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    write_f32(buf, 56, yaw);
     write_f32(buf, 60, s.pitch);
     write_f32(buf, 64, s.roll);
 
@@ -293,7 +297,7 @@ mod tests {
         assert_eq!(read_f32(&pkt, 32), 1.5);
         assert_eq!(read_f32(&pkt, 40), 33.5);
         assert_eq!(read_f32(&pkt, 48), 0.42);
-        assert_eq!(read_f32(&pkt, 56), 1.23);
+        assert!((read_f32(&pkt, 56) - (std::f32::consts::FRAC_PI_2 - 1.23)).abs() < 1e-6);
         assert_eq!(read_f32(&pkt, 60), 0.08);
         assert_eq!(read_f32(&pkt, 64), -0.05);
         // Suspension: real compression / max_travel for grounded wheels, 0.0 for airborne RR.
@@ -342,6 +346,26 @@ mod tests {
         assert_eq!(horizon[315], 191);
         assert_eq!(horizon[319], 4);
         assert_eq!(horizon[320] as i8, -64);
+    }
+
+    #[test]
+    fn yaw_is_clockwise_from_forza_z() {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let yaw = |heading: f32| {
+            read_f32(
+                &encode_dash(&Sample {
+                    heading,
+                    ..Sample::default()
+                }),
+                56,
+            )
+        };
+        // Facing Cyberpunk +y (Forza +Z): 0. Facing +x (Forza +X, a quarter turn right): pi/2.
+        assert!(yaw(FRAC_PI_2).abs() < 1e-6);
+        assert!((yaw(0.0) - FRAC_PI_2).abs() < 1e-6);
+        assert!((yaw(PI) + FRAC_PI_2).abs() < 1e-6);
+        // A right turn lowers the heading and raises the yaw, like AngularVelocityY.
+        assert!(yaw(0.1) < yaw(0.0));
     }
 
     #[test]
