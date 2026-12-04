@@ -96,6 +96,42 @@ pub fn set_gear_max_rpms(rpms: RedString) {
     *GEAR_MAX_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
 }
 
+/// The current car's display name and TweakDB record ID, pushed by CET on vehicle change.
+static VEHICLE_INFO: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+
+/// `Dryverpunk_SetVehicleInfo(name: String, recordId: String)`, called by CET when the mounted
+/// vehicle changes (and cleared with empty strings on dismount).
+pub fn set_vehicle_info(name: RedString, record_id: RedString) {
+    *VEHICLE_INFO.lock().unwrap_or_else(|e| e.into_inner()) =
+        (name.to_string(), record_id.to_string());
+}
+
+/// The current car's `(display_name, record_id)` from CET (empty strings if unknown).
+pub fn vehicle_info() -> (String, String) {
+    VEHICLE_INFO
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// Copies of the car's forward gear tables `(min_speeds, max_speeds, max_rpms)` for one-time
+/// metadata capture.
+pub fn gear_tables() -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let min = GEAR_MIN_SPEEDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let max = GEAR_MAX_SPEEDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let rpms = GEAR_MAX_RPMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    (min, max, rpms)
+}
+
 /// Forward gear `gear`'s max engine RPM (1st is 1), if known.
 pub fn gear_max_rpm(gear: i32) -> Option<f32> {
     let index = usize::try_from(gear).ok()?.checked_sub(1)?;

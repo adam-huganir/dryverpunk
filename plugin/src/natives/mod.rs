@@ -59,6 +59,7 @@ pub fn exports() -> impl Exportable {
             car::set_gear_max_speeds
         )),
         GlobalExport(global!(c"Dryverpunk_SetGearCount", car::set_gear_count)),
+        GlobalExport(global!(c"Dryverpunk_SetVehicleInfo", car::set_vehicle_info)),
         GlobalExport(global!(
             c"Dryverpunk_MemscanToggle",
             telemetry::memscan_toggle

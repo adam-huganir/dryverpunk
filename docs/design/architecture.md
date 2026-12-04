@@ -30,7 +30,7 @@ One RED4ext plugin, loaded into the game process. Running in-process gives the g
      │          │   Game vehicle ──── per-tick state ──► Telemetry (speed, RPM, gear, v, yaw, slip est.)  │
      │          │                                            │                                            │
      │          │   XInputSetState hook ──► rumble ──────────┘ (captured; mixing in is Phase 3)           │
-     │          │                                            └──► UDP out (Forza Data Out / custom stub) │
+     │          │                                            └──► UDP out (Forza Data Out / dryverpunk-debug) │
      │          │ Config: Mod Settings page (game menu) → plugin settings                               │
      └──────────┴────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -52,7 +52,7 @@ The Rust code is two crates ([Layout](../contributing/development.md#layout) lis
 | Rumble capture | Hook `XInputSetState` | `plugin/src/input/xinput.rs` detours it for controller 0 and logs the two motor levels (0–65535, no direction). They're dropped by default (`input.game_rumble` off); mixing them into the force as texture is [Phase 3](overview.md#roadmap). See [task 6](../tasks/06-rumble-source.md). |
 | Manual gearbox | H-shifter and clutch choose the gear | `src/gearbox.rs` decides and `plugin/src/game/transmission.rs` writes the transmission state found in memory, with the game's automatic blocked from CET. Game 2.5 only. See [task 9](../tasks/09-manual-gearbox.md). |
 | Memory scan | Find state scripts can't see | `plugin/src/game/memscan.rs` and `scripts/memscan.py`. See [Memory scan](../internals/memory-scan.md). |
-| Telemetry out | Stream vehicle telemetry over UDP | `src/telemetry_export/` (non-blocking, rate-limited `UdpSocket` fed from `plugin/src/tick/mod.rs`). Encodes Forza Data Out Car Dash (311 B, FM7/FM23) and Horizon Dash (324 B, FH4/FH5) for Stryder-IT SIM Dashboard and SimHub, plus a `custom` stub for future Cyberpunk-specific channels. Configured under Telemetry out in [Settings](../using/settings.md); off by default. |
+| Telemetry out | Stream vehicle telemetry over UDP | `src/telemetry_export/` (non-blocking, rate-limited `UdpSocket` fed from `plugin/src/tick/mod.rs`). Encodes Forza Data Out Car Dash (311 B, FM7/FM23) and Horizon Dash (324 B, FH4/FH5) for Stryder-IT SIM Dashboard and SimHub, plus Dryverpunk's `dryverpunk-debug` v1 binary format (`DRVP`, 236 B: all available Forza-equivalent channels first, followed by Dryverpunk-specific channels; also recorded per drive to `.drvp` when `debug.telemetry_dump` is on). Configured under Telemetry out in [Settings](../using/settings.md); off by default. |
 | Config | Settings | The Dryverpunk page of Mod Settings in the game menu, generated from the plugin's settings list (`plugin/src/settings/`) and saved by Mod Settings. Covers the wheel mapping and buttons, rev lights, input mode and pad buttons, steering, the FFB master gain, minimum force, engine buzz and shift kick, a switch per FFB effect, the gearbox, the [external handbrake](../using/hardware/handbrake.md), the HUD widgets and the debug tools; other FFB tuning is still constants in the code. See [Settings](../using/settings.md). The kill-FFB hotkey is Pause. |
 
 # Language

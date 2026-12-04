@@ -33,6 +33,43 @@ const DAMPER_TRAVEL_SCALE_N: f32 = 8000.0;
 /// low-fuel warning.
 const FULL_FUEL: f32 = 1.0;
 
+/// Compute `(normalized_0_to_1, meters)` per wheel `[FL, FR, RL, RR]` from `sample`, using real
+/// `springCompression` and `suspension_max_travel` when readable and falling back to
+/// `damper_force` otherwise.
+pub(crate) fn suspension_values(s: &Sample) -> ([f32; 4], [f32; 4]) {
+    let mut norm = [0.0f32; 4];
+    let mut meters = [0.0f32; 4];
+    for i in 0..4 {
+        if s.in_air || !s.contact[i] {
+            continue;
+        }
+        let max_travel = finite(s.suspension_max_travel[i]);
+        let compression = finite(s.suspension_compression[i]).max(0.0);
+        if max_travel > 0.01 {
+            meters[i] = compression;
+            norm[i] = (compression / max_travel).clamp(0.0, 1.0);
+        } else if compression > 0.0 {
+            meters[i] = compression;
+            norm[i] = (compression / FALLBACK_SUSPENSION_TRAVEL_M).clamp(0.0, 1.0);
+        } else {
+            let delta = (finite(s.damper_force[i]) / DAMPER_TRAVEL_SCALE_N).clamp(-0.25, 0.25);
+            norm[i] = (0.5 + delta).clamp(0.0, 1.0);
+            meters[i] = norm[i] * FALLBACK_SUSPENSION_TRAVEL_M;
+        }
+    }
+    (norm, meters)
+}
+
+/// Compute per-wheel angular speed (`rad/s`) from `speed / tire_radius`, falling back to
+/// [`FALLBACK_WHEEL_RADIUS_M`] when a wheel's radius is unknown.
+pub(crate) fn wheel_rotation_speeds(s: &Sample) -> [f32; 4] {
+    let speed = finite(s.speed);
+    std::array::from_fn(|i| {
+        let r = finite(s.tire_radius[i]);
+        let radius = if r > 0.05 { r } else { FALLBACK_WHEEL_RADIUS_M };
+        speed / radius
+    })
+}
 /// Encode a 311-byte Forza Motorsport "Car Dash" packet.
 pub fn encode_dash(sample: &Sample) -> [u8; DASH_LEN] {
     let mut buf = [0u8; DASH_LEN];
@@ -112,26 +149,7 @@ fn write_sled(buf: &mut [u8], s: &Sample) {
 
     // 68..84: f32 NormalizedSuspensionTravel[FL, FR, RL, RR] (0 = full droop / air, 1 = bump)
     // 196..212: f32 SuspensionTravelMeters[FL, FR, RL, RR]
-    let mut suspension_norm = [0.0f32; 4];
-    let mut suspension_meters = [0.0f32; 4];
-    for i in 0..4 {
-        if s.in_air || !s.contact[i] {
-            continue;
-        }
-        let max_travel = finite(s.suspension_max_travel[i]);
-        let compression = finite(s.suspension_compression[i]).max(0.0);
-        if max_travel > 0.01 {
-            suspension_meters[i] = compression;
-            suspension_norm[i] = (compression / max_travel).clamp(0.0, 1.0);
-        } else if compression > 0.0 {
-            suspension_meters[i] = compression;
-            suspension_norm[i] = (compression / FALLBACK_SUSPENSION_TRAVEL_M).clamp(0.0, 1.0);
-        } else {
-            let delta = (finite(s.damper_force[i]) / DAMPER_TRAVEL_SCALE_N).clamp(-0.25, 0.25);
-            suspension_norm[i] = (0.5 + delta).clamp(0.0, 1.0);
-            suspension_meters[i] = suspension_norm[i] * FALLBACK_SUSPENSION_TRAVEL_M;
-        }
-    }
+    let (suspension_norm, suspension_meters) = suspension_values(s);
     write_f32x4(buf, 68, suspension_norm);
 
     // 84..100: f32 TireSlipRatio[FL, FR, RL, RR] (0 = grip, >1 = slip).
@@ -141,13 +159,7 @@ fn write_sled(buf: &mut [u8], s: &Sample) {
     write_f32x4(buf, 84, [slip; 4]);
 
     // 100..116: f32 WheelRotationSpeed[FL, FR, RL, RR], rad/s
-    let speed = finite(s.speed);
-    let wheel_rad_s = std::array::from_fn(|i| {
-        let r = finite(s.tire_radius[i]);
-        let radius = if r > 0.05 { r } else { FALLBACK_WHEEL_RADIUS_M };
-        speed / radius
-    });
-    write_f32x4(buf, 100, wheel_rad_s);
+    write_f32x4(buf, 100, wheel_rotation_speeds(s));
 
     // 116..132: s32 WheelOnRumbleStrip[4] — left 0 (Cyberpunk has no track rumble-strip flag).
     // 132..148: f32 WheelInPuddleDepth[4] — left 0 (VehicleDef.IsInWater stays 0; no puddle depth).

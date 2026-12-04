@@ -21,7 +21,7 @@ use crate::natives::hud::{self, Hud};
 use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
-use crate::{Dryverpunk, device, game, input, rev_lights, triage, vr, window};
+use crate::{Dryverpunk, device, game, input, paths, rev_lights, triage, version, vr, window};
 use mapping::{Mapping, effective_steer_range_deg, pedal_value, steer_command};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
@@ -105,8 +105,10 @@ struct Probe {
     pause_logged: (Option<bool>, Option<bool>, Option<bool>, bool, bool),
     /// Runtime compatibility bridge for CyberpunkVR Port (vr.rs).
     vr: vr::VrBridge,
-    /// Outbound UDP telemetry stream (Forza Data Out / custom stub).
+    /// Outbound UDP telemetry stream (Forza Data Out / `dryverpunk-debug` v1).
     exporter: telemetry_export::Exporter,
+    /// Per-drive binary telemetry file recorder (`debug.telemetry_dump`).
+    recorder: telemetry_export::Recorder,
     /// Derived local-space acceleration for outbound telemetry.
     accel: telemetry_export::AccelTracker,
     last_export_tick: Instant,
@@ -128,6 +130,15 @@ pub fn release() {
     if let Some(p) = probe.as_mut() {
         p.vr.restore();
         p.exporter.reset();
+        if let Some(done) = p.recorder.stop() {
+            info!(
+                Dryverpunk::env(),
+                "telemetry dump saved ({} pkts, {} bytes): {}",
+                done.packets,
+                done.bytes,
+                done.path.display()
+            );
+        }
         p.accel.reset();
     }
     game::steer_taper::restore();
@@ -216,6 +227,7 @@ impl Probe {
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
+            recorder: telemetry_export::Recorder::new(),
             accel: telemetry_export::AccelTracker::default(),
             last_export_tick: Instant::now(),
             export_distance_m: 0.0,
@@ -342,7 +354,7 @@ impl Probe {
         self.gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
-        self.export_telemetry(&t, &ffb_out, &conditions);
+        self.export_telemetry(env, &t, &ffb_out, &conditions);
         self.memscan(&t);
         self.inject(&t);
         self.report(env, &t, &ffb_out, pad);
@@ -774,23 +786,42 @@ impl Probe {
         );
     }
 
-    /// External UDP telemetry export (`dryverpunk_core::telemetry_export`), rate-limited and
-    /// non-blocking.
-    fn export_telemetry(&mut self, t: &Tick, ffb_out: &ffb::Output, conditions: &ffb::Conditions) {
+    /// External UDP telemetry export (`dryverpunk_core::telemetry_export`) and per-drive binary
+    /// capture (`debug.telemetry_dump`), rate-limited and non-blocking.
+    fn export_telemetry(
+        &mut self,
+        env: &SdkEnv,
+        t: &Tick,
+        ffb_out: &ffb::Output,
+        conditions: &ffb::Conditions,
+    ) {
         let now = Instant::now();
         let dt = now
             .saturating_duration_since(self.last_export_tick)
             .as_secs_f32();
         self.last_export_tick = now;
 
-        let config = match t.settings.telemetry_config() {
-            Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => cfg,
-            _ => {
-                self.exporter.reset();
-                self.accel.reset();
-                return;
-            }
+        let udp_config = match t.settings.telemetry_config() {
+            Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => Some(cfg),
+            _ => None,
         };
+        let dump_on = t.settings.debug_telemetry_dump;
+        if udp_config.is_none() {
+            self.exporter.reset();
+        }
+        if udp_config.is_none() && !dump_on {
+            if let Some(done) = self.recorder.stop() {
+                info!(
+                    env,
+                    "telemetry dump saved ({} pkts, {} bytes): {}",
+                    done.packets,
+                    done.bytes,
+                    done.path.display()
+                );
+            }
+            self.accel.reset();
+            return;
+        }
 
         if self.export_vehicle != t.vehicle {
             self.export_vehicle = t.vehicle;
@@ -921,7 +952,53 @@ impl Probe {
             flat_tires: conditions.flat_tires,
             ffb_cue: ffb_out.cue as u8,
         };
-        self.exporter.send(config, &sample, now);
+        if let Some(config) = udp_config {
+            self.exporter.send(config, &sample, now);
+        }
+
+        let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
+        let (vehicle_name, vehicle_record) = car::vehicle_info();
+        let metadata_ready = conditions.chassis.is_some() && !vehicle_record.is_empty();
+        let out_dir = paths::out_dir();
+        if let Some(done) = self.recorder.tick(
+            dump_on,
+            t.vehicle,
+            dump_rate_hz,
+            &sample,
+            metadata_ready,
+            &out_dir,
+            now,
+            |started_unix| {
+                let (gear_min_speeds_mps, gear_max_speeds_mps, gear_max_rpms) = car::gear_tables();
+                telemetry_export::CarMetadata {
+                    dryverpunk_version: version::BUILD_VERSION.to_string(),
+                    started_unix,
+                    rate_hz: dump_rate_hz,
+                    vehicle_name,
+                    vehicle_record,
+                    bike: t.bike,
+                    mass_kg: mass,
+                    rpm_idle,
+                    rpm_max,
+                    gear_count: car::gear_count(),
+                    max_wheel_turn_deg: car::max_wheel_turn(),
+                    axles_m: conditions.chassis.and_then(|ch| ch.axles),
+                    tire_radius_m: tire_radius,
+                    suspension_max_travel_m: suspension_max_travel,
+                    gear_min_speeds_mps,
+                    gear_max_speeds_mps,
+                    gear_max_rpms,
+                }
+            },
+        ) {
+            info!(
+                env,
+                "telemetry dump saved ({} pkts, {} bytes): {}",
+                done.packets,
+                done.bytes,
+                done.path.display()
+            );
+        }
     }
 
     /// Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
@@ -1054,6 +1131,9 @@ impl Probe {
             Err(err) => format!("bad target ({err})"),
         };
         text += &format!("\ntelemetry {telemetry_status}");
+        if let Some(dump_status) = self.recorder.status_line() {
+            text += &format!("  |  dump {dump_status}");
+        }
         if let Some(state) = &t.input {
             if report {
                 let (rumble_left, rumble_right, rumble_calls) = input::xinput::rumble();

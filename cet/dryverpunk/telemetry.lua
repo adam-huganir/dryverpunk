@@ -51,6 +51,7 @@ local atan2 = math.atan2 or math.atan
 local state = {
     inVehicle = false,
     name = "",
+    pushedVehicle = nil,
     order = {},
     seen = {},
     values = {},
@@ -313,6 +314,10 @@ function Telemetry.update(dt, debug)
     state.time = state.time + dt
     local vehicle = mountedVehicle()
     if vehicle == nil then
+        if state.pushedVehicle ~= nil then
+            Plugin.setVehicleInfo("", "")
+            state.pushedVehicle = nil
+        end
         state.inVehicle = false
         state.prev = nil
         return
@@ -325,6 +330,12 @@ function Telemetry.update(dt, debug)
     local defs = try(function() return GetAllBlackboardDefs().Vehicle end)
     if bb and defs then readBlackboard(bb, defs) end
     VehicleData.read(vehicle, debug)
+    local recordName = VehicleData.recordName() or ""
+    local infoKey = state.name .. "\0" .. recordName
+    if state.pushedVehicle ~= infoKey then
+        Plugin.setVehicleInfo(state.name, recordName)
+        state.pushedVehicle = infoKey
+    end
     -- Steering values are set at CET onInit (startup_tweaks.lua).
     -- The CSV keeps numbers only, so the car is identified by its full lock.
     local maxWheelTurnDeg = VehicleData.maxWheelTurnDeg()

@@ -11,6 +11,7 @@ local VehicleData = {}
 
 local state = {
     driveModelKey = nil,
+    recordName = "",
     driveModel = {}, -- text lines
     gears = {},
     rpmMax = nil,
@@ -219,6 +220,7 @@ function VehicleData.read(vehicle, debug)
     -- A new car (or no record): drop the last car's tables before any early return, so the
     -- gearbox never gets the previous car's gear count.
     state.driveModelKey = key
+    state.recordName = ""
     state.driveModel = {}
     state.gears = {}
     state.rpmMax, state.rpmIdle = nil, nil
@@ -238,7 +240,8 @@ function VehicleData.read(vehicle, debug)
     local name = function(id)
         return try(function() return TDBID.ToStringDEBUG(id) end) or tostring(id)
     end
-    table.insert(state.driveModel, "vehicle record                     " .. name(recordId))
+    state.recordName = name(recordId)
+    table.insert(state.driveModel, "vehicle record                     " .. state.recordName)
     table.insert(state.driveModel, "drive model record                 " .. name(model))
     for _, flat in ipairs(DRIVE_MODEL_FLATS) do
         local value = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
@@ -255,6 +258,9 @@ function VehicleData.read(vehicle, debug)
     state.rpmIdle = type(get("minRPM")) == "number" and get("minRPM") or nil
     if debug then readWheelPresets(recordId, model, name) end
 end
+
+-- The vehicle's TweakDB record name (empty string if unknown).
+function VehicleData.recordName() return state.recordName end
 
 -- The current car's idle and max RPM (nil if unknown).
 function VehicleData.rpmRange() return state.rpmIdle, state.rpmMax end

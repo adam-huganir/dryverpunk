@@ -28,6 +28,11 @@ tasks:
     cmds:
       - uv run --quiet scripts/memscan.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
+  telemetry:decode:
+    desc: "Decode the newest (or given) .drvp binary telemetry capture into summary/json/jsonl/csv (pass -- --format json|jsonl|csv [file])"
+    cmds:
+      - uv run --quiet scripts/drvp_decode.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
+
   probe:release:
     desc: "Release probe: the plugin's high-speed effects on the bench, released from +-60 degrees, parts switched off case by case (game closed, hands off the wheel)"
     cmds:

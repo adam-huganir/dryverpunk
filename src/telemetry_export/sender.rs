@@ -177,7 +177,6 @@ impl Exporter {
     pub fn status_line(&self, config: Config) -> String {
         match config.protocol {
             Protocol::Off => "off".into(),
-            Protocol::Custom => format!("{} -> {} (stub)", config.protocol.name(), config.target),
             p => match &self.stats.last_error {
                 Some(err) => format!("{} -> {} (err: {err})", p.name(), config.target),
                 None => format!(
@@ -317,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn off_and_custom_stub_do_not_send() {
+    fn off_does_not_send_and_dryverpunk_debug_emits_drvp_packet() {
         let mut exporter = Exporter::new();
         let target: SocketAddr = "127.0.0.1:5300".parse().unwrap();
         let t0 = Instant::now();
@@ -330,24 +329,24 @@ mod tests {
             &Sample::default(),
             t0
         ));
-        assert!(!exporter.send(
-            Config {
-                protocol: Protocol::Custom,
-                target,
-                rate_hz: 60,
-            },
-            &Sample::default(),
-            t0
-        ));
         assert_eq!(exporter.stats().packets_sent, 0);
-        assert!(
-            exporter
-                .status_line(Config {
-                    protocol: Protocol::Custom,
-                    target,
-                    rate_hz: 60,
-                })
-                .contains("stub")
+
+        let mut payloads = Vec::new();
+        let cfg = Config {
+            protocol: Protocol::DryverpunkDebug,
+            target,
+            rate_hz: 60,
+        };
+        assert!(exporter.send_with(cfg, &Sample::default(), t0, |b, _| {
+            payloads.push(b.to_vec());
+            Ok(b.len())
+        }));
+        assert_eq!(payloads.len(), 1);
+        assert_eq!(
+            payloads[0].len(),
+            crate::telemetry_export::dryverpunk_debug::PACKET_LEN
         );
+        assert_eq!(&payloads[0][0..4], b"DRVP");
+        assert!(exporter.status_line(cfg).contains("1 pkts"));
     }
 }

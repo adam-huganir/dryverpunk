@@ -164,6 +164,9 @@ end
 function Plugin.setGearMaxRpms(text)
     return try(function() return Game.Dryverpunk_SetGearMaxRpms(text) end)
 end
+function Plugin.setVehicleInfo(name, recordId)
+    return try(function() return Game.Dryverpunk_SetVehicleInfo(name, recordId) end)
+end
 
 -- The memory scan (docs/internals/memory-scan.md).
 function Plugin.memscanSet(on)

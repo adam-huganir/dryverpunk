@@ -27,7 +27,7 @@ generated:
 | `src/ffb/` | The FFB model ([task 8](../tasks/08-ffb.md)): the frame stage (`Ffb::effects` in `mod.rs`, with a file per effect group: `aligning.rs`, `base.rs`, `road.rs`, `impact.rs`, `vibration.rs`), the device stage's output shaping (`shaper.rs`) and the [safety gate](../design/ffb/safety.md) (`safety.rs`). |
 | `src/gearbox.rs`, `cet/dryverpunk/gearbox.lua` | Manual gearbox, first version: the H-shifter's or the paddles' gear, stalls, the hold at a standstill and the pedal routing (`gearbox::decide`); the CET side blocks the automatic while on ([task 9](../tasks/09-manual-gearbox.md)). |
 | `src/steering.rs`, `src/car.rs` | Steering math (direct steering, the VR cabin lock, the autodrive follow) and the car state the plugin reads for the FFB (`Motion`, `Chassis`). |
-| `src/telemetry_export/` | External UDP telemetry export ([Phase 6](../design/overview.md#roadmap)): protocol-neutral `Sample`, local acceleration tracker, Forza Data Out encoders (`forza.rs`: 311 B Car Dash and 324 B Horizon Dash), custom protocol stub (`custom.rs`), and non-blocking rate-limited `Exporter` (`sender.rs`). |
+| `src/telemetry_export/` | External UDP telemetry export ([Phase 6](../design/overview.md#roadmap)): protocol-neutral `Sample`, local acceleration tracker, Forza Data Out encoders (`forza.rs`: 311 B Car Dash and 324 B Horizon Dash, UDP only), Dryverpunk's `dryverpunk-debug` v1 binary encoder (`dryverpunk_debug.rs`: 236 B `DRVP`), per-drive `.drvp` file recorder (`recorder.rs`), and non-blocking rate-limited `Exporter` (`sender.rs`). |
 | `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](../references/tools.md) `v0.11.2` and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
 | `plugin/build.rs` | Stamps the build version into the DLL ([Versions](#versions)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, and the module list. |
@@ -53,7 +53,7 @@ generated:
 | `.editorconfig`, `.gitattributes`, `rustfmt.toml`, `stylua.toml`, `selene.toml`, `cet.yml`, `ruff.toml`, `.pre-commit-config.yaml` | Editor defaults and LF line endings; the formatter and linter settings ([Linting](#linting)) |
 | `nexus/` | Nexus Mods page metadata (`metadata.yaml`), BBCode page description (`description.bbcode`), permissions/credits text (`credits.bbcode`), and `media/` staging for screenshots and banners |
 | `CHANGELOG.md` | Curated release highlights read by `scripts/release_notes.ps1` during tagged releases |
-| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`), release notes generation (`release_notes.ps1`), the redscript compile check (`reds_check.ps1`) and the vehicle API pages from [NativeDB](../references/game-api/nativedb.md) (`nativedb_ref.py`) |
+| `scripts/` | Build and analysis helpers: the docs site (`okf_site.py`), the memory scan analysis (`memscan.py`), the `.drvp` binary telemetry decoder (`drvp_decode.py`), the game folder lookup (`game_dir.ps1`), the CET version stamp (`stamp_cet_version.ps1`), release notes generation (`release_notes.ps1`), the redscript compile check (`reds_check.ps1`) and the vehicle API pages from [NativeDB](../references/game-api/nativedb.md) (`nativedb_ref.py`) |
 
 # CET mod
 
@@ -112,6 +112,7 @@ generated:
 | `task reds` | Compile the redscript against the game's scripts, Codeware and (when installed) Mod Settings, in `target/reds-check` |
 | `task nativedb` | Regenerate the [Vehicle API](../references/game-api/vehicle-api.md) and [Vehicle TweakDB records](../references/game-api/vehicle-tweakdb.md) pages from NativeDB's dump (downloads it; `-- --source DIR` uses local copies) |
 | `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](../internals/memory-scan.md)) |
+| `task telemetry:decode` | Decode a `.drvp` binary telemetry capture into Markdown summary, JSON, JSONL or CSV (`-- --format json\|jsonl\|csv [file]`) |
 | `task docs` | Build this wiki as a static site |
 | `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, the tests, and `task lint` |
 | `task lint` | Check the CET Lua (StyLua, selene), the Python scripts (Ruff) and whitespace over every file, through pre-commit ([Linting](#linting)) |

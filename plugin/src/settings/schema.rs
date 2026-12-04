@@ -327,9 +327,9 @@ settings! {
     vr_hud_forward: Float { -0.3, 1.0 } = 0.0,
         "vr.hud_forward", "VR", "VR dash HUD: back / forward (m)",
         "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).";
-    telemetry_protocol: Choice { "off", "forza_dash", "forza_horizon", "custom" } = 0,
+    telemetry_protocol: Choice { "off", "forza_dash", "forza_horizon", "dryverpunk_debug" } = 0,
         "telemetry.protocol", "Telemetry out", "UDP telemetry protocol",
-        "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub). forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet; custom is a stub for a future Dryverpunk schema.";
+        "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub) or debug receivers. forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet; dryverpunk_debug sends Dryverpunk's 236-byte v1 binary packet (DRVP header, all available Forza-equivalent channels first, then Dryverpunk extras).";
     telemetry_target: Text { 64 } = "127.0.0.1:5300",
         "telemetry.target", "Telemetry out", "Target address (IP:port)",
         "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
@@ -348,4 +348,7 @@ settings! {
     debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (the Keys group's record key, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+    debug_telemetry_dump: Bool = false,
+        "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
+        "Automatically saves a dryverpunk-debug binary capture (telemetry-<unix>.drvp in the CET mod folder) whenever you enter a vehicle and closes it when you exit. Starts with a 12-byte DRVL header and one-time JSON car metadata, followed by raw 236-byte DRVP packets (independent of UDP telemetry protocol).";
 }

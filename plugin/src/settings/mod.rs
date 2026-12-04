@@ -119,6 +119,7 @@ impl Settings {
             self.pedals_enabled = false;
             self.vr_enabled = false;
             self.telemetry_protocol = 0;
+            self.debug_telemetry_dump = false;
         }
         self
     }
@@ -183,6 +184,7 @@ mod tests {
             hud_wheel: true,
             rev_lights_experimental: true,
             telemetry_protocol: 1,
+            debug_telemetry_dump: true,
             ..Settings::default()
         };
         assert_eq!(s.clone().effective(), s);
@@ -193,11 +195,13 @@ mod tests {
             !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
         );
         assert_eq!(e.telemetry_protocol, 0);
+        assert!(!e.debug_telemetry_dump);
         assert!(e.game_rumble);
         assert_eq!(e.input_mode, 0);
         // The saved values stay.
         assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble && s.vr_enabled);
         assert_eq!(s.telemetry_protocol, 1);
+        assert!(s.debug_telemetry_dump);
     }
 
     #[test]
