@@ -2,8 +2,8 @@
 //!
 //! - reads the wheel (opened with the game's window, mapped by its profile and the settings)
 //!   and the player car's state (`game/player_vehicle.rs`);
-//! - writes the wheel and pedals into the player vehicle's driving inputs (`game/input_hook.rs`),
-//!   unless the input mode setting (`settings/`, the Mod Settings page) is off;
+//! - writes the wheel and pedals into the player vehicle's driving inputs (`game/input_hook.rs`)
+//!   while `general.enabled` (`settings/`, the Mod Settings page) is on;
 //! - computes force feedback (`dryverpunk_core::ffb`: safety gate, aligning torque, base
 //!   effects, slip vibration, impacts) and sends it to the wheel;
 //! - optionally drives a manual gearbox from the H-shifter or the paddles
@@ -63,6 +63,7 @@ impl Plugin for Dryverpunk {
     fn on_load(env: &SdkEnv) {
         info!(env, "loaded (version {})", version::BUILD_VERSION);
         settings::legacy::init(env);
+        env_scan::warm();
         natives::status::set_status("loaded; waiting for the game loop".into());
         input::xinput::install(env);
         game::input_hook::install(env);

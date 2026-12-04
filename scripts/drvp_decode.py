@@ -105,37 +105,23 @@ PAD_BUTTONS = (
     (0x8000, "Y"),
 )
 
-# Bit order matches `dryverpunk_core::telemetry_export::dump_format::driving_key`.
-DRIVING_KEYS = (
-    (0, "W"),
-    (1, "A"),
-    (2, "S"),
-    (3, "D"),
-    (4, "Up"),
-    (5, "Down"),
-    (6, "Left"),
-    (7, "Right"),
-    (8, "Space"),
-    (9, "LShift"),
-    (10, "LCtrl"),
-    (11, "LAlt"),
-    (12, "F"),
-    (13, "Q"),
-    (14, "E"),
-    (15, "V"),
-    (16, "R"),
-    (17, "H"),
-    (18, "B"),
-    (19, "C"),
-    (20, "Tab"),
-    (21, "I"),
-    (22, "J"),
-    (23, "K"),
-    (24, "P"),
-    (25, "CET(~)"),
-    (26, "Dryverpunk:FfbKill"),
-    (27, "Dryverpunk:GearboxToggle"),
-    (28, "Dryverpunk:Record"),
+# Bit order matches `dryverpunk_core::telemetry_export::dump_format::game_action`: the game's
+# own input actions (bits 0..10) and Dryverpunk's hotkeys acting (bits 13..15).
+GAME_ACTIONS = (
+    (0, "Handbrake"),
+    (1, "VehicleHorn"),
+    (2, "CycleLights"),
+    (3, "Exit"),
+    (4, "ToggleVehCamera"),
+    (5, "VehicleCameraReset"),
+    (6, "VehicleInverseCameraToggle"),
+    (7, "HoldAutodrive"),
+    (8, "EnterCombatMode"),
+    (9, "VehicleSiren"),
+    (10, "VehicleInsideWheel"),
+    (13, "Dryverpunk:FfbKill"),
+    (14, "Dryverpunk:GearboxToggle"),
+    (15, "Dryverpunk:Record"),
 )
 
 _HEADER_STRUCT = struct.Struct("<4sHHI")
@@ -162,7 +148,7 @@ _RECORD_STRUCT = struct.Struct(
     "hhhhhhhh"  # 196..212: wheel_axes[8]
     "BBhhhhHH"  # 212..226: xinput_lt, rt, lx, ly, rx, ry, rumble_l, rumble_r
     "hhh"  # 226..232: ext_pedal_axes[3]
-    "Q"  # 232..240: driving_keys
+    "HHhH"  # 232..240: game_accelerate, game_decelerate, game_turn, game_actions
 )
 
 assert _RECORD_STRUCT.size == RECORD_LEN
@@ -210,10 +196,10 @@ def _decode_wheel_buttons(words: tuple[int, int, int, int]) -> list[int]:
     return held
 
 
-def _decode_driving_keys(mask: int) -> list[str]:
+def _decode_game_actions(mask: int) -> list[str]:
     if mask == 0:
         return []
-    return [name for bit, name in DRIVING_KEYS if mask & (1 << bit)]
+    return [name for bit, name in GAME_ACTIONS if mask & (1 << bit)]
 
 
 def _decode_ffb_active(mask: int) -> list[str]:
@@ -288,7 +274,9 @@ def decode_record(data: bytes | memoryview, vehicle_meta: dict[str, Any] | None 
     xinput_lx, xinput_ly, xinput_rx, xinput_ry = u[84], u[85], u[86], u[87]
     xinput_rumble_l, xinput_rumble_r = u[88], u[89]
     ext_pedal_axes = u[90:93]
-    driving_keys_mask = u[93]
+    game_accelerate, game_decelerate = u[93] / 65535.0, u[94] / 65535.0
+    game_turn = u[95] / 32767.0
+    game_actions_mask = u[96]
 
     ffb_effects = {
         "aligning": round(ffb_aligning, 4),
@@ -317,10 +305,11 @@ def decode_record(data: bytes | memoryview, vehicle_meta: dict[str, Any] | None 
         "bike": bool(flags & (1 << 3)),
         "contact": {w: bool(flags & (1 << (4 + i))) for i, w in enumerate(WHEELS)},
         "window_focused": bool(flags & (1 << 8)),
-        "keys_captured": bool(flags & (1 << 9)),
+        "input_captured": bool(flags & (1 << 9)),
         "ffb_clipped": bool(flags & (1 << 10)),
         "xinput_real_pad": bool(flags & (1 << 11)),
         "ext_handbrake_active": bool(flags & (1 << 12)),
+        "game_input_valid": bool(flags & (1 << 13)),
         "timestamp_ms": timestamp_ms,
         "rpm": round(rpm, 1),
         "rpm_idle": round(rpm_idle, 1),
@@ -388,7 +377,12 @@ def decode_record(data: bytes | memoryview, vehicle_meta: dict[str, Any] | None 
             "rumble_l": round(xinput_rumble_l / 65535.0, 4),
             "rumble_r": round(xinput_rumble_r / 65535.0, 4),
         },
-        "driving_keys": _decode_driving_keys(driving_keys_mask),
+        "game_input": {
+            "accelerate": round(game_accelerate, 4),
+            "decelerate": round(game_decelerate, 4),
+            "turn": round(game_turn, 4),
+        },
+        "game_actions": _decode_game_actions(game_actions_mask),
     }
 
 
@@ -455,12 +449,12 @@ def summarize(dump: Dump) -> dict[str, Any]:
     wheel_btn_counts: Counter[int] = Counter()
     pad_btn_counts: Counter[str] = Counter()
     xinput_btn_counts: Counter[str] = Counter()
-    key_counts: Counter[str] = Counter()
+    action_counts: Counter[str] = Counter()
     for p in drive:
         wheel_btn_counts.update(p["wheel_buttons"])
         pad_btn_counts.update(p["pad_buttons"])
         xinput_btn_counts.update(p["xinput"]["buttons"])
-        key_counts.update(p["driving_keys"])
+        action_counts.update(p["game_actions"])
 
     wheel_axis_ranges = {
         axis: {
@@ -526,8 +520,13 @@ def summarize(dump: Dump) -> dict[str, Any]:
             "left": round(max(p["xinput"]["rumble_l"] for p in drive), 4),
             "right": round(max(p["xinput"]["rumble_r"] for p in drive), 4),
         },
-        "driving_key_packet_counts": dict(key_counts.most_common()),
-        "keys_captured_packets": sum(1 for p in drive if p["keys_captured"]),
+        "game_action_packet_counts": dict(action_counts.most_common()),
+        "input_captured_packets": sum(1 for p in drive if p["input_captured"]),
+        "game_input_peak": {
+            "accelerate": round(max(p["game_input"]["accelerate"] for p in drive), 4),
+            "decelerate": round(max(p["game_input"]["decelerate"] for p in drive), 4),
+            "turn": round(max(abs(p["game_input"]["turn"]) for p in drive), 4),
+        },
         "suspension_m": susp_m,
         "trailing_bytes": dump.trailing_bytes,
     }
@@ -722,7 +721,11 @@ def format_markdown(dump: Dump, sample_rows: int = 10, all_mods: bool = False) -
                     f"- **Real XInput pad:** {stats['xinput_real_pad_packets']} pkts | buttons: {stats['xinput_button_packet_counts'] or 'none'} | "
                     f"rumble peak L={stats['xinput_rumble_peak']['left']:.3f} R={stats['xinput_rumble_peak']['right']:.3f}"
                 ),
-                f"- **Driving/menu/CET keys ({stats['keys_captured_packets']} gated pkts):** {stats['driving_key_packet_counts'] or 'none'}",
+                (
+                    f"- **Game input ({stats['input_captured_packets']} captured pkts):** actions: "
+                    f"{stats['game_action_packet_counts'] or 'none'} | peaks accel={stats['game_input_peak']['accelerate']:.2f} "
+                    f"decel={stats['game_input_peak']['decelerate']:.2f} |turn|={stats['game_input_peak']['turn']:.2f}"
+                ),
                 "",
                 "## Force Feedback Breakdown",
                 (
@@ -748,7 +751,7 @@ def format_markdown(dump: Dump, sample_rows: int = 10, all_mods: bool = False) -
             [
                 "",
                 f"## Sample Frames (every {step} pkts, showing {len(picked)})",
-                "| t (s) | gear | shf | km/h | thr | brk | steer | ffb | cue | btns | keys |",
+                "| t (s) | gear | shf | km/h | thr | brk | steer | ffb | cue | btns | actions |",
                 "| ---: | :---: | :---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
             ]
         )
@@ -756,11 +759,11 @@ def format_markdown(dump: Dump, sample_rows: int = 10, all_mods: bool = False) -
         for p in picked:
             t_s = (p["timestamp_ms"] - t0) / 1000.0
             btns = ",".join(str(b) for b in p["wheel_buttons"]) or "-"
-            keys = ",".join(p["driving_keys"]) or "-"
+            actions = ",".join(p["game_actions"]) or "-"
             lines.append(
                 f"| {t_s:.2f} | {p['gear_label']} | {p['shifter_gear_label']} | {p['speed_kmh']:.1f} | "
                 f"{p['throttle']:.2f} | {p['brake']:.2f} | {p['steer']:+.2f} | "
-                f"{p['ffb_force']:+.2f} | {p['ffb_cue_name']} | {btns} | {keys} |"
+                f"{p['ffb_force']:+.2f} | {p['ffb_cue_name']} | {btns} | {actions} |"
             )
 
     return "\n".join(lines) + "\n"

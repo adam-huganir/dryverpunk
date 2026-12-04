@@ -14,6 +14,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use dryverpunk_core::directinput::{DeviceInfo, list_devices};
 use dryverpunk_core::telemetry_export::{
     EnvironmentInfo, GpuInfo, ModEntry, ModsInventory, SystemInfo,
 };
@@ -35,8 +36,28 @@ const MAX_ARCHIVES: usize = 500;
 const MAX_MANIFEST_BYTES: u64 = 16 * 1024;
 
 static CACHED: OnceLock<EnvironmentInfo> = OnceLock::new();
+static DEVICES: OnceLock<Vec<DeviceInfo>> = OnceLock::new();
+
+/// Scan the environment and list the attached game controllers on a background thread, so
+/// the first drive's dump header doesn't wait on disk and DirectInput on the game thread.
+/// Call once from `on_load`.
+pub fn warm() {
+    let _ = std::thread::Builder::new()
+        .name("dryverpunk-env-scan".into())
+        .spawn(|| {
+            DEVICES.get_or_init(|| list_devices().unwrap_or_default());
+            snapshot();
+        });
+}
+
+/// The game controllers attached when the plugin loaded ([`warm`]); empty until that's done.
+/// The wheel, pedals and lever in use are reported live elsewhere in the dump header.
+pub fn devices() -> &'static [DeviceInfo] {
+    DEVICES.get().map_or(&[], Vec::as_slice)
+}
 
 /// Cached once per session: executable version, zero-PII computer specs, and installed mods.
+/// Normally filled by [`warm`]; a call before that finishes waits for it.
 pub fn snapshot() -> EnvironmentInfo {
     CACHED
         .get_or_init(|| {

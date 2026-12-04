@@ -9,8 +9,9 @@ use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::directinput::{self, DeviceInfo};
+use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
+use dryverpunk_core::telemetry_export::dump_format::game_action;
 use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
 use red4ext_rs::log::{info, warn};
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
@@ -23,7 +24,8 @@ use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
 use crate::{
-    Dryverpunk, device, env_scan, game, input, paths, rev_lights, triage, version, vr, window,
+    Dryverpunk, device, env_scan, game, input, natives, paths, rev_lights, triage, version, vr,
+    window,
 };
 use mapping::{Mapping, effective_steer_range_deg, pedal_value, steer_command};
 
@@ -31,23 +33,23 @@ const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 /// Time dilation below this (radial menu, scanner, slow-mo) closes the FFB gate.
 const SLOWED_TIME: f32 = 0.95;
-/// Settle delay after focus, menu, overlay and active-driving gates open before sampling
-/// allowlisted driving keys in `.drvp` captures.
-const KEYS_SETTLE: Duration = Duration::from_millis(500);
+/// Settle delay after the focus, menu, overlay and active-driving gates open before the
+/// game's input is captured in `.drvp` dumps.
+const INPUT_SETTLE: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
-struct KeyGate {
+struct InputGate {
     opened_at: Option<Instant>,
 }
 
-impl KeyGate {
+impl InputGate {
     fn allow(&mut self, all_gates_open: bool, now: Instant) -> bool {
         if !all_gates_open {
             self.opened_at = None;
             return false;
         }
         let since = *self.opened_at.get_or_insert(now);
-        now.saturating_duration_since(since) >= KEYS_SETTLE
+        now.saturating_duration_since(since) >= INPUT_SETTLE
     }
 }
 
@@ -132,8 +134,13 @@ struct Probe {
     exporter: telemetry_export::Exporter,
     /// Per-drive binary telemetry file recorder (`debug.telemetry_dump`).
     recorder: telemetry_export::Recorder,
-    /// Privacy settle gate for allowlisted driving-key capture in `.drvp` dumps.
-    keys_gate: KeyGate,
+    /// Settle gate for capturing the game's input in `.drvp` dumps.
+    input_gate: InputGate,
+    /// Dryverpunk hotkeys that acted since the last dump capture (`game_action` bits).
+    hotkey_presses: u16,
+    /// Game actions and hotkeys seen since the recorder last took a frame, so a tap shorter
+    /// than the dump interval still lands in one.
+    actions_latch: u16,
     /// Derived local-space acceleration for outbound telemetry.
     accel: telemetry_export::AccelTracker,
     last_export_tick: Instant,
@@ -251,7 +258,9 @@ impl Probe {
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
             recorder: telemetry_export::Recorder::new(),
-            keys_gate: KeyGate::default(),
+            input_gate: InputGate::default(),
+            hotkey_presses: 0,
+            actions_latch: 0,
             accel: telemetry_export::AccelTracker::default(),
             last_export_tick: Instant::now(),
             export_distance_m: 0.0,
@@ -401,6 +410,16 @@ impl Probe {
         ];
         let pressed: [bool; 3] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
         self.keys_held = keys;
+        let bits = [
+            game_action::DRYVERPUNK_RECORD,
+            game_action::DRYVERPUNK_FFB_KILL,
+            game_action::DRYVERPUNK_GEARBOX_TOGGLE,
+        ];
+        for (bit, on) in bits.into_iter().zip(pressed) {
+            if on {
+                self.hotkey_presses |= bit;
+            }
+        }
         if pressed[0] {
             status::count_record_press();
         }
@@ -516,7 +535,7 @@ impl Probe {
             && t.mode != InputMode::Off;
         t.vr.road_curve_suppressed = self.vr.set_suppress_road_curve(env, want_suppress_vr_curve);
         game::wheel_phys::update(t.vehicle, t.bike);
-        // In every input mode: startup_tweaks.lua puts every car on the linear turn branch,
+        // Whether or not the wheel is injected (`general.enabled`): startup_tweaks.lua puts every car on the linear turn branch,
         // whose speed taper (`c0(speed)`) only this patch removes. Not while
         // autodrive steers (its inputs are tuned for the tapered lock), and not while VR
         // Port's own road curve is live (it writes maxWheelTurnDeg too).
@@ -838,7 +857,7 @@ impl Probe {
             self.exporter.reset();
         }
         if udp_config.is_none() && !dump_on {
-            self.keys_gate.allow(false, now);
+            self.close_input_capture(now);
             if let Some(done) = self.recorder.stop() {
                 log_dump(env, &done);
             }
@@ -988,15 +1007,19 @@ impl Probe {
             self.exporter.send(config, &sample, now);
         }
 
-        // 7-layer fail-closed privacy gate + 500 ms settle cooldown before sampling allowlisted
-        // driving/menu/CET keys for `.drvp` dumps.
-        let keys_gates_open = dump_on
+        // The game's own input (read downstream of the game's input system, so overlays that
+        // keep input from the game keep it out of the dump too), captured only while driving
+        // with the game focused, no menu or CET overlay, after a settle delay.
+        let gates_open = dump_on
             && active
             && t.window_focused
             && !t.vr.menu_open
             && car::in_menu() == Some(false)
             && car::overlay_open() == Some(false);
-        let keys_captured = self.keys_gate.allow(keys_gates_open, now);
+        if !gates_open {
+            self.close_input_capture(now);
+        }
+        let input_captured = self.input_gate.allow(gates_open, now);
 
         if !dump_on {
             if let Some(done) = self.recorder.stop() {
@@ -1005,15 +1028,18 @@ impl Probe {
             return;
         }
 
-        let driving_keys = if keys_captured {
-            window::driving_keys_mask(
-                t.settings.key_ffb_kill,
-                t.settings.key_gearbox_toggle,
-                t.settings.key_record,
-            )
+        let game_input = game::input_hook::take_game_input();
+        let (game_input, game_actions) = if input_captured {
+            self.actions_latch |=
+                natives::input::take_game_actions() | std::mem::take(&mut self.hotkey_presses);
+            (game_input, self.actions_latch)
         } else {
-            0
+            natives::input::clear();
+            self.hotkey_presses = 0;
+            self.actions_latch = 0;
+            (None, 0)
         };
+        let (game_accelerate, game_decelerate, game_turn) = game_input.unwrap_or_default();
         let (wheel_buttons, wheel_axes, wheel_pov, shifter_gear) = match &t.input {
             Some(state) => {
                 let sg = if t.map.shifter_reverse_button.is_none() {
@@ -1053,7 +1079,8 @@ impl Probe {
         let frame = telemetry_export::DumpFrame {
             sample,
             window_focused: t.window_focused,
-            keys_captured,
+            input_captured,
+            game_input_valid: game_input.is_some(),
             ffb_clipped: ffb_out.clipped,
             xinput_real_pad,
             ext_handbrake_active: self.lever.is_on(),
@@ -1086,13 +1113,17 @@ impl Probe {
             xinput_rumble_l,
             xinput_rumble_r,
             ext_pedal_axes,
-            driving_keys,
+            game_accelerate,
+            game_decelerate,
+            game_turn,
+            game_actions,
         };
 
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
         let (vehicle_name, vehicle_record) = car::vehicle_info();
         let metadata_ready = conditions.chassis.is_some() && !vehicle_record.is_empty();
         let out_dir = paths::out_dir();
+        let frames_taken = self.recorder.frames_taken();
         if let Some(done) = self.recorder.tick(
             dump_on,
             t.vehicle,
@@ -1103,11 +1134,7 @@ impl Probe {
             now,
             |started_unix| {
                 let (gear_min_speeds_mps, gear_max_speeds_mps, gear_max_rpms) = car::gear_tables();
-                let devices = directinput::list_devices()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(device_summary)
-                    .collect();
+                let devices = env_scan::devices().iter().map(device_summary).collect();
                 let wheel = self.device.device.as_ref().map(|(d, _)| device_summary(d));
                 let mapping = Some(telemetry_export::MappingSummary {
                     profile: t.map.profile.to_string(),
@@ -1175,6 +1202,18 @@ impl Probe {
         ) {
             log_dump(env, &done);
         }
+        if self.recorder.frames_taken() != frames_taken {
+            self.actions_latch = 0;
+        }
+    }
+
+    /// Stop capturing the game's input for dumps: the settle delay starts over and every
+    /// latched action or hotkey is dropped.
+    fn close_input_capture(&mut self, now: Instant) {
+        self.input_gate.allow(false, now);
+        natives::input::clear();
+        self.hotkey_presses = 0;
+        self.actions_latch = 0;
     }
 
     /// Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
@@ -1394,17 +1433,17 @@ fn device_summary(d: &DeviceInfo) -> telemetry_export::DeviceSummary {
 }
 
 #[cfg(test)]
-mod key_gate_tests {
+mod input_gate_tests {
     use super::*;
 
     #[test]
-    fn key_gate_requires_settle_cooldown_and_resets_immediately_when_closed() {
-        let mut gate = KeyGate::default();
+    fn input_gate_requires_settle_cooldown_and_resets_immediately_when_closed() {
+        let mut gate = InputGate::default();
         let t0 = Instant::now();
         assert!(!gate.allow(false, t0));
         assert!(!gate.allow(true, t0));
         assert!(!gate.allow(true, t0 + Duration::from_millis(499)));
-        assert!(gate.allow(true, t0 + KEYS_SETTLE));
+        assert!(gate.allow(true, t0 + INPUT_SETTLE));
         // Closing any gate resets the cooldown immediately.
         assert!(!gate.allow(false, t0 + Duration::from_millis(600)));
         assert!(!gate.allow(true, t0 + Duration::from_millis(700)));

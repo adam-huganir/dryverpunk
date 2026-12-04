@@ -991,7 +991,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
 
 // Mod Settings may fill in the saved values only after a service registers, so
 // they're sent again once the player is attached (a save loaded), when they're in place.
-// Also shows a one-time HUD warning if legacy keys were detected in user.ini.
+// Also shows the legacy-settings warning on the HUD once, in the session that backed up user.ini.
 public class DryverpunkSettingsResend extends ScriptableSystem {
     private let warnedLegacy: Bool;
 

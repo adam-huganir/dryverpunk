@@ -14,7 +14,8 @@
 //!   game thread via `GetPlayerObject` → `GetMountedVehicle` → `IsPlayerDriver`);
 //! - a tick whose game values at the offsets don't look like inputs is skipped and
 //!   counted as `invalid`;
-//! - the detour reads only atomics.
+//! - the detour reads only atomics, and publishes the game's own values (before the
+//!   overwrite) through atomics for `.drvp` dumps.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -47,6 +48,14 @@ static HOLD_CENTER: AtomicBool = AtomicBool::new(false);
 static STEER: AtomicF32 = AtomicF32::new(0.0);
 static THROTTLE: AtomicF32 = AtomicF32::new(0.0);
 static BRAKE: AtomicF32 = AtomicF32::new(0.0);
+
+/// The game's own driving inputs for the player's vehicle, read before the wheel's are written
+/// (the game fills them from its input actions every frame), for `.drvp` dumps.
+static GAME_ACCEL: AtomicF32 = AtomicF32::new(0.0);
+static GAME_DECEL: AtomicF32 = AtomicF32::new(0.0);
+static GAME_TURN: AtomicF32 = AtomicF32::new(0.0);
+/// Set by the detour when the values above are fresh; cleared by [`take_game_input`].
+static GAME_INPUT_FRESH: AtomicBool = AtomicBool::new(false);
 
 static PLAYER_CALLS: AtomicU32 = AtomicU32::new(0);
 static WRITES: AtomicU32 = AtomicU32::new(0);
@@ -121,6 +130,15 @@ fn resolve_turn(wheel: f32, game_turn: f32, hold_center: bool) -> f32 {
     }
 }
 
+/// The game's own `(accelerate, decelerate, turn)` for the player's vehicle, as it wrote them
+/// before the wheel's values went in: keyboard or pad input that reached the game. `None` when
+/// the detour hasn't read valid values since the last call.
+pub fn take_game_input() -> Option<(f32, f32, f32)> {
+    GAME_INPUT_FRESH
+        .swap(false, Ordering::Acquire)
+        .then(|| (GAME_ACCEL.load(), GAME_DECEL.load(), GAME_TURN.load()))
+}
+
 unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn(*mut c_void)) {
     unsafe { original(vehicle) };
     if vehicle.is_null() || vehicle as usize != PLAYER_VEHICLE.load(Ordering::Acquire) {
@@ -147,6 +165,10 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
         INVALID.fetch_add(1, Ordering::Relaxed);
         return;
     }
+    GAME_ACCEL.store(accel);
+    GAME_DECEL.store(decel);
+    GAME_TURN.store(turn);
+    GAME_INPUT_FRESH.store(true, Ordering::Release);
     if !ACTIVE.load(Ordering::Acquire) {
         return;
     }

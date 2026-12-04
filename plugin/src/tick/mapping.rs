@@ -38,8 +38,8 @@ pub struct Mapping {
     /// Wheel buttons passed to the pad as they are (the profile's).
     pub pad_buttons: &'static [(usize, u16)],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
-    /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°). Also the soft-lock wall in
-    /// direct mode.
+    /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°). Also the soft-lock wall
+    /// while `general.enabled` injects the wheel.
     pub steer_range: f32,
 }
 

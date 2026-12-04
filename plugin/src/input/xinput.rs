@@ -1,5 +1,5 @@
 //! The `XInputGetState` detour: the wheel's buttons and D-pad as Xbox controller 0's buttons
-//! ([`publish_buttons`], whatever the input mode; docs/using/input-mappings.md). They're ORed
+//! ([`publish_buttons`], whether or not `general.enabled` injects the wheel; docs/using/input-mappings.md). They're ORed
 //! onto a real pad's; the sticks and triggers stay the real pad's (or zero). With no real pad,
 //! controller 0 reports as connected while buttons are on.
 //!

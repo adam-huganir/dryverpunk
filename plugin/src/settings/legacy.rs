@@ -1,11 +1,17 @@
 //! Legacy Mod Settings detector and `.bak` backup.
 //!
 //! Reads **only** the `[DryverpunkSettings]` section of `red4ext/plugins/mod_settings/user.ini`
-//! (never inspects or logs any other mod's settings, and skips symlinks). When pre-split keys
-//! are detected (`input_mode`, any field now on `Dryverpunk: Advanced`, or `telemetry_protocol`
-//! saved without `telemetry_enabled`), copies `user.ini` to `user.ini.dryverpunk.bak` once
-//! (without overwriting an existing backup) and surfaces a warning urging the user to click
-//! **Defaults** in Mod Settings on both **Dryverpunk** and **Dryverpunk: Advanced**.
+//! (never inspects or logs any other mod's settings, and skips symlinks), once at plugin load.
+//! When pre-split keys are there (`input_mode`, any field now on `Dryverpunk: Advanced`, or
+//! `telemetry_protocol` saved without `telemetry_enabled`), copies `user.ini` to
+//! `user.ini.dryverpunk.bak` (never overwriting an existing backup) and raises a warning that
+//! asks the user to set the values again, or click **Defaults** on both **Dryverpunk** and
+//! **Dryverpunk: Advanced**.
+//!
+//! The warning is raised in the session that makes the backup, and in every session while the
+//! backup can't be made. Once a backup exists, leftover keys are only logged: Mod Settings may
+//! keep keys it no longer has a setting for, so their presence alone can't tell whether the
+//! user has dealt with the change.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,20 +28,24 @@ static WARNING: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new(String::ne
 /// Backup filename next to Mod Settings' `user.ini`.
 const BACKUP_FILE_NAME: &str = "user.ini.dryverpunk.bak";
 
-/// Scan `red4ext/plugins/mod_settings/user.ini` at plugin load, creating a `.bak` copy once
-/// if legacy keys are present, and log any warning.
+/// Check `red4ext/plugins/mod_settings/user.ini` at plugin load, backing it up if legacy keys
+/// are there and no backup exists yet, and log the outcome.
 pub fn init(env: &SdkEnv) {
     let ini = paths::mod_settings_ini();
     let result = inspect_and_backup(&ini);
-    if let Some(backup) = &result.backup_created {
-        info!(
+    match &result.backup {
+        Backup::Created(path) => info!(
             env,
             "backed up legacy Mod Settings INI to {}",
-            backup.display()
-        );
-    }
-    if let Some(err) = &result.backup_error {
-        warn!(env, "could not back up legacy Mod Settings INI: {err}");
+            path.display()
+        ),
+        Backup::Failed(err) => warn!(env, "could not back up legacy Mod Settings INI: {err}"),
+        Backup::Existed => info!(
+            env,
+            "old Dryverpunk keys remain in Mod Settings' user.ini ({}); already backed up to {BACKUP_FILE_NAME}",
+            result.legacy_keys.join(", ")
+        ),
+        Backup::NotNeeded => {}
     }
     if !result.warning.is_empty() {
         warn!(env, "{}", result.warning);
@@ -43,67 +53,73 @@ pub fn init(env: &SdkEnv) {
     *WARNING.lock().unwrap_or_else(|e| e.into_inner()) = result.warning;
 }
 
-/// Re-check `user.ini` after Mod Settings writes changes (e.g., when the user clicks
-/// **Defaults**), clearing the warning automatically once no legacy keys remain.
-pub fn refresh() {
-    let ini = paths::mod_settings_ini();
-    let result = inspect_and_backup(&ini);
-    *WARNING.lock().unwrap_or_else(|e| e.into_inner()) = result.warning;
-}
-
-/// Active legacy-settings warning message, or empty string when clean.
+/// Active legacy-settings warning message, or empty string when there's none.
 pub fn warning() -> String {
     WARNING.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+#[derive(Debug, PartialEq)]
+enum Backup {
+    /// No legacy keys (or no readable `user.ini`).
+    NotNeeded,
+    Created(PathBuf),
+    /// A backup from an earlier session is there.
+    Existed,
+    Failed(String),
+}
+
 struct CheckResult {
     warning: String,
-    backup_created: Option<PathBuf>,
-    backup_error: Option<String>,
+    legacy_keys: Vec<String>,
+    backup: Backup,
+}
+
+impl CheckResult {
+    fn clean() -> Self {
+        CheckResult {
+            warning: String::new(),
+            legacy_keys: Vec::new(),
+            backup: Backup::NotNeeded,
+        }
+    }
 }
 
 fn inspect_and_backup(ini_path: &Path) -> CheckResult {
     let Ok(meta) = fs::symlink_metadata(ini_path) else {
-        return CheckResult {
-            warning: String::new(),
-            backup_created: None,
-            backup_error: None,
-        };
+        return CheckResult::clean();
     };
     if !meta.is_file() || meta.file_type().is_symlink() {
-        return CheckResult {
-            warning: String::new(),
-            backup_created: None,
-            backup_error: None,
-        };
+        return CheckResult::clean();
     }
     let Ok(contents) = fs::read_to_string(ini_path) else {
-        return CheckResult {
-            warning: String::new(),
-            backup_created: None,
-            backup_error: None,
-        };
+        return CheckResult::clean();
     };
 
     let legacy_keys = detect_legacy_keys(&contents);
     if legacy_keys.is_empty() {
-        return CheckResult {
-            warning: String::new(),
-            backup_created: None,
-            backup_error: None,
-        };
+        return CheckResult::clean();
     }
 
     let backup_path = ini_path.with_file_name(BACKUP_FILE_NAME);
-    let mut backup_created = None;
-    let mut backup_error = None;
-    if fs::symlink_metadata(&backup_path).is_err() {
+    let backup = if fs::symlink_metadata(&backup_path).is_ok() {
+        Backup::Existed
+    } else {
         match fs::copy(ini_path, &backup_path) {
-            Ok(_) => backup_created = Some(backup_path),
-            Err(e) => backup_error = Some(e.to_string()),
+            Ok(_) => Backup::Created(backup_path),
+            Err(e) => Backup::Failed(e.to_string()),
         }
-    }
+    };
 
+    let warning = warning_for(&legacy_keys, &backup);
+    CheckResult {
+        warning,
+        legacy_keys,
+        backup,
+    }
+}
+
+/// The warning for `legacy_keys` given what happened to the backup ("" once one existed).
+fn warning_for(legacy_keys: &[String], backup: &Backup) -> String {
     let sample_keys = legacy_keys
         .iter()
         .take(4)
@@ -115,13 +131,17 @@ fn inspect_and_backup(ini_path: &Path) -> CheckResult {
     } else {
         String::new()
     };
-    let warning = format!(
-        "Dryverpunk settings layout changed (old keys in Mod Settings user.ini: {sample_keys}{extra}; previous settings backed up to {BACKUP_FILE_NAME}). Open Mod Settings -> Dryverpunk and Dryverpunk: Advanced and click Defaults to reset cleanly."
+    let changed = format!(
+        "Dryverpunk settings layout changed (old keys in Mod Settings user.ini: {sample_keys}{extra})."
     );
-    CheckResult {
-        warning,
-        backup_created,
-        backup_error,
+    match backup {
+        Backup::Created(_) => format!(
+            "{changed} Your previous user.ini is backed up to {BACKUP_FILE_NAME}. Open Mod Settings -> Dryverpunk and Dryverpunk: Advanced and set your values again, or click Defaults on both pages. This notice is shown once."
+        ),
+        Backup::Failed(err) => format!(
+            "{changed} Could not back up user.ini ({err}), so write down your Dryverpunk values first. Then open Mod Settings -> Dryverpunk and Dryverpunk: Advanced and set them again, or click Defaults on both pages."
+        ),
+        Backup::Existed | Backup::NotNeeded => String::new(),
     }
 }
 
@@ -208,37 +228,49 @@ telemetry_protocol = 0
         .unwrap();
         let res = inspect_and_backup(&ini);
         assert!(res.warning.is_empty());
-        assert!(res.backup_created.is_none());
+        assert_eq!(res.backup, Backup::NotNeeded);
         assert!(!dir.join(BACKUP_FILE_NAME).exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn backs_up_once_and_never_overwrites_existing_backup() {
+    fn warns_once_when_backing_up_and_never_overwrites_the_backup() {
         let dir = temp_dir("backup");
         let ini = dir.join("user.ini");
         fs::write(&ini, "[DryverpunkSettings]\ninput_mode = 1\n").unwrap();
 
         let first = inspect_and_backup(&ini);
-        assert!(!first.warning.is_empty());
         assert!(first.warning.contains("Defaults"));
         assert!(first.warning.contains(BACKUP_FILE_NAME));
-        let bak = first.backup_created.expect("backup created on first check");
+        let Backup::Created(bak) = first.backup else {
+            panic!("backup created on first check, got {:?}", first.backup);
+        };
         assert_eq!(
             fs::read_to_string(&bak).unwrap(),
             "[DryverpunkSettings]\ninput_mode = 1\n"
         );
 
-        // Modify user.ini; second check must NOT overwrite the original .bak.
+        // Next session: the keys are still there (Mod Settings may keep them), the backup
+        // exists, so no warning and the original backup is kept.
         fs::write(&ini, "[DryverpunkSettings]\ninput_mode = 0\n").unwrap();
         let second = inspect_and_backup(&ini);
-        assert!(!second.warning.is_empty());
-        assert!(second.backup_created.is_none());
+        assert!(second.warning.is_empty());
+        assert_eq!(second.backup, Backup::Existed);
+        assert_eq!(second.legacy_keys, vec!["input_mode"]);
         assert_eq!(
             fs::read_to_string(&bak).unwrap(),
             "[DryverpunkSettings]\ninput_mode = 1\n"
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_backup_says_so_instead_of_claiming_one() {
+        let keys = vec!["input_mode".to_string()];
+        let warning = warning_for(&keys, &Backup::Failed("access denied".into()));
+        assert!(warning.contains("Could not back up user.ini (access denied)"));
+        assert!(!warning.contains("backed up to"));
+        assert!(warning_for(&keys, &Backup::Existed).is_empty());
     }
 }

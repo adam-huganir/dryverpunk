@@ -1,5 +1,5 @@
-//! Steering math (docs/using/settings.md): the rim position to the game's `TurnX` in direct
-//! input mode, and back from the tires' angle to the rim for the autodrive follow.
+//! Steering math (docs/using/settings.md): the rim position to the game's `TurnX` while
+//! `general.enabled` injects the wheel, and back from the tires' angle to the rim for the autodrive follow.
 //!
 //! With CyberpunkVR Port's cabin lock (`vr.match_cabin_lock`, docs/using/vr-compatibility.md)
 //! the car's cabin steering wheel turns `cabin_deg(n) = 112.375 n + 50.125 n^3` degrees for

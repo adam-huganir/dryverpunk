@@ -14,8 +14,8 @@ pub fn get_input_mode() -> i32 {
     i32::from(crate::settings::get().enabled)
 }
 
-/// `Dryverpunk_SettingsWarning() -> String`: non-empty when legacy keys were detected in
-/// Mod Settings' `user.ini` (with a `.dryverpunk.bak` backup created).
+/// `Dryverpunk_SettingsWarning() -> String`: non-empty in the session that found old keys in
+/// Mod Settings' `user.ini` and backed it up (or couldn't); see `settings::legacy`.
 pub fn settings_warning() -> RedString {
     RedString::from(crate::settings::legacy::warning().as_str())
 }
@@ -44,7 +44,6 @@ pub fn set_native_settings(text: RedString) -> RedString {
     let env = Dryverpunk::env();
     let text = text.to_string();
     let errors = crate::settings::apply(&text);
-    crate::settings::legacy::refresh();
     let page_key = text
         .lines()
         .find_map(|l| l.split_once('=').map(|(k, _)| k.trim().to_string()))

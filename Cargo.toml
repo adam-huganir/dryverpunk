@@ -31,6 +31,15 @@ unsafe_op_in_unsafe_fn = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
+# `task deploy` installs a debug build by default: optimize the mod's own code so the device
+# thread and the per-tick FFB, telemetry and dump work run close to release timing. Debug
+# assertions and overflow checks stay on.
+[profile.dev.package.dryverpunk]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-plugin]
+opt-level = 2
+
 [workspace.dependencies]
 windows = { version = "0.101.0", features = [
     "Win32_Devices_HumanInterfaceDevice",

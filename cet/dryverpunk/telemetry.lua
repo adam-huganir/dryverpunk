@@ -401,7 +401,7 @@ function Telemetry.drawControls()
     end
     ImGui.SameLine()
     if ImGui.Button("Dump vehicle methods") then Telemetry.dump() end
-    -- The input mode is a setting (settings window).
+    -- Follows the general.enabled setting (Mod Settings).
     ImGui.Text("Input: " .. (INPUT_MODE_NAMES[Plugin.inputMode()] or "?"))
     ImGui.SameLine()
     state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)

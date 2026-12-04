@@ -472,6 +472,7 @@ pub struct Recorder {
     pacer: Pacer,
     file_seq: u32,
     last_error: Option<String>,
+    frames_taken: u64,
 }
 
 impl Default for Recorder {
@@ -487,7 +488,14 @@ impl Recorder {
             pacer: Pacer::default(),
             file_seq: 0,
             last_error: None,
+            frames_taken: 0,
         }
+    }
+
+    /// How many frames [`Recorder::tick`] has encoded since it was made. A caller that
+    /// latches short events into its frames clears them once this count moves.
+    pub fn frames_taken(&self) -> u64 {
+        self.frames_taken
     }
 
     pub fn last_error(&self) -> Option<&str> {
@@ -577,6 +585,7 @@ impl Recorder {
                 if due {
                     first_active_at.get_or_insert(now);
                     buffered.push(dump_format::encode_record(frame));
+                    self.frames_taken += 1;
                 }
                 let settled = first_active_at.is_some_and(|started_at| {
                     metadata_ready || now.saturating_duration_since(started_at) >= SETTLE_WAIT
@@ -602,6 +611,7 @@ impl Recorder {
             } => {
                 if due {
                     let rec = dump_format::encode_record(frame);
+                    self.frames_taken += 1;
                     match writer.write_all(&rec) {
                         Ok(()) => {
                             *packets += 1;

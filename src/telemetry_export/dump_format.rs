@@ -68,7 +68,14 @@
 //! | `222` | `u16` | `xinput_rumble_l` | Game's XInput controller 0 low-frequency rumble |
 //! | `224` | `u16` | `xinput_rumble_r` | Game's XInput controller 0 high-frequency rumble |
 //! | `226` | `[i16; 3]` | `ext_pedal_axes` | DirectInput separate-pedals raw `[throttle, brake, clutch]` |
-//! | `232` | `u64` | `driving_keys` | 29-bit allowlisted driving/menu/CET/Dryverpunk key mask |
+//! | `232` | `u16` | `game_accelerate` | Game's own `Accelerate` input `0..65535` -> `0..1` |
+//! | `234` | `u16` | `game_decelerate` | Game's own `Decelerate` input `0..65535` -> `0..1` |
+//! | `236` | `i16` | `game_turn` | Game's own `TurnX` input `-32767..32767` -> `-1..1` |
+//! | `238` | `u16` | `game_actions` | Game input actions and Dryverpunk hotkeys, see [`game_action`] |
+//!
+//! The `game_*` fields are what the game itself received (keyboard or pad), read before the
+//! wheel's values are written: input that an overlay (Steam, Discord, CET) keeps from the game
+//! never shows up there. No keyboard state is read for the record.
 
 use crate::ffb::{Category, CueLevels};
 
@@ -88,43 +95,51 @@ pub mod flag {
     pub const CONTACT_RL: u16 = 1 << 6;
     pub const CONTACT_RR: u16 = 1 << 7;
     pub const WINDOW_FOCUSED: u16 = 1 << 8;
-    pub const KEYS_CAPTURED: u16 = 1 << 9;
+    /// The input capture gates were open (driving, focused, no menu or overlay, settled).
+    pub const INPUT_CAPTURED: u16 = 1 << 9;
     pub const FFB_CLIPPED: u16 = 1 << 10;
     pub const XINPUT_REAL_PAD: u16 = 1 << 11;
     pub const EXT_HANDBRAKE_ACTIVE: u16 = 1 << 12;
+    /// The `game_*` axes were read from the game this tick.
+    pub const GAME_INPUT_VALID: u16 = 1 << 13;
 }
 
-/// Bit positions in `driving_keys: u64` (strict 29-bit driving/menu/CET/Dryverpunk allowlist).
-pub mod driving_key {
-    pub const W: u64 = 1 << 0;
-    pub const A: u64 = 1 << 1;
-    pub const S: u64 = 1 << 2;
-    pub const D: u64 = 1 << 3;
-    pub const UP: u64 = 1 << 4;
-    pub const DOWN: u64 = 1 << 5;
-    pub const LEFT: u64 = 1 << 6;
-    pub const RIGHT: u64 = 1 << 7;
-    pub const SPACE: u64 = 1 << 8;
-    pub const LSHIFT: u64 = 1 << 9;
-    pub const LCTRL: u64 = 1 << 10;
-    pub const LALT: u64 = 1 << 11;
-    pub const F: u64 = 1 << 12;
-    pub const Q: u64 = 1 << 13;
-    pub const E: u64 = 1 << 14;
-    pub const V: u64 = 1 << 15;
-    pub const R: u64 = 1 << 16;
-    pub const H: u64 = 1 << 17;
-    pub const B: u64 = 1 << 18;
-    pub const C: u64 = 1 << 19;
-    pub const TAB: u64 = 1 << 20;
-    pub const I: u64 = 1 << 21;
-    pub const J: u64 = 1 << 22;
-    pub const K: u64 = 1 << 23;
-    pub const P: u64 = 1 << 24;
-    pub const CET_TILDE: u64 = 1 << 25;
-    pub const DRYVERPUNK_FFB_KILL: u64 = 1 << 26;
-    pub const DRYVERPUNK_GEARBOX_TOGGLE: u64 = 1 << 27;
-    pub const DRYVERPUNK_RECORD: u64 = 1 << 28;
+/// Bits in `game_actions: u16`. Bits `0..=10` are the game's own input actions (names from
+/// the game's `r6/config/inputContexts.xml`), reported by the redscript input listener
+/// (`redscript/dryverpunk/input_actions.reds`); bits `13..=15` are Dryverpunk's hotkeys
+/// acting. A bit is set while the action is held and on the frame after a tap.
+pub mod game_action {
+    pub const HANDBRAKE: u16 = 1 << 0;
+    pub const VEHICLE_HORN: u16 = 1 << 1;
+    pub const CYCLE_LIGHTS: u16 = 1 << 2;
+    pub const EXIT: u16 = 1 << 3;
+    pub const TOGGLE_VEH_CAMERA: u16 = 1 << 4;
+    pub const VEHICLE_CAMERA_RESET: u16 = 1 << 5;
+    pub const VEHICLE_INVERSE_CAMERA_TOGGLE: u16 = 1 << 6;
+    pub const HOLD_AUTODRIVE: u16 = 1 << 7;
+    pub const ENTER_COMBAT_MODE: u16 = 1 << 8;
+    pub const VEHICLE_SIREN: u16 = 1 << 9;
+    pub const VEHICLE_INSIDE_WHEEL: u16 = 1 << 10;
+    /// Mask of the game actions (bits `0..=10`).
+    pub const GAME_MASK: u16 = (1 << 11) - 1;
+    pub const DRYVERPUNK_FFB_KILL: u16 = 1 << 13;
+    pub const DRYVERPUNK_GEARBOX_TOGGLE: u16 = 1 << 14;
+    pub const DRYVERPUNK_RECORD: u16 = 1 << 15;
+
+    /// The game's action names, in bit order (bit `i` is `GAME_ACTIONS[i]`).
+    pub const GAME_ACTIONS: [&str; 11] = [
+        "Handbrake",
+        "VehicleHorn",
+        "CycleLights",
+        "Exit",
+        "ToggleVehCamera",
+        "VehicleCameraReset",
+        "VehicleInverseCameraToggle",
+        "HoldAutodrive",
+        "EnterCombatMode",
+        "VehicleSiren",
+        "VehicleInsideWheel",
+    ];
 }
 
 /// One tick's complete troubleshooting snapshot written to a `.drvp` v2 file.
@@ -132,7 +147,8 @@ pub mod driving_key {
 pub struct DumpFrame {
     pub sample: Sample,
     pub window_focused: bool,
-    pub keys_captured: bool,
+    pub input_captured: bool,
+    pub game_input_valid: bool,
     pub ffb_clipped: bool,
     pub xinput_real_pad: bool,
     pub ext_handbrake_active: bool,
@@ -166,7 +182,14 @@ pub struct DumpFrame {
     pub xinput_rumble_l: u16,
     pub xinput_rumble_r: u16,
     pub ext_pedal_axes: [i16; 3],
-    pub driving_keys: u64,
+    /// The game's own `Accelerate` input `0..1` (see the module docs).
+    pub game_accelerate: f32,
+    /// The game's own `Decelerate` input `0..1`.
+    pub game_decelerate: f32,
+    /// The game's own `TurnX` input `-1..1`, right positive.
+    pub game_turn: f32,
+    /// [`game_action`] bits.
+    pub game_actions: u16,
 }
 
 impl Default for DumpFrame {
@@ -174,7 +197,8 @@ impl Default for DumpFrame {
         Self {
             sample: Sample::default(),
             window_focused: false,
-            keys_captured: false,
+            input_captured: false,
+            game_input_valid: false,
             ffb_clipped: false,
             xinput_real_pad: false,
             ext_handbrake_active: false,
@@ -207,7 +231,10 @@ impl Default for DumpFrame {
             xinput_rumble_l: 0,
             xinput_rumble_r: 0,
             ext_pedal_axes: [0; 3],
-            driving_keys: 0,
+            game_accelerate: 0.0,
+            game_decelerate: 0.0,
+            game_turn: 0.0,
+            game_actions: 0,
         }
     }
 }
@@ -295,10 +322,6 @@ fn write_u32(buf: &mut [u8], offset: usize, value: u32) {
     buf[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-fn write_u64(buf: &mut [u8], offset: usize, value: u64) {
-    buf[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
-}
-
 fn write_f32(buf: &mut [u8], offset: usize, value: f32) {
     buf[offset..offset + 4].copy_from_slice(&finite(value).to_le_bytes());
 }
@@ -343,8 +366,11 @@ pub fn encode_record(f: &DumpFrame) -> [u8; RECORD_LEN] {
     if f.window_focused {
         flags |= flag::WINDOW_FOCUSED;
     }
-    if f.keys_captured {
-        flags |= flag::KEYS_CAPTURED;
+    if f.input_captured {
+        flags |= flag::INPUT_CAPTURED;
+    }
+    if f.game_input_valid {
+        flags |= flag::GAME_INPUT_VALID;
     }
     if f.ffb_clipped {
         flags |= flag::FFB_CLIPPED;
@@ -441,7 +467,10 @@ pub fn encode_record(f: &DumpFrame) -> [u8; RECORD_LEN] {
     for (i, &axis) in f.ext_pedal_axes.iter().enumerate() {
         write_i16(&mut buf, 226 + i * 2, axis);
     }
-    write_u64(&mut buf, 232, f.driving_keys);
+    write_u16(&mut buf, 232, q_u16_unit(f.game_accelerate));
+    write_u16(&mut buf, 234, q_u16_unit(f.game_decelerate));
+    write_i16(&mut buf, 236, q_i16_signed(f.game_turn));
+    write_u16(&mut buf, 238, f.game_actions);
 
     buf
 }
@@ -460,10 +489,6 @@ mod tests {
 
     fn read_u32(buf: &[u8], offset: usize) -> u32 {
         u32::from_le_bytes(buf[offset..offset + 4].try_into().unwrap())
-    }
-
-    fn read_u64(buf: &[u8], offset: usize) -> u64 {
-        u64::from_le_bytes(buf[offset..offset + 8].try_into().unwrap())
     }
 
     fn read_f32(buf: &[u8], offset: usize) -> f32 {
@@ -511,7 +536,8 @@ mod tests {
                 ..Sample::default()
             },
             window_focused: true,
-            keys_captured: true,
+            input_captured: true,
+            game_input_valid: true,
             ffb_clipped: true,
             xinput_real_pad: true,
             ext_handbrake_active: true,
@@ -554,7 +580,10 @@ mod tests {
             xinput_rumble_l: 40000,
             xinput_rumble_r: 20000,
             ext_pedal_axes: [1000, -2000, 3000],
-            driving_keys: driving_key::W | driving_key::SPACE | driving_key::CET_TILDE,
+            game_accelerate: 1.0,
+            game_decelerate: 0.0,
+            game_turn: -0.5,
+            game_actions: game_action::HANDBRAKE | game_action::DRYVERPUNK_FFB_KILL,
         };
 
         let rec = encode_record(&f);
@@ -566,10 +595,11 @@ mod tests {
             | flag::CONTACT_FR
             | flag::CONTACT_RR
             | flag::WINDOW_FOCUSED
-            | flag::KEYS_CAPTURED
+            | flag::INPUT_CAPTURED
             | flag::FFB_CLIPPED
             | flag::XINPUT_REAL_PAD
-            | flag::EXT_HANDBRAKE_ACTIVE;
+            | flag::EXT_HANDBRAKE_ACTIVE
+            | flag::GAME_INPUT_VALID;
         assert_eq!(read_u16(&rec, 4), expected_flags);
         assert_eq!(rec[6], 0b0010);
         assert_eq!(rec[7], 4);
@@ -594,9 +624,12 @@ mod tests {
         assert_eq!(read_i16(&rec, 226), 1000);
         assert_eq!(read_i16(&rec, 228), -2000);
         assert_eq!(read_i16(&rec, 230), 3000);
+        assert_eq!(read_u16(&rec, 232), 65535);
+        assert_eq!(read_u16(&rec, 234), 0);
+        assert_eq!(read_i16(&rec, 236), -16384);
         assert_eq!(
-            read_u64(&rec, 232),
-            driving_key::W | driving_key::SPACE | driving_key::CET_TILDE
+            read_u16(&rec, 238),
+            game_action::HANDBRAKE | game_action::DRYVERPUNK_FFB_KILL
         );
     }
 }

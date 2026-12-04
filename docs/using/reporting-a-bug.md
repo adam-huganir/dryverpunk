@@ -41,7 +41,7 @@ Once **Record telemetry binary per drive** is on, recording runs automatically:
 A focused, 10–30 second drive is much easier to diagnose than a 20-minute session. If reverse gear isn't working for you, record a short drive like this:
 
 1. **Check your gearbox mode first** if relevant: in **Mod Settings → Dryverpunk → Transmission**, note whether **Manual gearbox** is on and what **Shift mode** (`both`, `shifter`, or `paddles`) is selected.
-2. **Get into a car** and close all menus and the CET overlay so the game window is in front (driving inputs and allowlisted keys are only captured cleanly while you're actively driving).
+2. **Get into a car** and close all menus and the CET overlay so the game window is in front (your driving input is only captured while you're actively driving).
 3. **Drive forward for 2–3 seconds** to record baseline speed, RPM, pedals, and 1st gear, then brake to a full stop. (With **Manual gearbox** using paddles, Neutral ↔ Reverse only shifts below 1 m/s.)
 4. **Reproduce the broken reverse behavior cleanly** two or three times:
    - **H-shifter:** Move the shifter into Reverse, hold it there for a second, press the throttle briefly (and release/press the clutch if testing **Strict clutch**), then return to Neutral. Repeat once or twice.
@@ -69,7 +69,7 @@ You want two files from that folder:
 The `.drvp` capture is designed for troubleshooting bug reports without leaking personal details:
 
 - **Environment header (captured once per drive):** game executable version (`Cyberpunk2077.exe`), generic PC specs (Windows version, CPU model, RAM size, GPU model and VRAM — no computer name, Windows username, or serial numbers), active installed Cyberpunk mods under the game folder (folder/DLL/manifest names and versions only — no personal paths outside the game folder and no mod config or Lua contents), connected controllers (names and USB IDs), active wheel mapping, your Dryverpunk settings (non-loopback `telemetry.target` IPs are replaced with `<redacted>`), and the car's physics/gear tables.
-- **Per-frame drive data:** speed, RPM, gear, tire/suspension/slip telemetry, all 16 force feedback effects, raw wheel/pedal/button/XInput inputs, and a fixed allowlist of driving/menu/Dryverpunk keys (`W/A/S/D`, arrow keys, `Space`, `Shift`/`Ctrl`/`Alt`, vehicle keys, `I`/`J`/`K`/`P`, `~`, and Dryverpunk's configured hotkeys). Key states are only sampled while you're actively driving with the game window focused and all menus, VR menus, and the CET overlay closed (plus a 500 ms cooldown after any menu closes), so typing in the CET console, Steam/Discord overlays, or other apps isn't recorded.
+- **Per-frame drive data:** speed, RPM, gear, tire/suspension/slip telemetry, all 16 force feedback effects, raw wheel/pedal/button/XInput inputs, and what the game itself received from your keyboard or pad: its throttle, brake and steering values and a fixed list of vehicle actions (handbrake, horn, lights, exit, camera, autodrive, combat mode, siren, radio wheel), plus Dryverpunk's own hotkeys. The keyboard itself is never read, so typing in the CET console, Steam/Discord overlays or other apps can't be recorded; the game input is only captured while you're actively driving with the game window focused and all menus, VR menus and the CET overlay closed (plus a 500 ms delay after any of them closes).
 
 # 5. Upload it to a GitHub bug report
 
