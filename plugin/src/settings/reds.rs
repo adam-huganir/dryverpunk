@@ -62,7 +62,8 @@ fn reds() -> String {
     }
 
     let mut lines: Vec<String> = vec![
-        "// GENERATED from plugin/src/settings.rs by `task settings:reds`; don't edit.".into(),
+        "// GENERATED from plugin/src/settings/schema.rs by `task settings:reds`; don't edit."
+            .into(),
         "// The Dryverpunk page in Mod Settings (docs/using/settings.md#how-it-works). Each".into(),
         "// field is one plugin setting; the class sends them all to the plugin at start and"
             .into(),

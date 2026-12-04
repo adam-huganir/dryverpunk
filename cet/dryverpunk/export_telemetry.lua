@@ -6,6 +6,8 @@
 -- Most values come from the telemetry explorer (telemetry.lua), which reads the vehicle
 -- every tick; the wheel's own pedals come from the plugin (Dryverpunk_Pedal).
 
+local Plugin = require("plugin_bridge")
+
 local Export = {}
 
 -- The wheel's rotation lock to lock (its profile or the wheel.rotation_deg setting), from the
@@ -15,12 +17,6 @@ local wheelRotationDeg = 900
 local state = {
     channels = {}, -- { id, value, unit } in display order, rebuilt each update
 }
-
-local function try(f)
-    local ok, result = pcall(f)
-    if ok then return result end
-    return nil
-end
 
 local function num(v)
     if type(v) == "number" and v == v then return v end -- drops nil, booleans and NaN
@@ -40,10 +36,10 @@ local function add(id, value, unit) table.insert(state.channels, { id = id, valu
 function Export.update(Telemetry, debug)
     state.channels = {}
     if not Telemetry.inVehicle() then return end
-    -- The RPM range for the plugin's engine buzz (`src/ffb/`), read in telemetry.lua;
+    -- The RPM range for the plugin's engine buzz (`src/ffb/`), read in vehicle_data.lua;
     -- nil sends NaN, and the plugin falls back to its defaults.
     local rpmIdle, rpmMax = Telemetry.rpmRange()
-    try(function() return Game.Dryverpunk_SetRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0) end)
+    Plugin.setRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0)
     if not debug then return end
     local v = Telemetry.value
 
@@ -70,7 +66,7 @@ function Export.update(Telemetry, debug)
     add("pedal_throttle", num(v("pedal throttle")), "0..1")
     add("pedal_brake", num(v("pedal brake")), "0..1")
     add("pedal_clutch", num(v("pedal clutch")), "0..1")
-    local rotation = try(function() return Game.Dryverpunk_WheelRotation() end)
+    local rotation = Plugin.wheelRotation()
     if type(rotation) == "number" and rotation > 0 then wheelRotationDeg = rotation end
     add("steering_wheel_deg", wheel and wheel * wheelRotationDeg / 2, "deg")
     add("road_wheel_deg", num(v("road wheel est")), "deg")
@@ -111,7 +107,7 @@ local function bar(label, fraction)
     ImGui.ProgressBar(math.max(0, math.min(1, fraction or 0)), -1, 0, text)
 end
 
--- The "Export telemetry" section of the Dryverpunk window (init.lua; debug tools only).
+-- The "Export telemetry" section of the Dryverpunk window (window.lua; debug tools only).
 function Export.draw(Telemetry)
     if ImGui.CollapsingHeader("Export telemetry") then
         if #state.channels == 0 then

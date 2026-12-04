@@ -1,4 +1,4 @@
-// GENERATED from plugin/src/settings.rs by `task settings:reds`; don't edit.
+// GENERATED from plugin/src/settings/schema.rs by `task settings:reds`; don't edit.
 // The Dryverpunk page in Mod Settings (docs/using/settings.md#how-it-works). Each
 // field is one plugin setting; the class sends them all to the plugin at start and
 // after each change. Without Mod Settings installed it does nothing.

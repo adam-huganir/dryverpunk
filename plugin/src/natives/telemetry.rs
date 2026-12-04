@@ -11,8 +11,8 @@ use super::hud::Hud;
 use crate::atomic::AtomicF32;
 use crate::game;
 
-/// `Dryverpunk_Ffb` indices, the last FFB tick's values. Read by the CET mod for the CSV and by
-/// the HUD (redscript). Keep in step with `telemetry.lua` and `hud.reds`.
+/// `Dryverpunk_Ffb` indices, the last FFB tick's values. Read by the CET mod for the CSV; its
+/// copy is `plugin_bridge.lua`'s `Plugin.FFB`, which a test checks.
 #[derive(Clone, Copy)]
 enum FfbValue {
     Requested,
