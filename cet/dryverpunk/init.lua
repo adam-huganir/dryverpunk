@@ -69,6 +69,8 @@ registerForEvent("onUpdate", function(deltaTime)
     end
     if not followed then telemetryError = "gearbox: " .. tostring(followErr) end
     pcall(pollRecordKey)
+    -- CET overlay state for the plugin's privacy gates (keyboard capture stays off while open).
+    Plugin.setOverlayOpen(overlayOpen)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
     -- script blackboards itself and ignores the flag if this stops arriving.
     pcall(function()

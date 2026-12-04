@@ -13,7 +13,7 @@ generated:
 
 From PR #19 (`ca5d77e`, 2026-12-03). See [task 4](../tasks/04-xinput-steering-linearity.md) and [Settings](../using/settings.md).
 
-- [ ] **Taper cancellation with input mode off.** Set `input.mode` to off and drive with a pad or keyboard at highway speed. Lock should not drop with speed. Steering is linear rather than squared now, so it may feel sharper near center.
+- [ ] **Taper cancellation with wheel disabled.** Set `general.enabled` to off and drive with a pad or keyboard at highway speed (`input.mode` was removed 2026-12-04; with `general.enabled` off, `steer_taper` is also off so vanilla behavior applies). Verify steering behaves cleanly with no stutter or stuck lock when toggling `general.enabled` off and back on.
 - [ ] **CSV `maxWheelTurnDeg`.** Record with F6 at highway speed. The `maxWheelTurnDeg` column should stay at the car's own value and not change with speed.
 
 # VR (CyberpunkVR Port)
@@ -46,5 +46,14 @@ From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.l
 
 From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The `.drvp` dump passed in game on 0.3.1-alpha.0; the items below haven't been tried yet.
 
-- [ ] **Forza Data Out to SIM Dashboard / SimHub.** In Mod Settings → Dryverpunk → Telemetry out, set `UDP telemetry protocol` to `forza_dash` (or `forza_horizon`) and enter `Target address (IP:port)` matching your server (e.g. `127.0.0.1:5300` or your phone/tablet `IP:port`). Speed, RPM, gear (`R`, `N`, `1`–`6`), throttle/brake/clutch/handbrake, steering and g-forces update live while driving, a heading or map view turns the same way as the car, and `IsRaceOn` drops to `0` in the Esc pause menu, on loading screens and on foot.
-- [ ] **Bike wheels and slopes.** With `dryverpunk-debug` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
+- [ ] **Forza Data Out to SIM Dashboard / SimHub.** In Mod Settings → Dryverpunk → Telemetry out, turn on `Enable UDP telemetry`, set `UDP telemetry protocol` to `forza_dash` (or `forza_horizon`) and enter `Target address (IP:port)` matching your server (e.g. `127.0.0.1:5300` or your phone/tablet `IP:port`). Speed, RPM, gear (`R`, `N`, `1`–`6`), throttle/brake/clutch/handbrake, steering and g-forces update live while driving, a heading or map view turns the same way as the car, and `IsRaceOn` drops to `0` in the Esc pause menu, on loading screens and on foot.
+- [ ] **Bike wheels and slopes.** With `debug.telemetry_dump` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
+- [ ] **`.drvp` v2 troubleshooting dump.** With a debug deploy (`task deploy`), confirm `Debug tools` and `Record telemetry binary per drive` default to on; drive a car, shift through gears including Reverse, press wheel buttons/paddles and `W`/`Space`/`J`, open and close the CET overlay (typing inside the overlay must not appear in `driving_keys`), hit a curb/prop, exit the car, and run `task telemetry:decode`: verify game version, OS/CPU/RAM/GPU, installed mods, DirectInput controllers + wheel buttons/axes, real XInput state/rumble, all triggered FFB effects, and zero full local paths or non-loopback IPs.
+- [ ] **Legacy `user.ini` warning and `.bak` backup.** Launch once with a pre-split `red4ext/plugins/mod_settings/user.ini`: verify `user.ini.dryverpunk.bak` is created (and not overwritten on a second launch), the plugin log and CET Dryverpunk window show the warning, and loading a save shows the one-time HUD notification. Click **Defaults** in Mod Settings on both pages and check whether `user.ini` clears the legacy keys and dismisses the warning.
+
+# Mod Settings two-page layout
+
+From the Mod Settings reorganization (2026-12-04; [Settings](../using/settings.md)): split into **Dryverpunk** (`DryverpunkSettings`) and **Dryverpunk: Advanced** (`DryverpunkAdvancedSettings`), added `ModSettings.dependency` gating and `telemetry.enabled`, and removed `input.mode`.
+
+- [ ] **Dependency toggles.** Toggle `Enable force feedback`, `Manual gearbox`, `Show the HUD`, `CyberpunkVR Port compatibility`, `Enable UDP telemetry` (on **Dryverpunk**), and `Pedals on their own device`, `External handbrake`, `Debug tools` (on **Dryverpunk: Advanced**): dependent rows show and hide cleanly.
+- [ ] **Persistence and round-trip.** Change one setting on **Dryverpunk** and one on **Dryverpunk: Advanced**: the plugin log shows both arriving via `Dryverpunk_SetNativeSettings` without clobbering each other or logging duplicates on resend. Restart the game and load a save: both saved values persist in `red4ext/plugins/mod_settings/user.ini` and reach the plugin.

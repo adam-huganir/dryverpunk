@@ -1,13 +1,13 @@
 //! The Mod Settings page generator: only `task settings:reds` (a test) runs it.
 
-use super::{Def, Kind, SCHEMA, Settings};
+use super::{Def, Kind, Page, SCHEMA, Settings};
 
 /// Quote text as a redscript string literal.
 fn reds_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// `input_mode` -> `InputMode`.
+/// `shift_mode` -> `ShiftMode`.
 fn camel(field: &str) -> String {
     field
         .split('_')
@@ -45,57 +45,45 @@ fn slider_step(min: f32, max: f32) -> f32 {
     10f32.powi((max - min).log10().floor() as i32 - 2)
 }
 
-/// The Mod Settings page (docs/using/settings.md#how-it-works): a redscript class with one
-/// annotated field per setting, generated from `SCHEMA` into
-/// `redscript/dryverpunk/settings.reds` (`task settings:reds`; a test checks it's current).
-/// Mod Settings shows the fields in the game's menu and saves them in its `user.ini`; the
-/// class sends every value to the plugin (`Dryverpunk_SetNativeSettings`) at start and after
-/// each change. Without Mod Settings installed it does nothing (the plugin keeps its
-/// defaults).
-fn reds() -> String {
-    let defaults = Settings::default().values();
+/// Emit one Codeware `ScriptableService` class for a single Mod Settings page (`Page::Main` or
+/// `Page::Advanced`).
+fn emit_page(lines: &mut Vec<String>, page: Page, defaults: &[String]) {
+    let entries: Vec<(&Def, &String)> = SCHEMA
+        .iter()
+        .zip(defaults)
+        .filter(|(d, _)| d.page == page)
+        .collect();
     let mut groups: Vec<&str> = Vec::new();
-    for d in SCHEMA {
+    for (d, _) in &entries {
         if !groups.contains(&d.group) {
             groups.push(d.group);
         }
     }
 
-    let mut lines: Vec<String> = vec![
-        "// GENERATED from plugin/src/settings/schema.rs by `task settings:reds`; don't edit."
-            .into(),
-        "// The Dryverpunk page in Mod Settings (docs/using/settings.md#how-it-works). Each".into(),
-        "// field is one plugin setting; the class sends them all to the plugin at start and"
-            .into(),
-        "// after each change. Without Mod Settings installed it does nothing.".into(),
-        String::new(),
-        "native func Dryverpunk_SetNativeSettings(text: String) -> String;".into(),
-    ];
-    for d in SCHEMA {
-        if let Kind::Choice(names) = d.kind {
-            lines.push(String::new());
-            lines.push(format!("enum Dryverpunk{} {{", camel(d.field)));
-            for (i, n) in names.iter().enumerate() {
-                lines.push(format!("  {n} = {i},"));
-            }
-            lines.push("}".into());
-        }
-    }
     lines.push(String::new());
-    lines.push("public class DryverpunkSettings extends ScriptableService {".into());
-    for (i, (d, default)) in SCHEMA.iter().zip(&defaults).enumerate() {
+    lines.push(format!(
+        "public class {} extends ScriptableService {{",
+        page.class_name()
+    ));
+    for (i, &(d, default)) in entries.iter().enumerate() {
         let group = groups.iter().position(|g| *g == d.group).unwrap_or(0);
-        let order = SCHEMA[..i].iter().filter(|e| e.group == d.group).count();
+        let order = entries[..i]
+            .iter()
+            .filter(|(e, _)| e.group == d.group)
+            .count();
         let mut prop = |name: &str, value: &str| {
             lines.push(format!(
                 "  @runtimeProperty(\"ModSettings.{name}\", {})",
                 reds_string(value)
             ));
         };
-        prop("mod", "Dryverpunk");
+        prop("mod", page.mod_name());
         prop("category", d.group);
         prop("category.order", &group.to_string());
         prop("order", &order.to_string());
+        if let Some(dep) = d.dependency {
+            prop("dependency", dep);
+        }
         // redscript takes no negative field defaults, so an int that can go below zero is
         // shown shifted up to start at 0 (`int_offset`) and shifted back when sent.
         let offset = int_offset(d);
@@ -182,7 +170,7 @@ fn reds() -> String {
         ]
         .map(String::from),
     );
-    for d in SCHEMA {
+    for (d, _) in &entries {
         let value = match d.kind {
             Kind::Choice(_) | Kind::Key => format!("ToString(EnumInt(this.{}))", d.field),
             Kind::Int { .. } if int_offset(d) != 0 => {
@@ -202,14 +190,79 @@ fn reds() -> String {
             "    Dryverpunk_SetNativeSettings(text);",
             "  }",
             "}",
+        ]
+        .map(String::from),
+    );
+}
+
+/// The Mod Settings pages (docs/using/settings.md#how-it-works): two redscript services
+/// (`DryverpunkSettings` and `DryverpunkAdvancedSettings`), generated from `SCHEMA` into
+/// `redscript/dryverpunk/settings.reds` (`task settings:reds`; a test checks it's current).
+/// Mod Settings shows the fields in the game's menu and saves them in its `user.ini`; each
+/// class sends its own values to the plugin (`Dryverpunk_SetNativeSettings`) at start and
+/// after each change. Without Mod Settings installed they do nothing (the plugin keeps its
+/// defaults).
+fn reds() -> String {
+    // Checked-in settings.reds always carries release defaults (`false` for debug settings);
+    // `task deploy` flips the deployed copy to `true` for debug builds.
+    let defaults = Settings::default_for(false).values();
+
+    let mut lines: Vec<String> = vec![
+        "// GENERATED from plugin/src/settings/schema.rs by `task settings:reds`; don't edit."
+            .into(),
+        "// The Dryverpunk and Dryverpunk: Advanced pages in Mod Settings".into(),
+        "// (docs/using/settings.md#how-it-works). Each field is one plugin setting; each".into(),
+        "// service sends its values to the plugin at start and after each change. Without".into(),
+        "// Mod Settings installed they do nothing.".into(),
+        String::new(),
+        "native func Dryverpunk_SetNativeSettings(text: String) -> String;".into(),
+        "native func Dryverpunk_SettingsWarning() -> String;".into(),
+    ];
+    for d in SCHEMA {
+        if let Kind::Choice(names) = d.kind {
+            lines.push(String::new());
+            lines.push(format!("enum Dryverpunk{} {{", camel(d.field)));
+            for (i, n) in names.iter().enumerate() {
+                lines.push(format!("  {n} = {i},"));
+            }
+            lines.push("}".into());
+        }
+    }
+    for page in Page::ALL {
+        emit_page(&mut lines, page, &defaults);
+    }
+    lines.extend(
+        [
             "",
-            "// Mod Settings may fill in the saved values only after the service registers, so",
+            "// Mod Settings may fill in the saved values only after a service registers, so",
             "// they're sent again once the player is attached (a save loaded), when they're in place.",
+            "// Also shows a one-time HUD warning if legacy keys were detected in user.ini.",
             "public class DryverpunkSettingsResend extends ScriptableSystem {",
+            "  private let warnedLegacy: Bool;",
+            "",
             "  private func OnPlayerAttach(request: ref<PlayerAttachRequest>) -> Void {",
-            "    let service = GameInstance.GetScriptableServiceContainer().GetService(n\"DryverpunkSettings\") as DryverpunkSettings;",
-            "    if IsDefined(service) {",
-            "      service.Resend();",
+            "    let container = GameInstance.GetScriptableServiceContainer();",
+            "    let main = container.GetService(n\"DryverpunkSettings\") as DryverpunkSettings;",
+            "    if IsDefined(main) {",
+            "      main.Resend();",
+            "    }",
+            "    let advanced = container.GetService(n\"DryverpunkAdvancedSettings\") as DryverpunkAdvancedSettings;",
+            "    if IsDefined(advanced) {",
+            "      advanced.Resend();",
+            "    }",
+            "    if !this.warnedLegacy {",
+            "      let warning = Dryverpunk_SettingsWarning();",
+            "      if StrLen(warning) > 0 {",
+            "        this.warnedLegacy = true;",
+            "        let bb = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications);",
+            "        if IsDefined(bb) {",
+            "          let msg: SimpleScreenMessage;",
+            "          msg.isShown = true;",
+            "          msg.duration = 12.0;",
+            "          msg.message = warning;",
+            "          bb.SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(msg), true);",
+            "        }",
+            "      }",
             "    }",
             "  }",
             "}",
@@ -271,6 +324,59 @@ mod tests {
             on_disk == generated,
             "redscript/dryverpunk/settings.reds is out of date: run `task settings:reds`"
         );
+    }
+
+    #[test]
+    fn dependencies_target_bools_on_the_same_page() {
+        for def in SCHEMA {
+            let Some(parent_name) = def.dependency else {
+                continue;
+            };
+            assert_ne!(
+                parent_name, def.field,
+                "{} cannot depend on itself",
+                def.key
+            );
+            let parent = SCHEMA
+                .iter()
+                .find(|d| d.field == parent_name)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{}: dependency `{parent_name}` is not a field in SCHEMA",
+                        def.key
+                    )
+                });
+            assert_eq!(
+                parent.page, def.page,
+                "{}: dependency `{parent_name}` must be on the same page",
+                def.key
+            );
+            assert!(
+                matches!(parent.kind, Kind::Bool),
+                "{}: dependency `{parent_name}` must be a Bool setting",
+                def.key
+            );
+            assert!(
+                parent.dependency.is_none(),
+                "{}: chained dependency `{parent_name}` -> `{:?}` is unsupported",
+                def.key,
+                parent.dependency
+            );
+        }
+    }
+
+    #[test]
+    fn every_setting_is_sent_by_exactly_one_page() {
+        let generated = reds();
+        for def in SCHEMA {
+            let needle = format!("text = text + \"{}=\"", def.key);
+            assert_eq!(
+                generated.matches(&needle).count(),
+                1,
+                "{} must be sent once",
+                def.key
+            );
+        }
     }
 
     #[test]

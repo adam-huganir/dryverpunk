@@ -3,7 +3,7 @@
 //!
 //! Usage:
 //!   cargo run --example telemetry_probe -- [--host 127.0.0.1] [--port 5300]
-//!                                          [--format dash|horizon|dryverpunk-debug] [--rate 60]
+//!                                          [--format dash|horizon] [--rate 60]
 //!                                          [--seconds 30] [--dump DIR]
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -12,7 +12,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use dryverpunk::telemetry_export::{
-    CarMetadata, Config, Exporter, Protocol, Recorder, Sample, forza,
+    CarMetadata, Config, DumpFrame, Exporter, Protocol, Recorder, Sample, forza,
 };
 
 fn parse_args() -> Result<(Config, Option<u64>, Option<PathBuf>), String> {
@@ -35,17 +35,12 @@ fn parse_args() -> Result<(Config, Option<u64>, Option<PathBuf>), String> {
                 port = v.parse().map_err(|e| format!("bad --port \"{v}\": {e}"))?;
             }
             "--format" => {
-                let v = args
-                    .next()
-                    .ok_or("--format needs dash|horizon|dryverpunk-debug")?;
+                let v = args.next().ok_or("--format needs dash|horizon")?;
                 protocol = match v.as_str() {
                     "dash" | "forza_dash" => Protocol::ForzaDash,
                     "horizon" | "forza_horizon" => Protocol::ForzaHorizon,
-                    "dryverpunk-debug" | "dryverpunk_debug" => Protocol::DryverpunkDebug,
                     _ => {
-                        return Err(format!(
-                            "unknown --format \"{v}\" (use dash, horizon, dryverpunk-debug)"
-                        ));
+                        return Err(format!("unknown --format \"{v}\" (use dash or horizon)"));
                     }
                 };
             }
@@ -69,7 +64,7 @@ fn parse_args() -> Result<(Config, Option<u64>, Option<PathBuf>), String> {
             }
             "-h" | "--help" => {
                 return Err(
-                    "usage: telemetry_probe [--host 127.0.0.1] [--port 5300] [--format dash|horizon|dryverpunk-debug] [--rate 60] [--seconds N] [--dump DIR]"
+                    "usage: telemetry_probe [--host 127.0.0.1] [--port 5300] [--format dash|horizon] [--rate 60] [--seconds N] [--dump DIR]"
                         .into(),
                 );
             }
@@ -171,11 +166,15 @@ fn main() {
         let sample = synthetic_sample(elapsed.as_secs_f32(), exporter.timestamp_ms(now));
         exporter.send(config, &sample, now);
         if let Some(dir) = &dump_dir {
+            let frame = DumpFrame {
+                sample,
+                ..DumpFrame::default()
+            };
             recorder.tick(
                 true,
                 1,
                 config.rate_hz,
-                &sample,
+                &frame,
                 true,
                 dir,
                 now,
@@ -197,6 +196,7 @@ fn main() {
                     gear_min_speeds_mps: vec![0.0, 10.0, 20.0, 32.0, 44.0, 56.0],
                     gear_max_speeds_mps: vec![15.0, 28.0, 42.0, 56.0, 70.0, 85.0],
                     gear_max_rpms: vec![7500.0; 6],
+                    ..CarMetadata::default()
                 },
             );
         }

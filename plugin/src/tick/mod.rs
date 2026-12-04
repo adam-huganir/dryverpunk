@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use dryverpunk_core::directinput::{self, DeviceInfo};
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
 use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
 use red4ext_rs::log::{info, warn};
@@ -21,15 +22,36 @@ use crate::natives::hud::{self, Hud};
 use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
-use crate::{Dryverpunk, device, game, input, paths, rev_lights, triage, version, vr, window};
+use crate::{
+    Dryverpunk, device, env_scan, game, input, paths, rev_lights, triage, version, vr, window,
+};
 use mapping::{Mapping, effective_steer_range_deg, pedal_value, steer_command};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 /// Time dilation below this (radial menu, scanner, slow-mo) closes the FFB gate.
 const SLOWED_TIME: f32 = 0.95;
+/// Settle delay after focus, menu, overlay and active-driving gates open before sampling
+/// allowlisted driving keys in `.drvp` captures.
+const KEYS_SETTLE: Duration = Duration::from_millis(500);
 
-/// How wheel input reaches the game (setting `input.mode`).
+#[derive(Default)]
+struct KeyGate {
+    opened_at: Option<Instant>,
+}
+
+impl KeyGate {
+    fn allow(&mut self, all_gates_open: bool, now: Instant) -> bool {
+        if !all_gates_open {
+            self.opened_at = None;
+            return false;
+        }
+        let since = *self.opened_at.get_or_insert(now);
+        now.saturating_duration_since(since) >= KEYS_SETTLE
+    }
+}
+
+/// How wheel input reaches the game (follows `general.enabled`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InputMode {
     /// No injection; keyboard/pad only.
@@ -39,10 +61,11 @@ enum InputMode {
 }
 
 impl InputMode {
-    fn from_i32(v: i32) -> Self {
-        match v {
-            1 => InputMode::Direct,
-            _ => InputMode::Off,
+    fn from_enabled(enabled: bool) -> Self {
+        if enabled {
+            InputMode::Direct
+        } else {
+            InputMode::Off
         }
     }
 
@@ -105,10 +128,12 @@ struct Probe {
     pause_logged: (Option<bool>, Option<bool>, Option<bool>, bool, bool),
     /// Runtime compatibility bridge for CyberpunkVR Port (vr.rs).
     vr: vr::VrBridge,
-    /// Outbound UDP telemetry stream (Forza Data Out / `dryverpunk-debug` v1).
+    /// Outbound UDP telemetry stream (Forza Data Out).
     exporter: telemetry_export::Exporter,
     /// Per-drive binary telemetry file recorder (`debug.telemetry_dump`).
     recorder: telemetry_export::Recorder,
+    /// Privacy settle gate for allowlisted driving-key capture in `.drvp` dumps.
+    keys_gate: KeyGate,
     /// Derived local-space acceleration for outbound telemetry.
     accel: telemetry_export::AccelTracker,
     last_export_tick: Instant,
@@ -226,6 +251,7 @@ impl Probe {
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
             recorder: telemetry_export::Recorder::new(),
+            keys_gate: KeyGate::default(),
             accel: telemetry_export::AccelTracker::default(),
             last_export_tick: Instant::now(),
             export_distance_m: 0.0,
@@ -326,7 +352,7 @@ impl Probe {
 
         let manual = car::manual_gearbox();
         let mut t = Tick {
-            mode: InputMode::from_i32(settings.input_mode),
+            mode: InputMode::from_enabled(settings.enabled),
             paddle_shift: manual && settings.shift_mode != 0,
             manual,
             settings,
@@ -355,7 +381,7 @@ impl Probe {
         self.gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
-        self.export_telemetry(env, &t, &ffb_out, &conditions);
+        self.export_telemetry(env, &t, &ffb_out, &conditions, pad);
         self.memscan(&t);
         self.inject(&t);
         self.report(env, &t, &ffb_out, pad);
@@ -787,7 +813,7 @@ impl Probe {
         );
     }
 
-    /// External UDP telemetry export (`dryverpunk_core::telemetry_export`) and per-drive binary
+    /// External UDP telemetry export (Forza Data Out) and per-drive binary troubleshooting
     /// capture (`debug.telemetry_dump`), rate-limited and non-blocking.
     fn export_telemetry(
         &mut self,
@@ -795,6 +821,7 @@ impl Probe {
         t: &Tick,
         ffb_out: &ffb::Output,
         conditions: &ffb::Conditions,
+        pad: u16,
     ) {
         let now = Instant::now();
         let dt = now
@@ -811,6 +838,7 @@ impl Probe {
             self.exporter.reset();
         }
         if udp_config.is_none() && !dump_on {
+            self.keys_gate.allow(false, now);
             if let Some(done) = self.recorder.stop() {
                 log_dump(env, &done);
             }
@@ -960,6 +988,107 @@ impl Probe {
             self.exporter.send(config, &sample, now);
         }
 
+        // 7-layer fail-closed privacy gate + 500 ms settle cooldown before sampling allowlisted
+        // driving/menu/CET keys for `.drvp` dumps.
+        let keys_gates_open = dump_on
+            && active
+            && t.window_focused
+            && !t.vr.menu_open
+            && car::in_menu() == Some(false)
+            && car::overlay_open() == Some(false);
+        let keys_captured = self.keys_gate.allow(keys_gates_open, now);
+
+        if !dump_on {
+            if let Some(done) = self.recorder.stop() {
+                log_dump(env, &done);
+            }
+            return;
+        }
+
+        let driving_keys = if keys_captured {
+            window::driving_keys_mask(
+                t.settings.key_ffb_kill,
+                t.settings.key_gearbox_toggle,
+                t.settings.key_record,
+            )
+        } else {
+            0
+        };
+        let (wheel_buttons, wheel_axes, wheel_pov, shifter_gear) = match &t.input {
+            Some(state) => {
+                let sg = if t.map.shifter_reverse_button.is_none() {
+                    -2
+                } else {
+                    match t.map.gear(state) {
+                        Gear::Reverse => 0,
+                        Gear::Neutral => -1,
+                        Gear::Forward(n) => n as i8,
+                    }
+                };
+                (
+                    telemetry_export::dump_format::pack_buttons(&state.buttons),
+                    telemetry_export::dump_format::pack_axes(&state.axes),
+                    (state.pov & 0xFFFF) as u16,
+                    sg,
+                )
+            }
+            None => ([0; 4], [0; 8], 0xFFFF, -2),
+        };
+        let ext_pedal_axes = match &self.pedals.state {
+            Some(ps) => {
+                let clamp_axis = |idx: usize| {
+                    ps.axes[idx.min(7)].clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+                };
+                [
+                    clamp_axis(t.map.throttle_axis),
+                    clamp_axis(t.map.brake_axis),
+                    t.map.clutch_axis.map_or(0, clamp_axis),
+                ]
+            }
+            None => [0; 3],
+        };
+        let (xinput_real_pad, xinput_pad) = input::xinput::real_state();
+        let (xinput_rumble_l, xinput_rumble_r) = input::xinput::rumble_raw();
+
+        let frame = telemetry_export::DumpFrame {
+            sample,
+            window_focused: t.window_focused,
+            keys_captured,
+            ffb_clipped: ffb_out.clipped,
+            xinput_real_pad,
+            ext_handbrake_active: self.lever.is_on(),
+            ffb_gate: ffb_out.gate as u8,
+            shifter_gear,
+            ffb_fade: ffb_out.fade,
+            ffb_force: ffb_out.force,
+            ffb_aligning: ffb_out.aligning,
+            ffb_impact: ffb_out.impact,
+            ffb_soft_lock: ffb_out.soft_lock,
+            ffb_centering: ffb_out.centering,
+            ffb_speed_damper: ffb_out.speed_damper,
+            ffb_spring: ffb_out.spring,
+            ffb_damper: ffb_out.damper,
+            ffb_friction: ffb_out.friction,
+            ffb_vibration: ffb_out.vibration,
+            ffb_vibration_hz: ffb_out.vibration_hz,
+            ffb_cues: ffb_out.cue_levels,
+            wheel_buttons,
+            wheel_axes,
+            wheel_pov,
+            pad_buttons: pad,
+            xinput_buttons: xinput_pad.buttons,
+            xinput_lt: xinput_pad.left_trigger,
+            xinput_rt: xinput_pad.right_trigger,
+            xinput_lx: xinput_pad.thumb_lx,
+            xinput_ly: xinput_pad.thumb_ly,
+            xinput_rx: xinput_pad.thumb_rx,
+            xinput_ry: xinput_pad.thumb_ry,
+            xinput_rumble_l,
+            xinput_rumble_r,
+            ext_pedal_axes,
+            driving_keys,
+        };
+
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
         let (vehicle_name, vehicle_record) = car::vehicle_info();
         let metadata_ready = conditions.chassis.is_some() && !vehicle_record.is_empty();
@@ -968,16 +1097,65 @@ impl Probe {
             dump_on,
             t.vehicle,
             dump_rate_hz,
-            &sample,
+            &frame,
             metadata_ready,
             &out_dir,
             now,
             |started_unix| {
                 let (gear_min_speeds_mps, gear_max_speeds_mps, gear_max_rpms) = car::gear_tables();
+                let devices = directinput::list_devices()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(device_summary)
+                    .collect();
+                let wheel = self.device.device.as_ref().map(|(d, _)| device_summary(d));
+                let mapping = Some(telemetry_export::MappingSummary {
+                    profile: t.map.profile.to_string(),
+                    rotation_deg: t.map.rotation_deg,
+                    steer_range: t.map.steer_range,
+                    steer_axis: t.map.steer_axis,
+                    throttle_axis: t.map.throttle_axis,
+                    brake_axis: t.map.brake_axis,
+                    clutch_axis: t.map.clutch_axis,
+                    pedals_released_at_max: t.map.pedals_released_at_max,
+                    clutch_as_brake: t.map.clutch_as_brake,
+                    separate_pedals: t.map.separate_pedals,
+                    force_sign: t.map.force_sign,
+                    shifter_reverse_button: t.map.shifter_reverse_button,
+                    handbrake_button: t.map.handbrake_button,
+                    upshift_button: t.map.upshift_button,
+                    downshift_button: t.map.downshift_button,
+                    ffb_toggle_button: t.map.ffb_toggle_button,
+                    gearbox_toggle_button: t.map.gearbox_toggle_button,
+                });
+                let hardware = telemetry_export::HardwareInfo {
+                    wheel,
+                    mapping,
+                    separate_pedals: self.pedals.device_info().map(device_summary),
+                    external_handbrake: self.lever.device_info().map(device_summary),
+                    devices,
+                    vr: telemetry_export::VrSummary {
+                        detected: t.vr.detected,
+                        stereo_active: t.vr.stereo_active,
+                        road_curve_suppressed: t.vr.road_curve_suppressed,
+                        cabin_lock_active: mapping::vr_cabin_lock_active(
+                            &t.settings,
+                            t.vr.stereo_active,
+                            t.bike,
+                        ),
+                    },
+                    xinput: telemetry_export::XInputSummary {
+                        hooked: input::xinput::is_installed(),
+                        real_pad_connected: xinput_real_pad,
+                    },
+                };
                 telemetry_export::CarMetadata {
                     dryverpunk_version: version::BUILD_VERSION.to_string(),
                     started_unix,
                     rate_hz: dump_rate_hz,
+                    environment: Some(env_scan::snapshot()),
+                    hardware: Some(hardware),
+                    settings: t.settings.sanitized_entries(),
                     vehicle_name,
                     vehicle_record,
                     bike: t.bike,
@@ -1202,5 +1380,35 @@ fn log_dump(env: &SdkEnv, done: &telemetry_export::FinishedDump) {
             err,
             done.path.display()
         ),
+    }
+}
+
+fn device_summary(d: &DeviceInfo) -> telemetry_export::DeviceSummary {
+    telemetry_export::DeviceSummary {
+        name: d.name.clone(),
+        vid: d.vid,
+        pid: d.pid,
+        force_feedback: d.force_feedback,
+        driving: d.driving,
+    }
+}
+
+#[cfg(test)]
+mod key_gate_tests {
+    use super::*;
+
+    #[test]
+    fn key_gate_requires_settle_cooldown_and_resets_immediately_when_closed() {
+        let mut gate = KeyGate::default();
+        let t0 = Instant::now();
+        assert!(!gate.allow(false, t0));
+        assert!(!gate.allow(true, t0));
+        assert!(!gate.allow(true, t0 + Duration::from_millis(499)));
+        assert!(gate.allow(true, t0 + KEYS_SETTLE));
+        // Closing any gate resets the cooldown immediately.
+        assert!(!gate.allow(false, t0 + Duration::from_millis(600)));
+        assert!(!gate.allow(true, t0 + Duration::from_millis(700)));
+        assert!(!gate.allow(true, t0 + Duration::from_millis(1100)));
+        assert!(gate.allow(true, t0 + Duration::from_millis(1200)));
     }
 }

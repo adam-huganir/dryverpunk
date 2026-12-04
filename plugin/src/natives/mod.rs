@@ -31,9 +31,14 @@ pub fn exports() -> impl Exportable {
             c"Dryverpunk_SetNativeSettings",
             settings::set_native_settings
         )),
+        GlobalExport(global!(
+            c"Dryverpunk_SettingsWarning",
+            settings::settings_warning
+        )),
         GlobalExport(global!(c"Dryverpunk_Wheel", status::wheel_text)),
         GlobalExport(global!(c"Dryverpunk_WheelRotation", status::wheel_rotation)),
         GlobalExport(global!(c"Dryverpunk_SetInMenu", car::set_in_menu)),
+        GlobalExport(global!(c"Dryverpunk_SetOverlayOpen", car::set_overlay_open)),
         GlobalExport(global!(
             c"Dryverpunk_SetMaxWheelTurn",
             car::set_max_wheel_turn

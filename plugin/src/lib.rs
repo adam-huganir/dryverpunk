@@ -23,6 +23,7 @@
 
 mod atomic;
 mod device;
+mod env_scan;
 mod game;
 mod input;
 mod natives;
@@ -61,6 +62,7 @@ impl Plugin for Dryverpunk {
 
     fn on_load(env: &SdkEnv) {
         info!(env, "loaded (version {})", version::BUILD_VERSION);
+        settings::legacy::init(env);
         natives::status::set_status("loaded; waiting for the game loop".into());
         input::xinput::install(env);
         game::input_hook::install(env);

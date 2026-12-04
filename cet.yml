@@ -11,6 +11,7 @@ globals:
   GetPlayer: { args: [] }
   GetMountedVehicle: { args: [{ type: any }] }
   ImGui: { any: true }
+  ImGuiCol: { any: true }
   ImGuiCond: { any: true }
   ImGuiInputTextFlags: { any: true }
   ImGuiWindowFlags: { any: true }
