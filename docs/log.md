@@ -2,6 +2,9 @@
 
 ## 2026-12-04
 
+- **Creation** [Diátaxis audit](contributing/audits/2026-12-04-diataxis-audit.md): every docs page classified as Tutorial, How-to, Reference, Explanation or Record with the 40 pages that sit outside the four Diátaxis types, the two quadrants with no page, and the recommendation to keep the reader-first folders and record the document type per page. Method: the vendored [documentation-writer skill](https://github.com/MarieLynneBlock/arcanum-artifex/blob/main/skills/documentation/documentation-writer/SKILL.md). No page moved.
+- **Update** [Credits](references/credits.md): the documentation-writer skill vendored at `.claude/skills/documentation-writer/SKILL.md`.
+
 - **Result** Per-drive `.drvp` telemetry dump passed in game (owner, 2026-12-04, `0.3.1-alpha.0`); removed from [In-game checks](contributing/in-game-checks.md). The Forza export to a dashboard and the bike wheels and slopes items are still untested.
 - **Update** Release `0.3.1-alpha.0` ([Development](contributing/development.md#ci-and-releases)): the `CHANGELOG.md` section is dated and drops its "not yet tried" note, after the owner tried the telemetry export in game ("it works"); then tagged `v0.3.1-alpha.0`.
 - **Update** Version 0.3.1-alpha.0 ([Development](contributing/development.md#versions)): bumped in `Cargo.toml`, the README, `nexus/metadata.yaml` and the bug form, with an undated `CHANGELOG.md` section for the telemetry export. Not yet tagged.
