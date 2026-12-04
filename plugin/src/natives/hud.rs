@@ -8,7 +8,8 @@ use crate::atomic::AtomicF32;
 /// NaN when unknown. Set each plugin tick.
 static HUD_VALUES: [AtomicF32; Hud::COUNT] = [const { AtomicF32::nan() }; Hud::COUNT];
 
-/// `Dryverpunk_Hud` indices. Keep in step with `hud.reds`.
+/// `Dryverpunk_Hud` indices. The scripts have copies (`natives.reds`, `plugin_bridge.lua`); a
+/// test checks them.
 #[derive(Clone, Copy)]
 pub enum Hud {
     /// The player is driving (0/1).

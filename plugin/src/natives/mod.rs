@@ -4,6 +4,8 @@
 
 pub mod car;
 pub mod hud;
+#[cfg(test)]
+mod index_tables;
 pub mod settings;
 pub mod status;
 pub mod telemetry;
