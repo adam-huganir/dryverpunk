@@ -44,7 +44,7 @@ From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.l
 
 # Telemetry out
 
-From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`; not yet driven in game.
+From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The `.drvp` dump passed in game on 0.3.1-alpha.0; the items below haven't been tried yet.
 
 - [ ] **Forza Data Out to SIM Dashboard / SimHub.** In Mod Settings → Dryverpunk → Telemetry out, set `UDP telemetry protocol` to `forza_dash` (or `forza_horizon`) and enter `Target address (IP:port)` matching your server (e.g. `127.0.0.1:5300` or your phone/tablet `IP:port`). Speed, RPM, gear (`R`, `N`, `1`–`6`), throttle/brake/clutch/handbrake, steering and g-forces update live while driving, a heading or map view turns the same way as the car, and `IsRaceOn` drops to `0` in the Esc pause menu, on loading screens and on foot.
 - [ ] **Bike wheels and slopes.** With `dryverpunk-debug` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
