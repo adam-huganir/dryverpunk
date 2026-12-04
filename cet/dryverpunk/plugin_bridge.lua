@@ -164,6 +164,14 @@ end
 function Plugin.setGearMaxRpms(text)
     return try(function() return Game.Dryverpunk_SetGearMaxRpms(text) end)
 end
+-- `generation` from Plugin.vehicleGeneration(): the plugin keeps the info only for the
+-- vehicle it saw last, so a push read before it saw a change is dropped.
+function Plugin.setVehicleInfo(name, recordId, generation)
+    return try(function() return Game.Dryverpunk_SetVehicleInfo(name, recordId, generation) end)
+end
+function Plugin.vehicleGeneration()
+    return try(function() return Game.Dryverpunk_VehicleGeneration() end)
+end
 
 -- The memory scan (docs/internals/memory-scan.md).
 function Plugin.memscanSet(on)

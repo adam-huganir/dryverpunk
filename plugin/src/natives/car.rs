@@ -96,6 +96,80 @@ pub fn set_gear_max_rpms(rpms: RedString) {
     *GEAR_MAX_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
 }
 
+/// The current car's display name and TweakDB record ID from CET, tagged with the vehicle
+/// generation they were pushed for.
+struct VehicleInfo {
+    vehicle: usize,
+    generation: i32,
+    name: String,
+    record_id: String,
+}
+
+static VEHICLE_INFO: Mutex<VehicleInfo> = Mutex::new(VehicleInfo {
+    vehicle: 0,
+    generation: 0,
+    name: String::new(),
+    record_id: String::new(),
+});
+
+/// Note the player's vehicle (0 for none) as of this tick. A change starts a new generation and
+/// drops the previous car's name and record, so they can't be taken for the new car's.
+pub fn track_vehicle(vehicle: usize) {
+    let mut info = VEHICLE_INFO.lock().unwrap_or_else(|e| e.into_inner());
+    if info.vehicle != vehicle {
+        info.vehicle = vehicle;
+        info.generation = info.generation.wrapping_add(1);
+        info.name.clear();
+        info.record_id.clear();
+    }
+}
+
+/// `Dryverpunk_VehicleGeneration() -> Int32`: bumped each time the plugin sees the player's
+/// vehicle change. CET pushes the car's info again when it changes and passes it back to
+/// `Dryverpunk_SetVehicleInfo`.
+pub fn vehicle_generation() -> i32 {
+    VEHICLE_INFO
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .generation
+}
+
+/// `Dryverpunk_SetVehicleInfo(name: String, recordId: String, generation: Int32)`, called by
+/// CET when the mounted vehicle or the generation changes. Ignored if `generation` isn't the
+/// current one: CET read it before the plugin saw the vehicle change.
+pub fn set_vehicle_info(name: RedString, record_id: RedString, generation: i32) {
+    let mut info = VEHICLE_INFO.lock().unwrap_or_else(|e| e.into_inner());
+    if info.generation == generation {
+        info.name = name.to_string();
+        info.record_id = record_id.to_string();
+    }
+}
+
+/// The current car's `(display_name, record_id)` from CET (empty strings until CET has pushed
+/// them for this vehicle).
+pub fn vehicle_info() -> (String, String) {
+    let info = VEHICLE_INFO.lock().unwrap_or_else(|e| e.into_inner());
+    (info.name.clone(), info.record_id.clone())
+}
+
+/// Copies of the car's forward gear tables `(min_speeds, max_speeds, max_rpms)` for one-time
+/// metadata capture.
+pub fn gear_tables() -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let min = GEAR_MIN_SPEEDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let max = GEAR_MAX_SPEEDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let rpms = GEAR_MAX_RPMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    (min, max, rpms)
+}
+
 /// Forward gear `gear`'s max engine RPM (1st is 1), if known.
 pub fn gear_max_rpm(gear: i32) -> Option<f32> {
     let index = usize::try_from(gear).ok()?.checked_sub(1)?;
@@ -152,6 +226,17 @@ const RPM_MAX_DEFAULT: f32 = 9000.0;
 pub fn set_rpm_range(idle: f32, max: f32) {
     RPM_IDLE.store(idle);
     RPM_MAX.store(max);
+}
+
+/// The validated `(idle, max)` engine RPM range, falling back to defaults when missing or
+/// inverted.
+pub fn rpm_range() -> (f32, f32) {
+    let (idle, max) = (RPM_IDLE.load(), RPM_MAX.load());
+    if idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle {
+        (idle, max)
+    } else {
+        (RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT)
+    }
 }
 
 /// `rpm` as a fraction of the car's idle..max, 0..1 ([`rpm_fraction`]).

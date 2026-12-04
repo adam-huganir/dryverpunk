@@ -2,6 +2,12 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.3.1-alpha.0 — Telemetry out for dashboards
+
+- **Telemetry out (new Mod Settings group):** streams the car's telemetry over UDP to dashboard apps such as SIM Dashboard and SimHub, in Forza Data Out format (`forza_dash` for Motorsport 7 / 2023, `forza_horizon` for Horizon 4 / 5) or Dryverpunk's own `dryverpunk-debug` format. Set the target `IP:port` (default `127.0.0.1:5300`) and the send rate (default 60 Hz). Off by default. Forza fields Cyberpunk doesn't have (tire temperature, boost and the like) are sent as 0. Not yet tried with a dashboard in game.
+- **Telemetry recording (debug tools):** with the debug tools on, **Record telemetry binary per drive** saves each drive to a `telemetry-<unix>.drvp` file in the CET mod folder, with the car's details at the start. `scripts/drvp_decode.py` (`task telemetry:decode`) turns a capture into a summary, JSON or CSV.
+- **For developers:** `task probe:telemetry` streams made-up telemetry to test a dashboard without the game.
+
 ## v0.3.0-alpha.0 — CyberpunkVR Port support, linear steering & HUD in the bottom right (2026-12-03)
 
 - **CyberpunkVR Port:** Dryverpunk detects the VR Port at runtime and works alongside it. In VR, losing the desktop window's focus no longer turns force feedback off, and the VR menu and world map close the safety gate. The VR Port's own steering curve is turned off while the wheel is active and restored afterwards. An option matches the in-cabin wheel's 325° lock. The HUD can show on the car's dashboard in 3D.

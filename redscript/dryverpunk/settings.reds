@@ -22,6 +22,13 @@ enum DryverpunkInputMode {
     direct = 1,
 }
 
+enum DryverpunkTelemetryProtocol {
+    off = 0,
+    forza_dash = 1,
+    forza_horizon = 2,
+    dryverpunk_debug = 3,
+}
+
 public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "General")
@@ -747,8 +754,36 @@ public class DryverpunkSettings extends ScriptableService {
     public let vr_hud_forward: Float = 0.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Keys")
+    @runtimeProperty("ModSettings.category", "Telemetry out")
     @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.order", "0")
+    @runtimeProperty("ModSettings.displayName", "UDP telemetry protocol")
+    @runtimeProperty("ModSettings.description", "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub) or debug receivers. forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet; dryverpunk_debug sends Dryverpunk's 236-byte v1 binary packet (DRVP header, all available Forza-equivalent channels first, then Dryverpunk extras).")
+    public let telemetry_protocol: DryverpunkTelemetryProtocol = DryverpunkTelemetryProtocol.off;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Target address (IP:port)")
+    @runtimeProperty("ModSettings.description", "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).")
+    @runtimeProperty("ModSettings.maxLength", "64")
+    public let telemetry_target: String = "127.0.0.1:5300";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.displayName", "Send rate (Hz)")
+    @runtimeProperty("ModSettings.description", "Maximum telemetry packets per second (10-120; Forza games send around 60 Hz).")
+    @runtimeProperty("ModSettings.min", "10")
+    @runtimeProperty("ModSettings.max", "120")
+    @runtimeProperty("ModSettings.step", "1")
+    public let telemetry_rate_hz: Int32 = 60;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Keys")
+    @runtimeProperty("ModSettings.category.order", "12")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Record (debug tools)")
     @runtimeProperty("ModSettings.description", "Starts or stops recording: the telemetry CSV and the memory scan together. Only with the debug tools on (Debug group). Default F6.")
@@ -756,7 +791,7 @@ public class DryverpunkSettings extends ScriptableService {
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Keys")
-    @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.category.order", "12")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Force feedback on/off")
     @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on: the kill switch, like the wheel's FFB on/off button. Default Pause.")
@@ -764,7 +799,7 @@ public class DryverpunkSettings extends ScriptableService {
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Keys")
-    @runtimeProperty("ModSettings.category.order", "11")
+    @runtimeProperty("ModSettings.category.order", "12")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off")
     @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Gearbox group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.")
@@ -772,11 +807,19 @@ public class DryverpunkSettings extends ScriptableService {
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Debug")
-    @runtimeProperty("ModSettings.category.order", "12")
+    @runtimeProperty("ModSettings.category.order", "13")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Debug tools")
     @runtimeProperty("ModSettings.description", "Developer tools: recording (the Keys group's record key, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
     public let debug: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category.order", "13")
+    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Record telemetry binary per drive")
+    @runtimeProperty("ModSettings.description", "Only with the debug tools on (Debug tools above). Automatically saves a dryverpunk-debug binary capture (telemetry-<unix>.drvp in the CET mod folder) whenever you enter a vehicle and closes it when you exit; paused time and menus aren't recorded. Starts with a 12-byte DRVL header and one-time JSON car metadata, followed by raw 236-byte DRVP packets (independent of UDP telemetry protocol).")
+    public let debug_telemetry_dump: Bool = false;
 
     // Whether Mod Settings is there and this registered with it.
     private let registered: Bool;
@@ -881,10 +924,14 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "vr.hud_right=" + ToString(this.vr_hud_right) + "\n";
         text = text + "vr.hud_up=" + ToString(this.vr_hud_up) + "\n";
         text = text + "vr.hud_forward=" + ToString(this.vr_hud_forward) + "\n";
+        text = text + "telemetry.protocol=" + ToString(EnumInt(this.telemetry_protocol)) + "\n";
+        text = text + "telemetry.target=" + this.telemetry_target + "\n";
+        text = text + "telemetry.rate_hz=" + ToString(this.telemetry_rate_hz) + "\n";
         text = text + "keys.record=" + ToString(EnumInt(this.key_record)) + "\n";
         text = text + "keys.ffb_kill=" + ToString(EnumInt(this.key_ffb_kill)) + "\n";
         text = text + "keys.gearbox_toggle=" + ToString(EnumInt(this.key_gearbox_toggle)) + "\n";
         text = text + "debug.enabled=" + ToString(this.debug) + "\n";
+        text = text + "debug.telemetry_dump=" + ToString(this.debug_telemetry_dump) + "\n";
         // Errors are in the plugin's log.
         Dryverpunk_SetNativeSettings(text);
     }

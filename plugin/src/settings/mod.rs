@@ -12,7 +12,10 @@ mod reds;
 mod schema;
 mod value;
 
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::RwLock;
+
+use dryverpunk_core::telemetry_export::{self, Protocol, forza};
 
 #[cfg(test)]
 use schema::SCHEMA;
@@ -35,6 +38,10 @@ pub enum Kind {
     /// A keyboard key as its Windows virtual-key code, 0 for none. On the page it's an
     /// `EInputKey` key binding, whose keyboard values are the same codes.
     Key,
+    /// Free-form text input (`String` field on the Mod Settings page, `ModSettings.maxLength`).
+    Text {
+        max_length: u32,
+    },
 }
 
 /// One setting's description. Read by the Mod Settings page generator (`reds`, run as a
@@ -57,6 +64,8 @@ pub fn get() -> Settings {
     SETTINGS
         .read()
         .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .cloned()
         .unwrap_or_default()
         .effective()
 }
@@ -82,7 +91,7 @@ fn apply_to(settings: &mut Settings, text: &str) -> String {
 /// the errors, or "" when everything applied.
 pub fn apply(text: &str) -> String {
     let mut lock = SETTINGS.write().unwrap_or_else(|e| e.into_inner());
-    let mut settings = lock.unwrap_or_default();
+    let mut settings = lock.clone().unwrap_or_default();
     let errors = apply_to(&mut settings, text);
     *lock = Some(settings);
     errors
@@ -109,8 +118,29 @@ impl Settings {
             self.lever_enabled = false;
             self.pedals_enabled = false;
             self.vr_enabled = false;
+            self.telemetry_protocol = 0;
         }
         self
+    }
+
+    /// The UDP telemetry export configuration resolved from the Telemetry out settings.
+    /// Returns `Err` if telemetry is enabled and `telemetry.target` cannot be parsed.
+    pub fn telemetry_config(&self) -> Result<telemetry_export::Config, String> {
+        let protocol = Protocol::from_i32(self.telemetry_protocol);
+        let rate_hz = self.telemetry_rate_hz.clamp(10, 120) as u16;
+        if protocol == Protocol::Off {
+            return Ok(telemetry_export::Config {
+                protocol,
+                target: SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, forza::DEFAULT_PORT)),
+                rate_hz,
+            });
+        }
+        let target = telemetry_export::parse_target(&self.telemetry_target)?;
+        Ok(telemetry_export::Config {
+            protocol,
+            target,
+            rate_hz,
+        })
     }
 
     /// The FFB effects switched on, as an `ffb::Category` bitmask.
@@ -152,19 +182,26 @@ mod tests {
             pedals_enabled: true,
             hud_wheel: true,
             rev_lights_experimental: true,
+            telemetry_protocol: 1,
+            debug_telemetry_dump: true,
             ..Settings::default()
         };
-        assert_eq!(s.effective(), s);
+        assert_eq!(s.clone().effective(), s);
         s.enabled = false;
-        let e = s.effective();
+        let e = s.clone().effective();
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
         assert!(
             !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
         );
+        assert_eq!(e.telemetry_protocol, 0);
+        // A debug tool: stays as set.
+        assert!(e.debug_telemetry_dump);
         assert!(e.game_rumble);
         assert_eq!(e.input_mode, 0);
         // The saved values stay.
         assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble && s.vr_enabled);
+        assert_eq!(s.telemetry_protocol, 1);
+        assert!(s.debug_telemetry_dump);
     }
 
     #[test]
@@ -207,6 +244,24 @@ mod tests {
         assert_eq!(s.steer_axis, -1);
         assert_eq!(errors.lines().count(), 2);
         assert!(errors.contains("nope"));
+    }
+
+    #[test]
+    fn text_setting_parses_telemetry_target() {
+        let mut s = Settings::default();
+        assert_eq!(s.telemetry_target, "127.0.0.1:5300");
+        assert_eq!(
+            apply_to(
+                &mut s,
+                "telemetry.protocol=forza_dash\ntelemetry.target=192.168.1.42:5555"
+            ),
+            ""
+        );
+        let cfg = s.telemetry_config().expect("valid target");
+        assert_eq!(cfg.protocol, Protocol::ForzaDash);
+        assert_eq!(cfg.target, "192.168.1.42:5555".parse().unwrap());
+        apply_to(&mut s, "telemetry.target=not-an-ip");
+        assert!(s.telemetry_config().is_err());
     }
 
     #[test]

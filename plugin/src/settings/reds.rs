@@ -144,6 +144,10 @@ fn reds() -> String {
                     format!("EInputKey.{}", key_name(code)),
                 )
             }
+            Kind::Text { max_length } => {
+                prop("maxLength", &max_length.to_string());
+                ("String".to_string(), reds_string(default))
+            }
         };
         lines.push(format!("  public let {}: {ty} = {value};", d.field));
         lines.push(String::new());
@@ -184,6 +188,7 @@ fn reds() -> String {
             Kind::Int { .. } if int_offset(d) != 0 => {
                 format!("ToString(this.{} - {})", d.field, int_offset(d))
             }
+            Kind::Text { .. } => format!("this.{}", d.field),
             _ => format!("ToString(this.{})", d.field),
         };
         lines.push(format!(

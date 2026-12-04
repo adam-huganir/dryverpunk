@@ -63,6 +63,16 @@ fn surface_texture(name: &str) -> Option<f32> {
     SURFACES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
 }
 
+/// Roughness level (`0..1`) for a `physMaterial` name (`SURFACES`, falling back to
+/// [`SURFACE_UNKNOWN`] for non-empty unknown names and `0.0` when empty).
+pub fn surface_level(name: &str) -> f32 {
+    if name.is_empty() {
+        0.0
+    } else {
+        surface_texture(name).unwrap_or(SURFACE_UNKNOWN)
+    }
+}
+
 /// The front wheels on the ground (a motorcycle's one front wheel) with a surface name.
 fn front_surfaces<'a>(
     surfaces: &'a [String; 2],
