@@ -2,7 +2,7 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.4.0-alpha.0 — Two-page Mod Settings & troubleshooting telemetry dumps
+## v0.4.0-alpha.0 — Two-page Mod Settings & troubleshooting telemetry dumps (2026-12-04)
 
 - **Breaking — Two-page Mod Settings layout:** split the 86 settings across **Dryverpunk** (everyday driving, transmission, HUD, wheel preferences, keys, VR and UDP telemetry) and **Dryverpunk: Advanced** (FFB and driving feel tuning, all 16 always-visible FFB effect switches, custom wheel overrides, separate pedals, external handbrake, VR overrides and debug tools), with feature-level conditional visibility (`ModSettings.dependency`). Added `telemetry.enabled` (`Bool`, off by default), removed `input.mode` (direct wheel input now follows `general.enabled`), removed `dryverpunk_debug` from UDP `telemetry.protocol` (UDP is now Forza Data Out only), and moved `keys.record` into Debug.
 - **Legacy `user.ini` warning & backup:** if pre-split keys are detected under `[DryverpunkSettings]` in `red4ext/plugins/mod_settings/user.ini`, Dryverpunk backs it up once to `user.ini.dryverpunk.bak` and, in that session, asks you to set your values again or click **Defaults** on both Mod Settings pages (in the plugin log, the CET Dryverpunk window and an in-game notification). Later sessions only log leftover keys. If the backup can't be made, the warning says so, asks you to note your values first, and repeats each session.
