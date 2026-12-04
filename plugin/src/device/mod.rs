@@ -3,29 +3,27 @@
 //! the latest game frame's force target against the position just read (`ffb::Shaper`: the
 //! gate, fade-in, slew limit, gain and soft lock), and sends the force and the device effects.
 //!
-//! The game-frame tick (lib.rs) reads the game, computes the effects (`ffb::Ffb::effects`),
+//! The game-frame tick (`tick/`) reads the game, computes the effects (`ffb::Ffb::effects`),
 //! publishes them here ([`publish`]) and takes the wheel's latest state from here
 //! ([`snapshot`]) for steering, pedals, buttons and the overlay.
 //!
-//! Device trace (debug tools on): the last [`TRACE_SECONDS`] of device ticks are kept in
-//! memory, and when the rim turns faster than [`TRACE_TRIGGER`] deg/s with the gate open, the
-//! trace is saved [`TRACE_AFTER`] later to `device-trace-<unix time>.csv` in the CET mod
-//! folder (at most once per [`TRACE_GAP`]). The telemetry CSV only samples once per game
-//! frame; this shows every force the thread sent.
+//! With the debug tools on, the thread keeps a trace of its ticks (`trace.rs`).
 //!
 //! Only this thread touches the DirectInput device: it opens it (with the game's window, for
 //! exclusive access) and drops it when stopped, which stops every effect. If the game loop
 //! stops or hangs, the frame target goes stale and the gate closes within `ffb::WATCHDOG`.
 
-use std::collections::VecDeque;
-use std::io::Write;
+mod trace;
+
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
+use dryverpunk_core::ffb::{Gate, Shaped, Shaper, Target};
+use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::WheelProfile;
-use dryverpunk_core::wheel::{AXIS_MAX, Condition, DeviceInfo, State, Wheel};
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{error, info, warn};
 use windows::Win32::Foundation::HWND;
@@ -35,8 +33,8 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
-use crate::ffb::{Gate, Shaped, Shaper, Target};
 use crate::rev_lights;
+use trace::Trace;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
 const RATES: [u32; 3] = [250, 500, 1000];
@@ -44,12 +42,6 @@ const RATES: [u32; 3] = [250, 500, 1000];
 const DEFAULT_RATE: u32 = 500;
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
 const REPORT_EVERY: Duration = Duration::from_secs(1);
-/// Device trace: how much is kept, the rim speed that saves it (deg/s), how long after
-/// that it's saved, and the least time between two saves.
-const TRACE_SECONDS: u32 = 8;
-const TRACE_TRIGGER: f32 = 500.0;
-const TRACE_AFTER: Duration = Duration::from_secs(2);
-const TRACE_GAP: Duration = Duration::from_secs(30);
 /// How long [`stop`] waits for the thread to drop the wheel.
 const STOP_WAIT: Duration = Duration::from_millis(500);
 
@@ -68,74 +60,8 @@ pub struct Frame {
     /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
     /// stays open even if the desktop mirror window loses focus.
     pub vr_focused: bool,
-}
-
-/// One device tick, for the trace.
-struct Sample {
-    t: f32,
-    rim: f32,
-    rim_speed: f32,
-    force: f32,
-    requested: f32,
-    centering: f32,
-    speed_damper: f32,
-    align_fade: f32,
-    spring: f32,
-    damper: f32,
-    friction: f32,
-    vibration: f32,
-    gate: Gate,
-    focused: bool,
-    frame_age_ms: f32,
-}
-
-/// Save `samples` (oldest first) as a CSV, on its own thread so the device ticks go on.
-fn save_trace(samples: Vec<Sample>, trigger: f32) {
-    thread::spawn(move || {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let path = crate::memscan::out_dir().join(format!("device-trace-{stamp}.csv"));
-        let write = || -> std::io::Result<()> {
-            let mut f = std::io::BufWriter::new(std::fs::File::create(&path)?);
-            writeln!(
-                f,
-                "t,rim deg,rim speed,force,requested,centering,speed damper,align fade,spring,damper,friction,vibration,gate,focused,frame age ms"
-            )?;
-            for s in &samples {
-                writeln!(
-                    f,
-                    "{:.4},{:.3},{:.1},{:.4},{:.4},{:.4},{:.4},{:.3},{:.3},{:.3},{:.3},{:.3},{},{},{:.1}",
-                    s.t,
-                    s.rim,
-                    s.rim_speed,
-                    s.force,
-                    s.requested,
-                    s.centering,
-                    s.speed_damper,
-                    s.align_fade,
-                    s.spring,
-                    s.damper,
-                    s.friction,
-                    s.vibration,
-                    s.gate as i32,
-                    u8::from(s.focused),
-                    s.frame_age_ms
-                )?;
-            }
-            f.flush()
-        };
-        let env = Dryverpunk::env();
-        match write() {
-            Ok(()) => info!(
-                env,
-                "device trace saved ({} ticks, rim at {trigger:.0} deg/s): {}",
-                samples.len(),
-                path.display()
-            ),
-            Err(e) => error!(env, "device trace not saved: {e}"),
-        }
-    });
+    /// Force feedback is on (`ffb.enabled`); off works like the kill switch.
+    pub ffb_on: bool,
 }
 
 /// Device ticks per second for an `ffb.device_rate` choice.
@@ -255,10 +181,7 @@ fn run(window: HWND) {
     let (mut busy_time, mut write_max, mut busy, mut write_max_ms) =
         (Duration::ZERO, Duration::ZERO, 0.0, 0.0);
     let mut hz = DEFAULT_RATE;
-    let started = Instant::now();
-    let mut trace: VecDeque<Sample> = VecDeque::new();
-    // A pending save (when, the rim speed that triggered it) and the last one.
-    let (mut save_at, mut last_save): (Option<(Instant, f32)>, Option<Instant>) = (None, None);
+    let mut trace = Trace::new();
     let mut next = Instant::now();
 
     while RUN.load(Ordering::SeqCst) {
@@ -304,7 +227,7 @@ fn run(window: HWND) {
         }
         let focused =
             unsafe { GetForegroundWindow() } == window || frame.is_some_and(|f| f.vr_focused);
-        shaper.set_killed(KILLED.load(Ordering::Relaxed) || !crate::settings::get().ffb_on);
+        shaper.set_killed(KILLED.load(Ordering::Relaxed) || frame.is_some_and(|f| !f.ffb_on));
         let mut input = None;
         let mut shaped = Shaped::closed(if wheel.is_some() {
             Gate::NotDriving
@@ -334,46 +257,9 @@ fn run(window: HWND) {
                     .and_then(|s: &State| s.axes.get(f.steer_axis))
                     .map(|&v| v as f32 / AXIS_MAX as f32);
                 shaped = shaper.shape(&f.target, position, true, focused, now);
-                if f.debug {
-                    trace.push_back(Sample {
-                        t: now.duration_since(started).as_secs_f32(),
-                        rim: position.map_or(f32::NAN, |p| p * f.target.rotation_deg / 2.0),
-                        rim_speed: shaped.rim_speed,
-                        force: shaped.force,
-                        requested: f.target.requested,
-                        centering: shaped.centering,
-                        speed_damper: shaped.speed_damper,
-                        align_fade: shaped.align_fade,
-                        spring: shaped.spring,
-                        damper: shaped.damper,
-                        friction: shaped.friction,
-                        vibration: shaped.vibration,
-                        gate: shaped.gate,
-                        focused,
-                        frame_age_ms: now.saturating_duration_since(f.target.at).as_secs_f32()
-                            * 1000.0,
-                    });
-                    while trace.len() > (TRACE_SECONDS * hz) as usize {
-                        trace.pop_front();
-                    }
-                    let quiet = last_save.is_none_or(|t| now - t >= TRACE_GAP);
-                    if save_at.is_none()
-                        && quiet
-                        && shaped.gate == Gate::Open
-                        && shaped.rim_speed.abs() > TRACE_TRIGGER
-                    {
-                        save_at = Some((now + TRACE_AFTER, shaped.rim_speed));
-                    }
-                } else {
-                    trace.clear();
-                }
+                trace.record(now, f, position, &shaped, focused, hz);
             }
-            if let Some((at, trigger)) = save_at
-                && now >= at
-            {
-                save_trace(trace.drain(..).collect(), trigger);
-                (save_at, last_save) = (None, Some(now));
-            }
+            trace.save_if_due(now);
             let mut send = || -> windows::core::Result<()> {
                 w.set_force(shaped.force)?;
                 w.set_condition(Condition::Spring, shaped.spring)?;

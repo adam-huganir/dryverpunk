@@ -23,7 +23,7 @@ Some game state isn't reachable from scripts. The transmission's live gear is th
 
 | Piece | Where | Does |
 | --- | --- | --- |
-| Recorder | `plugin/src/memscan.rs` | Copies memory around the player's car every 100 ms, with reference values, to `memscan-<time>.json` + `.bin` in the CET mod folder |
+| Recorder | `plugin/src/game/memscan.rs` | Copies memory around the player's car every 100 ms, with reference values, to `memscan-<time>.json` + `.bin` in the CET mod folder |
 | Analysis | `scripts/memscan.py` (`task memscan -- --ref gear`) | Ranks every offset against one reference value and prints a poke line (`path;kind`) for each candidate |
 | Poke | Dryverpunk window → **Memory scan** | Holds a value at a path every tick, to test whether a candidate actually controls something |
 

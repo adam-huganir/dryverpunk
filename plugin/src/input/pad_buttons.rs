@@ -6,10 +6,10 @@
 //! - the D-pad (POV hat) as the pad's D-pad;
 //! - the handbrake button, and an external handbrake lever (`handbrake.rs`), as A, the game's
 //!   pad handbrake;
-//! - the paddles as RB/LB, unless they shift gears (`gearbox.rs`, [`Sequential`](crate::gearbox::Sequential)).
+//! - the paddles as RB/LB, unless they shift gears (`dryverpunk_core::gearbox::Sequential`).
 
-use dryverpunk_core::profile::pad;
-use dryverpunk_core::wheel::State;
+use dryverpunk_core::input::State;
+use dryverpunk_core::pad;
 
 /// Which wheel buttons go where.
 pub struct PadMap<'a> {
@@ -25,7 +25,7 @@ pub struct PadMap<'a> {
 /// The pad buttons the wheel holds this tick; `lever` is the external handbrake.
 pub fn from_wheel(state: &State, map: &PadMap, lever: bool) -> u16 {
     let held = |b: Option<usize>| b.and_then(|b| state.buttons.get(b)).is_some_and(|&h| h);
-    let mut bits = if map.dpad { state.dpad_pad_bits() } else { 0 };
+    let mut bits = if map.dpad { pad::dpad_bits(state) } else { 0 };
     for &(button, bit) in map.pass {
         if held(Some(button)) {
             bits |= bit;

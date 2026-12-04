@@ -36,7 +36,7 @@ flowchart TD
     DryMerge --> CVRMerge["cvr_xinput_merge (ORs VR controllers)"]
 
     Game --> VehCam["UpdateVehicleCameraInput"]
-    VehCam --> DryVeh["Dryverpunk vehicle_input::detour"]
+    VehCam --> DryVeh["Dryverpunk input_hook::detour"]
 
     CVRShare["CyberpunkVR_Hands_Shared (read-only)"] -. slots 81, 127, 144, 163 .-> DryVR["Dryverpunk vr.rs"]
     CVRExports["cyberpunkvrport.dll exports"] <-. StereoModuleLoaded, WheelRoadCurve .-> DryVR

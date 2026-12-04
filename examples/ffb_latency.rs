@@ -15,20 +15,15 @@
 //! Prints a summary and writes every sample to `target/ffb_latency.csv`. Esc or Ctrl+C stops
 //! it; the force is released either way.
 
+mod common;
+
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dryverpunk::wheel::{AXIS_MAX, Condition, Wheel};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Console::SetConsoleCtrlHandler;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED,
-};
-use windows::core::{BOOL, Result, w};
+use dryverpunk::directinput::{Condition, Wheel};
+use dryverpunk::input::AXIS_MAX;
+use windows::core::Result;
 
 const RATES: [u32; 4] = [60, 250, 500, 1000];
 const TRIALS: usize = 6;
@@ -47,50 +42,6 @@ const SETTLED_SPEED: f32 = 15.0;
 const SETTLED_DEG: f32 = 10.0;
 const DITHER: f32 = 0.002;
 const POLL: Duration = Duration::from_micros(250);
-
-static QUIT: AtomicBool = AtomicBool::new(false);
-
-unsafe extern "system" fn on_ctrl(_: u32) -> BOOL {
-    QUIT.store(true, Ordering::SeqCst);
-    BOOL(1)
-}
-
-unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    unsafe { DefWindowProcW(hwnd, msg, w, l) }
-}
-
-/// An invisible top-level window: DirectInput needs one for exclusive (FFB) access.
-fn hidden_window() -> Result<HWND> {
-    unsafe {
-        let instance = GetModuleHandleW(None)?.into();
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(window_proc),
-            hInstance: instance,
-            lpszClassName: w!("dryverpunk_latency"),
-            ..Default::default()
-        };
-        RegisterClassW(&class);
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("dryverpunk_latency"),
-            w!("Dryverpunk latency probe"),
-            WS_OVERLAPPED,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(instance),
-            None,
-        )
-    }
-}
-
-fn quit() -> bool {
-    QUIT.load(Ordering::SeqCst)
-        || unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000 != 0 }
-}
 
 /// Writes at a fixed rate, with the dither and the 60/s damper rewrite, and samples the rim
 /// as often as it can.
@@ -171,7 +122,7 @@ impl Rig {
     fn hold(&mut self) -> Result<bool> {
         let start = Instant::now();
         loop {
-            if quit() {
+            if common::quit() {
                 return Ok(false);
             }
             let force = (-HOLD_K * self.rim - HOLD_C * self.speed).clamp(-STEP_FORCE, STEP_FORCE);
@@ -189,7 +140,7 @@ impl Rig {
         let (start, from) = (Instant::now(), self.rim);
         let mut moved = None;
         loop {
-            if quit() {
+            if common::quit() {
                 return Ok(moved);
             }
             let rim = self.tick("step", sign * STEP_FORCE)?;
@@ -213,8 +164,8 @@ fn median(v: &mut [f32]) -> f32 {
 }
 
 fn main() -> Result<()> {
-    unsafe { SetConsoleCtrlHandler(Some(on_ctrl), true)? };
-    let wheel = Wheel::open(hidden_window()?)?;
+    common::stop_on_ctrl_c()?;
+    let wheel = Wheel::open(common::hidden_window("Dryverpunk latency probe")?)?;
     println!(
         "opened {} ({}), hands off the wheel; Esc stops",
         wheel.info().name,
@@ -255,7 +206,7 @@ fn main() -> Result<()> {
             if let Some(t) = rig.step(sign)? {
                 times.push(t.as_secs_f32() * 1000.0);
             }
-            if quit() {
+            if common::quit() {
                 break 'rates;
             }
         }

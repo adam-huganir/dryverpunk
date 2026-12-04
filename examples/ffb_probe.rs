@@ -11,79 +11,30 @@
 //!
 //! Force is zero unless an arrow key is held, so letting go always stops the wheel.
 
+mod common;
+
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use dryverpunk::directinput::{self, Wheel};
+use dryverpunk::input::AXIS_MAX;
 use dryverpunk::profile;
-use dryverpunk::wheel::{self, AXIS_MAX, Wheel};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Console::SetConsoleCtrlHandler;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPED,
-};
-use windows::core::{BOOL, Result, w};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_RIGHT, VK_UP};
+use windows::core::Result;
 
 const MAX_LEVEL: f32 = 0.5;
 const STEP: f32 = 0.05;
 
-static QUIT: AtomicBool = AtomicBool::new(false);
-
-unsafe extern "system" fn on_ctrl(_: u32) -> BOOL {
-    QUIT.store(true, Ordering::SeqCst);
-    BOOL(1)
-}
-
-unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    unsafe { DefWindowProcW(hwnd, msg, w, l) }
-}
-
-/// An invisible top-level window: DirectInput needs one for exclusive (FFB) access.
-fn hidden_window() -> Result<HWND> {
-    unsafe {
-        let instance = GetModuleHandleW(None)?.into();
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(window_proc),
-            hInstance: instance,
-            lpszClassName: w!("dryverpunk_probe"),
-            ..Default::default()
-        };
-        RegisterClassW(&class);
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("dryverpunk_probe"),
-            w!("Dryverpunk probe"),
-            WS_OVERLAPPED,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(instance),
-            None,
-        )
-    }
-}
-
-fn down(key: VIRTUAL_KEY) -> bool {
-    unsafe { GetAsyncKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
-}
-
 /// Like `down`, but true only on the poll where the key was first pressed.
 fn pressed(key: VIRTUAL_KEY, was: &mut bool) -> bool {
-    let now = down(key);
+    let now = common::down(key);
     let edge = now && !*was;
     *was = now;
     edge
 }
 
 fn list() -> Result<()> {
-    let devices = wheel::list_devices()?;
+    let devices = directinput::list_devices()?;
     if devices.is_empty() {
         println!("no game controllers attached");
     }
@@ -106,9 +57,9 @@ fn main() -> Result<()> {
     if std::env::args().any(|a| a == "--list") {
         return list();
     }
-    unsafe { SetConsoleCtrlHandler(Some(on_ctrl), true)? };
+    common::stop_on_ctrl_c()?;
 
-    let mut wheel = Wheel::open(hidden_window()?)?;
+    let mut wheel = Wheel::open(common::hidden_window("Dryverpunk probe")?)?;
     let info = wheel.info();
     println!(
         "opened {} ({:04X}:{:04X}), profile {}",
@@ -124,14 +75,14 @@ fn main() -> Result<()> {
     let (mut up, mut dn) = (false, false);
     let mut last_print = Instant::now();
     let mut seen = [false; 128];
-    while !QUIT.load(Ordering::SeqCst) && !down(VK_ESCAPE) {
+    while !common::quit() {
         if pressed(VK_UP, &mut up) {
             level = (level + STEP).min(MAX_LEVEL);
         }
         if pressed(VK_DOWN, &mut dn) {
             level = (level - STEP).max(0.0);
         }
-        let force = match (down(VK_LEFT), down(VK_RIGHT)) {
+        let force = match (common::down(VK_LEFT), common::down(VK_RIGHT)) {
             (true, false) => -level,
             (false, true) => level,
             _ => 0.0,

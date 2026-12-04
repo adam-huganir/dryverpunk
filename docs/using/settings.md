@@ -15,13 +15,13 @@ generated:
 - Two master switches come first: `general.enabled` (Enable Dryverpunk) and `ffb.enabled` (Enable force feedback).
 - The other groups: Wheel, Steering, Input, Force feedback, Force feedback effects, Gearbox, External handbrake, Separate pedals, HUD, VR, Keys and Debug. The [table](#settings) lists every key with its default.
 - **No migrations before the first stable release.** While Dryverpunk is a prerelease (`0.x` alphas), a renamed, removed or re-numbered setting or a changed default isn't migrated: a value Mod Settings saved stays, or reads as the nearest valid one. After an upgrade, check the page and reset what changed (the [log](../log.md) lists such changes). Migrations start with the first non-prerelease version.
-- For developers: the page is generated from `plugin/src/settings.rs` ([Adding a setting](#adding-a-setting)).
+- For developers: the page is generated from `plugin/src/settings/` ([Adding a setting](#adding-a-setting)).
 
 # How it works
 
 The settings are on the **Dryverpunk** page of [Mod Settings](../references/credits.md) (jackhumbert, MIT; v0.2.32 checked; works on game 2.5) in the game's own menu: Mod Settings, in the main and pause menus. Mod Settings is required; without it the plugin runs on its defaults. Until 2026-11-30 they were in a CET settings window (`settings.lua`, saved in `settings.txt`), which is gone. Values set there aren't carried over.
 
-- **One list.** `plugin/src/settings.rs` has one list, and a macro generates the `Settings` struct and its defaults from it. The page, `redscript/dryverpunk/settings.reds`, is generated from the same list by `task settings:reds`; don't edit it. A test (`settings_reds_is_current`) fails when it's out of date, so `task check` catches a forgotten regeneration.
+- **One list.** `plugin/src/settings/schema.rs` has one list, and a macro generates the `Settings` struct and its defaults from it. The page, `redscript/dryverpunk/settings.reds`, is generated from the same list by `task settings:reds`; don't edit it. A test (`settings_reds_is_current`) fails when it's out of date, so `task check` catches a forgotten regeneration.
 - **How the page is built.** Each setting is a field of the `DryverpunkSettings` service (Codeware `ScriptableService`) with Mod Settings annotations: the group becomes the category (`category.order` in list order), the label `displayName`, the help `description`. Floats and ints get `min`, `max` and `step` (floats about 1/100 of the range, rounded to a power of ten), bools a switch, and a choice becomes an enum (`DryverpunkInputMode`).
 - **Ints that go below zero are shifted.** redscript doesn't accept a negative number as a field default, so every int setting that can be -1 is shifted: the ten "-1 = profile" settings (four axes; the reverse, handbrake, two paddle and two toggle buttons), which default to -1, and `handbrake.axis` (-1 = button). On the page they're shown one higher, so 0 = profile (or button); the page subtracts it again when sending, and their labels and descriptions say so.
 - **Keys are key bindings.** A `Key` setting is an `EInputKey` field, which Mod Settings shows as a key binding; the page sends `EnumInt` of it, the Windows virtual-key code for keyboard keys, and the plugin polls that key. A new default key needs its `EInputKey` name in `key_name` in `settings.rs`.
@@ -40,7 +40,7 @@ To check in game: the page shows with its groups in order; the values the plugin
 | Group | Key | Default | Replaces | Meaning |
 | --- | --- | --- | --- | --- |
 | Wheel | `wheel.rotation_deg` | 0 (profile; anything below 90 counts as 0) | `ffb::WHEEL_HALF_DEG`, the CET export's `WHEEL_ROTATION_DEG` | The wheel's rotation lock to lock, as its driver reports it (G HUB's operating range). |
-| Wheel | `wheel.steer_axis`, `throttle_axis`, `brake_axis`, `clutch_axis` | -1 (profile) | `STEER_AXIS` and the others in `lib.rs` | Axis index: 0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. |
+| Wheel | `wheel.steer_axis`, `throttle_axis`, `brake_axis`, `clutch_axis` | -1 (profile) | the wheel's profile (`src/profile.rs`) | Axis index: 0..7 = X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. |
 | Wheel | `wheel.invert_pedals` | off | the fixed direction in `pedal_value` | Flips the profile's pedal direction. |
 | Wheel | `wheel.invert_throttle`, `invert_brake`, `invert_clutch` | off | new (2026-12-01) | Flips one pedal, on top of `wheel.invert_pedals`. |
 | Wheel | `wheel.clutch_as_brake` | off | new (2026-12-01) | The clutch pedal brakes too (the harder-pressed of the two counts), and the manual gearbox sees no clutch. |
@@ -87,11 +87,11 @@ To check in game: the page shows with its groups in order; the values the plugin
 | Keys | `keys.record`, `keys.ffb_kill`, `keys.gearbox_toggle` | F6, Pause, none | new (2026-12-03) | Keyboard keys, set by pressing a key on the page (an `EInputKey` key binding). Record starts and stops recording (debug tools only); FFB on/off is the [kill switch](../design/ffb/safety.md); gearbox on/off toggles `gearbox.manual` like the wheel's button. They work only with the game's window in front, also in VR. The plugin gets the key's code, which for keyboard keys is the Windows virtual-key code; a pad or mouse binding counts as none. |
 | Debug | `debug.enabled` | off | new | The developer tools. Off, the CET Dryverpunk window shows only the version, the plugin status, the wheel and where the settings are, without the debug tools and the export telemetry section; F6 (recording the CSV and the [memory scan](../internals/memory-scan.md)) does nothing, and a running CSV, memory scan or poke is stopped; no `triage.txt` lines or `wheel-presets-*.txt` files are written; the CET mod reads only what the plugin and the gearbox need (blackboard gear and RPM, the full lock, the gear table, the RPM range). Pause (FFB kill) works either way. |
 
-FFB tuning is paused (2026-11-26). The master gain and the strengths of the newer cues (engine buzz, shift kick) are settings; the other FFB constants stay in `plugin/src/ffb.rs` until tuning resumes.
+FFB tuning is paused (2026-11-26). The master gain and the strengths of the newer cues (engine buzz, shift kick) are settings; the other FFB constants stay in `src/ffb/` until tuning resumes.
 
 # Adding a setting
 
-1. Add a line to the `settings!` list in `plugin/src/settings.rs`. It needs the field, kind, range, default, key, group, label and help. A new group name becomes a new category on the page.
+1. Add a line to the `settings!` list in `plugin/src/settings/schema.rs`. It needs the field, kind, range, default, key, group, label and help. A new group name becomes a new category on the page.
 2. Read it in the plugin from the tick's `settings` value (`settings::get()`).
 3. Run `task settings:reds` to regenerate the Mod Settings page (`task check` fails until you do).
 4. Add it to the table above.

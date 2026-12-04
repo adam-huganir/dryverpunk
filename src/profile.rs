@@ -1,11 +1,13 @@
 //! Wheel profiles (docs/using/hardware/wheels.md): what differs between wheels, such as the
 //! rotation, which axis is which, the pedal direction, the force sign and the shifter and
-//! handbrake buttons. [`Wheel::open`](crate::wheel::Wheel::open) matches the attached device
+//! handbrake buttons. [`Wheel::open`](crate::directinput::Wheel::open) matches the attached device
 //! against [`PROFILES`] and otherwise uses [`GENERIC`]. The plugin's settings can override
 //! each value.
 //!
 //! Only the G923 has been tested. To add a wheel, measure it with `task probe` and add a
 //! profile here.
+
+use crate::pad;
 
 /// Indices into `State::axes`, in DirectInput order.
 pub const AXIS_NAMES: [&str; 8] = ["X", "Y", "Z", "Rx", "Ry", "Rz", "slider 0", "slider 1"];
@@ -42,58 +44,6 @@ pub struct WheelProfile {
     /// Wheel buttons passed to the virtual Xbox pad as they are (wheel button, pad button).
     /// The D-pad (POV hat) always goes to the pad's D-pad.
     pub pad_buttons: &'static [(usize, u16)],
-}
-
-/// Xbox pad buttons (`XINPUT_GAMEPAD_*` bits), for [`WheelProfile::pad_buttons`].
-pub mod pad {
-    pub const DPAD_UP: u16 = 0x0001;
-    pub const DPAD_DOWN: u16 = 0x0002;
-    pub const DPAD_LEFT: u16 = 0x0004;
-    pub const DPAD_RIGHT: u16 = 0x0008;
-    pub const START: u16 = 0x0010;
-    pub const BACK: u16 = 0x0020;
-    pub const LEFT_THUMB: u16 = 0x0040;
-    pub const RIGHT_THUMB: u16 = 0x0080;
-    pub const LEFT_SHOULDER: u16 = 0x0100;
-    pub const RIGHT_SHOULDER: u16 = 0x0200;
-    pub const A: u16 = 0x1000;
-    pub const B: u16 = 0x2000;
-    pub const X: u16 = 0x4000;
-    pub const Y: u16 = 0x8000;
-    /// The game's handbrake on the pad (`Vehicle_Handbrake`, game 2.5).
-    pub const HANDBRAKE: u16 = A;
-
-    /// Every button with its name, for the log.
-    pub const NAMES: [(u16, &str); 14] = [
-        (DPAD_UP, "up"),
-        (DPAD_DOWN, "down"),
-        (DPAD_LEFT, "left"),
-        (DPAD_RIGHT, "right"),
-        (START, "start"),
-        (BACK, "back"),
-        (LEFT_THUMB, "LS"),
-        (RIGHT_THUMB, "RS"),
-        (LEFT_SHOULDER, "LB"),
-        (RIGHT_SHOULDER, "RB"),
-        (A, "A"),
-        (B, "B"),
-        (X, "X"),
-        (Y, "Y"),
-    ];
-
-    /// The held buttons as text ("up+A"), or "-".
-    pub fn text(buttons: u16) -> String {
-        let held: Vec<&str> = NAMES
-            .iter()
-            .filter(|(bit, _)| buttons & bit != 0)
-            .map(|(_, name)| *name)
-            .collect();
-        if held.is_empty() {
-            "-".into()
-        } else {
-            held.join("+")
-        }
-    }
 }
 
 /// The G923's own buttons as the pad buttons they're labeled with
@@ -204,12 +154,6 @@ mod tests {
         assert_eq!(g29.name, LOGITECH.name);
         assert_eq!(g29.force_sign, G923.force_sign);
         assert_eq!(g29.shifter_reverse_button, G923.shifter_reverse_button);
-    }
-
-    #[test]
-    fn pad_text_names_held_buttons() {
-        assert_eq!(pad::text(0), "-");
-        assert_eq!(pad::text(pad::A | pad::DPAD_UP), "up+A");
     }
 
     #[test]

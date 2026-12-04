@@ -19,14 +19,12 @@
 //! in the same form so a test can be repeated by pasting it again. A write to the wrong place
 //! can crash the game.
 
-use std::ffi::c_void;
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
-use windows::Win32::System::Threading::GetCurrentProcess;
+use super::mem::{block, looks_like_pointer, read, resolve, write};
+use crate::paths::out_dir;
 
 /// Bytes copied from the root (the vehicle object) and from each pointer target.
 const ROOT_SIZE: usize = 0x1000;
@@ -61,59 +59,6 @@ struct Region {
     path: Vec<usize>,
     addr: usize,
     size: usize,
-}
-
-pub(crate) fn read(addr: usize, buf: &mut [u8]) -> bool {
-    let mut done = 0usize;
-    let ok = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            addr as *const c_void,
-            buf.as_mut_ptr().cast(),
-            buf.len(),
-            Some(&mut done),
-        )
-    };
-    ok.is_ok() && done == buf.len()
-}
-
-pub(crate) fn write(addr: usize, bytes: &[u8]) -> bool {
-    let mut done = 0usize;
-    let ok = unsafe {
-        WriteProcessMemory(
-            GetCurrentProcess(),
-            addr as *const c_void,
-            bytes.as_ptr().cast(),
-            bytes.len(),
-            Some(&mut done),
-        )
-    };
-    ok.is_ok() && done == bytes.len()
-}
-
-/// A plausible heap pointer: user-space, 8-aligned, and the first 8 bytes behind it read.
-pub(crate) fn looks_like_pointer(v: usize) -> bool {
-    (0x1_0000..0x7FFF_0000_0000).contains(&v) && v.is_multiple_of(8) && read(v, &mut [0u8; 8])
-}
-
-/// Follow `path` from `root`: each step reads a pointer at that offset of the current block,
-/// except the last, which is the offset within the final block.
-fn resolve(root: usize, path: &[usize]) -> Option<usize> {
-    let mut addr = root;
-    for (i, &offset) in path.iter().enumerate() {
-        if i + 1 == path.len() {
-            return Some(addr + offset);
-        }
-        let mut p = [0u8; 8];
-        if !read(addr + offset, &mut p) {
-            return None;
-        }
-        addr = usize::from_le_bytes(p);
-        if !looks_like_pointer(addr) {
-            return None;
-        }
-    }
-    Some(addr)
 }
 
 /// Discover the regions under `root`, breadth first, without visiting an address twice.
@@ -507,22 +452,6 @@ fn find_set_in(
     out
 }
 
-/// Follow every offset in `path` from `root` as a pointer: the block it ends at.
-fn block(root: usize, path: &[usize]) -> Option<usize> {
-    let mut addr = root;
-    for &offset in path {
-        let mut p = [0u8; 8];
-        if !read(addr + offset, &mut p) {
-            return None;
-        }
-        addr = usize::from_le_bytes(p);
-        if !looks_like_pointer(addr) {
-            return None;
-        }
-    }
-    Some(addr)
-}
-
 /// Offsets in `size` bytes at `addr` (aligned to the kind's size) holding `value`; floats
 /// match within 1e-4 relative. Unreadable pages are skipped.
 fn find_in(addr: usize, size: usize, kind: Kind, value: &str) -> Vec<usize> {
@@ -604,14 +533,6 @@ pub struct Memscan {
     finds: Vec<PokeCommand>,
     found: String,
     pub message: String,
-}
-
-/// The CET mod's folder (where the telemetry CSVs go), from the game exe's folder.
-pub fn out_dir() -> PathBuf {
-    let exe = std::env::current_exe().unwrap_or_default();
-    exe.parent()
-        .unwrap_or(std::path::Path::new("."))
-        .join("plugins/cyber_engine_tweaks/mods/dryverpunk")
 }
 
 impl Memscan {

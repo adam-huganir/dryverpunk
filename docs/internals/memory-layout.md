@@ -20,7 +20,7 @@ generated:
 This page is the source of truth for game memory offsets. The code's constants and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
 
 - **Game:** Cyberpunk 2077 **2.5**, exe 3.0.88.46235. Offsets change between patches; recheck them all after an update.
-- **Paths** are written the way the poke box takes them: `[vehicle+0x2D0]+0xC50` is `0x2d0 0xc50` (each offset but the last read as a pointer). `vehicle` is the player car's `vehicle::BaseObject` (`vehicle_input::player_vehicle_ptr`).
+- **Paths** are written the way the poke box takes them: `[vehicle+0x2D0]+0xC50` is `0x2d0 0xc50` (each offset but the last read as a pointer). `vehicle` is the player car's `vehicle::BaseObject` (`player_vehicle::player_vehicle_ptr`).
 - **Status:**
   - **Confirmed**: checked in game on 2.5, with the date and how.
   - **Fork**: from the [SDK fork](#sources), not yet checked on 2.5.
@@ -33,20 +33,20 @@ This page is the source of truth for game memory offsets. The code's constants a
 
 | Offset | Type | Meaning | Status | Source | Used by |
 | --- | --- | --- | --- | --- | --- |
-| `+0x264` | f32 | Accelerate input, 0..1 | Confirmed (task 4: direct mode drives the car) | Immersive Driving | `vehicle_input.rs` writes |
-| `+0x268` | f32 | Decelerate input, 0..1 | Confirmed (task 4) | Immersive Driving | `vehicle_input.rs` writes |
-| `+0x270` | f32 | Forward axis (accelerate − decelerate, plus what the game mixes in), −1..1 | Confirmed (task 4) | Immersive Driving | `vehicle_input.rs` writes |
-| `+0x278` | f32 | Steering input TurnX, −1..1, right positive | Confirmed (task 4) | Immersive Driving | `vehicle_input.rs` writes |
+| `+0x264` | f32 | Accelerate input, 0..1 | Confirmed (task 4: direct mode drives the car) | Immersive Driving | `input_hook.rs` writes |
+| `+0x268` | f32 | Decelerate input, 0..1 | Confirmed (task 4) | Immersive Driving | `input_hook.rs` writes |
+| `+0x270` | f32 | Forward axis (accelerate − decelerate, plus what the game mixes in), −1..1 | Confirmed (task 4) | Immersive Driving | `input_hook.rs` writes |
+| `+0x278` | f32 | Steering input TurnX, −1..1, right positive | Confirmed (task 4) | Immersive Driving | `input_hook.rs` writes |
 | `+0x2D0` | ptr | `vehicle::WheeledPhysics` (cars): drive model and wheels, [below](#wheeled-physics) | Confirmed 2026-11-26 (`maxWheelTurnDeg` found in it) | Fork | `wheel_phys.rs` |
 | `+0x2D8` | ptr | `vehicle::PhysicsData`, the rigid body, [below](#rigid-body) | Confirmed 2026-11-26 (back-pointer, mass) | Fork, Kineticle | `wheel_phys.rs` |
 
 **Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.5 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
 
-| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `gearbox.rs` |
+| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `transmission.rs` |
 | `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
 | `+0x8`, `+0xD20` | ptr | Objects holding another copy of the wheeled physics (at `+0x1980` and `+0x1990`) | Seen 2026-11-26 (find) | Our scan | — |
 
-Hook: `vehicle::BaseObject::UpdateVehicleCameraInput`, address hash `501486464`, `void (vehicle::BaseObject*)`. Fills the input fields above each tick; direct mode writes them after it (`vehicle_input.rs`). Source: Immersive Driving.
+Hook: `vehicle::BaseObject::UpdateVehicleCameraInput`, address hash `501486464`, `void (vehicle::BaseObject*)`. Fills the input fields above each tick; direct mode writes them after it (`input_hook.rs`). Source: Immersive Driving.
 
 # Transmission
 

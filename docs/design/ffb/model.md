@@ -11,7 +11,7 @@ generated:
 
 # Summary
 
-The wheel's force is built in two stages ([Update rate](#update-rate)). Each game frame, `Ffb::effects` (`plugin/src/ffb.rs`) computes the effects from vehicle state. A device thread at 500/s then shapes them for the wheel and sends them, behind the [safety gate](safety.md).
+The wheel's force is built in two stages ([Update rate](#update-rate)). Each game frame, `Ffb::effects` (`src/ffb/`) computes the effects from vehicle state. A device thread at 500/s then shapes them for the wheel and sends them, behind the [safety gate](safety.md).
 
 | Effect | How it's played | Details |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ The wheel's force is built in two stages ([Update rate](#update-rate)). Each gam
 | Road, slip, engine, gear shifts | Sine vibrations | [08.5](../../tasks/08-ffb/08.5-road-suspension.md), [08.7](../../tasks/08-ffb/08.7-slip-effects.md), [08.8](../../tasks/08-ffb/08.8-engine-drivetrain.md) |
 | Impacts and landings | Decaying jolts | [08.6](../../tasks/08-ffb/08.6-impacts.md) |
 
-Most strengths are settings (`ffb.*`, [Settings](../../using/settings.md)); the rest are constants in `ffb.rs`.
+Most strengths are settings (`ffb.*`, [Settings](../../using/settings.md)); the rest are constants in `src/ffb/`.
 
 The sections from Inputs to Tuning parameters are the original plan (2026-11-24). The build changed it: the slip-angle estimate followed the commanded wheel angle instead of grip, so aligning torque uses lateral acceleration, and centering and damping became device effects instead of terms in the constant force. Output shaping, Update rate and Autodrive describe the current code.
 
@@ -71,12 +71,12 @@ t = \min(|T|,\ 1) \qquad
 
 # Update rate
 
-Since 2026-11-30 the FFB runs in two stages at two rates (`plugin/src/ffb.rs`, `plugin/src/device.rs`):
+Since 2026-11-30 the FFB runs in two stages at two rates (`src/ffb/`, `plugin/src/device/`):
 
 - **Game frame** (30–80/s, the game's frame rate): `Ffb::effects` reads the car and computes the effects: aligning torque, impacts, vibration cues, spring, damper and friction strengths. These only change when the game's data does, and the ones built on per-frame differences (yaw rate from heading, impacts from the velocity jump) need the frame's own time step.
 - **Device thread** (setting `ffb.device_rate`: 250, 500 (default) or 1000 per second): owns the wheel. Each device tick it reads the wheel, runs `Shaper` on the latest frame's target against the position just read (gate, fade-in, slew limit, gain, soft lock) and sends the force and the device effects. It also adds the high-speed centering from the rim position read that tick ([08.2](../../tasks/08-ffb/08.2-centering.md#high-speed-centering)), which needs no game data beyond the frame's strength. The slew limit now smooths the frame-rate steps of the force, the soft lock wall reacts at the device rate, and alt-tab or the kill switch cut the force within one device tick. A frame target older than the 100 ms watchdog closes the gate, so a stopped or hung game loop can't leave a force on ([Safety](safety.md)).
 
-The game-frame tick takes the wheel's latest state from the device thread for steering, pedals and buttons, so input reaches the game no later than before. Unchanged force magnitudes aren't re-sent to the device (`src/wheel.rs`), like the condition and vibration effects already. The thread held 500/s in the first drives (2026-11-30). Its cost shows in the plugin log's tick line, `device 500/s busy 2.1% write max 0.40 ms`: the share of each second it spent working (reading the wheel, shaping, sending; the rest is asleep on Windows' high-resolution timer), and the longest send to the wheel. Measured 2026-11-30: busy 0.3% and the longest send 0.03 ms at 500/s in a drive; and on the bench (`task probe:latency`, game closed, hands off) the rim starts moving 12–15 ms after a force step whether the writes come 250, 500 or 1000 times a second (60/s: about 23 ms, waiting for the next write), with no growth over the run. So the driver doesn't queue writes it can't keep up with. Not measured: whether the rev lights stutter at 1000/s. On a slower machine, or if the force stutters, 250/s keeps the smoothing, the centering and the damper at several times the frame rate. A tick that runs late doesn't queue up: the thread starts its schedule again from that moment.
+The game-frame tick takes the wheel's latest state from the device thread for steering, pedals and buttons, so input reaches the game no later than before. Unchanged force magnitudes aren't re-sent to the device (`src/directinput/wheel.rs`), like the condition and vibration effects already. The thread held 500/s in the first drives (2026-11-30). Its cost shows in the plugin log's tick line, `device 500/s busy 2.1% write max 0.40 ms`: the share of each second it spent working (reading the wheel, shaping, sending; the rest is asleep on Windows' high-resolution timer), and the longest send to the wheel. Measured 2026-11-30: busy 0.3% and the longest send 0.03 ms at 500/s in a drive; and on the bench (`task probe:latency`, game closed, hands off) the rim starts moving 12–15 ms after a force step whether the writes come 250, 500 or 1000 times a second (60/s: about 23 ms, waiting for the next write), with no growth over the run. So the driver doesn't queue writes it can't keep up with. Not measured: whether the rev lights stutter at 1000/s. On a slower machine, or if the force stutters, 250/s keeps the smoothing, the centering and the damper at several times the frame rate. A tick that runs late doesn't queue up: the thread starts its schedule again from that moment.
 
 # Tuning parameters
 

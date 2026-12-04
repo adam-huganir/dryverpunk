@@ -42,7 +42,7 @@ You don't need the game to build, test or lint. You need it, closed, for `task d
 
 - **Comments describe the code as it is now:** what it does and why, plus safety constraints (for example "never write −1 while moving"). History goes in the docs, not in code comments: earlier versions, dates, test runs, recordings and who decided what. Task results go on their [task page](docs/tasks/index.md) and changes go in [`docs/log.md`](docs/log.md). A comment may link to the page that explains a value.
 - **Formatting is automatic:** rustfmt for Rust, StyLua for the CET Lua and Ruff for the Python scripts. The pre-commit hooks run them; `task fmt` formats the Rust.
-- **The redscript settings page is generated.** Change `plugin/src/settings.rs`, then run `task settings:reds`.
+- **The redscript settings page is generated.** Change `plugin/src/settings/schema.rs`, then run `task settings:reds`.
 - **Use American English** in docs and comments (tire, center, color).
 - **YAML files use `.yaml`.** The only exceptions are names a tool requires (`.github/ISSUE_TEMPLATE/config.yml`, `cet.yml`).
 

@@ -1,0 +1,938 @@
+//! The game loop: each tick of the game's `Running` state, on the game thread, [`Probe::update`]
+//! reads the wheel and the car, computes the frame's force feedback, writes the gear and the
+//! inputs, and publishes values for the scripts. Each phase is its own method, run in order on
+//! the values of one [`Tick`].
+
+mod mapping;
+
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use dryverpunk_core::input::{AXIS_MAX, Gear, State};
+use dryverpunk_core::{ffb, gearbox, pad, profile, steering};
+use red4ext_rs::log::{info, warn};
+use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+use crate::natives::hud::{self, Hud};
+use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
+use crate::natives::{car, status, telemetry};
+use crate::settings::{self, Settings};
+use crate::{Dryverpunk, device, game, input, rev_lights, triage, vr, window};
+use mapping::{Mapping, effective_steer_range_deg, pedal_value, steer_command};
+
+const REPORT_EVERY: Duration = Duration::from_secs(1);
+const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
+/// Time dilation below this (radial menu, scanner, slow-mo) closes the FFB gate.
+const SLOWED_TIME: f32 = 0.95;
+
+/// How wheel input reaches the game (setting `input.mode`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InputMode {
+    /// No injection; keyboard/pad only.
+    Off = 0,
+    /// Write the player vehicle's driving inputs directly (`game/input_hook.rs`).
+    Direct = 1,
+}
+
+impl InputMode {
+    fn from_i32(v: i32) -> Self {
+        match v {
+            1 => InputMode::Direct,
+            _ => InputMode::Off,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            InputMode::Off => "off",
+            InputMode::Direct => "direct",
+        }
+    }
+}
+
+/// The pedals to inject this tick, 0..1.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pedals {
+    throttle: f32,
+    brake: f32,
+}
+
+/// Plugin state, touched from the game's state callbacks.
+struct Probe {
+    window: Option<HWND>,
+    /// The last search for the game window (the device thread starts once it is found).
+    last_open_attempt: Option<Instant>,
+    last_error: Option<String>,
+    ticks: u64,
+    ticks_since_report: u32,
+    last_report: Instant,
+    rate: f32,
+    /// The device thread's wheel and latest state, taken each frame (device.rs).
+    device: device::Snapshot,
+    /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
+    keys_held: [bool; 3],
+    ffb: ffb::Ffb,
+    /// The game's handbrake is held through the pad (the wheel's button or the lever), while
+    /// focused and driving.
+    handbrake: bool,
+    /// The external handbrake lever (`input/handbrake.rs`).
+    lever: input::handbrake::Handbrake,
+    pedals: input::pedals::Pedals,
+    /// The paddles' sequential gear.
+    paddles: gearbox::Sequential,
+    /// The H-shifter's positions past six forward gears.
+    high_gears: gearbox::HighGears,
+    /// The car and paddle-shift state the paddles' gear belongs to; when either changes the
+    /// paddles start again from neutral, so a new car (or paddle shifting turned back on)
+    /// doesn't get the last car's gear written while stopped.
+    paddles_for: (usize, bool),
+    /// The FFB and manual gearbox toggle buttons as held last tick (they act on a press).
+    toggles_held: (bool, bool),
+    /// Memory scan recorder and poke (`game/memscan.rs`).
+    memscan: game::memscan::Memscan,
+    /// Manual gearbox (`game/transmission.rs`).
+    gearbox: game::transmission::Gearbox,
+    /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
+    gear_written: Option<i32>,
+    /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
+    pedal_seen: [bool; 3],
+    /// The pause signals last logged (time system, photo mode, menu, slowed, VR menu): logged
+    /// when they change, not every report.
+    pause_logged: (Option<bool>, Option<bool>, Option<bool>, bool, bool),
+    /// Runtime compatibility bridge for CyberpunkVR Port (vr.rs).
+    vr: vr::VrBridge,
+}
+
+// SAFETY: the state callbacks run on the game's main thread, and `on_unload` only drops the
+// state; the mutex serializes every access. The wheel itself lives on the device thread
+// (device.rs), which alone touches it.
+unsafe impl Send for Probe {}
+
+static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
+
+/// Release everything: the VR bridge's and the steering taper's writes, the rev lights, the
+/// wheel (with every effect), the pad's buttons and the input injection.
+pub fn release() {
+    let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = probe.as_mut() {
+        p.vr.restore();
+    }
+    game::steer_taper::restore();
+    // Dark rev lights, sent by the device thread if it ticks again before it stops.
+    rev_lights::off();
+    // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
+    // let go of the pad's buttons.
+    device::stop();
+    *probe = None;
+    crate::natives::vr::VR_ACTIVE.store(false, Ordering::Relaxed);
+    input::xinput::deactivate_buttons();
+    game::input_hook::deactivate();
+    set_steer(f32::NAN);
+    set_pedals([f32::NAN; 3]);
+    set_status("released (game loop stopped)".into());
+}
+
+pub unsafe extern "C" fn on_running_update(_app: &GameApp) -> StateHandlerResult {
+    let env = Dryverpunk::env();
+    let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
+    probe.get_or_insert_with(Probe::new).update(env);
+    StateHandlerResult::Running
+}
+
+pub unsafe extern "C" fn on_running_exit(_app: &GameApp) -> StateHandlerResult {
+    release();
+    info!(Dryverpunk::env(), "Running state exited; force released");
+    StateHandlerResult::Finished
+}
+
+/// One tick's inputs, read at its start and shared by the phases.
+struct Tick {
+    settings: Settings,
+    /// The game's own window is in front (the keys need it).
+    window_focused: bool,
+    /// Counted as focused because the VR headset session is running.
+    vr_focused: bool,
+    focused: bool,
+    vr: vr::VrState,
+    map: Mapping,
+    /// Rim degrees lock to lock for the car's full lock, after the VR cabin lock.
+    steer_range_deg: f32,
+    /// The wheel's latest state, read by the device thread.
+    input: Option<State>,
+    mode: InputMode,
+    /// Riding a motorcycle.
+    bike: bool,
+    /// The player car's forward speed, m/s (0 when not driving).
+    speed: f32,
+    /// The player car's object address (0 when not driving).
+    vehicle: usize,
+    /// The blackboard gear and RPM from CET, when fresh.
+    refs: Option<(f32, f32)>,
+    manual: bool,
+    /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
+    paddle_shift: bool,
+    /// The pedals from the wheel or the pedal device, before the gearbox routes them; `None`
+    /// without a wheel.
+    pedals: Option<Pedals>,
+}
+
+impl Probe {
+    fn new() -> Self {
+        Probe {
+            window: None,
+            last_open_attempt: None,
+            last_error: None,
+            ticks: 0,
+            ticks_since_report: 0,
+            last_report: Instant::now(),
+            rate: 0.0,
+            device: device::snapshot(),
+            keys_held: [false; 3],
+            ffb: ffb::Ffb::new(),
+            handbrake: false,
+            lever: input::handbrake::Handbrake::default(),
+            pedals: input::pedals::Pedals::default(),
+            paddles: gearbox::Sequential::default(),
+            high_gears: gearbox::HighGears::default(),
+            paddles_for: (0, false),
+            toggles_held: (false, false),
+            memscan: game::memscan::Memscan::default(),
+            gearbox: game::transmission::Gearbox::default(),
+            gear_written: None,
+            pedal_seen: [false; 3],
+            pause_logged: (None, None, None, false, false),
+            vr: vr::VrBridge::default(),
+        }
+    }
+
+    fn try_open(&mut self, env: &SdkEnv) {
+        if self
+            .last_open_attempt
+            .is_some_and(|t| t.elapsed() < RETRY_OPEN_EVERY)
+        {
+            return;
+        }
+        self.last_open_attempt = Some(Instant::now());
+        let Some(window) = window::game_window() else {
+            warn!(env, "game window not found yet");
+            return;
+        };
+        info!(
+            env,
+            "game window {:?} class \"{}\"",
+            window.0,
+            window::class_name(window)
+        );
+        self.window = Some(window);
+        device::start(window);
+    }
+
+    /// The throttle and brake to inject, 0..1. A pedal counts as released until its axis has
+    /// reported once, because every axis reads 0 (half pressed) before the device's first
+    /// report.
+    fn injected(&mut self, state: &State, map: &Mapping) -> Pedals {
+        // The separate pedal device's axes when it's in use, else the wheel's.
+        let pedals = match (&self.pedals.state, map.separate_pedals) {
+            (Some(p), true) => p,
+            _ => state,
+        };
+        let mut pedal = |slot: usize, axis: Option<usize>| {
+            let Some(axis) = axis else { return 0.0 };
+            let raw = pedals.axes[axis];
+            self.pedal_seen[slot] |= raw != 0;
+            if self.pedal_seen[slot] {
+                pedal_value(raw, map.pedals_released_at_max[slot])
+            } else {
+                0.0
+            }
+        };
+        let throttle = pedal(0, Some(map.throttle_axis));
+        let brake = pedal(1, Some(map.brake_axis));
+        let clutch = pedal(2, map.clutch_axis);
+        // Clutch as brake: the harder-pressed pedal brakes, and there's no clutch.
+        let (brake, clutch) = if map.clutch_as_brake {
+            (brake.max(clutch), 0.0)
+        } else {
+            (brake, clutch)
+        };
+        set_pedals([throttle, brake, clutch]);
+        Pedals { throttle, brake }
+    }
+
+    fn update(&mut self, env: &SdkEnv) {
+        let settings = settings::get();
+        self.ticks += 1;
+        self.ticks_since_report += 1;
+        if self.window.is_none() {
+            self.try_open(env);
+        }
+        self.device = device::snapshot();
+        self.last_error.clone_from(&self.device.error);
+
+        let vr = self.vr.poll(env, settings.vr_enabled);
+        crate::natives::vr::VR_ACTIVE.store(vr.stereo_active, Ordering::Relaxed);
+        let window_focused = self
+            .window
+            .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
+        let vr_focused = settings.vr_enabled && settings.vr_allow_unfocused && vr.session_active;
+        let focused = window_focused || vr_focused;
+        let gearbox_key = self.keys(&settings, window_focused);
+
+        game::player_vehicle::track_player_vehicle();
+        self.read_pedal_device(env, &settings);
+        let bike = game::player_vehicle::bike();
+        let steer_range_deg = effective_steer_range_deg(&settings, vr.stereo_active, bike);
+        let map = self.mapping(&settings, steer_range_deg);
+        let input = self.device.input.clone();
+        let pedals = input.as_ref().map(|state| self.injected(state, &map));
+        self.toggles(
+            env,
+            &settings,
+            &map,
+            input.as_ref().filter(|_| focused),
+            gearbox_key,
+        );
+
+        let manual = car::manual_gearbox();
+        let mut t = Tick {
+            mode: InputMode::from_i32(settings.input_mode),
+            paddle_shift: manual && settings.shift_mode != 0,
+            manual,
+            settings,
+            window_focused,
+            vr_focused,
+            focused,
+            vr,
+            map,
+            steer_range_deg,
+            input,
+            bike,
+            speed: game::player_vehicle::speed(),
+            vehicle: game::player_vehicle::player_vehicle_ptr(),
+            refs: car::fresh_refs(),
+            pedals,
+        };
+        let paused = self.pause_signals(env, &t.vr);
+        self.car_physics(env, &mut t);
+        let (ffb_out, conditions) = self.ffb(&t, paused);
+
+        set_steer(t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s)));
+        if t.input.is_none() {
+            set_pedals([f32::NAN; 3]);
+        }
+        let pad = self.pad_buttons(env, &t);
+        self.gearbox(&t);
+        self.hud(&t, &conditions);
+        self.rev_lights(&t, &conditions);
+        self.memscan(&t);
+        self.inject(&t);
+        self.report(env, &t, &ffb_out, pad);
+    }
+
+    /// The Keys group, on each press. Keys need the game's own window in front, even in VR, so
+    /// keys typed in another app never reach Dryverpunk. Record counts presses for the CET mod,
+    /// which toggles the CSV and sets the memory scan to match (debug tools only); the FFB key
+    /// is the kill switch. Returns whether the gearbox key was pressed: it's handled with the
+    /// wheel's toggle button ([`Probe::toggles`]).
+    fn keys(&mut self, settings: &Settings, window_focused: bool) -> bool {
+        let key = |code: i32| window_focused && code > 0 && window::down(VIRTUAL_KEY(code as u16));
+        let keys = [
+            settings.debug && key(settings.key_record),
+            key(settings.key_ffb_kill),
+            key(settings.key_gearbox_toggle),
+        ];
+        let pressed: [bool; 3] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
+        self.keys_held = keys;
+        if pressed[0] {
+            status::count_record_press();
+        }
+        if pressed[1] {
+            device::toggle_kill();
+        }
+        pressed[2]
+    }
+
+    /// The separate pedal device, if enabled: its axes replace the wheel's pedals.
+    fn read_pedal_device(&mut self, env: &SdkEnv, settings: &Settings) {
+        let had_pedals = self.pedals.state.is_some();
+        self.pedals.update(env, self.window, settings);
+        if self.pedals.state.is_some() != had_pedals {
+            // Another device: its axes report afresh.
+            self.pedal_seen = [false; 3];
+        }
+    }
+
+    /// The wheel's mapping: its profile with the settings' overrides, and the steering range
+    /// in effect (with the VR cabin-wheel lock match when VR stereo is active on a car).
+    fn mapping(&self, settings: &Settings, steer_range_deg: f32) -> Mapping {
+        let mut map = Mapping::resolve(
+            self.device
+                .device
+                .as_ref()
+                .map_or(&profile::GENERIC, |(_, p)| p),
+            settings,
+            self.pedals.state.is_some(),
+        );
+        map.steer_range = (steer_range_deg / map.rotation_deg).clamp(0.05, 1.0);
+        let text = match &self.device.device {
+            Some((i, _)) => format!("{} ({:04X}:{:04X}), {}", i.name, i.vid, i.pid, map.text()),
+            None => "no wheel".into(),
+        };
+        status::set_wheel(text, map.rotation_deg);
+        map
+    }
+
+    /// Toggle buttons, on each press while focused (`input` is `None` otherwise): force
+    /// feedback (the kill switch, like its key) and the manual gearbox (the gearbox.manual
+    /// setting, which the CET mod follows), which its key also toggles.
+    fn toggles(
+        &mut self,
+        env: &SdkEnv,
+        settings: &Settings,
+        map: &Mapping,
+        input: Option<&State>,
+        gearbox_key: bool,
+    ) {
+        let held = |b: Option<usize>| {
+            input
+                .and_then(|s| b.and_then(|b| s.buttons.get(b)))
+                .is_some_and(|&h| h)
+        };
+        let toggles = (held(map.ffb_toggle_button), held(map.gearbox_toggle_button));
+        if settings.enabled {
+            if toggles.0 && !self.toggles_held.0 {
+                device::toggle_kill();
+            }
+            let button = toggles.1 && !self.toggles_held.1;
+            if button || gearbox_key {
+                let on = !settings.gearbox_manual;
+                settings::apply(&format!("gearbox.manual={}", u8::from(on)));
+                info!(
+                    env,
+                    "manual gearbox {} ({})",
+                    if on { "on" } else { "off" },
+                    if button { "wheel button" } else { "key" }
+                );
+            }
+        }
+        self.toggles_held = toggles;
+    }
+
+    /// Whether the game is paused for the FFB gate: photo mode, a hub menu, slowed time or a VR
+    /// menu. Logs the pause signals when they change. The time system's state is logged but
+    /// doesn't close the gate (it reads true while driving).
+    fn pause_signals(&mut self, env: &SdkEnv, vr: &vr::VrState) -> bool {
+        let (paused, photo_mode, menu) = (
+            game::systems::paused(),
+            game::systems::photo_mode(),
+            car::in_menu(),
+        );
+        let dilation = game::systems::time_dilation();
+        let slowed = dilation.is_some_and(|d| d < SLOWED_TIME);
+        let pause = (paused, photo_mode, menu, slowed, vr.menu_open);
+        if pause != self.pause_logged {
+            self.pause_logged = pause;
+            info!(
+                env,
+                "pause signals: time system {paused:?}, photo mode {photo_mode:?}, menu {menu:?}, time dilation {dilation:?}, vr menu {}",
+                vr.menu_open
+            );
+        }
+        // Not the time system's paused state: it reads true while driving. The pause menu
+        // still closes the gate through the watchdog (the car's input update stops).
+        photo_mode == Some(true) || menu == Some(true) || slowed || vr.menu_open
+    }
+
+    /// The car's physics from memory (`game/wheel_phys.rs`): the CSV values and the chassis
+    /// state the FFB uses this tick, and the linear branch's `c0(speed)` taper cancellation.
+    /// First, whether VR Port's road curve is held off.
+    fn car_physics(&mut self, env: &SdkEnv, t: &mut Tick) {
+        let s = &t.settings;
+        // Suppress CyberpunkVR Port's live steering-curve physics override while our physical
+        // wheel is active so its maxWheelTurnDeg / ALT writes cannot fight Dryverpunk.
+        let want_suppress_vr_curve = s.enabled
+            && s.vr_enabled
+            && s.vr_suppress_hand_steering
+            && t.vr.stereo_active
+            && self.device.device.is_some()
+            && t.mode != InputMode::Off;
+        t.vr.road_curve_suppressed = self.vr.set_suppress_road_curve(env, want_suppress_vr_curve);
+        game::wheel_phys::update(t.vehicle, t.bike);
+        // In every input mode: startup_tweaks.lua puts every car on the linear turn branch,
+        // whose speed taper (`c0(speed)`) only this patch removes. Not while
+        // autodrive steers (its inputs are tuned for the tapered lock), and not while VR
+        // Port's own road curve is live (it writes maxWheelTurnDeg too).
+        let vr_curve_live = t.vr.stereo_active && !t.vr.road_curve_suppressed;
+        game::steer_taper::update(
+            t.vehicle,
+            s.enabled
+                && !t.bike
+                && t.vehicle != 0
+                && hud::autodrive() != Some(true)
+                && !vr_curve_live,
+        );
+    }
+
+    /// The frame's FFB: the conditions, the effects (the device thread gates and shapes them
+    /// and sends them to the wheel at its own rate, device.rs), and the output with the device
+    /// thread's latest result for the CSV.
+    fn ffb(&mut self, t: &Tick, paused: bool) -> (ffb::Output, ffb::Conditions) {
+        let (settings, map) = (&t.settings, &t.map);
+        let chassis = game::wheel_phys::chassis();
+        let conditions = ffb::Conditions {
+            // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
+            enabled: ffb::Category::for_vehicle(settings.ffb_enabled(), t.bike),
+            gain: settings.ffb_gain,
+            min_force: settings.ffb_min_force,
+            rotation_deg: map.rotation_deg,
+            driving: game::player_vehicle::driving(),
+            paused,
+            player_updates: game::input_hook::player_updates(),
+            speed: t.speed,
+            // The wall sits where direct mode reaches the car's full lock.
+            lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
+            motion: game::player_vehicle::motion(),
+            throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            // The engine's front wheel angles; else, in direct mode, the commanded angle:
+            // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
+            road_wheel: match (chassis, t.mode, &t.input, car::max_wheel_turn()) {
+                (Some(ch), ..) => Some(ch.road_wheel()),
+                (None, InputMode::Direct, Some(state), Some(max)) => Some(
+                    steer_command(
+                        map.steer(state),
+                        map.steer_range,
+                        settings,
+                        t.vr.stereo_active,
+                        t.bike,
+                    ) * max.to_radians(),
+                ),
+                _ => None,
+            },
+            chassis,
+            flat_tires: hud::flat_tires(),
+            // Autodrive turns the front tires: the rim follows them (`ffb::Target::follow`).
+            follow: match (
+                hud::autodrive() == Some(true) && t.mode == InputMode::Direct,
+                chassis,
+                car::max_wheel_turn(),
+            ) {
+                (true, Some(ch), Some(max)) => Some(steering::follow_position(
+                    ch.road_wheel(),
+                    max,
+                    map.steer_range,
+                    mapping::vr_cabin_lock_active(settings, t.vr.stereo_active, t.bike),
+                )),
+                _ => None,
+            },
+            surfaces: [0, 1].map(game::wheel_phys::surface_name),
+            // Last tick's gearbox state (it updates after the FFB).
+            stalled: self.gearbox.stalled,
+            stall_shudder: self.gearbox.shudder,
+            // The gear: the one the manual gearbox wrote last tick, else the
+            // blackboard's (the blackboard only follows our writes while the automatic is
+            // blocked). The RPM from the blackboard. Both via CET, when fresh.
+            gear: self.gear_written.or(t
+                .refs
+                .map(|(gear, _)| gear)
+                .filter(|g| g.is_finite())
+                .map(|g| g as i32)),
+            rpm_fraction: t.refs.and_then(|(_, rpm)| car::engine_fraction(rpm)),
+            engine_buzz: settings.ffb_engine_buzz,
+            shift_kick: settings.ffb_shift_kick,
+            centering: settings.ffb_centering,
+            centering_damper: settings.ffb_centering_damper,
+            // Steering weight by the car's mass (from memory); not on motorcycles.
+            mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
+                ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
+            }),
+        };
+        for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
+            triage::report("surface", name, || {
+                format!(
+                    "unknown surface material: road texture uses {}; give it a value in ffb::road::SURFACES",
+                    ffb::SURFACE_UNKNOWN
+                )
+            });
+        }
+        let (mut out, target) = self.ffb.effects(0.0, &conditions);
+        device::publish(device::Frame {
+            target,
+            force_sign: map.force_sign,
+            steer_axis: map.steer_axis,
+            rate: settings.ffb_device_rate,
+            debug: settings.debug,
+            vr_focused: t.vr_focused,
+            ffb_on: settings.ffb_on,
+        });
+        if let Some(shaped) = &self.device.shaped {
+            out.apply(shaped);
+        }
+        telemetry::set_ffb_values(&out);
+        (out, conditions)
+    }
+
+    /// The wheel's buttons and D-pad, and the external handbrake lever, as pad buttons
+    /// (`input/pad_buttons.rs`), while focused. The paddles shift gears with the manual gearbox
+    /// (unless it's set to the H-shifter only), and are the bumpers otherwise. With the pad
+    /// buttons off, only the handbrake still goes through. Returns the pad buttons.
+    fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
+        let (settings, map) = (&t.settings, &t.map);
+        let lever = self.lever.update(env, self.window, settings);
+        let pad = match &t.input {
+            Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
+                state,
+                &input::pad_buttons::PadMap {
+                    pass: if settings.pad_buttons {
+                        map.pad_buttons
+                    } else {
+                        &[]
+                    },
+                    dpad: settings.pad_buttons,
+                    handbrake: map.handbrake_button,
+                    bumpers: (settings.pad_buttons && !t.paddle_shift)
+                        .then_some((map.upshift_button, map.downshift_button)),
+                },
+                lever,
+            ),
+            _ => 0,
+        };
+        if t.input.is_some() && settings.enabled {
+            input::xinput::publish_buttons(pad);
+        } else {
+            input::xinput::deactivate_buttons();
+        }
+        self.handbrake = game::player_vehicle::driving() && pad & pad::HANDBRAKE != 0;
+        pad
+    }
+
+    /// Manual gearbox: the H-shifter's or the paddles' gear into the transmission, while
+    /// focused.
+    fn gearbox(&mut self, t: &Tick) {
+        let (settings, map) = (&t.settings, &t.map);
+        if self.paddles_for != (t.vehicle, t.paddle_shift) {
+            self.paddles_for = (t.vehicle, t.paddle_shift);
+            self.paddles = gearbox::Sequential::default();
+            self.high_gears = gearbox::HighGears::default();
+        }
+        let gear_count = car::gear_count();
+        let forward = if gear_count > 0 { gear_count } else { 6 };
+        let now = Instant::now();
+        // Borrowed (no copy each tick) and released right after the gearbox update.
+        let min_speeds = car::GEAR_MIN_SPEEDS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let max_speeds = car::GEAR_MAX_SPEEDS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let speeds = gearbox::GearSpeeds {
+            min: &min_speeds,
+            max: &max_speeds,
+            stall_share: if settings.strict_clutch {
+                1.0
+            } else {
+                settings.stall_share
+            },
+        };
+        let shifter = t.input.as_ref().map(|s| {
+            // Past six forward gears, a lever position can stand for the gear six higher
+            // (gearbox::HighGears).
+            let mut h_gear = || {
+                self.high_gears.update(
+                    map.gear(s),
+                    forward,
+                    self.gearbox.last_gear(),
+                    t.speed,
+                    &speeds,
+                )
+            };
+            if !t.paddle_shift {
+                return h_gear();
+            }
+            let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
+            let h = (settings.shift_mode == 2).then(&mut h_gear);
+            self.paddles.update(
+                held(map.upshift_button),
+                held(map.downshift_button),
+                // "both": the H-shifter's moves set the gear too.
+                h,
+                forward,
+                t.speed,
+                now,
+            )
+        });
+        self.gear_written = self.gearbox.update(
+            t.manual && t.focused,
+            t.vehicle,
+            &gearbox::Inputs {
+                shifter,
+                shift_dip: t.paddle_shift && self.paddles.dip(now),
+                clutch: pedal(2),
+                brake: pedal(1),
+                throttle: pedal(0),
+                handbrake: self.handbrake,
+                speed: t.speed,
+                forward_gears: (gear_count > 0).then_some(gear_count),
+                min_speeds: &min_speeds,
+                strict_clutch: settings.strict_clutch,
+                clutch_bite: settings.clutch_bite,
+                stall_share: settings.stall_share,
+            },
+        );
+    }
+
+    /// The HUD widgets (hud.reds).
+    fn hud(&self, t: &Tick, conditions: &ffb::Conditions) {
+        let (settings, map) = (&t.settings, &t.map);
+        let flag = |b: bool| if b { 1.0 } else { 0.0 };
+        let opt = |v: Option<f32>| v.unwrap_or(f32::NAN);
+        Hud::Driving.set(flag(conditions.driving));
+        Hud::Gear.set(opt(self
+            .gearbox
+            .selected_gear
+            .or(self.gear_written)
+            .or(conditions.gear)
+            .map(|g| g as f32)));
+        Hud::Manual.set(flag(car::manual_gearbox()));
+        Hud::Stalled.set(flag(self.gearbox.stalled));
+        Hud::RpmFraction.set(opt(conditions.rpm_fraction));
+        Hud::Rpm.set(opt(t.refs.map(|(_, rpm)| rpm)));
+        let position = t.input.as_ref().map(|s| map.steer(s));
+        Hud::RimDeg.set(opt(position.map(|p| p * map.rotation_deg / 2.0)));
+        Hud::RotationDeg.set(map.rotation_deg);
+        Hud::SteerRangeDeg.set(t.steer_range_deg);
+        Hud::RoadWheelDeg.set(opt(conditions.road_wheel.map(f32::to_degrees)));
+        Hud::FullLockDeg.set(opt(car::max_wheel_turn()));
+        Hud::Throttle.set(pedal(0));
+        Hud::Brake.set(pedal(1));
+        Hud::Clutch.set(pedal(2));
+        let hide_hud_in_vr = settings.vr_enabled && settings.vr_hide_hud && t.vr.stereo_active;
+        Hud::Widgets.set(if hide_hud_in_vr {
+            0.0
+        } else {
+            (u8::from(settings.hud_wheel)
+                | u8::from(settings.hud_tach) << 1
+                | u8::from(settings.hud_pedals) << 2
+                | u8::from(settings.hud_cue) << 3) as f32
+        });
+        Hud::Scale.set(settings.hud_scale);
+        Hud::Bike.set(flag(t.bike));
+        Hud::Handbrake.set(flag(self.handbrake));
+        Hud::Lever.set(self.lever.value);
+        let paddle = |b: Option<usize>| {
+            opt(t
+                .input
+                .as_ref()
+                .map(|s| flag(b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h))))
+        };
+        Hud::UpshiftPaddle.set(paddle(map.upshift_button));
+        Hud::DownshiftPaddle.set(paddle(map.downshift_button));
+        input::xinput::set_pass_rumble(settings.game_rumble);
+        let (rumble_left, rumble_right, _) = input::xinput::rumble();
+        Hud::Autodrive.set(hud::autodrive().map_or(f32::NAN, flag));
+        Hud::FollowDeg.set(opt(conditions.follow.map(|p| p * map.rotation_deg / 2.0)));
+        Hud::FlatTires.set(f32::from(hud::flat_tires()));
+        let vr_dash = settings.vr_enabled
+            && settings.vr_hud_dash
+            && !settings.vr_hide_hud
+            && t.vr.stereo_active;
+        Hud::VrDash.set(flag(vr_dash));
+        Hud::VrDashRight.set(settings.vr_hud_right);
+        Hud::VrDashUp.set(settings.vr_hud_up);
+        Hud::VrDashForward.set(settings.vr_hud_forward);
+        Hud::RumbleLeft.set(rumble_left);
+        Hud::RumbleRight.set(rumble_right);
+    }
+
+    /// Rev lights: toward the gear's shift point (its max engine RPM, else the engine's max);
+    /// dark out of the car, when stalled, and with the engine off.
+    fn rev_lights(&self, t: &Tick, conditions: &ffb::Conditions) {
+        let gear_max_rpm = conditions.gear.and_then(car::gear_max_rpm);
+        rev_lights::update(
+            t.settings.rev_lights_experimental,
+            t.refs
+                .and_then(|(_, rpm)| car::engine_shift_fraction(rpm, gear_max_rpm))
+                .filter(|_| conditions.driving && !self.gearbox.stalled),
+        );
+    }
+
+    /// Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
+    /// tools off, requests are dropped and any recording or poke is ended.
+    fn memscan(&mut self, t: &Tick) {
+        let debug = t.settings.debug;
+        let (toggle, set, commands) = telemetry::take_memscan_requests();
+        if !debug {
+            self.memscan.off();
+            telemetry::set_memscan_poke_text(String::new());
+        } else if toggle || set.is_some_and(|on| on != self.memscan.recording()) {
+            self.memscan.toggle(t.vehicle);
+        }
+        if debug && !commands.is_empty() {
+            self.memscan.apply_commands(commands);
+            telemetry::set_memscan_poke_text(self.memscan.poke_text());
+        }
+        self.memscan.apply_poke(t.vehicle);
+        let shifter = t.input.as_ref().map_or(f32::NAN, |s| match t.map.gear(s) {
+            Gear::Reverse => 0.0,
+            Gear::Neutral => -1.0,
+            Gear::Forward(n) => f32::from(n),
+        });
+        let steer = t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s));
+        let (ref_gear, ref_rpm) = car::last_refs();
+        self.memscan.tick(&[
+            ref_gear,
+            ref_rpm,
+            t.speed,
+            pedal(0),
+            pedal(1),
+            steer,
+            if self.handbrake { 1.0 } else { 0.0 },
+            shifter,
+        ]);
+        telemetry::set_memscan_status(self.memscan.status());
+    }
+
+    /// Feed the game through the selected path while the wheel is readable.
+    fn inject(&mut self, t: &Tick) {
+        let (settings, map) = (&t.settings, &t.map);
+        let injected = t.pedals.map(|mut values| {
+            // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
+            // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
+            if self.gearbox.stalled {
+                values.throttle = 0.0;
+            }
+            if self.gearbox.active {
+                (values.throttle, values.brake) = gearbox::route_pedals(
+                    values.throttle,
+                    values.brake,
+                    self.gearbox.reverse,
+                    t.speed,
+                );
+            }
+            values
+        });
+        match (injected, t.mode) {
+            // Direct writes bypass the game's input contexts, so only while the game (or VR
+            // headset session) has focus and no VR menu/world map is open.
+            (Some(values), InputMode::Direct) if t.focused && !t.vr.menu_open => {
+                let wheel = t.input.as_ref().map_or(0.0, |s| map.steer(s));
+                let hold_center = t.vr.stereo_active
+                    && settings.vr_enabled
+                    && settings.vr_suppress_hand_steering
+                    && !t.vr.weapon_drawn;
+                game::input_hook::publish(
+                    steer_command(wheel, map.steer_range, settings, t.vr.stereo_active, t.bike),
+                    values.throttle,
+                    values.brake,
+                    hold_center,
+                );
+            }
+            _ => game::input_hook::deactivate(),
+        }
+    }
+
+    /// The overlay's status text, and once a second the tick line in the log.
+    fn report(&mut self, env: &SdkEnv, t: &Tick, ffb_out: &ffb::Output, pad: u16) {
+        let (settings, map, focused) = (&t.settings, &t.map, t.focused);
+        let force = ffb_out.force;
+        let report = self.last_report.elapsed() >= REPORT_EVERY;
+        if report {
+            self.rate = self.ticks_since_report as f32 / self.last_report.elapsed().as_secs_f32();
+            self.ticks_since_report = 0;
+            self.last_report = Instant::now();
+        }
+
+        let device = match &self.device.device {
+            Some((i, _)) => format!("{} ({:04X}:{:04X}, {})", i.name, i.vid, i.pid, map.profile),
+            None => "no wheel".into(),
+        };
+        // Short: the per-effect values are in the CSV, the wheel, pedals and car values in the
+        // export telemetry window, and the raw axes and buttons in the log.
+        let mut text = format!(
+            "{device}\n{:.0} frames/s, device {:.0}/s ({:.0}% busy)  focused {focused}{}",
+            self.rate,
+            self.device.rate,
+            self.device.busy * 100.0,
+            if !t.window_focused && t.vr_focused {
+                " (vr)"
+            } else {
+                ""
+            },
+        );
+        if let Some(vr_line) = self.vr.status(&t.vr) {
+            text += &format!("\n{vr_line}");
+        }
+        text += &format!(
+            "\nffb: gate {}  out {force:+.2}{}  (kill switch key)",
+            ffb_out.gate.name(),
+            if ffb_out.in_air { "  IN AIR" } else { "" },
+        );
+        let path = match t.mode {
+            InputMode::Off => String::new(),
+            InputMode::Direct => format!(": {}", game::input_hook::status()),
+        };
+        text += &format!(
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  |  pedals {}",
+            t.mode.name(),
+            pad::text(pad),
+            if self.handbrake { "ON" } else { "off" },
+            self.lever.text(settings),
+            self.pedals.text(settings),
+        );
+        text += &format!("\nxinput {}", input::xinput::status());
+        text += &format!("\ngearbox {}", self.gearbox.status);
+        if let Some(state) = &t.input {
+            if report {
+                let (rumble_left, rumble_right, rumble_calls) = input::xinput::rumble();
+                info!(
+                    env,
+                    "tick {} ({:.0}/s, device {:.0}/s busy {:.1}% write max {:.2} ms) rumble={:.2}/{:.2} ({} calls, {}) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]",
+                    self.ticks,
+                    self.rate,
+                    self.device.rate,
+                    self.device.busy * 100.0,
+                    self.device.write_max_ms,
+                    rumble_left,
+                    rumble_right,
+                    rumble_calls,
+                    if settings.game_rumble {
+                        "passed"
+                    } else {
+                        "dropped"
+                    },
+                    ffb_out.gate.name(),
+                    map.gear(state),
+                    state.dpad(),
+                    axes_text(state),
+                    buttons_text(state)
+                );
+            }
+        } else if report {
+            info!(
+                env,
+                "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate
+            );
+        }
+        if let Some(message) = &self.last_error {
+            text += &format!("\nlast error: {message}");
+        }
+        set_status(text);
+    }
+}
+
+fn axes_text(state: &State) -> String {
+    let axes: Vec<String> = state
+        .axes
+        .iter()
+        .map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32))
+        .collect();
+    axes.join(" ")
+}
+
+fn buttons_text(state: &State) -> String {
+    let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
+    buttons.join(",")
+}

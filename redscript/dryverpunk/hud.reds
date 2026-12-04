@@ -8,7 +8,7 @@
 // Needs Codeware (the HUD layer: GameInstance.GetInkSystem, inkWidget.Reparent). Installed by
 // `task deploy` to r6/scripts/dryverpunk/. Layout units are the HUD's virtual 3840 x 2160 screen.
 
-// Plugin natives (plugin/src/lib.rs).
+// Plugin natives (plugin/src/natives/).
 native func Dryverpunk_Hud(index: Int32) -> Float;
 // Tells the plugin whether the game's autodrive is driving (it turns the rim to follow the tires).
 native func Dryverpunk_SetAutodrive(on: Bool) -> Void;
@@ -27,7 +27,7 @@ native func Dryverpunk_VrDashWorldRot(vehRight: Vector4, vehUp: Vector4, vehFwd:
 native func Dryverpunk_VrDashLocalPos(parentPos: Vector4, parentRot: Quaternion, worldPos: Vector4) -> Vector4;
 native func Dryverpunk_VrDashLocalRot(parentRot: Quaternion, worldRot: Quaternion) -> Quaternion;
 
-// Dryverpunk_Hud indices (lib.rs `Hud`).
+// Dryverpunk_Hud indices (plugin/src/natives/hud.rs `Hud`).
 enum DryverpunkHudValue {
     Driving = 0,
     Gear = 1,
@@ -69,7 +69,7 @@ public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {
 
 // Segments of one pedal meter (the rpm_empty strip, 254 wide, holds 15 bars of 10).
 public func DryverpunkPedalSegments() -> Int32 { return 15; }
-// RPM fraction where the bars turn red (ffb.rs LIMITER_START, the rev lights' red line).
+// RPM fraction where the bars turn red (`src/ffb/vibration.rs` LIMITER_START, the rev lights' red line).
 public func Dryverpunk_RpmRed() -> Float { return 0.93; }
 
 // The indicator lights' frame, left of the wheel: 2 x 2 slots. Light n (0 top left, 1 top
