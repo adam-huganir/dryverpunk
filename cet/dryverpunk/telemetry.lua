@@ -314,10 +314,7 @@ function Telemetry.update(dt, debug)
     state.time = state.time + dt
     local vehicle = mountedVehicle()
     if vehicle == nil then
-        if state.pushedVehicle ~= nil then
-            Plugin.setVehicleInfo("", "")
-            state.pushedVehicle = nil
-        end
+        state.pushedVehicle = nil
         state.inVehicle = false
         state.prev = nil
         return
@@ -331,9 +328,12 @@ function Telemetry.update(dt, debug)
     if bb and defs then readBlackboard(bb, defs) end
     VehicleData.read(vehicle, debug)
     local recordName = VehicleData.recordName() or ""
-    local infoKey = state.name .. "\0" .. recordName
-    if state.pushedVehicle ~= infoKey then
-        Plugin.setVehicleInfo(state.name, recordName)
+    -- Pushed again whenever the plugin sees a new vehicle (a new generation), so the info it
+    -- keeps is always this car's, even after a switch with no unmounted frame between.
+    local generation = Plugin.vehicleGeneration()
+    local infoKey = state.name .. "\0" .. recordName .. "\0" .. tostring(generation)
+    if generation ~= nil and state.pushedVehicle ~= infoKey then
+        Plugin.setVehicleInfo(state.name, recordName, generation)
         state.pushedVehicle = infoKey
     end
     -- Steering values are set at CET onInit (startup_tweaks.lua).

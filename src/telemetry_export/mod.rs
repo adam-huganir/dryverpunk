@@ -14,6 +14,8 @@ mod sender;
 pub use recorder::{CONTAINER_VERSION, CarMetadata, FILE_MAGIC, FinishedDump, Recorder};
 pub use sender::{Config, Exporter, Stats, parse_target};
 
+use std::time::{Duration, Instant};
+
 use crate::car::Motion;
 
 /// Wire protocol selected by the `telemetry.protocol` setting.
@@ -133,7 +135,7 @@ pub struct Sample {
 }
 
 /// Encode `sample` into `out` using `protocol`. Clears `out` first and returns `true` if a
-/// packet was written (returns `false` for [`Protocol::Off`] or an unimplemented stub).
+/// packet was written (`false` for [`Protocol::Off`]).
 pub fn encode(protocol: Protocol, sample: &Sample, out: &mut Vec<u8>) -> bool {
     out.clear();
     match protocol {
@@ -156,7 +158,8 @@ const ACCEL_TAU: f32 = 0.05;
 const MAX_ACCEL_MPS2: f32 = 60.0;
 
 /// Tracks local-space linear acceleration `[right, up, forward]` (m/s^2) from world-velocity
-/// differences between ticks, avoiding frame-rotation artifacts.
+/// differences between ticks, projected onto the car's own (tilted) axes, avoiding
+/// frame-rotation artifacts.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AccelTracker {
     last_world_vel: Option<[f32; 3]>,
@@ -181,16 +184,10 @@ impl AccelTracker {
             return self.smoothed;
         }
         if let Some(prev) = self.last_world_vel {
-            let dvx = (m.world_velocity[0] - prev[0]) / dt;
-            let dvy = (m.world_velocity[1] - prev[1]) / dt;
-            let dvz = (m.world_velocity[2] - prev[2]) / dt;
-            let [fx, fy] = m.forward;
-            // Right unit vector in z-up world coordinates is (fy, -fx).
-            let raw = [
-                (dvx * fy - dvy * fx).clamp(-MAX_ACCEL_MPS2, MAX_ACCEL_MPS2),
-                dvz.clamp(-MAX_ACCEL_MPS2, MAX_ACCEL_MPS2),
-                (dvx * fx + dvy * fy).clamp(-MAX_ACCEL_MPS2, MAX_ACCEL_MPS2),
-            ];
+            let dv = [0, 1, 2].map(|i| (m.world_velocity[i] - prev[i]) / dt);
+            let raw = m
+                .to_local(dv)
+                .map(|a| a.clamp(-MAX_ACCEL_MPS2, MAX_ACCEL_MPS2));
             let alpha = dt / (ACCEL_TAU + dt);
             for (smoothed, r) in self.smoothed.iter_mut().zip(raw) {
                 if r.is_finite() {
@@ -200,6 +197,39 @@ impl AccelTracker {
         }
         self.last_world_vel = Some(m.world_velocity);
         self.smoothed
+    }
+}
+
+/// Paces packets at a target rate when it is only checked once per game frame.
+///
+/// Each send is due at the previous due time plus one interval rather than one interval
+/// after the frame that sent, so frames arriving slightly early don't lose a whole frame and
+/// the average rate matches the target whenever the frame rate is at least as high. Up to
+/// two intervals late it keeps the schedule (one frame sends a little early to make up);
+/// further behind (a hitch, a pause, a lower frame rate) it restarts from now instead of
+/// sending a burst to catch up.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pacer {
+    next: Option<Instant>,
+}
+
+impl Pacer {
+    /// Whether a packet is due at `now` for `rate_hz` (clamped to `1..=240`); when it is, the
+    /// next due time is scheduled.
+    pub fn due(&mut self, now: Instant, rate_hz: u16) -> bool {
+        let interval = Duration::from_secs_f64(1.0 / f64::from(rate_hz.clamp(1, 240)));
+        let next = match self.next {
+            None => now + interval,
+            Some(next) if now < next => return false,
+            Some(next) if now.saturating_duration_since(next) > interval * 2 => now + interval,
+            Some(next) => next + interval,
+        };
+        self.next = Some(next);
+        true
+    }
+
+    pub fn reset(&mut self) {
+        self.next = None;
     }
 }
 
@@ -259,6 +289,7 @@ mod tests {
             roll: 0.0,
             world_velocity: [0.0, 10.0, 0.0],
             forward: [0.0, 1.0],
+            axes: Motion::flat_axes([0.0, 1.0]),
             in_air: false,
             wheel_slip: 0.0,
         };
@@ -276,5 +307,73 @@ mod tests {
 
         // Leaving vehicle resets state.
         assert_eq!(tracker.update(None, 0.05), [0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn accel_tracker_uses_the_tilted_car_frame() {
+        // Nose 30 degrees up, facing +x: climbing at a steady speed reads no vertical accel,
+        // and speeding up along the slope reads as forward only.
+        let (s, c) = (0.5f32, 0.75f32.sqrt());
+        let axes = [[0.0, -1.0, 0.0], [-s, 0.0, c], [c, 0.0, s]];
+        let base = Motion {
+            v_x: 10.0 * c,
+            v_y: 0.0,
+            heading: 0.0,
+            pitch: s.asin(),
+            roll: 0.0,
+            world_velocity: [10.0 * c, 0.0, 10.0 * s],
+            forward: [1.0, 0.0],
+            axes,
+            in_air: false,
+            wheel_slip: 0.0,
+        };
+        assert!(base.to_local(base.world_velocity)[1].abs() < 1e-5);
+        let mut tracker = AccelTracker::default();
+        tracker.update(Some(base), 0.05);
+        let next = Motion {
+            world_velocity: [10.1 * c, 0.0, 10.1 * s],
+            ..base
+        };
+        let a = tracker.update(Some(next), 0.05);
+        assert!(a[1].abs() < 1e-3, "up accel: {}", a[1]);
+        assert!((a[2] - 1.0).abs() < 1e-3, "forward accel: {}", a[2]);
+    }
+
+    #[test]
+    fn pacer_holds_the_target_rate_at_a_matching_frame_rate() {
+        let t0 = Instant::now();
+        let mut pacer = Pacer::default();
+        // 60 fps with +-0.3 ms jitter against a 60 Hz target.
+        let mut t = Duration::ZERO;
+        let mut sent = 0;
+        for i in 0..600 {
+            let jitter = if i % 2 == 0 { -300 } else { 300 };
+            let frame = Duration::from_micros((16_667 + jitter) as u64);
+            t += frame;
+            if pacer.due(t0 + t, 60) {
+                sent += 1;
+            }
+        }
+        assert!(sent >= 595, "sent {sent} of 600");
+
+        // 144 fps against 60 Hz: 60 per second, not 48.
+        let mut pacer = Pacer::default();
+        let frame = Duration::from_micros(6_944);
+        let sent = (1..=1440)
+            .filter(|i| pacer.due(t0 + frame * *i, 60))
+            .count();
+        assert!((598..=601).contains(&sent), "sent {sent} in 10 s");
+    }
+
+    #[test]
+    fn pacer_restarts_after_a_hitch_instead_of_bursting() {
+        let t0 = Instant::now();
+        let mut pacer = Pacer::default();
+        assert!(pacer.due(t0, 10));
+        // One second late: sends once, then waits a full interval.
+        let late = t0 + Duration::from_secs(1);
+        assert!(pacer.due(late, 10));
+        assert!(!pacer.due(late + Duration::from_millis(50), 10));
+        assert!(pacer.due(late + Duration::from_millis(100), 10));
     }
 }

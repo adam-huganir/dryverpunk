@@ -2,9 +2,9 @@
 
 use std::io::{self, ErrorKind};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use super::{Protocol, Sample, encode, forza};
+use super::{Pacer, Protocol, Sample, encode, forza};
 
 /// Parse a user-entered UDP target string into a [`SocketAddr`].
 ///
@@ -64,7 +64,7 @@ pub struct Stats {
 pub struct Exporter {
     socket: Option<UdpSocket>,
     buf: Vec<u8>,
-    last_send: Option<Instant>,
+    pacer: Pacer,
     started_at: Instant,
     stats: Stats,
 }
@@ -80,7 +80,7 @@ impl Exporter {
         Self {
             socket: None,
             buf: Vec::with_capacity(512),
-            last_send: None,
+            pacer: Pacer::default(),
             started_at: Instant::now(),
             stats: Stats::default(),
         }
@@ -94,7 +94,7 @@ impl Exporter {
     /// Close the socket and reset rate-limit state (called when disabled or on plugin unload).
     pub fn reset(&mut self) {
         self.socket = None;
-        self.last_send = None;
+        self.pacer.reset();
         self.stats.protocol = Protocol::Off;
         self.stats.target = None;
         self.stats.last_error = None;
@@ -140,20 +140,10 @@ impl Exporter {
         self.stats.protocol = config.protocol;
         self.stats.target = Some(config.target);
 
-        let hz = config.rate_hz.clamp(1, 240);
-        let min_interval = Duration::from_secs_f64(1.0 / f64::from(hz));
-        if self
-            .last_send
-            .is_some_and(|prev| now.saturating_duration_since(prev) < min_interval)
-        {
+        if !self.pacer.due(now, config.rate_hz) || !encode(config.protocol, sample, &mut self.buf) {
             return false;
         }
 
-        if !encode(config.protocol, sample, &mut self.buf) {
-            return false;
-        }
-
-        self.last_send = Some(now);
         match emit(&self.buf, config.target) {
             Ok(_) => {
                 self.stats.packets_sent += 1;
@@ -194,6 +184,7 @@ impl Exporter {
 mod tests {
     use super::*;
     use crate::telemetry_export::forza;
+    use std::time::Duration;
 
     #[test]
     fn parses_flexible_target_strings() {

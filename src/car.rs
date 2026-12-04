@@ -19,11 +19,28 @@ pub struct Motion {
     pub world_velocity: [f32; 3],
     /// Flat forward unit vector (x, y), world space.
     pub forward: [f32; 2],
+    /// The car's own unit axes `[right, up, forward]` in world space (z up), from
+    /// `GetWorldRight`/`GetWorldUp`/`GetWorldForward`: they tilt with pitch and roll.
+    pub axes: [[f32; 3]; 3],
     /// `IsInAir()`.
     pub in_air: bool,
     /// The highest `IsSkidding(threshold)` threshold the car exceeds (0 if none): the game's
     /// own wheel slip, mostly driven-wheel spin.
     pub wheel_slip: f32,
+}
+
+impl Motion {
+    /// A world-space vector in the car's frame, `[right, up, forward]`.
+    pub fn to_local(&self, v: [f32; 3]) -> [f32; 3] {
+        self.axes
+            .map(|axis| axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2])
+    }
+
+    /// Unit axes for a car on flat ground facing the flat `forward` (x, y).
+    pub fn flat_axes(forward: [f32; 2]) -> [[f32; 3]; 3] {
+        let [fx, fy] = forward;
+        [[fy, -fx, 0.0], [0.0, 0.0, 1.0], [fx, fy, 0.0]]
+    }
 }
 
 /// The car state read straight from the engine's physics. Wheels: 0 front left, 1 front

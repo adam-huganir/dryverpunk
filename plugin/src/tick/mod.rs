@@ -131,13 +131,7 @@ pub fn release() {
         p.vr.restore();
         p.exporter.reset();
         if let Some(done) = p.recorder.stop() {
-            info!(
-                Dryverpunk::env(),
-                "telemetry dump saved ({} pkts, {} bytes): {}",
-                done.packets,
-                done.bytes,
-                done.path.display()
-            );
+            log_dump(Dryverpunk::env(), &done);
         }
         p.accel.reset();
     }
@@ -309,6 +303,7 @@ impl Probe {
         let gearbox_key = self.keys(&settings, window_focused);
 
         game::player_vehicle::track_player_vehicle();
+        car::track_vehicle(game::player_vehicle::player_vehicle_ptr());
         self.read_pedal_device(env, &settings);
         let bike = game::player_vehicle::bike();
         let steer_range_deg = effective_steer_range_deg(&settings, vr.stereo_active, bike);
@@ -805,19 +800,13 @@ impl Probe {
             Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => Some(cfg),
             _ => None,
         };
-        let dump_on = t.settings.debug_telemetry_dump;
+        let dump_on = t.settings.debug && t.settings.debug_telemetry_dump;
         if udp_config.is_none() {
             self.exporter.reset();
         }
         if udp_config.is_none() && !dump_on {
             if let Some(done) = self.recorder.stop() {
-                info!(
-                    env,
-                    "telemetry dump saved ({} pkts, {} bytes): {}",
-                    done.packets,
-                    done.bytes,
-                    done.path.display()
-                );
+                log_dump(env, &done);
             }
             self.accel.reset();
             return;
@@ -859,7 +848,7 @@ impl Probe {
                     0.0
                 };
                 (
-                    [m.v_y, m.world_velocity[2], m.v_x],
+                    m.to_local(m.world_velocity),
                     m.heading,
                     m.pitch,
                     m.roll,
@@ -869,8 +858,14 @@ impl Probe {
             }
             None => ([0.0; 3], 0.0, 0.0, 0.0, 0.0, 0.0),
         };
-        // Chassis wheel order is [FL, FR, RR, RL]; telemetry_export uses [FL, FR, RL, RR].
-        let reorder = |w: [f32; 4]| [w[0], w[1], w[3], w[2]];
+        // telemetry_export's wheel order is [FL, FR, RL, RR]; these are the chassis wheels in
+        // that order: [FL, FR, RR, RL] on a car, front 0 and rear 1 on a bike (both shown on
+        // each side).
+        let wheel_map: [usize; 4] = match conditions.chassis {
+            Some(ch) if ch.two_wheels => [0, 0, 1, 1],
+            _ => [0, 1, 3, 2],
+        };
+        let reorder = |w: [f32; 4]| wheel_map.map(|i| w[i]);
         let (
             contact,
             damper_force,
@@ -881,7 +876,7 @@ impl Probe {
             mass,
         ) = match conditions.chassis {
             Some(ch) => (
-                [ch.contact[0], ch.contact[1], ch.contact[3], ch.contact[2]],
+                wheel_map.map(|i| ch.contact[i]),
                 reorder(ch.damper_force),
                 reorder(ch.spring_compression),
                 reorder(ch.suspension_travel),
@@ -900,15 +895,9 @@ impl Probe {
             ),
         };
         let speed_scale = ((t.speed.abs() - 2.0) / 13.0).clamp(0.0, 1.0);
-        let surface_rumble = [0, 1, 3, 2].map(|w| {
-            let i = match w {
-                0 => 0,
-                1 => 1,
-                3 => 2,
-                _ => 3,
-            };
+        let surface_rumble = [0, 1, 2, 3].map(|i| {
             if contact[i] && !ffb_out.in_air {
-                ffb::surface_level(&game::wheel_phys::surface_name(w)) * speed_scale
+                ffb::surface_level(&game::wheel_phys::surface_name(wheel_map[i])) * speed_scale
             } else {
                 0.0
             }
@@ -991,13 +980,7 @@ impl Probe {
                 }
             },
         ) {
-            info!(
-                env,
-                "telemetry dump saved ({} pkts, {} bytes): {}",
-                done.packets,
-                done.bytes,
-                done.path.display()
-            );
+            log_dump(env, &done);
         }
     }
 
@@ -1185,4 +1168,24 @@ fn axes_text(state: &State) -> String {
 fn buttons_text(state: &State) -> String {
     let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
     buttons.join(",")
+}
+
+/// Log a closed `.drvp` capture: saved, or cut short by a write error.
+fn log_dump(env: &SdkEnv, done: &telemetry_export::FinishedDump) {
+    match &done.error {
+        None => info!(
+            env,
+            "telemetry dump saved ({} pkts, {} bytes): {}",
+            done.packets,
+            done.bytes,
+            done.path.display()
+        ),
+        Some(err) => warn!(
+            env,
+            "telemetry dump stopped by an error after {} pkts ({}): {}",
+            done.packets,
+            err,
+            done.path.display()
+        ),
+    }
 }

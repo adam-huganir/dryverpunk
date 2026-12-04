@@ -588,6 +588,7 @@ mod tests {
             roll: 0.0,
             world_velocity: [20.0, 0.0, 0.0],
             forward: [1.0, 0.0],
+            axes: Motion::flat_axes([1.0, 0.0]),
             in_air: false,
             wheel_slip: 5.0,
         });

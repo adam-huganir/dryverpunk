@@ -818,7 +818,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "13")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Record telemetry binary per drive")
-    @runtimeProperty("ModSettings.description", "Automatically saves a dryverpunk-debug binary capture (telemetry-<unix>.drvp in the CET mod folder) whenever you enter a vehicle and closes it when you exit. Starts with a 12-byte DRVL header and one-time JSON car metadata, followed by raw 236-byte DRVP packets (independent of UDP telemetry protocol).")
+    @runtimeProperty("ModSettings.description", "Only with the debug tools on (Debug tools above). Automatically saves a dryverpunk-debug binary capture (telemetry-<unix>.drvp in the CET mod folder) whenever you enter a vehicle and closes it when you exit; paused time and menus aren't recorded. Starts with a 12-byte DRVL header and one-time JSON car metadata, followed by raw 236-byte DRVP packets (independent of UDP telemetry protocol).")
     public let debug_telemetry_dump: Bool = false;
 
     // Whether Mod Settings is there and this registered with it.

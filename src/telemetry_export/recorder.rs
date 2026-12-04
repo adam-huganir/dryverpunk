@@ -3,7 +3,9 @@
 //! Always records in Dryverpunk's `dryverpunk-debug` v1 binary format (236 B/packet),
 //! independent of whichever UDP telemetry protocol is configured for external dashboards.
 //! Starts automatically when the player enters a vehicle and stops/flushes when they leave the
-//! vehicle, switch vehicles, disable the setting, or unload the plugin.
+//! vehicle, switch vehicles, disable the setting, or unload the plugin. Packets are written
+//! only while [`Sample::active`] (driving, not paused or in a menu). After a failed open or
+//! write, nothing more is written for that vehicle and the error stays on the status line.
 //!
 //! Container layout (`.drvp`, little-endian):
 //! - `0..4`: file magic `"DRVL"`
@@ -19,7 +21,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use super::{Protocol, Sample, dryverpunk_debug};
+use super::{Pacer, Protocol, Sample, dryverpunk_debug};
 
 /// 4-byte file container magic (`"DRVL"` = Dryverpunk Log).
 pub const FILE_MAGIC: [u8; 4] = *b"DRVL";
@@ -147,6 +149,8 @@ pub struct FinishedDump {
     pub path: PathBuf,
     pub packets: u64,
     pub bytes: u64,
+    /// Why the recording ended early (a failed write or flush); `None` when it was saved whole.
+    pub error: Option<String>,
 }
 
 enum State {
@@ -157,23 +161,25 @@ enum State {
         vehicle: usize,
         rate_hz: u16,
         started_at: Instant,
-        last_sample: Option<Instant>,
         buffered: Vec<[u8; dryverpunk_debug::PACKET_LEN]>,
     },
     Recording {
         vehicle: usize,
-        rate_hz: u16,
         path: PathBuf,
         writer: BufWriter<File>,
-        last_sample: Option<Instant>,
         packets: u64,
         bytes: u64,
+    },
+    /// Opening or writing the file failed; nothing more is recorded until the vehicle changes.
+    Failed {
+        vehicle: usize,
     },
 }
 
 /// Streams per-drive `.drvp` `dryverpunk-debug` telemetry captures to disk.
 pub struct Recorder {
     state: State,
+    pacer: Pacer,
     file_seq: u32,
     last_error: Option<String>,
 }
@@ -188,6 +194,7 @@ impl Recorder {
     pub fn new() -> Self {
         Self {
             state: State::Idle,
+            pacer: Pacer::default(),
             file_seq: 0,
             last_error: None,
         }
@@ -208,16 +215,18 @@ impl Recorder {
                 bytes,
                 ..
             } => {
-                if let Err(e) = writer.flush() {
-                    self.last_error = Some(format!("flush: {e}"));
+                let error = writer.flush().err().map(|e| format!("flush: {e}"));
+                if error.is_some() {
+                    self.last_error.clone_from(&error);
                 }
                 Some(FinishedDump {
                     path,
                     packets,
                     bytes,
+                    error,
                 })
             }
-            State::Idle | State::Pending { .. } => None,
+            State::Idle | State::Pending { .. } | State::Failed { .. } => None,
         }
     }
 
@@ -250,37 +259,33 @@ impl Recorder {
         let mut finished = None;
         let same_vehicle = match &self.state {
             State::Idle => false,
-            State::Pending { vehicle: v, .. } | State::Recording { vehicle: v, .. } => {
-                *v == vehicle
-            }
+            State::Pending { vehicle: v, .. }
+            | State::Recording { vehicle: v, .. }
+            | State::Failed { vehicle: v } => *v == vehicle,
         };
         if !same_vehicle {
             finished = self.stop();
             self.last_error = None;
+            self.pacer.reset();
             self.state = State::Pending {
                 vehicle,
                 rate_hz,
                 started_at: now,
-                last_sample: None,
                 buffered: Vec::new(),
             };
         }
 
-        let min_interval = Duration::from_secs_f64(1.0 / f64::from(rate_hz));
+        let due = sample.active && self.pacer.due(now, rate_hz);
 
         match &mut self.state {
-            State::Idle => {}
+            State::Idle | State::Failed { .. } => {}
             State::Pending {
                 started_at,
-                last_sample,
                 buffered,
                 ..
             } => {
-                let due = last_sample
-                    .is_none_or(|prev| now.saturating_duration_since(prev) >= min_interval);
                 if due {
                     buffered.push(dryverpunk_debug::encode_packet(sample));
-                    *last_sample = Some(now);
                 }
                 let settled =
                     metadata_ready || now.saturating_duration_since(*started_at) >= SETTLE_WAIT;
@@ -289,35 +294,21 @@ impl Recorder {
                     if let State::Pending {
                         vehicle,
                         rate_hz,
-                        last_sample,
                         buffered,
                         ..
                     } = pending
                     {
-                        self.open_and_flush(
-                            vehicle,
-                            rate_hz,
-                            last_sample,
-                            &buffered,
-                            out_dir,
-                            build_metadata,
-                        );
+                        self.open_and_flush(vehicle, rate_hz, &buffered, out_dir, build_metadata);
                     }
                 }
             }
             State::Recording {
                 writer,
-                last_sample,
                 packets,
                 bytes,
-                rate_hz: rec_rate,
                 ..
             } => {
-                *rec_rate = rate_hz;
-                let due = last_sample
-                    .is_none_or(|prev| now.saturating_duration_since(prev) >= min_interval);
                 if due {
-                    *last_sample = Some(now);
                     let pkt = dryverpunk_debug::encode_packet(sample);
                     match writer.write_all(&pkt) {
                         Ok(()) => {
@@ -325,8 +316,13 @@ impl Recorder {
                             *bytes += pkt.len() as u64;
                         }
                         Err(e) => {
-                            self.last_error = Some(format!("write: {e}"));
-                            finished = self.stop();
+                            let error = format!("write: {e}");
+                            finished = self.stop().map(|done| FinishedDump {
+                                error: Some(error.clone()),
+                                ..done
+                            });
+                            self.last_error = Some(error);
+                            self.state = State::Failed { vehicle };
                         }
                     }
                 }
@@ -340,7 +336,6 @@ impl Recorder {
         &mut self,
         vehicle: usize,
         rate_hz: u16,
-        last_sample: Option<Instant>,
         buffered: &[[u8; dryverpunk_debug::PACKET_LEN]],
         out_dir: &Path,
         build_metadata: F,
@@ -360,7 +355,10 @@ impl Recorder {
             let file = File::create(&path)?;
             let mut writer = BufWriter::new(file);
 
-            let meta = build_metadata(unix);
+            let meta = CarMetadata {
+                rate_hz,
+                ..build_metadata(unix)
+            };
             let json = meta.to_json();
             let json_bytes = json.as_bytes();
             let mut header = [0u8; 12];
@@ -386,17 +384,15 @@ impl Recorder {
                 self.last_error = None;
                 self.state = State::Recording {
                     vehicle,
-                    rate_hz,
                     path,
                     writer,
-                    last_sample,
                     packets,
                     bytes,
                 };
             }
             Err(e) => {
                 self.last_error = Some(format!("open: {e}"));
-                self.state = State::Idle;
+                self.state = State::Failed { vehicle };
             }
         }
     }
@@ -404,7 +400,9 @@ impl Recorder {
     /// Short status text for the overlay when recording or on error; `None` when idle.
     pub fn status_line(&self) -> Option<String> {
         match &self.state {
-            State::Idle => self.last_error.as_ref().map(|e| format!("err: {e}")),
+            State::Idle | State::Failed { .. } => {
+                self.last_error.as_ref().map(|e| format!("err: {e}"))
+            }
             State::Pending { buffered, .. } => {
                 Some(format!("starting ({} buffered)", buffered.len()))
             }
@@ -595,6 +593,94 @@ mod tests {
         let second = rec.stop().expect("second car closed");
         assert_eq!(second.packets, 1);
         assert_ne!(first.path, second.path);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn paused_frames_are_not_recorded() {
+        let dir = temp_dir("paused");
+        let mut rec = Recorder::new();
+        let t0 = Instant::now();
+        let meta = |unix| CarMetadata {
+            started_unix: unix,
+            ..CarMetadata::default()
+        };
+        let driving = Sample {
+            active: true,
+            ..Sample::default()
+        };
+        let paused = Sample::default();
+        rec.tick(true, 1, 60, &driving, true, &dir, t0, meta);
+        for ms in (20..2000).step_by(20) {
+            let at = t0 + Duration::from_millis(ms);
+            rec.tick(true, 1, 60, &paused, true, &dir, at, meta);
+        }
+        let done = rec.stop().expect("closed");
+        assert_eq!(done.packets, 1);
+        assert!(done.error.is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_open_is_not_retried_for_the_same_vehicle() {
+        let dir = temp_dir("failed");
+        // A file where the output folder should be: creating the folder fails.
+        let blocked = dir.join("not_a_dir");
+        fs::write(&blocked, b"x").unwrap();
+        let mut rec = Recorder::new();
+        let t0 = Instant::now();
+        let sample = Sample {
+            active: true,
+            ..Sample::default()
+        };
+        let mut opens = 0;
+        for ms in (0..1000).step_by(20) {
+            let at = t0 + Duration::from_millis(ms);
+            let done = rec.tick(
+                true,
+                1,
+                60,
+                &sample,
+                true,
+                &blocked.join("sub"),
+                at,
+                |unix| {
+                    opens += 1;
+                    CarMetadata {
+                        started_unix: unix,
+                        ..CarMetadata::default()
+                    }
+                },
+            );
+            assert!(done.is_none());
+            assert!(
+                rec.status_line()
+                    .is_some_and(|s| s.starts_with("err: open"))
+            );
+        }
+        // `build_metadata` runs only once the folder and file exist, so it never ran; the
+        // status line kept the error on every tick above.
+        assert_eq!(opens, 0);
+        assert!(matches!(rec.state, State::Failed { vehicle: 1 }));
+
+        // A different vehicle tries again.
+        rec.tick(
+            true,
+            2,
+            60,
+            &sample,
+            true,
+            &dir,
+            t0 + Duration::from_secs(2),
+            |unix| CarMetadata {
+                started_unix: unix,
+                ..CarMetadata::default()
+            },
+        );
+        assert!(rec.last_error().is_none());
+        assert!(rec.stop().is_some());
 
         let _ = fs::remove_dir_all(&dir);
     }

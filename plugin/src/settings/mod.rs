@@ -119,7 +119,6 @@ impl Settings {
             self.pedals_enabled = false;
             self.vr_enabled = false;
             self.telemetry_protocol = 0;
-            self.debug_telemetry_dump = false;
         }
         self
     }
@@ -195,7 +194,8 @@ mod tests {
             !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
         );
         assert_eq!(e.telemetry_protocol, 0);
-        assert!(!e.debug_telemetry_dump);
+        // A debug tool: stays as set.
+        assert!(e.debug_telemetry_dump);
         assert!(e.game_rumble);
         assert_eq!(e.input_mode, 0);
         // The saved values stay.

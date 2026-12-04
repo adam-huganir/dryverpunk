@@ -350,5 +350,5 @@ settings! {
         "Developer tools: recording (the Keys group's record key, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
     debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
-        "Automatically saves a dryverpunk-debug binary capture (telemetry-<unix>.drvp in the CET mod folder) whenever you enter a vehicle and closes it when you exit. Starts with a 12-byte DRVL header and one-time JSON car metadata, followed by raw 236-byte DRVP packets (independent of UDP telemetry protocol).";
+        "Only with the debug tools on (Debug tools above). Automatically saves a dryverpunk-debug binary capture (telemetry-<unix>.drvp in the CET mod folder) whenever you enter a vehicle and closes it when you exit; paused time and menus aren't recorded. Starts with a 12-byte DRVL header and one-time JSON car metadata, followed by raw 236-byte DRVP packets (independent of UDP telemetry protocol).";
 }
