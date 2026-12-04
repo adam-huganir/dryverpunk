@@ -1,5 +1,6 @@
 ---
 type: Model Spec
+diataxis: [explanation, reference]
 title: FFB model
 description: How the force is built as shipped, effect by effect, the two-stage update rate and the shaping for the G923, plus the original v1 plan it replaced.
 tags: [ffb, model, tuning]

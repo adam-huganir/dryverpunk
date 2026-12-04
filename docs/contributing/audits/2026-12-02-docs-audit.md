@@ -1,5 +1,6 @@
 ---
 type: Audit Report
+diataxis: record
 title: Docs audit 2026-12-02
 description: Wiki claims checked against the code changes since the 2026-11-30 audit (VR compatibility, Pause kill switch, linear steering, removed test push and HID++ lights), with the stale ones and their fixes.
 tags: [audit, docs, meta]

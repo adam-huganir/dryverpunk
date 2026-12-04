@@ -1,5 +1,6 @@
 ---
 type: Project Plan
+diataxis: record
 title: Overview
 description: Goal, v1/v2 scope, target setup and the phase roadmap for the Cyberpunk 2077 G923 wheel and FFB plugin.
 tags: [plan, scope, roadmap]

@@ -1,5 +1,6 @@
 ---
 type: Guide
+diataxis: [reference, how-to]
 title: Development
 description: Repository layout, build prerequisites and the task commands for building, deploying and testing the plugin.
 tags: [build, toolchain, red4ext, rust]

@@ -1,5 +1,6 @@
 ---
 type: Hardware Reference
+diataxis: [how-to, reference]
 title: External handbrake
 description: A standalone USB handbrake lever read as a second DirectInput device and used as the game's on/off handbrake.
 tags: [hardware, handbrake, directinput, input]

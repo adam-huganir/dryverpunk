@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 1: VR Port baseline"
 description: Does the game run with the VR Port and all its dependencies? Done; it works on 2.5.
 tags: [task, vr, setup]

@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 2: Plugin language"
 description: Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Rust; the plugin loads and ticks in game 2.5.
 tags: [task, red4ext, rust]

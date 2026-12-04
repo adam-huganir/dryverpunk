@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 10: Wheel physics from memory"
 description: "Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory, using the layout in the Let There Be Flight SDK fork?"
 tags: [task, physics, wheels, memory, suspension, slip]

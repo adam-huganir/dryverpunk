@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 11: HUD widgets"
 description: "Can Dryverpunk draw its own in-game HUD widgets (steering wheel, tachometer, pedals, force feedback cue) with the game's UI system while driving?"
 tags: [task, hud, ui, redscript, codeware]

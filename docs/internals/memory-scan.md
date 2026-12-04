@@ -1,5 +1,6 @@
 ---
 type: Guide
+diataxis: [how-to, explanation]
 title: Memory scan
 description: How to find game state that scripts can't see (such as the transmission's gear) by recording memory around the player's car and ranking offsets against known values, then testing a candidate with a held write.
 tags: [tools, memory, reverse-engineering, red4ext]

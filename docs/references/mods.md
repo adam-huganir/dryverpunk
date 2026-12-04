@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: Mods
 description: Cyberpunk 2077 mods to study, work alongside, or replace.
 tags: [references, mods]

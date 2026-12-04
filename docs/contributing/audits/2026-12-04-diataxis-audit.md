@@ -1,5 +1,6 @@
 ---
 type: Audit Report
+diataxis: record
 title: Diátaxis audit 2026-12-04
 description: All 60 wiki pages classified into the four Diátaxis document types, with the quadrants that have no page and one layout recommendation.
 tags: [audit, docs, meta, diataxis]

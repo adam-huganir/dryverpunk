@@ -1,5 +1,6 @@
 ---
 type: Convention
+diataxis: reference
 title: Wiki conventions
 description: How pages in this wiki are written and maintained, following Open Knowledge Format v0.3.
 tags: [meta, okf]
@@ -14,13 +15,13 @@ generated:
 `docs/` is an [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) v0.3 bundle. The bundle root is `docs/`; the root `index.md` declares `okf_version`.
 
 - **One concept per file.** Every `.md` file except `index.md` and `log.md` is a concept and starts with YAML frontmatter.
-- **`type` is required.** Types used here: `Project Plan`, `Architecture`, `Risk Register`, `Hardware Reference`, `Model Spec`, `Requirements`, `Task`, `Reference`, `Convention`, `Guide`, `Audit Report`, `Checklist`. Add a new type when none of these fits.
+- **`type` is required.** Types used here: `Project Plan`, `Architecture`, `Risk Register`, `Hardware Reference`, `Model Spec`, `Requirements`, `Task`, `Reference`, `Convention`, `Guide`, `Audit Report`, `Checklist`, `Tutorial`. Add a new type when none of these fits.
 - **Recommended keys:** `title`, `description` (one sentence, reused in `index.md`), `tags` (a YAML list), and `resource` when the page describes an external thing with a URL.
 - **Lifecycle:** `status: draft | stable | deprecated`. If it's missing, the page counts as `stable`. Open tasks and unmeasured tuning values stay `draft`. For a deprecated page, set `superseded_by` to the page that replaces it.
 - **Trust:** agent-written pages carry `generated: {by: <tool>/<model>, at: <date>}`. When a person checks a page, add `verified: [{by: "human:<id>", at: <date>}]`. Hardware facts aren't verified until they've been tested on the real device.
 - **Dates:** `YYYY-MM-DD` or an ISO 8601 date-time with an offset.
 - **Spelling:** American English (tire, curb, center, asphalt, color, -ize), in pages and code comments.
-- **Extension keys:** project-specific keys, such as `task_result` on task pages, are allowed. Consumers ignore keys they don't know.
+- **Extension keys:** project-specific keys, such as `task_result` on task pages, are allowed. Consumers ignore keys they don't know. The `diataxis` key (`tutorial | how-to | reference | explanation | record`) records which [Diátaxis](https://diataxis.fr/) quadrant a page serves; every typed page carries it.
 
 # Layout
 

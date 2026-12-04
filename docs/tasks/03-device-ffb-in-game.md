@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 3: Device and FFB in game"
 description: Can the plugin open the G923 and play FFB from inside the game?
 tags: [task, g923, ffb, directinput, sdl3]

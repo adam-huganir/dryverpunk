@@ -1,5 +1,6 @@
 ---
 type: Checklist
+diataxis: record
 title: In-game checks pending
 description: Changes merged with unit tests and compile checks only, waiting for a drive in game, with what to look for in each.
 tags: [testing, checklist, in-game]

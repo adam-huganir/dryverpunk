@@ -1,5 +1,6 @@
 ---
 type: Architecture
+diataxis: explanation
 title: Architecture
 description: One RED4ext plugin in the game process that owns the wheel device, input injection, telemetry, the FFB model and the safety gate.
 tags: [architecture, red4ext, input, ffb]

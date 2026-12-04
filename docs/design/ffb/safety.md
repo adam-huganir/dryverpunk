@@ -1,5 +1,6 @@
 ---
 type: Requirements
+diataxis: explanation
 title: Safety rules
 description: When force must be zero, how it fades back in, and the watchdog and kill switch.
 tags: [ffb, safety, watchdog]

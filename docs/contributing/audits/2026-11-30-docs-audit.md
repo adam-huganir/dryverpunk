@@ -1,5 +1,6 @@
 ---
 type: Audit Report
+diataxis: record
 title: Docs audit 2026-11-30
 description: Claims in the wiki and README checked against the code at c86d81a, with the false or stale ones, their fixes, and the wiki-convention problems found.
 tags: [audit, docs, meta]

@@ -3,6 +3,8 @@
 ## 2026-12-04
 
 - **Creation** [Diátaxis audit](contributing/audits/2026-12-04-diataxis-audit.md): every docs page classified as Tutorial, How-to, Reference, Explanation or Record with the 40 pages that sit outside the four Diátaxis types, the two quadrants with no page, and the recommendation to keep the reader-first folders and record the document type per page. Method: the vendored [documentation-writer skill](https://github.com/MarieLynneBlock/arcanum-artifex/blob/main/skills/documentation/documentation-writer/SKILL.md). No page moved.
+- **Creation** [First drive](using/first-drive.md): a Tutorial page walking a new user through installing Dryverpunk, checking the wheel is detected and taking the first drive with force feedback. The first page in the Tutorial quadrant (the Diátaxis audit found it empty).
+- **Update** [Wiki conventions](contributing/wiki-conventions.md): added `Tutorial` to the type list and documented the `diataxis` extension key (`tutorial | how-to | reference | explanation | record`) on every typed page.
 - **Update** [Credits](references/credits.md): the documentation-writer skill vendored at `.claude/skills/documentation-writer/SKILL.md`.
 
 - **Result** Per-drive `.drvp` telemetry dump passed in game (owner, 2026-12-04, `0.3.1-alpha.0`); removed from [In-game checks](contributing/in-game-checks.md). The Forza export to a dashboard and the bike wheels and slopes items are still untested.

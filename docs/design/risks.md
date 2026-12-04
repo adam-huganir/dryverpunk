@@ -1,5 +1,6 @@
 ---
 type: Risk Register
+diataxis: record
 title: Risks
 description: Known project risks, their effects and mitigations.
 tags: [risks]

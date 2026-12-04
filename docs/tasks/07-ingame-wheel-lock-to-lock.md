@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 7: In-game wheel lock-to-lock"
 description: "What is the in-game steering wheel's lock-to-lock angle? Measured via CyberpunkVR Port: 130° vanilla (±65°), 325° with VR Port archive (±162.5°)."
 tags: [task, vr, rotation]

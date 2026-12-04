@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: NativeDB vehicle findings
 description: Vehicle types in the game's RTTI (NativeDB, game 2.5) that matter for steering, telemetry and FFB, with what each could be used for.
 resource: https://nativedb.red4ext.com/

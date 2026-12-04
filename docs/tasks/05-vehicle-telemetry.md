@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 5: Vehicle telemetry"
 description: What vehicle state can be read every tick?
 tags: [task, telemetry, vehicle]

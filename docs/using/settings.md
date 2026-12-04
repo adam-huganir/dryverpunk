@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: [reference, how-to]
 title: Settings
 description: The plugin's settings on the Mod Settings page in the game menu, how they reach the plugin and are saved, and how to add one.
 tags: [settings, config, cet, plugin, mod-settings]

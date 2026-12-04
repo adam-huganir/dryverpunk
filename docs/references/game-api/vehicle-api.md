@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: "Vehicle API"
 description: "Every engine and script member of the game's vehicle types (game 2.5): vehicle objects, components, persistent state, systems, blackboards, structs, anim features, events and enums, generated from NativeDB."
 resource: https://nativedb.red4ext.com/

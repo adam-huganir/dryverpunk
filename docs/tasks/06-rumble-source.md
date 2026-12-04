@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 6: Rumble source"
 description: How is controller rumble produced, and can it be tied to in-game events?
 tags: [task, rumble, xinput, texture]

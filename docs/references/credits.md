@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: Credits and attribution
 description: Every outside project, dataset and write-up this project uses or learned from, with what was used, where, and under which license, for attribution at release.
 tags: [references, credits, licenses, attribution]

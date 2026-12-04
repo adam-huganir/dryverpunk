@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 4: XInput steering linearity"
 description: Is XInput steering linear, or does the game smooth and limit it?
 tags: [task, input, steering, xinput]

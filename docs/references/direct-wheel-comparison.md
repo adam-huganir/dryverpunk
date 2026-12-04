@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: Direct Wheel comparison
 description: "Dryverpunk compared with Direct Wheel, the existing MIT wheel and FFB mod for Cyberpunk 2077 (natpoh's Moza fork of clevergrant's Logitech mod): features, design, FFB model, safety, and what to take from it."
 tags: [references, mods, prior-art, ffb, comparison]

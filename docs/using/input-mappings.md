@@ -1,5 +1,6 @@
 ---
 type: Architecture
+diataxis: [explanation, reference]
 title: Input mappings
 description: How the wheel's buttons reach the game (as Xbox pad buttons), what each G923 button does, the game's pad bindings, and what's still unmapped.
 tags: [input, buttons, xinput, g923, handbrake, paddles]

@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 9: Manual gearbox"
 description: "Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal (or the paddles) choosing the gear through the transmission state found in memory?"
 tags: [task, gearbox, transmission, memory, shifter, paddles]

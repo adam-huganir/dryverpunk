@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: Memory layout
 description: Every game memory offset Dryverpunk reads, writes or has found, per struct, with what it means, how sure we are, where it came from and what not to write.
 tags: [memory, offsets, reverse-engineering, red4ext, vehicle]

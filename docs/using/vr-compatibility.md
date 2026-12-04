@@ -1,5 +1,6 @@
 ---
 type: Architecture
+diataxis: explanation
 title: VR compatibility
 description: How Dryverpunk runs alongside CyberpunkVR Port (focus handling, VR menu safety gate, steering-curve suppression, 325° cabin wheel lock matching and known limits).
 tags: [vr, architecture, compatibility, safety, steering]

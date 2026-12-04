@@ -1,5 +1,6 @@
 ---
 type: Hardware Reference
+diataxis: [how-to, reference]
 title: Wheels
 description: Wheel profiles, the generic fallback for unknown wheels, the settings that override a profile, and how to add a wheel.
 tags: [hardware, wheels, profiles, directinput]

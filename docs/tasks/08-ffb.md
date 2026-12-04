@@ -1,5 +1,6 @@
 ---
 type: Task
+diataxis: record
 title: "Task 8: Force feedback"
 description: "Which standard sim force feedback effects can be built from Cyberpunk's vehicle state, and how should each be computed?"
 tags: [task, ffb, phase-2]

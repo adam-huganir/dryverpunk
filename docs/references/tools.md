@@ -1,5 +1,6 @@
 ---
 type: Reference
+diataxis: reference
 title: Tools and SDKs
 description: Plugin loaders, SDKs, bindings and integration targets used by the project.
 tags: [references, sdk, tools]
