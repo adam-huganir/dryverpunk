@@ -76,7 +76,7 @@ To check in game: the page shows with its groups in order; the values the plugin
 | HUD | `hud.tach` | on | new | The RPM bars under the top row. |
 | HUD | `hud.pedals` | off | new | The clutch, brake and throttle meters. |
 | HUD | `hud.cue` | on | new | The name of the vibration cue playing. |
-| HUD | `hud.scale` | 1 | new | The widgets' size, 0.5–2. |
+| HUD | `hud.scale` | 0.75 | default 1 → 0.75 (2026-12-03, breaking: a saved value is kept) | The widgets' size, 0.5–2, on the flat HUD and the VR dash. |
 | VR | `vr.enabled` | on | new ([VR compatibility](vr-compatibility.md)) | Auto-detect CyberpunkVR Port and apply VR compatibility (focus handling, VR menu [safety gate](../design/ffb/safety.md), steering-curve suppression). |
 | VR | `vr.allow_unfocused` | on | new | In VR, keep wheel steering, pedals, gearbox, buttons and FFB active while the OpenXR session is active even if the desktop mirror window loses focus. Desktop hotkeys (`F6`/`Pause`) still require desktop focus. |
 | VR | `vr.suppress_hand_steering` | on | new | Suppress `CyberpunkVR_WheelRoadCurve` while the wheel is active (restored on disable/unload) and hold `TurnX` at center in Direct mode while no weapon is drawn so VR hand-grab input doesn't fight the wheel. |

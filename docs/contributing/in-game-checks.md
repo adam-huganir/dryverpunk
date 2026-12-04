@@ -26,6 +26,7 @@ From PR #19. See [VR compatibility](../using/vr-compatibility.md).
 
 # HUD
 
+- [ ] **Default scale 0.75.** On the Mod Settings page, reset Widget scale to its default (a saved 1 is kept otherwise): it reads 0.75, and the flat HUD is about three quarters of its old size in the same corner. In VR the dash HUD shrinks the same way.
 - [ ] **Tick generation** (`hud.reds`, ported from PR #20). Load a save, quit to the main menu and load again, two or three times. The HUD should still update smoothly at the same rate, not faster or twice per frame.
 
 # Code restructure

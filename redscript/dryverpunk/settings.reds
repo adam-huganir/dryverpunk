@@ -663,7 +663,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.min", "0.5")
     @runtimeProperty("ModSettings.max", "2")
     @runtimeProperty("ModSettings.step", "0.01")
-    public let hud_scale: Float = 1.0;
+    public let hud_scale: Float = 0.75;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "VR")

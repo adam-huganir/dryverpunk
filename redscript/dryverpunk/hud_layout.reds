@@ -115,8 +115,8 @@ public func DryverpunkBit(n: Int32) -> Int32 {
 // exact 2:1 aspect ratio so pixels stay square and unpainted margins are 100% transparent).
 public func DryverpunkVrDashQuadW() -> Float { return 0.60; }
 public func DryverpunkVrDashQuadH() -> Float { return 0.30; }
-// Base ink scale of the stack on the 3200 x 1600 world canvas (~14.8 cm tall at hud.scale = 1.0,
-// ~29.5 cm at hud.scale = 2.0 while staying inside the 1600 px canvas height).
+// Base ink scale of the stack on the 3200 x 1600 world canvas (~11 cm tall at the default hud.scale
+// 0.75, ~14.8 cm at 1.0, ~29.5 cm at 2.0 while staying inside the 1600 px canvas height).
 public func DryverpunkVrDashCanvasScale() -> Float { return 1.9; }
 // Fallback dash mount offset (m) from the steering_wheel slot (right, up, forward) used when no
 // per-car coordinates are stored; Mod Settings vr.hud_right/up/forward add fine adjustments on top.

@@ -408,7 +408,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             this.Layout(bits);
         }
         let scale = Dryverpunk_Hud_Get(DryverpunkHudValue.Scale);
-        if !Dryverpunk_Known(scale) { scale = 1.0; }
+        if !Dryverpunk_Known(scale) { scale = 0.75; }
         let renderScale = this.stackInWorld ? scale * DryverpunkVrDashCanvasScale() : scale;
         this.stack.SetScale(new Vector2(renderScale, renderScale));
         let rim = Dryverpunk_Hud_Get(DryverpunkHudValue.RimDeg);
