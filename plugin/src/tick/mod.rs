@@ -415,8 +415,11 @@ impl Probe {
             game_action::DRYVERPUNK_FFB_KILL,
             game_action::DRYVERPUNK_GEARBOX_TOGGLE,
         ];
-        for (bit, on) in bits.into_iter().zip(pressed) {
-            if on {
+        // Recorded when the key acts: the gearbox key only toggles with `general.enabled` on
+        // (`toggles`).
+        let acts = [true, true, settings.enabled];
+        for ((bit, on), acts) in bits.into_iter().zip(pressed).zip(acts) {
+            if on && acts {
                 self.hotkey_presses |= bit;
             }
         }

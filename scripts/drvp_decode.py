@@ -216,8 +216,9 @@ def decode_record(data: bytes | memoryview, vehicle_meta: dict[str, Any] | None 
     rpm_max = float(veh.get("rpm_max", 0.0) or 0.0)
     gear_count = int(veh.get("gear_count", 0) or 0)
     mass_kg = float(veh.get("mass_kg", 0.0) or 0.0)
-    tire_radius = [float(x) for x in veh.get("tire_radius_m", [0.0, 0.0, 0.0, 0.0])]
-    susp_max = [float(x) for x in veh.get("suspension_max_travel_m", [0.0, 0.0, 0.0, 0.0])]
+    # Non-finite values are written as JSON null, for a whole list or one entry.
+    tire_radius = [float(x or 0.0) for x in (veh.get("tire_radius_m") or [0.0, 0.0, 0.0, 0.0])]
+    susp_max = [float(x or 0.0) for x in (veh.get("suspension_max_travel_m") or [0.0, 0.0, 0.0, 0.0])]
 
     timestamp_ms = u[0]
     flags = u[1]

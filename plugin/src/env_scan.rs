@@ -356,36 +356,53 @@ fn read_small_text(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
 }
 
-/// Extract a string value for `"key": "value"` from a small flat/nested JSON manifest without
-/// pulling in a JSON parser crate.
+/// The string value of the top-level `"key": "value"` in a small JSON manifest, without a JSON
+/// parser crate. Keys inside nested objects or arrays (an author's or a dependency's `name`)
+/// are skipped; a non-string or blank value gives `None`.
 fn extract_json_string(text: &str, key: &str) -> Option<String> {
-    let pattern = format!("\"{key}\"");
-    let mut rest = text;
-    while let Some(idx) = rest.find(&pattern) {
-        let after_key = rest[idx + pattern.len()..].trim_start();
-        if let Some(after_colon) = after_key.strip_prefix(':') {
-            let val = after_colon.trim_start();
-            if let Some(mut chars) = val.strip_prefix('"').map(str::chars) {
-                let mut out = String::new();
-                while let Some(ch) = chars.next() {
-                    match ch {
-                        '"' => {
-                            let trimmed = out.trim().to_string();
-                            return (!trimmed.is_empty()).then_some(trimmed);
-                        }
-                        '\\' => {
-                            if let Some(esc) = chars.next() {
-                                out.push(esc);
-                            }
-                        }
-                        c => out.push(c),
-                    }
+    let mut chars = text.chars().peekable();
+    let mut depth = 0usize;
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.saturating_sub(1),
+            '"' => {
+                let token = read_json_string(&mut chars);
+                if depth != 1 {
+                    continue;
                 }
+                while chars.next_if(|c| c.is_whitespace()).is_some() {}
+                if chars.next_if_eq(&':').is_none() || token != key {
+                    continue; // a value, or another key (its value is scanned next)
+                }
+                while chars.next_if(|c| c.is_whitespace()).is_some() {}
+                chars.next_if_eq(&'"')?;
+                let value = read_json_string(&mut chars);
+                let trimmed = value.trim();
+                return (!trimmed.is_empty()).then(|| trimmed.to_string());
             }
+            _ => {}
         }
-        rest = &rest[idx + pattern.len()..];
     }
     None
+}
+
+/// The rest of a JSON string after its opening quote, through the closing quote. Escapes keep
+/// the escaped character (`\"` gives `"`, `\n` gives `n`), enough for names and versions.
+fn read_json_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+    let mut out = String::new();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => break,
+            '\\' => {
+                if let Some(esc) = chars.next() {
+                    out.push(esc);
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn pe_best_version(path: &Path) -> Option<String> {
@@ -612,6 +629,28 @@ fn stem(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_string_takes_only_top_level_keys() {
+        let manifest = r#"{
+            "author": {"name": "Someone", "version": "9"},
+            "dependencies": [{"name": "Codeware", "version": "1.0"}],
+            "description": "has \"name\": \"fake\" inside",
+            "name": "  My Mod ",
+            "version": "2.3.4"
+        }"#;
+        assert_eq!(
+            extract_json_string(manifest, "name").as_deref(),
+            Some("My Mod")
+        );
+        assert_eq!(
+            extract_json_string(manifest, "version").as_deref(),
+            Some("2.3.4")
+        );
+        assert_eq!(extract_json_string(manifest, "missing"), None);
+        assert_eq!(extract_json_string(r#"{"version": 3}"#, "version"), None);
+        assert_eq!(extract_json_string(r#"{"name": " "}"#, "name"), None);
+    }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir =

@@ -169,7 +169,8 @@ pub fn is_installed() -> bool {
 /// Real controller 0 state (connected flag + physical gamepad snapshot before Dryverpunk ORs
 /// injected wheel buttons).
 pub fn real_state() -> (bool, XInputGamepad) {
-    let connected = REAL_PAD.load(Ordering::Relaxed);
+    // Acquire pairs with the detour's Release: a connected flag comes with its payload.
+    let connected = REAL_PAD.load(Ordering::Acquire);
     if !connected {
         return (false, XInputGamepad::default());
     }
@@ -255,7 +256,6 @@ unsafe extern "C" fn detour(
     }
     CALLS.fetch_add(1, Ordering::Relaxed);
     let connected = result == ERROR_SUCCESS && !state.is_null();
-    REAL_PAD.store(connected, Ordering::Relaxed);
     if connected {
         let g = unsafe { (*state).gamepad };
         REAL_BTN_TRIG.store(
@@ -277,6 +277,8 @@ unsafe extern "C" fn detour(
         REAL_STICK_L.store(0, Ordering::Relaxed);
         REAL_STICK_R.store(0, Ordering::Relaxed);
     }
+    // Published after the payload so `real_state` never sees a connected pad with stale values.
+    REAL_PAD.store(connected, Ordering::Release);
     if !BUTTONS_ACTIVE.load(Ordering::Acquire) || state.is_null() {
         return result;
     }
