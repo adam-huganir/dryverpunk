@@ -1,9 +1,13 @@
 # Nexus Mods page metadata for Dryverpunk.
-# The mod page is 40225; the main file is 8502294 (Manage Files -> Advanced).
+# The mod page is 40225; the main file is 8502294 (Manage Files -> Advanced). The v3 API (the
+# release workflow's changelog step) names the mod by `mod_uid`, (gameId << 32) | modId with
+# Cyberpunk 2077's game id 3333; GET https://api.nexusmods.com/v3/games/cyberpunk2077/mods/40225
+# returns it as `id`.
 
 nexus:
   game: cyberpunk2077
   mod_id: "40225"
+  mod_uid: "14315126037793"
   file_id: "8502294"
   url: "https://www.nexusmods.com/cyberpunk2077/mods/40225"
 

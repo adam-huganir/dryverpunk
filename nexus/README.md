@@ -25,6 +25,6 @@ Nexus Mods' Upload API (`Nexus-Mods/upload-action` in `.github/workflows/release
 1. Build or download a tagged release zip (`dryverpunk-v<version>.zip` from GitHub Releases).
 2. Create the mod page on [Nexus Mods (Cyberpunk 2077)](https://www.nexusmods.com/cyberpunk2077) using `metadata.yaml`, `description.bbcode`, `credits.bbcode`, and images from `media/`.
 3. Upload the initial zip manually as the **Main** file.
-4. Record the IDs, in `nexus/metadata.yaml` and the workflow: the **`mod_id`** is **40225**, the main file's **`file_id`** is **8502294** (Manage Files -> Advanced).
+4. Record the IDs, in `nexus/metadata.yaml` and the workflow: the mod page is **40225**, the main file's **`file_id`** is **8502294** (Manage Files -> Advanced). The workflow's **`mod_id`** is the v3 API's mod ID, **14315126037793**: the composite `(gameId << 32) | modId` with Cyberpunk 2077's game ID 3333, which `GET https://api.nexusmods.com/v3/games/cyberpunk2077/mods/40225` returns as `id`. The page's 40225 there makes the changelog step fail with "Mod not found".
 5. Generate a Nexus Mods API key in your Nexus account settings and add it as the GitHub repository secret `NEXUSMODS_API_KEY`.
 6. Nothing to edit: the `Upload to Nexus Mods` step runs on every tag.
