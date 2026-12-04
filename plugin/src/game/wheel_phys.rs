@@ -44,6 +44,14 @@ const SEARCH_EVERY: u32 = 60;
 pub(super) const MAX_WHEEL_TURN: usize = 0xC50;
 const WHEELS: usize = 0x5E0;
 const WHEEL_SIZE: usize = 0x190;
+/// Four `vehicle::Wheel` setup structs inside `WheeledPhysics` (fronts 0/1, rears 2/3;
+/// docs/internals/memory-layout.md#wheel-setup).
+const WHEEL_SETUPS: usize = 0x110;
+const WHEEL_SETUP_SIZE: usize = 0x130;
+const SETUP_TOTAL_TRAVEL: usize = 0x64;
+const SETUP_TIRE_RADIUS: usize = 0x6C;
+const SETUP_DROOP: usize = 0xD0;
+const SETUP_COMP_LEN: usize = 0xD4;
 /// In `PhysicsData`.
 const DATA_VELOCITY: usize = 0x18;
 /// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate.
@@ -95,6 +103,8 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("u18C", 0x18C),
 ];
 
+/// Index of `springCompression` in `WHEEL_FIELDS`.
+const SPRING_COMPRESSION_FIELD: usize = 8;
 /// Index of `dampedSpringForce` in `WHEEL_FIELDS`.
 const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
@@ -155,6 +165,30 @@ pub fn chassis() -> Option<Chassis> {
 
 fn vec3_at(addr: usize) -> [f32; 3] {
     [0, 4, 8].map(|o| f32_at(addr + o))
+}
+
+/// Read `(tire_radius, total_suspension_travel)` in meters from the `vehicle::Wheel` setup
+/// struct for wheel `w`; either value is `0.0` when unreadable or outside plausible bounds.
+fn wheel_setup(physics: usize, w: usize) -> (f32, f32) {
+    let base = physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE;
+    let radius = f32_at(base + SETUP_TIRE_RADIUS);
+    let tire_radius = if radius.is_finite() && (0.1..=1.5).contains(&radius) {
+        radius
+    } else {
+        0.0
+    };
+    let total = f32_at(base + SETUP_TOTAL_TRAVEL);
+    let travel = if total.is_finite() && (0.05..=2.0).contains(&total) {
+        total
+    } else {
+        let sum = f32_at(base + SETUP_DROOP) + f32_at(base + SETUP_COMP_LEN);
+        if sum.is_finite() && (0.05..=2.0).contains(&sum) {
+            sum
+        } else {
+            0.0
+        }
+    };
+    (tire_radius, travel)
 }
 
 /// Center of mass to the front and rear axle, from the wheel positions (four, or a
@@ -333,6 +367,7 @@ pub fn update(vehicle: usize, bike: bool) {
             let yaw_rate = f32_at(data + DATA_YAW_RATE);
             let steer_deg = [wheel(0, 0), wheel(1, 0)];
             let contact = [0, 1, 2, 3].map(|w| wheel(w, 3));
+            let spring_compression = [0, 1, 2, 3].map(|w| wheel(w, SPRING_COMPRESSION_FIELD));
             let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
             let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
             let mass = f32_at(data + DATA_TOTAL_MASS);
@@ -352,9 +387,8 @@ pub fn update(vehicle: usize, bike: bool) {
                     .map(|x| x * x)
                     .sum::<f32>()
                     .sqrt();
-                if let Some(found) =
-                    axle_distances(&positions, two_wheels, vec3_at(data + DATA_POSITION))
-                {
+                let com = vec3_at(data + DATA_POSITION);
+                if let Some(found) = axle_distances(&positions, two_wheels, com) {
                     // Moving: only a first guess until the car has stopped once. Near
                     // standstill: take it, then average further readings in.
                     axles.distances = match (axles.distances, speed < AXLE_SPEED, axles.settled) {
@@ -370,11 +404,23 @@ pub fn update(vehicle: usize, bike: bool) {
                 if let Some((front, rear)) = axles.distances {
                     (v[6], v[7]) = (front, rear);
                 }
+                let setups = [0, 1, 2, 3].map(|w| {
+                    if two_wheels && w >= 2 {
+                        (0.0, 0.0)
+                    } else {
+                        wheel_setup(physics, w)
+                    }
+                });
                 chassis = Some(Chassis {
                     yaw_rate,
                     steer_deg,
                     contact: contact.map(|c| c > 0.0),
                     damper_force,
+                    spring_compression: spring_compression
+                        .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
+                    suspension_travel: setups.map(|(_, travel)| travel),
+                    tire_radius: setups.map(|(radius, _)| radius),
+                    position: com.map(|c| if c.is_finite() { c } else { 0.0 }),
                     axles: axles.distances,
                     two_wheels,
                     mass,
@@ -433,7 +479,10 @@ pub fn surface_name(w: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOAD_FIELD, WHEEL_FIELDS, axle_distances, plausible};
+    use super::{
+        DAMPER_FORCE_FIELD, LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances,
+        plausible,
+    };
     use dryverpunk_core::car::Chassis;
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
@@ -442,6 +491,10 @@ mod tests {
             steer_deg,
             contact,
             damper_force: [0.0; 4],
+            spring_compression: [0.0; 4],
+            suspension_travel: [0.0; 4],
+            tire_radius: [0.0; 4],
+            position: [0.0; 3],
             axles: None,
             two_wheels,
             mass: 1500.0,
@@ -491,6 +544,11 @@ mod tests {
     #[test]
     fn load_field_index() {
         assert_eq!(WHEEL_FIELDS[LOAD_FIELD].0, "load");
+        assert_eq!(
+            WHEEL_FIELDS[SPRING_COMPRESSION_FIELD].0,
+            "springCompression"
+        );
+        assert_eq!(WHEEL_FIELDS[DAMPER_FORCE_FIELD].0, "dampedSpringForce");
     }
 
     #[test]

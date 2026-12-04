@@ -10,6 +10,10 @@ pub struct Motion {
     pub v_y: f32,
     /// Heading, radians, counter-clockwise from world +x (a right turn lowers it).
     pub heading: f32,
+    /// Vehicle pitch, radians (nose up positive), from `GetWorldForward().z`.
+    pub pitch: f32,
+    /// Vehicle roll, radians (right-side down positive), from `GetWorldRight()`/`GetWorldUp()`.
+    pub roll: f32,
     /// World-space velocity, m/s (z up), for impacts: its change between ticks doesn't
     /// include the frame rotating with the car, unlike v_x/v_y.
     pub world_velocity: [f32; 3],
@@ -37,6 +41,15 @@ pub struct Chassis {
     /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
     /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
     pub damper_force: [f32; 4],
+    /// Each wheel's logical spring compression, m (`springCompression`, `+0x120`).
+    pub spring_compression: [f32; 4],
+    /// Each wheel's total vertical suspension travel, m (wheel setup `+0x64`, or `0` if
+    /// unreadable).
+    pub suspension_travel: [f32; 4],
+    /// Each wheel's tire radius, m (wheel setup `+0x6C`, or `0` if unreadable).
+    pub tire_radius: [f32; 4],
+    /// Rigid body center-of-mass world position `[x, y, z]` (m, z up; `PhysicsData + 0x170`).
+    pub position: [f32; 3],
     /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
     /// been readable).
     pub axles: Option<(f32, f32)>,
@@ -81,6 +94,10 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
         steer_deg: [0.0; 2],
         contact: [contact; 4],
         damper_force: [front_damper[0], front_damper[1], 0.0, 0.0],
+        spring_compression: [0.0; 4],
+        suspension_travel: [0.0; 4],
+        tire_radius: [0.0; 4],
+        position: [0.0; 3],
         axles: None,
         two_wheels: false,
         mass: 1500.0,

@@ -22,20 +22,23 @@ macro_rules! setting_type {
     (Key) => {
         i32
     };
+    (Text) => {
+        String
+    };
 }
 
 macro_rules! settings {
     ($( $field:ident : $kind:ident $({ $($range:tt)* })? = $default:expr,
         $key:literal, $group:literal, $label:literal, $help:literal; )*) => {
         /// The current settings (see the module doc).
-        #[derive(Clone, Copy, Debug, PartialEq)]
+        #[derive(Clone, Debug, PartialEq)]
         pub struct Settings {
             $( pub $field: setting_type!($kind), )*
         }
 
         impl Default for Settings {
             fn default() -> Self {
-                Settings { $( $field: $default, )* }
+                Settings { $( $field: settings!(@default $kind, $default), )* }
             }
         }
 
@@ -67,23 +70,26 @@ macro_rules! settings {
             /// Each value as text, in schema order (the page generator's defaults).
             #[cfg_attr(not(test), allow(dead_code))]
             pub(super) fn values(&self) -> Vec<String> {
-                vec![ $( Value::from(self.$field).text(), )* ]
+                vec![ $( Value::from(self.$field.clone()).text(), )* ]
             }
 
             /// One value as text, by key; `None` for an unknown key.
             pub(super) fn value_of(&self, key: &str) -> Option<String> {
                 match key {
-                    $( $key => Some(Value::from(self.$field).text()), )*
+                    $( $key => Some(Value::from(self.$field.clone()).text()), )*
                     _ => None,
                 }
             }
         }
     };
+    (@default Text, $default:expr) => { String::from($default) };
+    (@default $other:ident, $default:expr) => { $default };
     (@kind Float { $min:expr, $max:expr }) => { Kind::Float { min: $min, max: $max } };
     (@kind Int { $min:expr, $max:expr }) => { Kind::Int { min: $min, max: $max } };
     (@kind Bool) => { Kind::Bool };
     (@kind Choice { $($name:literal),* }) => { Kind::Choice(&[$($name),*]) };
     (@kind Key) => { Kind::Key };
+    (@kind Text { $max_length:expr }) => { Kind::Text { max_length: $max_length } };
 }
 
 settings! {
@@ -321,6 +327,15 @@ settings! {
     vr_hud_forward: Float { -0.3, 1.0 } = 0.0,
         "vr.hud_forward", "VR", "VR dash HUD: back / forward (m)",
         "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).";
+    telemetry_protocol: Choice { "off", "forza_dash", "forza_horizon", "custom" } = 0,
+        "telemetry.protocol", "Telemetry out", "UDP telemetry protocol",
+        "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub). forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet; custom is a stub for a future Dryverpunk schema.";
+    telemetry_target: Text { 64 } = "127.0.0.1:5300",
+        "telemetry.target", "Telemetry out", "Target address (IP:port)",
+        "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
+    telemetry_rate_hz: Int { 10, 120 } = 60,
+        "telemetry.rate_hz", "Telemetry out", "Send rate (Hz)",
+        "Maximum telemetry packets per second (10-120; Forza games send around 60 Hz).";
     key_record: Key = 0x75,
         "keys.record", "Keys", "Record (debug tools)",
         "Starts or stops recording: the telemetry CSV and the memory scan together. Only with the debug tools on (Debug group). Default F6.";

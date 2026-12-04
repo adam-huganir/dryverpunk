@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
-use dryverpunk_core::{ffb, gearbox, pad, profile, steering};
+use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
 use red4ext_rs::log::{info, warn};
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
@@ -105,6 +105,13 @@ struct Probe {
     pause_logged: (Option<bool>, Option<bool>, Option<bool>, bool, bool),
     /// Runtime compatibility bridge for CyberpunkVR Port (vr.rs).
     vr: vr::VrBridge,
+    /// Outbound UDP telemetry stream (Forza Data Out / custom stub).
+    exporter: telemetry_export::Exporter,
+    /// Derived local-space acceleration for outbound telemetry.
+    accel: telemetry_export::AccelTracker,
+    last_export_tick: Instant,
+    export_distance_m: f32,
+    export_vehicle: usize,
 }
 
 // SAFETY: the state callbacks run on the game's main thread, and `on_unload` only drops the
@@ -120,6 +127,8 @@ pub fn release() {
     let mut probe = PROBE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(p) = probe.as_mut() {
         p.vr.restore();
+        p.exporter.reset();
+        p.accel.reset();
     }
     game::steer_taper::restore();
     // Dark rev lights, sent by the device thread if it ticks again before it stops.
@@ -206,6 +215,11 @@ impl Probe {
             pedal_seen: [false; 3],
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
+            exporter: telemetry_export::Exporter::new(),
+            accel: telemetry_export::AccelTracker::default(),
+            last_export_tick: Instant::now(),
+            export_distance_m: 0.0,
+            export_vehicle: 0,
         }
     }
 
@@ -328,6 +342,7 @@ impl Probe {
         self.gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
+        self.export_telemetry(&t, &ffb_out, &conditions);
         self.memscan(&t);
         self.inject(&t);
         self.report(env, &t, &ffb_out, pad);
@@ -759,6 +774,156 @@ impl Probe {
         );
     }
 
+    /// External UDP telemetry export (`dryverpunk_core::telemetry_export`), rate-limited and
+    /// non-blocking.
+    fn export_telemetry(&mut self, t: &Tick, ffb_out: &ffb::Output, conditions: &ffb::Conditions) {
+        let now = Instant::now();
+        let dt = now
+            .saturating_duration_since(self.last_export_tick)
+            .as_secs_f32();
+        self.last_export_tick = now;
+
+        let config = match t.settings.telemetry_config() {
+            Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => cfg,
+            _ => {
+                self.exporter.reset();
+                self.accel.reset();
+                return;
+            }
+        };
+
+        if self.export_vehicle != t.vehicle {
+            self.export_vehicle = t.vehicle;
+            self.export_distance_m = 0.0;
+        }
+        let active = conditions.driving && !conditions.paused;
+        if active && dt > 0.0 && dt < 0.5 {
+            self.export_distance_m += t.speed.abs() * dt;
+        }
+        let accel_local = self.accel.update(conditions.motion, dt);
+        let (rpm_idle, rpm_max) = car::rpm_range();
+        let rpm = if active && !self.gearbox.stalled {
+            t.refs.map_or(0.0, |(_, r)| r)
+        } else {
+            0.0
+        };
+        let gear = self
+            .gearbox
+            .selected_gear
+            .or(self.gear_written)
+            .or(conditions.gear)
+            .unwrap_or(-1);
+        let steer = t.input.as_ref().map_or(0.0, |s| t.map.steer(s));
+        let lever = if self.lever.value.is_finite() {
+            self.lever.value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let handbrake = if self.handbrake { 1.0 } else { lever };
+        let (vel_local, heading, pitch, roll, body_slip, wheel_slip) = match conditions.motion {
+            Some(m) => {
+                let slip = if m.v_x.abs() > 1.0 {
+                    m.v_y.atan2(m.v_x.abs())
+                } else {
+                    0.0
+                };
+                (
+                    [m.v_y, m.world_velocity[2], m.v_x],
+                    m.heading,
+                    m.pitch,
+                    m.roll,
+                    slip,
+                    m.wheel_slip,
+                )
+            }
+            None => ([0.0; 3], 0.0, 0.0, 0.0, 0.0, 0.0),
+        };
+        // Chassis wheel order is [FL, FR, RR, RL]; telemetry_export uses [FL, FR, RL, RR].
+        let reorder = |w: [f32; 4]| [w[0], w[1], w[3], w[2]];
+        let (
+            contact,
+            damper_force,
+            suspension_compression,
+            suspension_max_travel,
+            tire_radius,
+            world_pos,
+            mass,
+        ) = match conditions.chassis {
+            Some(ch) => (
+                [ch.contact[0], ch.contact[1], ch.contact[3], ch.contact[2]],
+                reorder(ch.damper_force),
+                reorder(ch.spring_compression),
+                reorder(ch.suspension_travel),
+                reorder(ch.tire_radius),
+                ch.position,
+                ch.mass,
+            ),
+            None => (
+                [!ffb_out.in_air; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 3],
+                0.0,
+            ),
+        };
+        let speed_scale = ((t.speed.abs() - 2.0) / 13.0).clamp(0.0, 1.0);
+        let surface_rumble = [0, 1, 3, 2].map(|w| {
+            let i = match w {
+                0 => 0,
+                1 => 1,
+                3 => 2,
+                _ => 3,
+            };
+            if contact[i] && !ffb_out.in_air {
+                ffb::surface_level(&game::wheel_phys::surface_name(w)) * speed_scale
+            } else {
+                0.0
+            }
+        });
+        let sample = telemetry_export::Sample {
+            active,
+            timestamp_ms: self.exporter.timestamp_ms(now),
+            speed: t.speed,
+            rpm,
+            rpm_idle,
+            rpm_max,
+            gear,
+            gear_count: car::gear_count(),
+            throttle: pedal(0),
+            brake: pedal(1),
+            clutch: pedal(2),
+            handbrake,
+            steer,
+            steer_deg: steer * t.map.rotation_deg / 2.0,
+            road_wheel_deg: conditions.road_wheel.map_or(0.0, f32::to_degrees),
+            accel_local,
+            vel_local,
+            yaw_rate: ffb_out.yaw_rate.to_radians(),
+            heading,
+            pitch,
+            roll,
+            world_pos,
+            body_slip,
+            wheel_slip,
+            in_air: ffb_out.in_air,
+            contact,
+            damper_force,
+            suspension_compression,
+            suspension_max_travel,
+            tire_radius,
+            surface_rumble,
+            distance_m: self.export_distance_m,
+            stalled: self.gearbox.stalled,
+            bike: t.bike,
+            mass,
+            flat_tires: conditions.flat_tires,
+            ffb_cue: ffb_out.cue as u8,
+        };
+        self.exporter.send(config, &sample, now);
+    }
+
     /// Memory scan: requests from CET, the poke, then a frame if one is due. With the debug
     /// tools off, requests are dropped and any recording or poke is ended.
     fn memscan(&mut self, t: &Tick) {
@@ -884,6 +1049,11 @@ impl Probe {
         );
         text += &format!("\nxinput {}", input::xinput::status());
         text += &format!("\ngearbox {}", self.gearbox.status);
+        let telemetry_status = match t.settings.telemetry_config() {
+            Ok(cfg) => self.exporter.status_line(cfg),
+            Err(err) => format!("bad target ({err})"),
+        };
+        text += &format!("\ntelemetry {telemetry_status}");
         if let Some(state) = &t.input {
             if report {
                 let (rumble_left, rumble_right, rumble_calls) = input::xinput::rumble();

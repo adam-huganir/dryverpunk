@@ -29,7 +29,7 @@ mod vibration;
 use std::time::Instant;
 
 pub use aligning::{aligning_torque, mass_weight, rear_slide};
-pub use road::{SURFACE_UNKNOWN, unknown_surfaces};
+pub use road::{SURFACE_UNKNOWN, surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
 pub use types::{Category, Conditions, Cue, Output, Target};
@@ -584,6 +584,8 @@ mod tests {
             v_x: 20.0,
             v_y: 0.0,
             heading: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
             world_velocity: [20.0, 0.0, 0.0],
             forward: [1.0, 0.0],
             in_air: false,

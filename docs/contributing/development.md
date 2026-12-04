@@ -27,6 +27,7 @@ generated:
 | `src/ffb/` | The FFB model ([task 8](../tasks/08-ffb.md)): the frame stage (`Ffb::effects` in `mod.rs`, with a file per effect group: `aligning.rs`, `base.rs`, `road.rs`, `impact.rs`, `vibration.rs`), the device stage's output shaping (`shaper.rs`) and the [safety gate](../design/ffb/safety.md) (`safety.rs`). |
 | `src/gearbox.rs`, `cet/dryverpunk/gearbox.lua` | Manual gearbox, first version: the H-shifter's or the paddles' gear, stalls, the hold at a standstill and the pedal routing (`gearbox::decide`); the CET side blocks the automatic while on ([task 9](../tasks/09-manual-gearbox.md)). |
 | `src/steering.rs`, `src/car.rs` | Steering math (direct steering, the VR cabin lock, the autodrive follow) and the car state the plugin reads for the FFB (`Motion`, `Chassis`). |
+| `src/telemetry_export/` | External UDP telemetry export ([Phase 6](../design/overview.md#roadmap)): protocol-neutral `Sample`, local acceleration tracker, Forza Data Out encoders (`forza.rs`: 311 B Car Dash and 324 B Horizon Dash), custom protocol stub (`custom.rs`), and non-blocking rate-limited `Exporter` (`sender.rs`). |
 | `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](../references/tools.md) `v0.11.2` and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
 | `plugin/build.rs` | Stamps the build version into the DLL ([Versions](#versions)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, and the module list. |
@@ -42,6 +43,7 @@ generated:
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](../tasks/03-device-ffb-in-game.md)) |
 | `examples/ffb_release.rs` | Release probe (`task probe:release`, game closed, hands off): the plugin's high-speed effect set on the bench, released from ±60° with parts switched off case by case, samples in `target/ffb_release.csv` ([08.2](../tasks/08-ffb/08.2-centering.md#high-speed-centering)). |
 | `examples/ffb_latency.rs` | FFB latency probe (`task probe:latency`, game closed, hands off): times the rim's response to force steps at 60–1000 writes a second, samples in `target/ffb_latency.csv` ([Update rate](../design/ffb/model.md#update-rate)). |
+| `examples/telemetry_probe.rs` | Standalone UDP telemetry probe (`task probe:telemetry`): streams synthetic Forza Data Out packets to test Stryder-IT SIM Dashboard or SimHub without launching the game. |
 | `examples/common/` | What the probes share: the hidden window they open the wheel with, and stopping on Esc or Ctrl+C. |
 | `cet/dryverpunk/` | CET mod: the game-side work the plugin can't do itself, and the **Dryverpunk** window ([CET mod](#cet-mod)). |
 | `redscript/dryverpunk/` | In-game HUD widgets in redscript: a stack in the bottom right: the autodrive steering wheel icon that turns with the rim, indicator lights, the tachometer, pedals and a force feedback cue, drawn on the HUD layer while driving with values from `Dryverpunk_Hud`. `hud.reds` is the HUD system; `natives.reds` declares the plugin's natives and the `Dryverpunk_Hud` indices; `hud_layout.reds` has the sizes and positions, `widgets.reds` the widget helpers, `plugin_bridge.reds` what the script tells the plugin each frame (autodrive, flat tires) and `vr_dash.reds` the car-attached VR dash. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](../tasks/11-hud-widgets.md)). |
@@ -102,6 +104,7 @@ generated:
 | `task start` | Start the game (`bin/x64/Cyberpunk2077.exe` in the game folder) without waiting for it; game arguments go after `--` |
 | `task plugin:log` | Show the end of the newest dryverpunk log written by RED4ext |
 | `task probe` | Run the standalone wheel probe |
+| `task probe:telemetry` | Stream synthetic Forza Data Out UDP packets to test SIM Dashboard / SimHub without the game (`-- --host ... --port ... --format dash\|horizon`) |
 | `task probe:release` | Release the rim from ±60° into the plugin's high-speed effects on the bench, case by case (game closed, hands off the wheel; `examples/ffb_release.rs`). `-- --rev-lights` writes the rev lights through the driver meanwhile |
 | `task probe:latency` | Time the wheel's response to force steps at 60–1000 writes/s (game closed, hands off the wheel; `examples/ffb_latency.rs`) |
 | `task leds` | Sweep and blink the rev lights through the Logitech driver (G HUB running; plays no force) |

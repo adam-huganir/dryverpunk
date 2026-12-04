@@ -72,10 +72,20 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
             return None;
         }
         let (fx, fy) = (forward.x / length, forward.y / length);
+        let pitch = forward.z.clamp(-1.0, 1.0).asin();
+        let roll = match (
+            call!(vehicle, "GetWorldRight" () -> Vector4).ok(),
+            call!(vehicle, "GetWorldUp" () -> Vector4).ok(),
+        ) {
+            (Some(right), Some(up)) => (-right.z).atan2(up.z),
+            _ => 0.0,
+        };
         Some(Motion {
             v_x: velocity.x * fx + velocity.y * fy,
             v_y: velocity.x * fy - velocity.y * fx,
             heading: fy.atan2(fx),
+            pitch,
+            roll,
             world_velocity: [velocity.x, velocity.y, velocity.z],
             forward: [fx, fy],
             in_air: call!(vehicle, "IsInAir" () -> bool).unwrap_or(false),

@@ -154,6 +154,17 @@ pub fn set_rpm_range(idle: f32, max: f32) {
     RPM_MAX.store(max);
 }
 
+/// The validated `(idle, max)` engine RPM range, falling back to defaults when missing or
+/// inverted.
+pub fn rpm_range() -> (f32, f32) {
+    let (idle, max) = (RPM_IDLE.load(), RPM_MAX.load());
+    if idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle {
+        (idle, max)
+    } else {
+        (RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT)
+    }
+}
+
 /// `rpm` as a fraction of the car's idle..max, 0..1 ([`rpm_fraction`]).
 pub fn engine_fraction(rpm: f32) -> Option<f32> {
     rpm_fraction(rpm, RPM_IDLE.load(), RPM_MAX.load())

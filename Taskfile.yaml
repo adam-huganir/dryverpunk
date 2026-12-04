@@ -43,6 +43,11 @@ tasks:
     cmds:
       - cargo run --example ffb_probe -- {{.CLI_ARGS}}
 
+  probe:telemetry:
+    desc: "Telemetry probe: stream synthetic Forza Data Out UDP packets to test SIM Dashboard / SimHub without the game"
+    cmds:
+      - cargo run --example telemetry_probe -- {{.CLI_ARGS}}
+
   settings:reds:
     desc: "Regenerate redscript/dryverpunk/settings.reds (the Mod Settings page) from plugin/src/settings/schema.rs"
     env:
