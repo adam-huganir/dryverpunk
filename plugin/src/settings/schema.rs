@@ -291,7 +291,7 @@ settings! {
     hud_cue: Bool = true,
         "hud.cue", "HUD", "Force feedback cue",
         "The HUD's name of the vibration cue playing.";
-    hud_scale: Float { 0.5, 2.0 } = 1.0,
+    hud_scale: Float { 0.5, 2.0 } = 0.75,
         "hud.scale", "HUD", "Widget scale",
         "Size of the in-game widgets.";
     vr_enabled: Bool = true,
