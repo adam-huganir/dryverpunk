@@ -26,20 +26,13 @@ From PR #19. See [VR compatibility](../using/vr-compatibility.md).
 
 # HUD
 
-- [ ] **Bottom-right position at a larger scale** (PR #24; seen at `hud.scale` 1). Set `hud.scale` to 2: the HUD should grow up and to the left and stay clear of the weapon panel.
 - [ ] **Tick generation** (`hud.reds`, ported from PR #20). Load a save, quit to the main menu and load again, two or three times. The HUD should still update smoothly at the same rate, not faster or twice per frame.
-
-# Keys
-
-From the key bindings change (2026-12-03). See [Settings](../using/settings.md).
-
-- [ ] **Rebound keys work.** Bind the kill switch to another key: that key toggles force feedback and Pause no longer does. Bind the gearbox key: each press toggles Manual gearbox (the plugin log says `manual gearbox on (key)`). With the debug tools on, a rebound record key starts and stops a recording.
 
 # Code restructure
 
 From the module restructure (`refactor/modules`, 2026-12-03): the FFB model, gearbox logic, steering math and DirectInput layer moved into the core crate, and the plugin was split into `tick/`, `natives/`, `game/`, `input/`, `device/` and `settings/`. It's meant to change nothing in game; unit tests and `task reds` pass. One drive covers it.
 
-- [ ] **Steering and pedals.** In direct mode the car steers 1:1 with the rim to full lock, and throttle, brake and clutch read right in the CET export telemetry window. With `vr.match_cabin_lock` on in VR, the cabin wheel still matches the rim.
+- [ ] **Cabin lock in VR.** With `vr.match_cabin_lock` on in VR, the cabin wheel still matches the rim.
 - [ ] **Separate pedals and handbrake lever** (if you have them). Both open and work; unplug and replug one mid-drive: it's found again within a few seconds. The plugin log lists the game controllers once.
 
 # Script restructure
