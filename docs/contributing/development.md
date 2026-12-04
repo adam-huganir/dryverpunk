@@ -44,7 +44,7 @@ generated:
 | `examples/ffb_latency.rs` | FFB latency probe (`task probe:latency`, game closed, hands off): times the rim's response to force steps at 60–1000 writes a second, samples in `target/ffb_latency.csv` ([Update rate](../design/ffb/model.md#update-rate)). |
 | `examples/common/` | What the probes share: the hidden window they open the wheel with, and stopping on Esc or Ctrl+C. |
 | `cet/dryverpunk/` | CET mod: the game-side work the plugin can't do itself, and the **Dryverpunk** window ([CET mod](#cet-mod)). |
-| `redscript/dryverpunk/` | In-game HUD widgets in redscript (`hud.reds`): a stack against the right edge: the autodrive steering wheel icon that turns with the rim, indicator lights, the tachometer, pedals and a force feedback cue, drawn on the HUD layer while driving with values from `Dryverpunk_Hud`. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](../tasks/11-hud-widgets.md)). |
+| `redscript/dryverpunk/` | In-game HUD widgets in redscript: a stack in the bottom right: the autodrive steering wheel icon that turns with the rim, indicator lights, the tachometer, pedals and a force feedback cue, drawn on the HUD layer while driving with values from `Dryverpunk_Hud`. `hud.reds` is the HUD system; `natives.reds` declares the plugin's natives and the `Dryverpunk_Hud` indices; `hud_layout.reds` has the sizes and positions, `widgets.reds` the widget helpers, `plugin_bridge.reds` what the script tells the plugin each frame (autodrive, flat tires) and `vr_dash.reds` the car-attached VR dash. Needs Codeware. `task deploy` copies it to `r6/scripts/dryverpunk/`; `task reds` compiles it without touching the game ([task 11](../tasks/11-hud-widgets.md)). |
 | `redscript/dryverpunk/settings.reds` | The plugin's settings on a Mod Settings page in the game menu. **Generated** from `plugin/src/settings/schema.rs` by `task settings:reds`; a test fails when it's stale ([Settings](../using/settings.md#how-it-works)). |
 | `docs/` | This wiki ([Wiki conventions](wiki-conventions.md)) |
 | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `.github/` | The contributor entry point, conduct and security policies; issue forms, the PR template, Dependabot, CODEOWNERS and the [workflows](#ci-and-releases) |
@@ -59,7 +59,12 @@ generated:
 
 - **The window** shows the version, the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path) and the wheel and mapping in use (`Dryverpunk_Wheel()`). With the debug tools on ([settings](../using/settings.md) `debug.enabled`, off by default) it also shows the input mode, recording (F6: the CSV and the memory scan together), the memory scan controls, the vehicle method dump, the drive model and the export telemetry section (`export_telemetry.lua`, dashboard values).
 - **Settings.** It reads the two settings it needs from the plugin (`Dryverpunk_Setting`): `debug.enabled`, and `gearbox.manual`, for which `gearbox.lua` sets the game option that blocks the automatic.
-- **Files.** `init.lua` registers the events and draws the window. `telemetry.lua` reads the vehicle every tick for the window and the CSV, and sends the car's data the plugin needs (full lock, gear table, blackboard gear and RPM). `startup_tweaks.lua` sets drive-model steering for every car at startup.
+- **Files.**
+  - `init.lua` registers the events and runs each tick's steps in order; `window.lua` draws the window.
+  - `plugin_bridge.lua` holds every call to the plugin's natives, and the `Dryverpunk_Hud` and `Dryverpunk_Ffb` index tables (a plugin test checks them against the plugin's enums). `util.lua` has the shared helpers.
+  - `telemetry.lua` reads the vehicle every tick for the window and the CSV, and sends the car's data the plugin needs (full lock, blackboard gear and RPM). `vehicle_data.lua` reads the car's TweakDB data once per car (drive model, gear table, RPM range, wheel presets).
+  - `csv_recorder.lua` writes the CSV, `memscan_ui.lua` draws the Memory scan section and `reflection_dump.lua` lists the blackboard entries and dumps the vehicle's methods.
+  - `export_telemetry.lua` builds the export channels, `gearbox.lua` blocks the game's automatic for the manual gearbox and sends the gear table, and `startup_tweaks.lua` sets drive-model steering for every car at startup.
 
 # Conventions
 

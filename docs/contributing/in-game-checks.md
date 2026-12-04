@@ -78,3 +78,15 @@ From the module restructure (`refactor/modules`, 2026-12-03): the FFB model, gea
 - [ ] **HUD and rev lights.** The flat HUD updates (gear, tach, pedals, cue), and in VR the dash HUD mounts. With `wheel.rev_lights_experimental` on, the lights follow the RPM, and they go dark when you quit to the main menu.
 - [ ] **CSV and memory scan** (debug tools on). F6 records a CSV with FFB, HUD and physics columns filled in, and a memory scan; a poke from the Memory scan window holds its value.
 - [ ] **Device trace** (debug tools on). Spin the rim fast while driving: a `device-trace-*.csv` appears in the CET mod folder.
+
+# Script restructure
+
+From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.lua` and `init.lua` became several modules, and `hud.reds` became six files. It's meant to change nothing in game; the Lua was run against stubbed game globals (same plugin calls and CSV as before) and `task reds` compiles the redscript. Before the drive, run `task deploy` so every new file is copied.
+
+- [ ] **CET loads.** The Dryverpunk window opens with the overlay and shows the version, the status and the wheel; the CET console and `dryverpunk.log` show no Lua errors.
+- [ ] **Debug window** (debug tools on). Recording (F6 and the button), the Memory scan section (status, Apply, Copy current to box, the TweakDB tire values find), Dump vehicle methods, the Drive model section and Export telemetry all work.
+- [ ] **CSV.** A recording has the same columns as one from before the change, with the plugin and FFB columns filled in.
+- [ ] **Manual gearbox.** Turning `gearbox.manual` on and off still blocks and unblocks the automatic, and the gear table reaches the plugin (the H-shifter's gears work).
+- [ ] **Flat HUD.** It appears in the bottom right while driving with the wheel, gear, AUTO/MANUAL, indicator lights, FLAT, tach, pedals and cue as before, and each `hud.*` part switches on and off.
+- [ ] **VR dash HUD** (in VR). It mounts on the dash, follows the `vr.hud_*` offsets, and goes away when you leave the car; the flat HUD fallback still works.
+- [ ] **Plugin bridge.** Autodrive still turns the rim to follow the tires, and a flat tire still pulls the steering.
