@@ -2,9 +2,9 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.3.1-alpha.0 — Telemetry out for dashboards
+## v0.3.1-alpha.0 — Telemetry out for dashboards (2026-12-04)
 
-- **Telemetry out (new Mod Settings group):** streams the car's telemetry over UDP to dashboard apps such as SIM Dashboard and SimHub, in Forza Data Out format (`forza_dash` for Motorsport 7 / 2023, `forza_horizon` for Horizon 4 / 5) or Dryverpunk's own `dryverpunk-debug` format. Set the target `IP:port` (default `127.0.0.1:5300`) and the send rate (default 60 Hz). Off by default. Forza fields Cyberpunk doesn't have (tire temperature, boost and the like) are sent as 0. Not yet tried with a dashboard in game.
+- **Telemetry out (new Mod Settings group):** streams the car's telemetry over UDP to dashboard apps such as SIM Dashboard and SimHub, in Forza Data Out format (`forza_dash` for Motorsport 7 / 2023, `forza_horizon` for Horizon 4 / 5) or Dryverpunk's own `dryverpunk-debug` format. Set the target `IP:port` (default `127.0.0.1:5300`) and the send rate (default 60 Hz). Off by default. Forza fields Cyberpunk doesn't have (tire temperature, boost and the like) are sent as 0.
 - **Telemetry recording (debug tools):** with the debug tools on, **Record telemetry binary per drive** saves each drive to a `telemetry-<unix>.drvp` file in the CET mod folder, with the car's details at the start. `scripts/drvp_decode.py` (`task telemetry:decode`) turns a capture into a summary, JSON or CSV.
 - **For developers:** `task probe:telemetry` streams made-up telemetry to test a dashboard without the game.
 
