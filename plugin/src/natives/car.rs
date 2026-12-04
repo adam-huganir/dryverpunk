@@ -25,6 +25,20 @@ pub fn in_menu() -> Option<bool> {
     IN_MENU.get()
 }
 
+/// Whether the CET overlay is open, pushed every frame by CET (`onOverlayOpen`/`onOverlayClose`).
+/// `None` when CET isn't updating (privacy gates fail closed on `None`).
+static OVERLAY_OPEN: Reported<bool> = Reported::new();
+
+/// `Dryverpunk_SetOverlayOpen(open: Bool)`, called by the CET mod every frame.
+pub fn set_overlay_open(open: bool) {
+    OVERLAY_OPEN.set(open);
+}
+
+/// The last pushed CET overlay state, or `None` if CET hasn't pushed one recently.
+pub fn overlay_open() -> Option<bool> {
+    OVERLAY_OPEN.get()
+}
+
 /// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
 /// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
 /// road-wheel angle for aligning torque.

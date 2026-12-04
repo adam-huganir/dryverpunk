@@ -93,6 +93,16 @@ impl Handbrake {
         self.on
     }
 
+    /// The connected external handbrake device, if open.
+    pub fn device_info(&self) -> Option<&DeviceInfo> {
+        self.device.info()
+    }
+
+    /// Whether the external handbrake lever/button is currently triggering the handbrake.
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
     /// One line for the overlay.
     pub fn text(&self, s: &Settings) -> String {
         if !s.lever_enabled {

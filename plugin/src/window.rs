@@ -1,5 +1,5 @@
 //! The game's window and keyboard: finding the main window (the wheel is opened with it, and
-//! the keys and focus checks use it) and reading a key's state.
+//! the keys and focus checks use it) and whether one of Dryverpunk's own hotkeys is held.
 
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;

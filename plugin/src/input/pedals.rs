@@ -46,6 +46,11 @@ impl Pedals {
             .poll(env, window, "pedals", |d| picks(d, s), String::new);
     }
 
+    /// The connected separate pedal device, if open.
+    pub fn device_info(&self) -> Option<&DeviceInfo> {
+        self.device.info()
+    }
+
     /// One line for the overlay.
     pub fn text(&self, s: &Settings) -> String {
         match (self.device.info(), s.pedals_enabled) {

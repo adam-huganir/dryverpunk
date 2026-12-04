@@ -1,24 +1,29 @@
 //! External telemetry export over UDP for dashboard and sim-racing apps (Stryder-IT SIM
-//! Dashboard, SimHub, and custom receivers).
+//! Dashboard, SimHub), plus the per-drive `.drvp` binary debug dump recorder.
 //!
-//! Pure protocol encoding ([`forza`], [`dryverpunk_debug`]), local acceleration tracking
-//! ([`AccelTracker`]), and a non-blocking rate-limited [`Exporter`] live here in the core crate
-//! so unit tests and the standalone `telemetry_probe` example share the exact same wire format
-//! as the game plugin.
+//! Pure Forza UDP protocol encoding ([`forza`]), file-only `.drvp` v2 record encoding
+//! ([`dump_format`]), local acceleration tracking ([`AccelTracker`]), and a non-blocking
+//! rate-limited [`Exporter`] live here in the core crate so unit tests and the standalone
+//! `telemetry_probe` example share the exact same encoders as the game plugin.
 
-pub mod dryverpunk_debug;
+pub mod dump_format;
 pub mod forza;
 mod recorder;
 mod sender;
 
-pub use recorder::{CONTAINER_VERSION, CarMetadata, FILE_MAGIC, FinishedDump, Recorder};
+pub use dump_format::{DumpFrame, RECORD_LEN};
+pub use recorder::{
+    CONTAINER_VERSION, CarMetadata, DeviceSummary, EnvironmentInfo, FILE_MAGIC, FinishedDump,
+    GpuInfo, HardwareInfo, MappingSummary, ModEntry, ModsInventory, Recorder, SystemInfo,
+    VrSummary, XInputSummary,
+};
 pub use sender::{Config, Exporter, Stats, parse_target};
 
 use std::time::{Duration, Instant};
 
 use crate::car::Motion;
 
-/// Wire protocol selected by the `telemetry.protocol` setting.
+/// Wire protocol selected by the `telemetry.protocol` setting (UDP Forza Data Out only).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Protocol {
     /// Disabled; no socket is opened and no packets are sent.
@@ -29,10 +34,6 @@ pub enum Protocol {
     /// Forza Horizon Data Out format (324 bytes: Forza Horizon 4 / 5, with the 12-byte gap
     /// between the Sled and Dash sections and one trailing byte).
     ForzaHorizon = 2,
-    /// Dryverpunk's `dryverpunk-debug` v1 binary UDP format (`DRVP`, 236 bytes): all real
-    /// Forza-equivalent channels first (skipping unavailable fields), followed by
-    /// Dryverpunk-specific channels.
-    DryverpunkDebug = 3,
 }
 
 impl Protocol {
@@ -40,7 +41,6 @@ impl Protocol {
         match value {
             1 => Protocol::ForzaDash,
             2 => Protocol::ForzaHorizon,
-            3 => Protocol::DryverpunkDebug,
             _ => Protocol::Off,
         }
     }
@@ -50,7 +50,6 @@ impl Protocol {
             Protocol::Off => "off",
             Protocol::ForzaDash => "forza_dash",
             Protocol::ForzaHorizon => "forza_horizon",
-            Protocol::DryverpunkDebug => "dryverpunk-debug",
         }
     }
 }
@@ -148,7 +147,6 @@ pub fn encode(protocol: Protocol, sample: &Sample, out: &mut Vec<u8>) -> bool {
             out.extend_from_slice(&forza::encode_horizon(sample));
             true
         }
-        Protocol::DryverpunkDebug => dryverpunk_debug::encode(sample, out),
     }
 }
 
@@ -247,7 +245,7 @@ mod tests {
         assert_eq!(Protocol::from_i32(0), Protocol::Off);
         assert_eq!(Protocol::from_i32(1), Protocol::ForzaDash);
         assert_eq!(Protocol::from_i32(2), Protocol::ForzaHorizon);
-        assert_eq!(Protocol::from_i32(3), Protocol::DryverpunkDebug);
+        assert_eq!(Protocol::from_i32(3), Protocol::Off);
         assert_eq!(Protocol::from_i32(99), Protocol::Off);
         assert_eq!(Protocol::from_i32(-1), Protocol::Off);
     }
@@ -272,9 +270,6 @@ mod tests {
 
         assert!(encode(Protocol::ForzaHorizon, &sample, &mut buf));
         assert_eq!(buf.len(), forza::HORIZON_LEN);
-
-        assert!(encode(Protocol::DryverpunkDebug, &sample, &mut buf));
-        assert_eq!(buf.len(), dryverpunk_debug::PACKET_LEN);
     }
 
     #[test]

@@ -32,7 +32,7 @@ pub use aligning::{aligning_torque, mass_weight, rear_slide};
 pub use road::{SURFACE_UNKNOWN, surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
-pub use types::{Category, Conditions, Cue, Output, Target};
+pub use types::{Category, Conditions, Cue, CueLevels, Output, Target};
 
 use aligning::{GRIP_LIMIT_G, YawRate};
 use impact::Impacts;
@@ -141,6 +141,24 @@ impl Ffb {
             },
             shift,
         };
+        let engine_candidate = if !c.stalled {
+            c.rpm_fraction.map_or(0.0, |rpm| {
+                vibration::engine_buzz(rpm).0 * c.engine_buzz * level(Category::Engine)
+            })
+        } else {
+            0.0
+        };
+        let cue_levels = CueLevels {
+            front_buzz: cues.front,
+            rear_rumble: cues.rear,
+            wheelspin: cues.spin,
+            thump: cues.thump,
+            road: cues.road,
+            stall: cues.stall,
+            engine: engine_candidate,
+            shift: cues.shift,
+            limiter: cues.limiter,
+        };
         let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
             cues.strongest(),
             c.stalled,
@@ -194,6 +212,7 @@ impl Ffb {
             wheel_slip,
             wheelspin: wheelspin * level(Category::Wheelspin),
             yaw_rate: yaw_rate.to_degrees(),
+            cue_levels,
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
         };

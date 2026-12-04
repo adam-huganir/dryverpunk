@@ -137,6 +137,21 @@ impl Conditions {
     }
 }
 
+/// Every vibration cue candidate's triggered magnitude (`0..1`, after its category switch and
+/// settings, before single-cue arbitration picks the strongest cue to play on the sine motor).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CueLevels {
+    pub front_buzz: f32,
+    pub rear_rumble: f32,
+    pub wheelspin: f32,
+    pub thump: f32,
+    pub road: f32,
+    pub stall: f32,
+    pub engine: f32,
+    pub shift: f32,
+    pub limiter: f32,
+}
+
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
@@ -198,6 +213,8 @@ pub struct Output {
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
+    /// Triggered magnitude of every individual vibration cue candidate before arbitration.
+    pub cue_levels: CueLevels,
 }
 
 impl From<Shaped> for Output {
@@ -236,6 +253,7 @@ impl From<Shaped> for Output {
             spring: 0.0,
             damper: 0.0,
             friction: 0.0,
+            cue_levels: CueLevels::default(),
         };
         out.apply(&s);
         out

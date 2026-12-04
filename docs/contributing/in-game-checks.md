@@ -13,7 +13,7 @@ generated:
 
 From PR #19 (`ca5d77e`, 2026-12-03). See [task 4](../tasks/04-xinput-steering-linearity.md) and [Settings](../using/settings.md).
 
-- [ ] **Taper cancellation with input mode off.** Set `input.mode` to off and drive with a pad or keyboard at highway speed. Lock should not drop with speed. Steering is linear rather than squared now, so it may feel sharper near center.
+- [ ] **Taper cancellation with wheel disabled.** Set `general.enabled` to off and drive with a pad or keyboard at highway speed (`input.mode` was removed 2026-12-04; with `general.enabled` off, `steer_taper` is also off so vanilla behavior applies). Verify steering behaves cleanly with no stutter or stuck lock when toggling `general.enabled` off and back on.
 - [ ] **CSV `maxWheelTurnDeg`.** Record with F6 at highway speed. The `maxWheelTurnDeg` column should stay at the car's own value and not change with speed.
 
 # VR (CyberpunkVR Port)
@@ -23,11 +23,6 @@ From PR #19. See [VR compatibility](../using/vr-compatibility.md).
 - [ ] **Wheel unplugged mid-drive.** In VR, in direct mode, unplug the wheel's USB while driving. Steering lock shouldn't jitter. Plug it back in: Dryverpunk should take over again.
 - [ ] **Cabin lock with autodrive.** With `vr.match_cabin_lock` on, turn autodrive on. The rim should follow to where the cabin wheel is. Take over mid-turn: the steering shouldn't jump.
 - [ ] **Dash HUD fallback** (only if convenient: it needs a VR Port build without the spawn natives, or a template that won't load). The flat HUD should appear after about 600 frames. The plugin log won't show `VR dash HUD spawned`.
-
-# HUD
-
-- [ ] **Default scale 0.75.** On the Mod Settings page, reset Widget scale to its default (a saved 1 is kept otherwise): it reads 0.75, and the flat HUD is about three quarters of its old size in the same corner. In VR the dash HUD shrinks the same way.
-- [ ] **Tick generation** (`hud.reds`, ported from PR #20). Load a save, quit to the main menu and load again, two or three times. The HUD should still update smoothly at the same rate, not faster or twice per frame.
 
 # Code restructure
 
@@ -44,7 +39,8 @@ From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.l
 
 # Telemetry out
 
-From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The `.drvp` dump passed in game on 0.3.1-alpha.0; the items below haven't been tried yet.
+From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The Forza export, the `.drvp` v2 dump, its game-input capture and the first-drive scan passed in game on 0.4.0-alpha.0; the items below haven't been tried yet.
 
-- [ ] **Forza Data Out to SIM Dashboard / SimHub.** In Mod Settings → Dryverpunk → Telemetry out, set `UDP telemetry protocol` to `forza_dash` (or `forza_horizon`) and enter `Target address (IP:port)` matching your server (e.g. `127.0.0.1:5300` or your phone/tablet `IP:port`). Speed, RPM, gear (`R`, `N`, `1`–`6`), throttle/brake/clutch/handbrake, steering and g-forces update live while driving, a heading or map view turns the same way as the car, and `IsRaceOn` drops to `0` in the Esc pause menu, on loading screens and on foot.
-- [ ] **Bike wheels and slopes.** With `dryverpunk-debug` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
+- [ ] **Bike wheels and slopes.** With `debug.telemetry_dump` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
+- [ ] **Dump follow-up fixes.** With `general.enabled` off and the dump on, press the gearbox toggle key while driving: `Dryverpunk:GearboxToggle` doesn't appear in the decoded actions (the key doesn't act then). With a real Xbox pad plugged in mid-drive, the decoded XInput state shows the pad's buttons and sticks from the first connected frame.
+- [ ] **Legacy `user.ini` warning and `.bak` backup.** Launch once with a pre-split `red4ext/plugins/mod_settings/user.ini`: verify `user.ini.dryverpunk.bak` is created, the plugin log and CET Dryverpunk window show the warning, and loading a save shows the HUD notification. Launch again without changing anything: the backup isn't overwritten, there's no warning or notification, and the log notes the leftover keys. Note whether clicking **Defaults** on both pages removes the old keys from `user.ini` (unknown whether Mod Settings prunes them).

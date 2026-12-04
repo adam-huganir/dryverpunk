@@ -320,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn off_does_not_send_and_dryverpunk_debug_emits_drvp_packet() {
+    fn off_does_not_send_and_forza_horizon_emits_packet() {
         let mut exporter = Exporter::new();
         let target: SocketAddr = "127.0.0.1:5300".parse().unwrap();
         let t0 = Instant::now();
@@ -337,7 +337,7 @@ mod tests {
 
         let mut payloads = Vec::new();
         let cfg = Config {
-            protocol: Protocol::DryverpunkDebug,
+            protocol: Protocol::ForzaHorizon,
             target,
             rate_hz: 60,
         };
@@ -348,9 +348,8 @@ mod tests {
         assert_eq!(payloads.len(), 1);
         assert_eq!(
             payloads[0].len(),
-            crate::telemetry_export::dryverpunk_debug::PACKET_LEN
+            crate::telemetry_export::forza::HORIZON_LEN
         );
-        assert_eq!(&payloads[0][0..4], b"DRVP");
         assert!(exporter.status_line(cfg).contains("1 pkts"));
     }
 }

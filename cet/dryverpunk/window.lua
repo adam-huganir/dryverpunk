@@ -22,6 +22,7 @@ local state = {
     pluginVersion = nil, -- Dryverpunk_Version(), read once the plugin answers
     statusText = "Dryverpunk: waiting for the plugin",
     wheelText = nil,
+    settingsWarning = nil,
     drawError = nil,
 }
 
@@ -37,7 +38,11 @@ function Window.poll(overlayOpen)
     else
         state.statusText = "Dryverpunk plugin not reachable: " .. tostring(result)
     end
-    if overlayOpen then state.wheelText = Plugin.wheel() end
+    if overlayOpen then
+        state.wheelText = Plugin.wheel()
+        local w = Plugin.settingsWarning()
+        state.settingsWarning = (type(w) == "string" and #w > 0) and w or nil
+    end
 end
 
 -- The window's contents. Called inside pcall from Window.draw, so an error here can't skip
@@ -47,17 +52,23 @@ local function drawContents(debug, telemetryError)
     if state.pluginVersion and state.pluginVersion ~= modVersion then
         ImGui.TextWrapped("plugin DLL is " .. state.pluginVersion .. ": redeploy so both match")
     end
+    if state.settingsWarning then
+        ImGui.PushStyleColor(ImGuiCol.Text, 1.0, 0.78, 0.25, 1.0)
+        ImGui.TextWrapped("WARNING: " .. state.settingsWarning)
+        ImGui.PopStyleColor()
+        ImGui.Separator()
+    end
     ImGui.TextWrapped(state.statusText)
     ImGui.TextWrapped("Wheel: " .. tostring(state.wheelText or "waiting for the plugin"))
     if Gearbox.message() then ImGui.TextWrapped(Gearbox.message()) end
     if telemetryError then ImGui.TextWrapped("telemetry error: " .. telemetryError) end
-    ImGui.TextWrapped("Settings: game menu, Mod Settings, Dryverpunk.")
+    ImGui.TextWrapped("Settings: game menu, Mod Settings, Dryverpunk / Dryverpunk: Advanced.")
     ImGui.Separator()
     if debug then
         Telemetry.drawControls()
         ExportTelemetry.draw(Telemetry)
     else
-        ImGui.TextWrapped("Debug tools are off (Mod Settings, Dryverpunk, Debug).")
+        ImGui.TextWrapped("Debug tools are off (Mod Settings, Dryverpunk: Advanced, Debug).")
     end
 end
 

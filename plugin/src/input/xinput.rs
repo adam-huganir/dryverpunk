@@ -1,5 +1,5 @@
 //! The `XInputGetState` detour: the wheel's buttons and D-pad as Xbox controller 0's buttons
-//! ([`publish_buttons`], whatever the input mode; docs/using/input-mappings.md). They're ORed
+//! ([`publish_buttons`], whether or not `general.enabled` injects the wheel; docs/using/input-mappings.md). They're ORed
 //! onto a real pad's; the sticks and triggers stay the real pad's (or zero). With no real pad,
 //! controller 0 reports as connected while buttons are on.
 //!
@@ -80,6 +80,11 @@ static PACKET: AtomicU32 = AtomicU32::new(0);
 static CALLS: AtomicU32 = AtomicU32::new(0);
 static REAL_PAD: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
+/// Real controller 0 gamepad snapshot (before Dryverpunk ORs injected buttons), packed into
+/// three lock-free atomics: `(buttons | lt<<16 | rt<<24)`, `(lx | ly<<16)`, `(rx | ry<<16)`.
+static REAL_BTN_TRIG: AtomicU32 = AtomicU32::new(0);
+static REAL_STICK_L: AtomicU32 = AtomicU32::new(0);
+static REAL_STICK_R: AtomicU32 = AtomicU32::new(0);
 
 /// Attach the `XInputGetState` detour. Call once from `on_load`.
 pub fn install(env: &SdkEnv) {
@@ -150,6 +155,42 @@ pub fn set_pass_rumble(pass: bool) {
     PASS_RUMBLE.store(pass, Ordering::Relaxed);
 }
 
+/// Raw controller 0 rumble request (`left`, `right`, `0..65535`).
+pub fn rumble_raw() -> (u16, u16) {
+    let v = RUMBLE.load(Ordering::Relaxed);
+    ((v >> 16) as u16, (v & 0xFFFF) as u16)
+}
+
+/// Whether the XInput hooks were installed.
+pub fn is_installed() -> bool {
+    INSTALLED.load(Ordering::Relaxed)
+}
+
+/// Real controller 0 state (connected flag + physical gamepad snapshot before Dryverpunk ORs
+/// injected wheel buttons).
+pub fn real_state() -> (bool, XInputGamepad) {
+    // Acquire pairs with the detour's Release: a connected flag comes with its payload.
+    let connected = REAL_PAD.load(Ordering::Acquire);
+    if !connected {
+        return (false, XInputGamepad::default());
+    }
+    let bt = REAL_BTN_TRIG.load(Ordering::Relaxed);
+    let sl = REAL_STICK_L.load(Ordering::Relaxed);
+    let sr = REAL_STICK_R.load(Ordering::Relaxed);
+    (
+        true,
+        XInputGamepad {
+            buttons: (bt & 0xFFFF) as u16,
+            left_trigger: ((bt >> 16) & 0xFF) as u8,
+            right_trigger: ((bt >> 24) & 0xFF) as u8,
+            thumb_lx: (sl & 0xFFFF) as i16,
+            thumb_ly: ((sl >> 16) & 0xFFFF) as i16,
+            thumb_rx: (sr & 0xFFFF) as i16,
+            thumb_ry: ((sr >> 16) & 0xFFFF) as i16,
+        },
+    )
+}
+
 /// The game's last rumble request for controller 0, left and right motor as 0..1, and how
 /// many requests it has made.
 pub fn rumble() -> (f32, f32, u32) {
@@ -214,7 +255,30 @@ unsafe extern "C" fn detour(
         return result;
     }
     CALLS.fetch_add(1, Ordering::Relaxed);
-    REAL_PAD.store(result == ERROR_SUCCESS, Ordering::Relaxed);
+    let connected = result == ERROR_SUCCESS && !state.is_null();
+    if connected {
+        let g = unsafe { (*state).gamepad };
+        REAL_BTN_TRIG.store(
+            u32::from(g.buttons)
+                | (u32::from(g.left_trigger) << 16)
+                | (u32::from(g.right_trigger) << 24),
+            Ordering::Relaxed,
+        );
+        REAL_STICK_L.store(
+            u32::from(g.thumb_lx as u16) | (u32::from(g.thumb_ly as u16) << 16),
+            Ordering::Relaxed,
+        );
+        REAL_STICK_R.store(
+            u32::from(g.thumb_rx as u16) | (u32::from(g.thumb_ry as u16) << 16),
+            Ordering::Relaxed,
+        );
+    } else {
+        REAL_BTN_TRIG.store(0, Ordering::Relaxed);
+        REAL_STICK_L.store(0, Ordering::Relaxed);
+        REAL_STICK_R.store(0, Ordering::Relaxed);
+    }
+    // Published after the payload so `real_state` never sees a connected pad with stale values.
+    REAL_PAD.store(connected, Ordering::Release);
     if !BUTTONS_ACTIVE.load(Ordering::Acquire) || state.is_null() {
         return result;
     }

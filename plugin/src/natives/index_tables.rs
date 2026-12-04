@@ -1,10 +1,12 @@
 //! The scripts' copies of the `Dryverpunk_Hud` and `Dryverpunk_Ffb` indices match the plugin's
 //! [`Hud`](super::hud::Hud) and `FfbValue` enums: the redscript `DryverpunkHudValue` enum
 //! (`natives.reds`) and the CET mod's `Plugin.HUD` and `Plugin.FFB` tables (`plugin_bridge.lua`).
+//! The input listener's action list (`input_actions.reds`) matches `dump_format::game_action`.
 
 const HUD_RS: &str = include_str!("hud.rs");
 const TELEMETRY_RS: &str = include_str!("telemetry.rs");
 const NATIVES_REDS: &str = include_str!("../../../redscript/dryverpunk/natives.reds");
+const INPUT_ACTIONS_REDS: &str = include_str!("../../../redscript/dryverpunk/input_actions.reds");
 const BRIDGE_LUA: &str = include_str!("../../../cet/dryverpunk/plugin_bridge.lua");
 
 /// The lines between `start` and the next line that is only `end`.
@@ -87,5 +89,26 @@ fn ffb_indices_match_the_scripts() {
         assignments(BRIDGE_LUA, "Plugin.FFB = {", "}"),
         numbered(&ffb, snake_case),
         "plugin_bridge.lua Plugin.FFB"
+    );
+}
+
+#[test]
+fn game_actions_match_the_script() {
+    use dryverpunk_core::telemetry_export::dump_format::game_action;
+
+    let names: Vec<String> = block(INPUT_ACTIONS_REDS, "return [", "];")
+        .into_iter()
+        .map(|line| {
+            line.trim_end_matches(',')
+                .strip_prefix("n\"")
+                .and_then(|l| l.strip_suffix('"'))
+                .unwrap_or_else(|| panic!("not `n\"Name\"`: {line}"))
+                .to_string()
+        })
+        .collect();
+    assert_eq!(names, game_action::GAME_ACTIONS, "input_actions.reds");
+    assert_eq!(
+        game_action::GAME_MASK,
+        (1u16 << game_action::GAME_ACTIONS.len()) - 1
     );
 }

@@ -7,6 +7,7 @@
 //! To add a setting, add a line to `schema.rs`, read it where it's used, and run `task
 //! settings:reds`.
 
+pub mod legacy;
 #[cfg(test)]
 mod reds;
 mod schema;
@@ -17,9 +18,11 @@ use std::sync::RwLock;
 
 use dryverpunk_core::telemetry_export::{self, Protocol, forza};
 
-#[cfg(test)]
-use schema::SCHEMA;
-pub use schema::Settings;
+pub use schema::{SCHEMA, Settings};
+
+/// Whether debug tools and per-drive binary telemetry dumps default to `true`: on in debug
+/// builds (`cargo build` / `task deploy`), off in release builds (`cargo build --release`).
+pub const DEBUG_DEFAULTS: bool = cfg!(debug_assertions);
 
 /// A setting's kind and range, for the schema and clamping.
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +47,32 @@ pub enum Kind {
     },
 }
 
+/// Which Mod Settings page a setting appears on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Main,
+    Advanced,
+}
+
+#[cfg(test)]
+impl Page {
+    pub const ALL: [Page; 2] = [Page::Main, Page::Advanced];
+
+    pub const fn mod_name(self) -> &'static str {
+        match self {
+            Page::Main => "Dryverpunk",
+            Page::Advanced => "Dryverpunk: Advanced",
+        }
+    }
+
+    pub const fn class_name(self) -> &'static str {
+        match self {
+            Page::Main => "DryverpunkSettings",
+            Page::Advanced => "DryverpunkAdvancedSettings",
+        }
+    }
+}
+
 /// One setting's description. Read by the Mod Settings page generator (`reds`, run as a
 /// test), so outside tests only the key and kind are used.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -51,7 +80,10 @@ pub struct Def {
     pub key: &'static str,
     /// The Rust field name, also the variable name on the Mod Settings page (`reds`).
     pub field: &'static str,
+    pub page: Page,
     pub group: &'static str,
+    /// Optional `ModSettings.dependency` bool field on the same page.
+    pub dependency: Option<&'static str>,
     pub label: &'static str,
     pub kind: Kind,
     pub help: &'static str,
@@ -110,7 +142,6 @@ impl Settings {
         if !self.enabled {
             self.ffb_on = false;
             self.gearbox_manual = false;
-            self.input_mode = 0;
             self.game_rumble = true;
             self.pad_buttons = false;
             self.hud_wheel = false;
@@ -118,7 +149,7 @@ impl Settings {
             self.lever_enabled = false;
             self.pedals_enabled = false;
             self.vr_enabled = false;
-            self.telemetry_protocol = 0;
+            self.telemetry_enabled = false;
         }
         self
     }
@@ -126,21 +157,42 @@ impl Settings {
     /// The UDP telemetry export configuration resolved from the Telemetry out settings.
     /// Returns `Err` if telemetry is enabled and `telemetry.target` cannot be parsed.
     pub fn telemetry_config(&self) -> Result<telemetry_export::Config, String> {
-        let protocol = Protocol::from_i32(self.telemetry_protocol);
         let rate_hz = self.telemetry_rate_hz.clamp(10, 120) as u16;
-        if protocol == Protocol::Off {
+        if !self.telemetry_enabled {
             return Ok(telemetry_export::Config {
-                protocol,
+                protocol: Protocol::Off,
                 target: SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, forza::DEFAULT_PORT)),
                 rate_hz,
             });
         }
+        let protocol = match self.telemetry_protocol {
+            0 => Protocol::ForzaDash,
+            1 => Protocol::ForzaHorizon,
+            _ => Protocol::ForzaDash,
+        };
         let target = telemetry_export::parse_target(&self.telemetry_target)?;
         Ok(telemetry_export::Config {
             protocol,
             target,
             rate_hz,
         })
+    }
+
+    /// Every setting as `(key, value)` for troubleshooting captures, redacting non-loopback
+    /// addresses in `telemetry.target` so LAN/remote IPs are not leaked.
+    pub fn sanitized_entries(&self) -> Vec<(String, String)> {
+        SCHEMA
+            .iter()
+            .zip(self.values())
+            .map(|(def, val)| {
+                let val = if def.key == "telemetry.target" {
+                    redact_target(&val)
+                } else {
+                    val
+                };
+                (def.key.to_string(), val)
+            })
+            .collect()
     }
 
     /// The FFB effects switched on, as an `ffb::Category` bitmask.
@@ -170,6 +222,20 @@ impl Settings {
     }
 }
 
+/// Keep loopback targets (`127.0.0.1`, `localhost`, `::1`, `:port`) verbatim and redact any
+/// non-loopback IP/host to `<redacted>:<port>`.
+fn redact_target(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match telemetry_export::parse_target(trimmed) {
+        Ok(addr) if addr.ip().is_loopback() => trimmed.to_string(),
+        Ok(addr) => format!("<redacted>:{}", addr.port()),
+        Err(_) => "<redacted>".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,7 +248,7 @@ mod tests {
             pedals_enabled: true,
             hud_wheel: true,
             rev_lights_experimental: true,
-            telemetry_protocol: 1,
+            telemetry_enabled: true,
             debug_telemetry_dump: true,
             ..Settings::default()
         };
@@ -193,14 +259,13 @@ mod tests {
         assert!(
             !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
         );
-        assert_eq!(e.telemetry_protocol, 0);
+        assert!(!e.telemetry_enabled);
         // A debug tool: stays as set.
         assert!(e.debug_telemetry_dump);
         assert!(e.game_rumble);
-        assert_eq!(e.input_mode, 0);
         // The saved values stay.
         assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble && s.vr_enabled);
-        assert_eq!(s.telemetry_protocol, 1);
+        assert!(s.telemetry_enabled);
         assert!(s.debug_telemetry_dump);
     }
 
@@ -224,10 +289,36 @@ mod tests {
 
     #[test]
     fn defaults() {
-        let s = Settings::default();
-        assert_eq!(s.ffb_gain, 0.8);
-        assert_eq!(s.steer_range_deg, 540.0);
-        assert_eq!(s.input_mode, 1);
+        let rel = Settings::default_for(false);
+        assert_eq!(rel.ffb_gain, 0.8);
+        assert_eq!(rel.steer_range_deg, 540.0);
+        assert!(!rel.telemetry_enabled);
+        assert_eq!(rel.telemetry_protocol, 0);
+        assert!(!rel.debug);
+        assert!(!rel.debug_telemetry_dump);
+
+        let dbg = Settings::default_for(true);
+        assert!(dbg.debug);
+        assert!(dbg.debug_telemetry_dump);
+        assert!(!dbg.telemetry_enabled);
+        assert_eq!(Settings::default().debug, DEBUG_DEFAULTS);
+    }
+
+    #[test]
+    fn sanitized_entries_redacts_non_loopback_targets() {
+        let mut s = Settings::default_for(false);
+        let entry = |s: &Settings| {
+            s.sanitized_entries()
+                .into_iter()
+                .find(|(k, _)| k == "telemetry.target")
+                .unwrap()
+                .1
+        };
+        assert_eq!(entry(&s), "127.0.0.1:5300");
+        s.telemetry_target = "192.168.1.42:5555".into();
+        assert_eq!(entry(&s), "<redacted>:5555");
+        s.telemetry_target = "localhost:5300".into();
+        assert_eq!(entry(&s), "localhost:5300");
     }
 
     #[test]
@@ -235,12 +326,12 @@ mod tests {
         let mut s = Settings::default();
         let errors = apply_to(
             &mut s,
-            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ninput.mode=off\nnope=1\nwheel.steer_axis=abc\n",
+            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ngearbox.shift_mode=paddles\nnope=1\nwheel.steer_axis=abc\n",
         );
         assert_eq!(s.ffb_gain, 0.5);
         assert_eq!(s.steer_range_deg, 3600.0);
         assert!(s.invert_force);
-        assert_eq!(s.input_mode, 0);
+        assert_eq!(s.shift_mode, 1);
         assert_eq!(s.steer_axis, -1);
         assert_eq!(errors.lines().count(), 2);
         assert!(errors.contains("nope"));
@@ -251,17 +342,28 @@ mod tests {
         let mut s = Settings::default();
         assert_eq!(s.telemetry_target, "127.0.0.1:5300");
         assert_eq!(
+            s.telemetry_config().expect("off ignores target").protocol,
+            Protocol::Off
+        );
+        assert_eq!(
             apply_to(
                 &mut s,
-                "telemetry.protocol=forza_dash\ntelemetry.target=192.168.1.42:5555"
+                "telemetry.enabled=1\ntelemetry.protocol=forza_horizon\ntelemetry.target=192.168.1.42:5555"
             ),
             ""
         );
         let cfg = s.telemetry_config().expect("valid target");
-        assert_eq!(cfg.protocol, Protocol::ForzaDash);
+        assert_eq!(cfg.protocol, Protocol::ForzaHorizon);
         assert_eq!(cfg.target, "192.168.1.42:5555".parse().unwrap());
         apply_to(&mut s, "telemetry.target=not-an-ip");
         assert!(s.telemetry_config().is_err());
+        apply_to(&mut s, "telemetry.enabled=0");
+        assert_eq!(
+            s.telemetry_config()
+                .expect("disabled ignores bad target")
+                .protocol,
+            Protocol::Off
+        );
     }
 
     #[test]

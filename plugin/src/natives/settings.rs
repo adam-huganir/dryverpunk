@@ -1,6 +1,7 @@
 //! Settings for the CET mod and from the Mod Settings page (`crate::settings` holds them).
 
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{info, warn};
@@ -8,9 +9,15 @@ use red4ext_rs::types::RedString;
 
 use crate::Dryverpunk;
 
-/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 direct (setting `input.mode`).
+/// `Dryverpunk_InputMode() -> Int32`: 0 off, 1 direct (follows `general.enabled`).
 pub fn get_input_mode() -> i32 {
-    crate::settings::get().input_mode
+    i32::from(crate::settings::get().enabled)
+}
+
+/// `Dryverpunk_SettingsWarning() -> String`: non-empty in the session that found old keys in
+/// Mod Settings' `user.ini` and backed it up (or couldn't); see `settings::legacy`.
+pub fn settings_warning() -> RedString {
+    RedString::from(crate::settings::legacy::warning().as_str())
 }
 
 /// `Dryverpunk_Setting(key: String) -> String`: one setting's current value as text (`1`/`0`
@@ -24,26 +31,32 @@ pub fn setting(key: RedString) -> RedString {
     )
 }
 
-/// The last set the Mod Settings page sent, so a set that differs is logged.
-static NATIVE_SETTINGS: Mutex<String> = Mutex::new(String::new());
+/// The last payload sent by each Mod Settings page (keyed by its first setting key), so a
+/// resend with unchanged values isn't logged twice.
+static NATIVE_SETTINGS: LazyLock<Mutex<HashMap<String, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// `Dryverpunk_SetNativeSettings(text: String) -> String`: every setting as `key=value`
-/// lines from the Mod Settings page (redscript/dryverpunk/settings.reds), when it starts,
+/// `Dryverpunk_SetNativeSettings(text: String) -> String`: a page's settings as `key=value`
+/// lines from the Mod Settings services (redscript/dryverpunk/settings.reds), when they start,
 /// again once a save loads (the saved values are surely in place by then), and after each
 /// change. Returns the errors, or "".
 pub fn set_native_settings(text: RedString) -> RedString {
     let env = Dryverpunk::env();
     let text = text.to_string();
     let errors = crate::settings::apply(&text);
+    let page_key = text
+        .lines()
+        .find_map(|l| l.split_once('=').map(|(k, _)| k.trim().to_string()))
+        .unwrap_or_default();
     let mut last = NATIVE_SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
-    if *last != text {
+    if last.get(&page_key).map(String::as_str) != Some(text.as_str()) {
         // What arrived, to check the page's saved values reached the plugin.
         info!(
             env,
             "settings from the Mod Settings page: {}",
             text.lines().collect::<Vec<_>>().join(" ")
         );
-        *last = text;
+        last.insert(page_key, text);
     }
     if !errors.is_empty() {
         warn!(env, "Mod Settings page: {errors}");

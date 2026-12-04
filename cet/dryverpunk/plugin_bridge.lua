@@ -99,6 +99,9 @@ end
 function Plugin.setting(key)
     return try(function() return Game.Dryverpunk_Setting(key) end)
 end
+function Plugin.settingsWarning()
+    return try(function() return Game.Dryverpunk_SettingsWarning() end)
+end
 function Plugin.inputMode()
     return try(function() return Game.Dryverpunk_InputMode() end)
 end
@@ -138,6 +141,9 @@ end
 -- What the plugin needs from the game's scripts.
 function Plugin.setInMenu(on)
     return try(function() return Game.Dryverpunk_SetInMenu(on) end)
+end
+function Plugin.setOverlayOpen(on)
+    return try(function() return Game.Dryverpunk_SetOverlayOpen(on) end)
 end
 function Plugin.setMaxWheelTurn(deg)
     return try(function() return Game.Dryverpunk_SetMaxWheelTurn(deg) end)

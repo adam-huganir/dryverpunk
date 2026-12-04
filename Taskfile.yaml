@@ -102,32 +102,40 @@ tasks:
       - pwsh -NoProfile -File scripts/reds_check.ps1 -GameDir '{{.GAME_DIR}}'
 
   plugin:
-    desc: Build the RED4ext plugin DLL (release)
+    desc: "Build the RED4ext plugin DLL (PROFILE=release|debug, default release)"
+    vars:
+      PROFILE: '{{.PROFILE | default "release"}}'
     cmds:
-      - cargo build --release -p dryverpunk-plugin
+      - cargo build {{if eq .PROFILE "release"}}--release {{end}}-p dryverpunk-plugin
 
   version:
-    desc: Show the version stamped into the last built DLL (see docs/contributing/development.md#versions)
+    desc: "Show the version stamped into the last built DLL (PROFILE=release|debug, default release; see docs/contributing/development.md#versions)"
+    vars:
+      PROFILE: '{{.PROFILE | default "release"}}'
     cmds:
-      - pwsh -NoProfile -Command "(Get-Item 'target/release/dryverpunk_plugin.dll').VersionInfo.ProductVersion"
+      - pwsh -NoProfile -Command "(Get-Item 'target/{{.PROFILE}}/dryverpunk_plugin.dll').VersionInfo.ProductVersion"
 
   deploy:
-    desc: Build the plugin and copy it, the CET mod and the redscript HUD into the game
-    deps: [plugin]
+    desc: "Build the plugin and copy it, the CET mod and the redscript HUD into the game (PROFILE=debug|release, default debug)"
     preconditions: &game_dir
       - sh: test -n "{{.GAME_DIR}}"
         msg: Cyberpunk 2077 not found through Steam; pass GAME_DIR=...
     vars:
+      PROFILE: '{{.PROFILE | default "debug"}}'
       CET_MOD_DIR: '{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk'
       REDS_DIR: '{{.GAME_DIR}}/r6/scripts/dryverpunk'
     cmds:
+      - task: plugin
+        vars:
+          PROFILE: '{{.PROFILE}}'
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.PLUGIN_DIR}}' | Out-Null"
-      - pwsh -NoProfile -Command "Copy-Item -Force 'target/release/dryverpunk_plugin.dll' '{{.PLUGIN_DIR}}/'"
-      - pwsh -NoProfile -Command "if (Test-Path 'target/release/dryverpunk_plugin.pdb') { Copy-Item -Force 'target/release/dryverpunk_plugin.pdb' '{{.PLUGIN_DIR}}/' }"
+      - pwsh -NoProfile -Command "Copy-Item -Force 'target/{{.PROFILE}}/dryverpunk_plugin.dll' '{{.PLUGIN_DIR}}/'"
+      - pwsh -NoProfile -Command "if (Test-Path 'target/{{.PROFILE}}/dryverpunk_plugin.pdb') { Copy-Item -Force 'target/{{.PROFILE}}/dryverpunk_plugin.pdb' '{{.PLUGIN_DIR}}/' }"
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.CET_MOD_DIR}}' | Out-Null; Copy-Item -Force 'cet/dryverpunk/*.lua' '{{.CET_MOD_DIR}}/'"
-      - pwsh -NoProfile -File scripts/stamp_cet_version.ps1 -Dll target/release/dryverpunk_plugin.dll -CetDir '{{.CET_MOD_DIR}}'
+      - pwsh -NoProfile -File scripts/stamp_cet_version.ps1 -Dll 'target/{{.PROFILE}}/dryverpunk_plugin.dll' -CetDir '{{.CET_MOD_DIR}}'
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.REDS_DIR}}' | Out-Null; Copy-Item -Force 'redscript/dryverpunk/*.reds' '{{.REDS_DIR}}/'"
-      - echo "deployed to {{.PLUGIN_DIR}}, {{.CET_MOD_DIR}} and {{.REDS_DIR}}"
+      - pwsh -NoProfile -File scripts/deploy_settings_defaults.ps1 -RedsDir '{{.REDS_DIR}}' -Profile '{{.PROFILE}}'
+      - echo "deployed ({{.PROFILE}}) to {{.PLUGIN_DIR}}, {{.CET_MOD_DIR}} and {{.REDS_DIR}}"
 
   undeploy:
     desc: "Remove what deploy put in the game (game closed); keeps the CET mod's recordings and presets unless ALL=true"

@@ -17,7 +17,7 @@ resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
 [workspace.package]
-version = "0.3.1-alpha.0"
+version = "0.4.0-alpha.0"
 edition = "2024"
 # rust-toolchain.toml pins the exact compiler; red4ext-rs needs at least this.
 rust-version = "1.95"
@@ -31,15 +31,27 @@ unsafe_op_in_unsafe_fn = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
+# `task deploy` installs a debug build by default: optimize the mod's own code so the device
+# thread and the per-tick FFB, telemetry and dump work run close to release timing. Debug
+# assertions and overflow checks stay on.
+[profile.dev.package.dryverpunk]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-plugin]
+opt-level = 2
+
 [workspace.dependencies]
 windows = { version = "0.101.0", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
     "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
