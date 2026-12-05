@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-06
+
+- **Update** New setting `steer.linear_lock` ([Settings](using/settings.md)), off by default: off, the steering speed-taper patch (`game::steer_taper`) never runs. On a G29, the game crashed six times in about twelve hard drives with `Cyberpunk2077.exe+0x2FB6A8 read at 0x98`, 6 to 25 seconds into full throttle; four hard drives with the patch off gave no crash. Two of the crashes had no `linear steering speed-taper compensation active` line before them: the patch calls the engine's curve function every tick, and the line only prints once the taper passes 1%. The crash is in a game worker job (a null object's field +0x98, while it checks a record's type), and no Dryverpunk frame is on its stack. The same signature never appeared in Hardwired sessions on that PC. Paddles, the manual gearbox and a steering input aren't needed for it. A strong lead, not proof: the default goes back on once the cause is fixed.
+
 ## 2026-12-05
 
 - **Result** First release on merge: merging PR #45 released `v0.5.1-alpha.0` by itself (`decide` and `release` jobs green; tag on the merge commit; GitHub release marked Latest with the new page, its SHA-256 matching GitHub's digest; Nexus file version and changelog uploaded; mod page summary updated). Follow-up: release pages leave out the version-bump commits (`chore(release): ...`), which listed the bump PR under Tooling ([Development](contributing/development.md#ci-and-releases)).
