@@ -120,6 +120,26 @@ generated:
 | `task fmt` | Format all Rust code |
 | `task test` | Run the workspace tests |
 
+# Tuning VR dash mounts
+
+Each car's VR dash HUD position comes from `plugin/data/vr-dash-mounts.txt`, compiled into the plugin ([VR compatibility](../using/vr-compatibility.md)). A debug build (`task deploy`) has a numpad editor for it (`plugin/src/vr_mounts.rs`, `editor`); release builds don't contain it. With the game's window in front and NumLock on, get in the car in VR:
+
+| Key | Action |
+|---|---|
+| Num / | Edit mode on/off: a yellow readout on the panel shows the car's record, its mount and the step |
+| Num 4 / 6 | Left / right |
+| Num 8 / 2 | Up / down |
+| Num 9 / 3 | Forward / back |
+| Num 7 / 1 | Yaw: face more left / right (starts from the automatic angle) |
+| Num + / - | Pitch: face more up / down (starts from the automatic angle) |
+| Page Up / Page Down | Panel larger / smaller |
+| Num 5 | Step: 1 cm, 1° and 5 % size; 5 mm, 0.5° and 2 %; 1 mm, 0.1° and 1 % |
+| Num 0 | Back to the fallback mount (the Outlaw's on a car, the bike one on a motorcycle) with the automatic tilt |
+| Num . | Undo the edits since the last save |
+| Num * | Save this car's line |
+
+Held nudge keys repeat. The numpad and Page Up / Page Down only act while edit mode is on. Saving writes the car's line into `plugin/data/vr-dash-mounts.txt` in the source tree the DLL was built from (it needs CET's record name for the car, so CET must be running). Review the `git diff` and commit it; the next build bakes it in. Numpad Enter isn't used because Windows reports it as Enter.
+
 # Linting
 
 `task lint` (part of `task check`) runs these over every file through pre-commit; the hooks run them on staged files at each commit.
@@ -139,7 +159,7 @@ The repo is public on GitHub at `adam-huganir/dryverpunk`. Work happens on featu
 - **Pre-commit hooks** (`.pre-commit-config.yaml`, needs [pre-commit](https://pre-commit.com)): run `pre-commit install` once per clone. On each commit they trim trailing whitespace, fix file endings, check YAML and TOML, format and lint the staged Lua and Python files ([Linting](#linting)), run rustfmt on the staged Rust files, and run clippy with `-D warnings` when Rust or TOML files change. selene has no hook of its own, so pre-commit builds it with cargo the first time. rustfmt also formats the modules a file declares, so a commit that touches `lib.rs` can reformat other files; stage them and commit again. Install the hook only on branches that have the config file, because pre-commit refuses to commit where the file is missing.
 - **Docs site** (`.github/workflows/docs.yaml`) builds this wiki with `scripts/okf_site.py` (the same build as `task docs`) and publishes it to GitHub Pages at <https://adam-huganir.github.io/dryverpunk/>. It runs on pushes to `main` that touch `docs/`, the build script or the workflow, and by hand from the Actions tab. Pull requests that touch them only build the site, so a page Kiso can't read fails before the merge.
 - **Dependabot** (`.github/dependabot.yaml`) opens weekly PRs for Cargo crates and GitHub Actions, grouped. red4ext-rs, its bindings and `syn` are left out: they move by hand ([Dependency pin](#dependency-pin)).
-- **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin, builds the release title and notes with `scripts/release_notes.ps1` (combining the matching section of `CHANGELOG.md` or an annotated tag message, the commit log since the previous `v*` tag, install/requirements notes, and a compare link), and publishes a GitHub release attaching `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/`, the redscript under `r6/scripts/dryverpunk/` (the settings page and the HUD) and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. It then runs `Nexus-Mods/upload-action@v1.0.0-beta.11` (using the `NEXUSMODS_API_KEY` secret) to upload `dryverpunk-<tag>.zip` and the generated changelog to Nexus Mods (mod `40225`, main file `8502294`; the changelog step names the mod by its v3 ID, `14315126037793`, see [`nexus/README.md`](https://github.com/adam-huganir/dryverpunk/blob/main/nexus/README.md)), archiving the existing version, updating the mod version, and showing the requirements popup. To cut a release, bump `version` under `[workspace.package]` in the root `Cargo.toml`, add a `## v<version> — <subtitle>` section to `CHANGELOG.md` (optional — falls back to the annotated tag or commit log), commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow fails if the tag isn't `v` + that version, or if the built DLL doesn't report exactly that version (a clean build at the tag; see [Versions](#versions)).
+- **Releases** (`.github/workflows/release.yaml`) run only when a `v*` tag is pushed. The job builds the plugin, builds the release title and notes with `scripts/release_notes.ps1` (combining the matching section of `CHANGELOG.md` or an annotated tag message, the commit log since the previous `v*` tag, install/requirements notes, and a compare link), and publishes a GitHub release attaching `dryverpunk-<tag>.zip` and `dryverpunk_plugin-<tag>.pdb`. The zip mirrors the game folder (`red4ext/plugins/dryverpunk/`, the redscript under `r6/scripts/dryverpunk/` (the settings page and the HUD) and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`), so it unpacks straight into the install. A tag with a hyphen (`v0.2.0-rc1`) becomes a prerelease. It then runs `Nexus-Mods/upload-action@v1.0.0-beta.11` (using the `NEXUSMODS_API_KEY` secret) to upload `dryverpunk-<tag>.zip`, the generated changelog and the version's file description (its entry in `nexus/file-descriptions.yaml`, at most 255 characters, read by `scripts/nexus_file_description.py`) to Nexus Mods (mod `40225`, main file `8502294`; the changelog step names the mod by its v3 ID, `14315126037793`, see [`nexus/README.md`](https://github.com/adam-huganir/dryverpunk/blob/main/nexus/README.md)), archiving the existing version, updating the mod version, and showing the requirements popup. To cut a release, bump `version` under `[workspace.package]` in the root `Cargo.toml`, add a `## v<version> — <subtitle>` section to `CHANGELOG.md` (optional — falls back to the annotated tag or commit log), add the version's short file description at the top of `nexus/file-descriptions.yaml` (required), commit, then `git tag v0.2.0 && git push origin v0.2.0`. The workflow fails if the tag isn't `v` + that version, if that version has no file description (or it's empty or over 255 characters; checked before the build, so nothing is published), or if the built DLL doesn't report exactly that version (a clean build at the tag; see [Versions](#versions)).
 
 # Versions
 

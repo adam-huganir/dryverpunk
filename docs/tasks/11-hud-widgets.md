@@ -45,7 +45,7 @@ While driving, the wheel icon shows on the right edge, turns with the rim every 
 
 # Result
 
-**Partial** (2026-12-01). The HUD runs in game (owner, at the 0.2.0-alpha.0 release; the rectangle tach seen in game) and in VR it can be pinned to the car's dash (`vr.hud_dash`, [VR compatibility](../using/vr-compatibility.md)). Several later layout changes compiled but haven't been seen in game. Still to check:
+**Partial** (2026-12-01). The HUD runs in game (owner, at the 0.2.0-alpha.0 release; the rectangle tach seen in game) and it can be pinned to the car's dash in VR (`vr.hud_dash`, [VR compatibility](../using/vr-compatibility.md)) at a per-car mount tuned with a debug build's numpad editor: mounting, live editing and per-car saves passed in VR (owner, 2026-12-04). Flat games can't use it while the panel comes from CyberpunkVR Port. Several later layout changes compiled but haven't been seen in game. Still to check:
 
 - That the `wheel` part exists in the autodrive atlas, its look at 124 × 84, and whether the wheel sits in the middle of the 62 × 42 image (the rotation pivots on the image's center, so an off-center wheel would swing).
 - That the virtual window is the right parent: the stack at the right edge in the middle, and that a vertical panel anchored this way sizes to its children.
@@ -53,3 +53,5 @@ While driving, the wheel icon shows on the right edge, turns with the rim every 
 - That the rotation turns around the image's center, and the sign (the rim turning right should turn the icon clockwise).
 - The update cost of rescheduling every frame, and whether the delay system pauses with the game.
 - Placement against the game's own vehicle HUD and the motorcycle HUD.
+- **To do: VR dash mounts for every player vehicle.** Place (or update) the panel with the debug build's numpad editor ([Development](../contributing/development.md#tuning-vr-dash-mounts)) and save a line in `plugin/data/vr-dash-mounts.txt` for every vanilla and Phantom Liberty player vehicle, cars and bikes, until all are logged. 6 so far (2026-12-04): Caliburn, Aerondight, Apollo, Colby Nomad, Hella, Outlaw. Cars without a line use the Outlaw's mount; motorcycles without one use their own fallback, just left of a point above the bars at size 1.
+- **To do: the motorcycle fallback in game.** On an unlisted bike, the panel sits just left of the bars at the quad's own size ([In-game checks](../contributing/in-game-checks.md#vr-dash-hud)).

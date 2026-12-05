@@ -18,7 +18,8 @@
 //!
 //! Keys (with the game focused; set in the Keys group, `keys.*`): recording, the CSV and the
 //! memory scan together (counted here, toggled by CET; F6 by default), the FFB kill switch
-//! (Pause) and the manual gearbox toggle (unbound). Every effect is released when `Running`
+//! (Pause) and the manual gearbox toggle (unbound). Debug builds also read the numpad for the VR
+//! dash HUD mount editor (`vr_mounts::editor`). Every effect is released when `Running`
 //! exits or the plugin unloads.
 
 mod atomic;
@@ -34,6 +35,7 @@ mod tick;
 mod triage;
 mod version;
 mod vr;
+mod vr_mounts;
 mod window;
 
 use red4ext_rs::log::{error, info};

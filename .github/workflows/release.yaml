@@ -33,6 +33,18 @@ jobs:
           if ("v$crate" -ne $env:TAG) { throw "tag $env:TAG does not match the Cargo.toml version $crate" }
           "VERSION=$crate" | Out-File -FilePath $env:GITHUB_ENV -Append
 
+      # The Nexus file description, checked before the build so a missing one stops the release
+      # before anything is published.
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag
+
+      - name: Read Nexus file description
+        id: nexus_description
+        shell: pwsh
+        run: |
+          $description = uv run scripts/nexus_file_description.py $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "no usable Nexus file description for $env:VERSION" }
+          "text=$description" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Install toolchain
         run: rustup toolchain install
 
@@ -105,7 +117,7 @@ jobs:
           filename: dryverpunk-${{ env.TAG }}.zip
           version: ${{ env.VERSION }}
           display_name: Dryverpunk
-          description: "Dryverpunk ${{ env.TAG }} (Cyberpunk 2077)"
+          description: ${{ steps.nexus_description.outputs.text }}
           category: main
           changelog: ${{ steps.github_release.outputs.notes }}
           archive_existing_version: true

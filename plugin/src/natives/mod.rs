@@ -102,6 +102,9 @@ pub fn exports() -> impl Exportable {
             c"Dryverpunk_VrDashSurfaceReady",
             vr::vr_dash_surface_ready
         )),
+        GlobalExport(global!(c"Dryverpunk_VrDashMount", vr::vr_dash_mount)),
+        GlobalExport(global!(c"Dryverpunk_VrDashTilt", vr::vr_dash_tilt)),
+        GlobalExport(global!(c"Dryverpunk_VrDashEditText", vr::vr_dash_edit_text)),
         GlobalExport(global!(c"Dryverpunk_VrDashWorldRot", vr::vr_dash_world_rot)),
         GlobalExport(global!(c"Dryverpunk_VrDashLocalPos", vr::vr_dash_local_pos)),
         GlobalExport(global!(c"Dryverpunk_VrDashLocalRot", vr::vr_dash_local_rot)),
