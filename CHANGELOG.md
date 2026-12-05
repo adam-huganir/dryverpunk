@@ -2,7 +2,7 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## Unreleased
+## v0.4.1-alpha.0 — VR dash HUD per car
 
 - **VR dash HUD per car:** the dash panel sits at a position, tilt and size tuned for each car, with the Herrera Outlaw's as the default for cars; motorcycles keep their own default above the bars.
 - **Fixed:** the VR dash HUD never attached to the car and always fell back to the corner HUD.

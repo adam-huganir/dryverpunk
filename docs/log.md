@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-05
+
+- **Update** Version `0.4.1-alpha.0` ([Development](contributing/development.md#versions)): bumped in `Cargo.toml`, `Cargo.lock`, the README, `nexus/metadata.yaml`, the bug form and [Reporting a bug](using/reporting-a-bug.md), with an undated `CHANGELOG.md` section for the per-car VR dash HUD (the former Unreleased notes). Not yet tagged.
+
 ## 2026-12-04
 
 - **Update** VR dash HUD on motorcycles, from the PR #38 review (`plugin/src/vr_mounts.rs`, `plugin/src/natives/vr.rs`, `redscript/dryverpunk/vr_dash.reds`, `plugin/data/vr-dash-mounts.txt`, [VR compatibility](using/vr-compatibility.md), [Settings](using/settings.md), [Development](contributing/development.md#tuning-vr-dash-mounts), [Task 11](tasks/11-hud-widgets.md), [In-game checks](contributing/in-game-checks.md)): with the Outlaw's mount as the default, a motorcycle not in the table got car offsets and a 1.32 size on top of its above-the-bars point. The mount natives now take whether the vehicle is a motorcycle (`BikeObject`), and an unlisted one gets `BIKE_FALLBACK`, `(-0.25, 0, 0)` m at size 1 with the automatic tilt, as before the table; the editor's Num 0 resets to it on a bike. The in-game checks now hold only what's untried: the release build, leaving the car, and the bike fallback. The checks list's 2026-12-03 VR dash HUD item is folded into them, since mounting and the offsets passed in VR (owner, 2026-12-04). Also: the panel's size is the 0.60 × 0.30 m quad times the mount's `scale`; `hud.scale` sizes the widgets inside it. Unit tested; not yet checked in game. To dos added to [Task 11](tasks/11-hud-widgets.md): the bike fallback in game, and `task docs`, which couldn't run (uv couldn't open its Python, `os error 448`).
