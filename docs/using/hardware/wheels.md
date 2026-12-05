@@ -42,11 +42,9 @@ The steering range (`steer.range_deg`) is in wheel degrees, so it works out to t
 
 # Adding a wheel
 
-1. Run `task probe` with the wheel attached. Note its VID:PID, which axis moves with the wheel and each pedal, whether the pedals read +1 or -1 when released, and the button numbers of the shifter and of a button for the handbrake.
-2. Hold the right arrow key in the probe. If the wheel turns left, its force sign is the opposite of the generic profile's.
-3. Add a `WheelProfile` to `PROFILES` in `src/profile.rs` and a page under `docs/using/hardware/`.
+For the full procedure — measuring the wheel with `task probe`, adding a `WheelProfile` to `PROFILES` in `src/profile.rs`, and the hardware page that goes with it — see [Adding hardware support](../../contributing/hardware.md).
 
-Until then, the Wheel settings can do the same in game.
+Until a profile lands, the Wheel settings can do the same in game.
 
 # Separate pedals
 

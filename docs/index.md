@@ -10,7 +10,7 @@ Dryverpunk is a RED4ext plugin that lets you drive Cyberpunk 2077 with a steerin
 
 - **Playing with it:** [Settings](using/settings.md) (steering range, force feedback strength and everything else on the Mod Settings page), [Input mappings](using/input-mappings.md) (what each wheel button does), [VR compatibility](using/vr-compatibility.md) (CyberpunkVR Port), [Wheels](using/hardware/wheels.md) (supported wheels and pedals) and [Reporting a bug](using/reporting-a-bug.md) (recording a `.drvp` telemetry dump and attaching it on GitHub).
 - **Understanding how it works:** [Overview](design/overview.md) (goals and roadmap with status), [Architecture](design/architecture.md), the [FFB model](design/ffb/model.md) and [Safety rules](design/ffb/safety.md).
-- **Working on the code:** [Development](contributing/development.md) (layout, build, deploy, CI), [Memory layout](internals/memory-layout.md) (every game offset used), [Wiki conventions](contributing/wiki-conventions.md).
+- **Working on the code:** [Development](contributing/development.md) (layout, build, deploy, CI), [Adding hardware](contributing/hardware.md) (wheel profiles, pedals, external devices), [Memory layout](internals/memory-layout.md) (every game offset used), [Wiki conventions](contributing/wiki-conventions.md).
 - **What's been tried and measured:** the [tasks](tasks/index.md), each with a question, a test and a result, and the [log](log.md) of changes, newest first.
 
 # Sections
