@@ -1055,7 +1055,7 @@ impl Probe {
         let (game_accelerate, game_decelerate, game_turn) = game_input.unwrap_or_default();
         let (wheel_buttons, wheel_axes, wheel_pov, shifter_gear) = match &t.input {
             Some(state) => {
-                let sg = if t.map.shifter_reverse_button.is_none() {
+                let sg = if t.map.shifter.is_none() {
                     -2
                 } else {
                     match t.map.gear(state) {
@@ -1151,6 +1151,7 @@ impl Probe {
                 let wheel = self.device.device.as_ref().map(|(d, _)| device_summary(d));
                 let mapping = Some(telemetry_export::MappingSummary {
                     profile: t.map.profile.to_string(),
+                    verified: t.map.verified,
                     rotation_deg: t.map.rotation_deg,
                     steer_range: t.map.steer_range,
                     steer_axis: t.map.steer_axis,
@@ -1161,7 +1162,8 @@ impl Probe {
                     clutch_as_brake: t.map.clutch_as_brake,
                     separate_pedals: t.map.separate_pedals,
                     force_sign: t.map.force_sign,
-                    shifter_reverse_button: t.map.shifter_reverse_button,
+                    shifter_reverse_button: t.map.shifter.map(|s| s.reverse),
+                    shifter_first_gear_button: t.map.shifter.map(|s| s.first_gear),
                     handbrake_button: t.map.handbrake_button,
                     upshift_button: t.map.upshift_button,
                     downshift_button: t.map.downshift_button,
@@ -1441,7 +1443,7 @@ fn device_summary(d: &DeviceInfo) -> telemetry_export::DeviceSummary {
         vid: d.vid,
         pid: d.pid,
         force_feedback: d.force_feedback,
-        driving: d.driving,
+        dev_type: d.dev_type,
     }
 }
 

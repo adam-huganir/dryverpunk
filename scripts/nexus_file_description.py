@@ -7,7 +7,7 @@
 Fails if the version has no entry, the entry isn't text, it's empty, or it's over Nexus's 255
 characters. Whitespace runs (line breaks included) become single spaces.
 
-    uv run scripts/nexus_file_description.py 0.4.1-alpha.0
+    uv run scripts/nexus_file_description.py 0.5.0-alpha.0
 """
 
 import argparse
@@ -38,7 +38,7 @@ def description(entries: object, version: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("version", help="the release version, without the v (0.4.1-alpha.0)")
+    parser.add_argument("version", help="the release version, without the v (0.5.0-alpha.0)")
     parser.add_argument("--path", type=Path, default=DEFAULT_PATH)
     args = parser.parse_args()
     entries = yaml.safe_load(args.path.read_text(encoding="utf-8"))

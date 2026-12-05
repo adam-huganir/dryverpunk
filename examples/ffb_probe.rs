@@ -40,14 +40,14 @@ fn list() -> Result<()> {
     }
     for d in devices {
         let profile = match profile::known(d.vid, d.pid) {
-            Some(p) => p.name,
-            None if d.force_feedback && d.driving => profile::GENERIC.name,
-            None if d.force_feedback => "not a wheel type: not opened",
-            None => "no force feedback: not opened",
+            Some(p) => p.label(),
+            None if d.force_feedback && d.wheel_type() => profile::GENERIC.label(),
+            None if d.force_feedback => "not a wheel type: not opened".into(),
+            None => "no force feedback: not opened".into(),
         };
         println!(
-            "{:04X}:{:04X}  ffb={:<5}  {}  [{}]",
-            d.vid, d.pid, d.force_feedback, d.name, profile
+            "{:04X}:{:04X}  ffb={:<5}  type=0x{:02X}  {}  [{}]",
+            d.vid, d.pid, d.force_feedback, d.dev_type, d.name, profile
         );
     }
     Ok(())
@@ -66,9 +66,9 @@ fn main() -> Result<()> {
         info.name,
         info.vid,
         info.pid,
-        wheel.profile().name
+        wheel.profile().label()
     );
-    let reverse = wheel.profile().shifter_reverse_button;
+    let shifter = wheel.profile().shifter;
     println!("Left/Right: push   Up/Down: level   Esc: quit\n");
 
     let mut level = 0.2_f32;
@@ -109,7 +109,7 @@ fn main() -> Result<()> {
                 "\rX Y Z Rx Ry Rz S0 S1 = [{}]  dpad={:<10}  gear={}  buttons=[{}]  level={:.0}%  force={:+.2}   \x1b[K",
                 axes.join(" "),
                 state.dpad(),
-                reverse.map_or("-".to_string(), |r| state.gear(r).to_string()),
+                shifter.map_or("-".to_string(), |s| state.gear(s).to_string()),
                 buttons.join(","),
                 level * 100.0,
                 force,

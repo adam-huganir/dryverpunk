@@ -135,13 +135,12 @@ impl Wheel {
             .into_iter()
             .filter(|d| d.force_feedback)
             .collect();
-        // A known wheel first; otherwise only a device DirectInput calls a wheel, so a
-        // force-feedback joystick or gamepad isn't taken over (exclusive mode) and read with
-        // the wheel mapping.
+        // A known wheel first; otherwise only a device DirectInput types as a wheel
+        // (`DeviceInfo::wheel_type`).
         let info = candidates
             .iter()
             .find(|d| profile::known(d.vid, d.pid).is_some())
-            .or_else(|| candidates.iter().find(|d| d.driving))
+            .or_else(|| candidates.iter().find(|d| d.wheel_type()))
             .cloned()
             .ok_or_else(|| {
                 windows::core::Error::new(

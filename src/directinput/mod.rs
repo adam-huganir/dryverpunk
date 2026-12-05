@@ -42,8 +42,8 @@ pub struct DeviceInfo {
     pub vid: u16,
     pub pid: u16,
     pub force_feedback: bool,
-    /// DirectInput's device type is "driving" (a wheel), so an unknown one may be opened.
-    pub driving: bool,
+    /// DirectInput's device type, the low byte of `dwDevType` (`DI8DEVTYPE_*`).
+    pub dev_type: u8,
     instance: GUID,
 }
 
@@ -82,8 +82,19 @@ fn utf16(text: &[u16]) -> String {
     String::from_utf16_lossy(&text[..end])
 }
 
-/// `DI8DEVTYPE_DRIVING`, the low byte of `dwDevType` for wheels.
-const DI8DEVTYPE_DRIVING: u32 = 0x16;
+/// `DI8DEVTYPE_DRIVING`: wheels.
+const DI8DEVTYPE_DRIVING: u8 = 0x16;
+/// `DI8DEVTYPE_1STPERSON`: what Moza bases report.
+const DI8DEVTYPE_1STPERSON: u8 = 0x18;
+
+impl DeviceInfo {
+    /// DirectInput types the device as a wheel ("driving") or as "first person", as Moza
+    /// bases are, so one without a profile may be opened as a wheel. Joysticks and gamepads
+    /// aren't: they would be taken over in exclusive mode and read with the wheel mapping.
+    pub fn wheel_type(&self) -> bool {
+        matches!(self.dev_type, DI8DEVTYPE_DRIVING | DI8DEVTYPE_1STPERSON)
+    }
+}
 
 fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {
     let all = enumerate_flags(di, DIEDFL_ATTACHEDONLY)?;
@@ -96,7 +107,7 @@ fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {
             vid: (d.guidProduct.data1 & 0xFFFF) as u16,
             pid: (d.guidProduct.data1 >> 16) as u16,
             force_feedback: ffb.iter().any(|f| f.guidInstance == d.guidInstance),
-            driving: d.dwDevType & 0xFF == DI8DEVTYPE_DRIVING,
+            dev_type: (d.dwDevType & 0xFF) as u8,
             instance: d.guidInstance,
         })
         .collect())

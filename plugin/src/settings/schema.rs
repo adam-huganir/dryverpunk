@@ -318,9 +318,12 @@ settings! {
     Advanced invert_clutch: Bool = false,
         "wheel.invert_clutch", "Custom wheel overrides", "Invert clutch",
         "Flip the clutch only, on top of Invert pedals.";
-    Advanced shifter_reverse_button: Int { -1, 120 } = -1,
+    Advanced shifter_reverse_button: Int { -1, 127 } = -1,
         "wheel.shifter_reverse_button", "Custom wheel overrides", "Shifter reverse button (-1 = profile)",
-        "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them.";
+        "The H-shifter's reverse button. Button numbers as the plugin log shows them.";
+    Advanced shifter_first_gear_button: Int { -1, 122 } = -1,
+        "wheel.shifter_first_gear_button", "Custom wheel overrides", "Shifter 1st gear button (-1 = profile)",
+        "The H-shifter's 1st gear button; gears 2-6 are the next five buttons. -1 uses the profile's, or the button after reverse for a wheel whose profile has no shifter.";
     Advanced handbrake_button: Int { -1, 127 } = -1,
         "wheel.handbrake_button", "Custom wheel overrides", "Handbrake button (-1 = profile)",
         "The wheel button that holds the game's handbrake (the pad's A button).";

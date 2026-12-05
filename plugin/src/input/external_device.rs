@@ -21,12 +21,13 @@ pub fn log_controllers(env: &SdkEnv) {
             for d in devices {
                 info!(
                     env,
-                    "game controller: {} ({:04X}:{:04X} = VID {} PID {}){}",
+                    "game controller: {} ({:04X}:{:04X} = VID {} PID {}), type 0x{:02X}{}",
                     d.name,
                     d.vid,
                     d.pid,
                     d.vid,
                     d.pid,
+                    d.dev_type,
                     if d.force_feedback {
                         ", force feedback"
                     } else {

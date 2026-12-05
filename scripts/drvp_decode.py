@@ -533,6 +533,15 @@ def summarize(dump: Dump) -> dict[str, Any]:
     }
 
 
+def _dev_type(device: dict[str, Any]) -> str:
+    """DirectInput device type (0x16 driving, 0x18 first person); older dumps have only `driving`."""
+    if "dev_type" in device:
+        return f", type=0x{device['dev_type']:02X}"
+    if "driving" in device:
+        return f", driving={device['driving']}"
+    return ""
+
+
 def _fmt_mod_list(entries: list[dict[str, Any]]) -> str:
     if not entries:
         return "none"
@@ -618,18 +627,21 @@ def format_markdown(dump: Dump, sample_rows: int = 10, all_mods: bool = False) -
         wheel = hw.get("wheel")
         if wheel:
             lines.append(
-                f"- **Wheel:** {wheel['name']} (`{wheel['vid']}:{wheel['pid']}`, FFB={wheel['force_feedback']})"
+                f"- **Wheel:** {wheel['name']} (`{wheel['vid']}:{wheel['pid']}`, FFB={wheel['force_feedback']}"
+                f"{_dev_type(wheel)})"
             )
         else:
             lines.append("- **Wheel:** none")
         mapping = hw.get("mapping")
         if mapping:
             lines.append(
-                f"- **Mapping ({mapping.get('profile')}):** {mapping.get('rotation_deg')} deg, "
+                f"- **Mapping ({mapping.get('profile')}"
+                f"{' (unverified)' if mapping.get('verified') is False else ''}):** {mapping.get('rotation_deg')} deg, "
                 f"axes steer={mapping.get('steer_axis')} thr={mapping.get('throttle_axis')} "
                 f"brk={mapping.get('brake_axis')} clu={mapping.get('clutch_axis')}, "
                 f"force_sign={mapping.get('force_sign')}, "
                 f"shifter_rev_btn={mapping.get('shifter_reverse_button')}, "
+                f"shifter_1st_btn={mapping.get('shifter_first_gear_button')}, "
                 f"handbrake_btn={mapping.get('handbrake_button')}, "
                 f"paddles={mapping.get('upshift_button')}/{mapping.get('downshift_button')}"
             )
@@ -649,7 +661,8 @@ def format_markdown(dump: Dump, sample_rows: int = 10, all_mods: bool = False) -
         devices = hw.get("devices") or []
         if devices:
             dev_list = ", ".join(
-                f"{d['name']} ({d['vid']}:{d['pid']}{' FFB' if d['force_feedback'] else ''})" for d in devices
+                f"{d['name']} ({d['vid']}:{d['pid']}{' FFB' if d['force_feedback'] else ''}{_dev_type(d)})"
+                for d in devices
             )
             lines.append(f"- **All DirectInput devices ({len(devices)}):** {dev_list}")
 
@@ -663,6 +676,7 @@ def format_markdown(dump: Dump, sample_rows: int = 10, all_mods: bool = False) -
             "gearbox.shift_mode",
             "gearbox.strict_clutch",
             "wheel.shifter_reverse_button",
+            "wheel.shifter_first_gear_button",
             "wheel.clutch_as_brake",
             "pedals.enabled",
             "handbrake.enabled",

@@ -60,7 +60,7 @@ Don't use bare `$...$`: Kiso would treat the LaTeX as Markdown. The site renders
 
 # Building the site
 
-`task docs` (or `uv run scripts/okf_site.py`) renders this wiki with [Kiso](https://github.com/oak-invest/kiso) into `target/docs-site/` (open `index.html`). It needs Java 25 or later, found through `JAVA_HOME` or on PATH. The script builds from a temporary copy and adjusts it for Kiso 0.2.7: bare dates become datetimes, and heading anchors are fixed after the build. It bundles Mermaid and KaTeX (both pinned by npm integrity) into pages that have diagrams or math. You don't need to write pages differently for it. Kiso warns that it doesn't know `okf_version` 0.3; the warning is harmless.
+`task docs` (or `uv run scripts/okf_site.py`) renders this wiki with [Kiso](https://github.com/oak-invest/kiso) into `target/docs-site/` (open `index.html`). It needs Java 25 or later, found through `JAVA_HOME` or on PATH. The script builds from a temporary copy and adjusts it for Kiso 0.2.7: bare dates become datetimes, and heading anchors are fixed after the build. It adds a GitHub button to the right end of every page's top bar, linking to the repository, because Kiso has no setting for extra links there (`add_github_link`). It bundles Mermaid and KaTeX (both pinned by npm integrity) into pages that have diagrams or math. You don't need to write pages differently for it. Kiso warns that it doesn't know `okf_version` 0.3; the warning is harmless.
 
 # Tasks
 

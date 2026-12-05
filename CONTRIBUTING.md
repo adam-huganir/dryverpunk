@@ -3,6 +3,7 @@
 Thanks for helping. Dryverpunk is a RED4ext plugin in Rust, a Cyber Engine Tweaks (CET) Lua mod and some redscript. It drives Cyberpunk 2077 with a force-feedback wheel. This page is the short version. The full guide is in the docs wiki:
 
 - [Development](docs/contributing/development.md): layout, prerequisites, every `task` command, CI and releases.
+- [Adding hardware](docs/contributing/hardware.md): how to add a wheel profile, separate pedals, an external handbrake or another device.
 - [Wiki conventions](docs/contributing/wiki-conventions.md): how the `docs/` pages are written.
 - [Architecture](docs/design/architecture.md) and the [overview and roadmap](docs/design/overview.md).
 

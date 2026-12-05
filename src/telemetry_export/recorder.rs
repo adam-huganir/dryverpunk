@@ -88,7 +88,8 @@ pub struct DeviceSummary {
     pub vid: u16,
     pub pid: u16,
     pub force_feedback: bool,
-    pub driving: bool,
+    /// DirectInput device type (`DI8DEVTYPE_*`, 0x16 driving, 0x18 first person).
+    pub dev_type: u8,
 }
 
 /// Resolved wheel profile + setting overrides active at drive start.
@@ -105,7 +106,9 @@ pub struct MappingSummary {
     pub clutch_as_brake: bool,
     pub separate_pedals: bool,
     pub force_sign: f32,
+    pub verified: bool,
     pub shifter_reverse_button: Option<usize>,
+    pub shifter_first_gear_button: Option<usize>,
     pub handbrake_button: Option<usize>,
     pub upshift_button: Option<usize>,
     pub downshift_button: Option<usize>,
@@ -306,14 +309,14 @@ fn write_str_slice_json(s: &mut String, values: &[String]) {
 fn write_device_json(s: &mut String, d: &DeviceSummary) {
     let _ = write!(
         s,
-        "{{\"name\":{},\"vid\":\"{:04X}\",\"pid\":\"{:04X}\",\"vid_dec\":{},\"pid_dec\":{},\"force_feedback\":{},\"driving\":{}}}",
+        "{{\"name\":{},\"vid\":\"{:04X}\",\"pid\":\"{:04X}\",\"vid_dec\":{},\"pid_dec\":{},\"force_feedback\":{},\"dev_type\":{}}}",
         json_str(&d.name),
         d.vid,
         d.pid,
         d.vid,
         d.pid,
         d.force_feedback,
-        d.driving,
+        d.dev_type,
     );
 }
 
@@ -332,8 +335,9 @@ fn write_hw_json(s: &mut String, hw: &HardwareInfo) {
         Some(m) => {
             let _ = write!(
                 s,
-                "{{\"profile\":{},\"rotation_deg\":{},\"steer_range\":{},\"steer_axis\":{},\"throttle_axis\":{},\"brake_axis\":{},\"clutch_axis\":{},\"pedals_released_at_max\":[{},{},{}],\"clutch_as_brake\":{},\"separate_pedals\":{},\"force_sign\":{},\"shifter_reverse_button\":{},\"handbrake_button\":{},\"upshift_button\":{},\"downshift_button\":{},\"ffb_toggle_button\":{},\"gearbox_toggle_button\":{}}}",
+                "{{\"profile\":{},\"verified\":{},\"rotation_deg\":{},\"steer_range\":{},\"steer_axis\":{},\"throttle_axis\":{},\"brake_axis\":{},\"clutch_axis\":{},\"pedals_released_at_max\":[{},{},{}],\"clutch_as_brake\":{},\"separate_pedals\":{},\"force_sign\":{},\"shifter_reverse_button\":{},\"shifter_first_gear_button\":{},\"handbrake_button\":{},\"upshift_button\":{},\"downshift_button\":{},\"ffb_toggle_button\":{},\"gearbox_toggle_button\":{}}}",
                 json_str(&m.profile),
+                m.verified,
                 json_f32(m.rotation_deg),
                 json_f32(m.steer_range),
                 m.steer_axis,
@@ -347,6 +351,7 @@ fn write_hw_json(s: &mut String, hw: &HardwareInfo) {
                 m.separate_pedals,
                 json_f32(m.force_sign),
                 json_opt_usize(m.shifter_reverse_button),
+                json_opt_usize(m.shifter_first_gear_button),
                 json_opt_usize(m.handbrake_button),
                 json_opt_usize(m.upshift_button),
                 json_opt_usize(m.downshift_button),
@@ -796,7 +801,7 @@ mod tests {
                     vid: 0x046D,
                     pid: 0xC266,
                     force_feedback: true,
-                    driving: true,
+                    dev_type: 0x16,
                 }),
                 xinput: XInputSummary {
                     hooked: true,

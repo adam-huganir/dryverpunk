@@ -17,6 +17,9 @@ Math uses GitHub's syntax, so it also renders on GitHub: ```math fences for disp
 and $`...`$ for inline math. Kiso keeps both as code (no Markdown mangling of the LaTeX);
 a post-build step bundles KaTeX (pinned the same way) and renders them in the browser.
 
+Kiso's top bar has no setting for extra links, so a post-build step adds a GitHub button
+that links to the repository.
+
     uv run scripts/okf_site.py [--out DIR] [--source DIR]   # default: target/docs-site
 """
 
@@ -276,6 +279,40 @@ def fix_anchors(site: Path) -> None:
             page.write_text(fixed, encoding="utf-8")
 
 
+# Kiso 0.2.7 has no setting for links in its top bar, so a post-build step adds a button to the
+# repository at the bar's right end, styled like Kiso's own icon buttons (Lucide's "github" icon,
+# as Kiso's icons are Lucide).
+REPOSITORY_URL = "https://github.com/adam-huganir/dryverpunk"
+GITHUB_BUTTON = (
+    f'<a href="{REPOSITORY_URL}" class="kb-github btn btn-square btn-ghost flex-none" '
+    'aria-label="Source on GitHub" title="Source on GitHub">'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true" '
+    'focusable="false">'
+    '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 '
+    "0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 "
+    '5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />'
+    '<path d="M9 18c-4.51 2-5-2-7-2" /></svg></a>\n'
+)
+# The navbar's closing tag: Kiso puts `<main>` right after it.
+NAVBAR_END = re.compile(r"</div>\s*<main\b")
+
+
+def add_github_link(site: Path) -> None:
+    """Put the repository button at the right end of every page's top bar."""
+    added = 0
+    for page in site.rglob("*.html"):
+        html = page.read_text(encoding="utf-8")
+        if 'class="navbar' not in html or "kb-github" in html:
+            continue
+        linked, count = NAVBAR_END.subn(lambda m: GITHUB_BUTTON + m.group(0), html, count=1)
+        if count:
+            page.write_text(linked, encoding="utf-8")
+            added += 1
+    if not added:
+        raise SystemExit("found no Kiso navbar to add the GitHub link to; check the Kiso page layout")
+
+
 def stage(source: Path, staging: Path) -> None:
     """Copy the bundle into `staging` in the form Kiso 0.2.7 accepts, with its site configuration."""
     shutil.copytree(source, staging)
@@ -317,6 +354,7 @@ def build(source: Path, out: Path) -> None:
         if run.returncode != 0:
             raise SystemExit(f"Kiso build failed (exit {run.returncode})")
         fix_anchors(site)
+        add_github_link(site)
         add_mermaid(site)
         add_math(site)
         if out.exists():

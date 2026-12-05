@@ -690,9 +690,9 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "10")
     @runtimeProperty("ModSettings.displayName", "Shifter reverse button (0 = profile)")
-    @runtimeProperty("ModSettings.description", "The H-shifter's reverse button; gears 1-6 are the next six buttons. Button numbers as the plugin log shows them. On this page every number is 1 higher than in the plugin log.")
+    @runtimeProperty("ModSettings.description", "The H-shifter's reverse button. Button numbers as the plugin log shows them. On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
-    @runtimeProperty("ModSettings.max", "121")
+    @runtimeProperty("ModSettings.max", "128")
     @runtimeProperty("ModSettings.step", "1")
     public let shifter_reverse_button: Int32 = 0;
 
@@ -700,6 +700,17 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "11")
+    @runtimeProperty("ModSettings.displayName", "Shifter 1st gear button (0 = profile)")
+    @runtimeProperty("ModSettings.description", "The H-shifter's 1st gear button; gears 2-6 are the next five buttons. -1 uses the profile's, or the button after reverse for a wheel whose profile has no shifter. On this page every number is 1 higher than in the plugin log.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "123")
+    @runtimeProperty("ModSettings.step", "1")
+    public let shifter_first_gear_button: Int32 = 0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Custom wheel overrides")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "12")
     @runtimeProperty("ModSettings.displayName", "Handbrake button (0 = profile)")
     @runtimeProperty("ModSettings.description", "The wheel button that holds the game's handbrake (the pad's A button). On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
@@ -710,7 +721,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "12")
+    @runtimeProperty("ModSettings.order", "13")
     @runtimeProperty("ModSettings.displayName", "Upshift paddle button (0 = profile)")
     @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper. On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
@@ -721,7 +732,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "13")
+    @runtimeProperty("ModSettings.order", "14")
     @runtimeProperty("ModSettings.displayName", "Downshift paddle button (0 = profile)")
     @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
@@ -732,7 +743,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "14")
+    @runtimeProperty("ModSettings.order", "15")
     @runtimeProperty("ModSettings.displayName", "FFB on/off button (0 = profile)")
     @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on (the kill switch, like its key in the Keys group on the Dryverpunk page). The G923's + button. On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
@@ -743,7 +754,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "15")
+    @runtimeProperty("ModSettings.order", "16")
     @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off button (0 = profile)")
     @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Transmission group on the Dryverpunk page) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button. On this page every number is 1 higher than in the plugin log.")
     @runtimeProperty("ModSettings.min", "0")
@@ -964,6 +975,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "wheel.invert_brake=" + ToString(this.invert_brake) + "\n";
         text = text + "wheel.invert_clutch=" + ToString(this.invert_clutch) + "\n";
         text = text + "wheel.shifter_reverse_button=" + ToString(this.shifter_reverse_button - 1) + "\n";
+        text = text + "wheel.shifter_first_gear_button=" + ToString(this.shifter_first_gear_button - 1) + "\n";
         text = text + "wheel.handbrake_button=" + ToString(this.handbrake_button - 1) + "\n";
         text = text + "wheel.upshift_button=" + ToString(this.upshift_button - 1) + "\n";
         text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";

@@ -60,6 +60,11 @@ tasks:
     cmds:
       - cargo test -p dryverpunk-plugin --lib settings_reds_is_current
 
+  nexus:page:
+    desc: "Preview the Nexus mod page's summary and description from nexus/ against the live page, and remind about credits.bbcode; pass -- --apply to update it (NEXUSMODS_API_KEY)"
+    cmds:
+      - uv run scripts/nexus_mod_page.py {{.CLI_ARGS}}
+
   leds:
     desc: "Rev-light probe: sweep and blink the rev lights through the Logitech driver (G HUB running; plays no force)"
     cmds:

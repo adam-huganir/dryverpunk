@@ -6,47 +6,56 @@ tags: [hardware, wheels, profiles, directinput]
 status: draft
 generated:
   by: claude-code/claude-opus-5-5
-  at: 2026-11-26
+  at: 2026-12-05
 ---
 
 # Status
 
-Groundwork. Only the [G923](g923.md) has been tested. Other wheels use a generic profile, which is a guess, and the settings can correct it.
+Groundwork. Only the [G923](g923.md) has been tested. Other wheels get a profile built from outside sources ([Wheel references](../../references/wheels.md)), marked unverified, or the generic profile, which is a guess. The settings can correct either.
 
 # Profiles
 
-A profile (`src/profile.rs`, `WheelProfile`) holds what differs between wheels:
+A profile (`src/profile/`, `WheelProfile`, one file per vendor) holds what differs between wheels. Each one matches a vendor ID and either a list of product IDs (one model's IDs in its different modes) or any product of the vendor. A profile not measured on the device is marked unverified (`verified: false`). The plugin log, the CET Dryverpunk window and `task probe -- --list` add "(unverified)" to its name.
 
-| Field | G923 | Generic |
+| Field | G923 (verified) | Generic |
 | --- | --- | --- |
-| Match | `046D:C26E` | any other force-feedback controller of DirectInput type "driving" |
+| Match | `046D:C26E` | any other force-feedback controller of DirectInput type "driving" (0x16) or "first person" (0x18) |
 | Rotation lock to lock | 900° | 900° |
 | Force sign (our positive = push right, times this = DirectInput magnitude) | -1 | +1 |
 | Steering, throttle, brake, clutch axes | X, Y, Rz, slider 0 | X, Y, Rz, slider 0 |
 | Pedals released at | +max | +max |
-| Shifter reverse button (gears 1–6 follow it) | 11 | none |
+| Shifter reverse, 1st gear (gears 2–6 follow 1st) | 11, 12 | none |
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
 | FFB toggle, [manual gearbox](../../tasks/09-manual-gearbox.md) toggle | 18 (+), 19 (−) | none |
 | Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
+| Rev lights | Logitech driver escape | none |
 
-Other Logitech wheels (G29, G920, G27...) get a vendor-wide **Logitech** profile with the G923's values, which is how every Logitech wheel was driven before profiles; unverified.
+Unverified profiles, from the [Wheel references](../../references/wheels.md) (the force sign is the first thing to check on each, see [Adding hardware support](../../contributing/hardware.md#measure-the-device)):
 
-`Wheel::open` (`src/directinput/wheel.rs`) opens an attached force-feedback controller that matches a profile, else the first one DirectInput reports as a driving device (a wheel). Force-feedback joysticks and gamepads aren't opened: they would be taken over in exclusive mode and read with the wheel mapping. `Wheel::profile()` returns the profile it matched. `task probe -- --list` lists the attached controllers with the profile each would get.
+| Profile | Match | Differs from the G923 |
+| --- | --- | --- |
+| Logitech G920 | `046D:C262` | No + / − or dial: no handbrake or toggle buttons. Pad: A, B, X, Y, Menu, View, RSB, LSB, Xbox as RB. |
+| Logitech G29 / G923 PlayStation | `046D:C24F`, `C260`, `C266` | Shifter 1st–6th on 12–17 and reverse **after** them on 18. Handbrake: dial press (23). + (19) toggles FFB, − (20) the manual gearbox. Pad: Cross A, Circle B, Square X, Triangle Y, Options Menu, Share View, R3, L3, dial press as A, PS (24) as RB. |
+| Logitech G25 / G27 | `046D:C299`, `C29B` | Clutch on slider 1. No shifter (the sources disagree on its buttons: set it with the shifter settings), handbrake, toggles or pad buttons. |
+| Logitech wheel (G923 values) | any other `046D` product (Driving Force GT, MOMO...) | Nothing: the G923's values, as every Logitech wheel got before there were per-model profiles. |
+| Moza wheel base | `346E`: R3 `0005`/`0015`, R5 `0004`/`0014`, R9 `0002`/`0012`, R12 `0006`/`0016`, R16 / R21 / R25 Ultra `0000`/`0010` | Force sign +1. Throttle Z, brake Rz, no clutch, pedals released at the low end (a guess). Paddles 12 / 13. No shifter, handbrake, toggles, pad buttons or rev lights. The rotation is Pit House's maximum steering angle: the profile says 900°, so set Pit House to 900°, or `wheel.rotation_deg` to Pit House's angle. Moza's pedals, shifters and handbrakes share the vendor ID and don't match. |
+
+`Wheel::open` (`src/directinput/wheel.rs`) opens an attached force-feedback controller that matches a profile, else the first one DirectInput types as "driving" or "first person" (`DeviceInfo::wheel_type`). Moza bases report "first person", not "driving". Force-feedback joysticks and gamepads aren't opened: they would be taken over in exclusive mode and read with the wheel mapping. `Wheel::profile()` returns the profile it matched. `task probe -- --list` lists the attached controllers with their DirectInput type and the profile each would get, and the plugin log lists them with their type.
+
+Rev lights are sent only to a profile with the Logitech driver escape (`RevLights::LogitechEscape`).
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter reverse, handbrake and paddle buttons, and inversions of the pedal direction (all pedals, or one at a time) and the force sign. **Clutch pedal brakes** (`wheel.clutch_as_brake`) makes the clutch pedal brake too (the harder-pressed of the two counts) and takes it away from the manual gearbox, for pedal sets where the clutch is the softer pedal. A value of -1 (shown as 0 on the page; or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/tick/mapping.rs`). The CET Dryverpunk window shows that mapping (`Dryverpunk_Wheel()`).
+Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter's reverse and 1st gear buttons (each on its own; on a wheel whose profile has no shifter, setting reverse alone puts 1st gear on the next button), the handbrake and paddle buttons, and inversions of the pedal direction (all pedals, or one at a time) and the force sign. **Clutch pedal brakes** (`wheel.clutch_as_brake`) makes the clutch pedal brake too (the harder-pressed of the two counts) and takes it away from the manual gearbox, for pedal sets where the clutch is the softer pedal. A value of -1 (shown as 0 on the page; or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/tick/mapping.rs`). The CET Dryverpunk window shows that mapping (`Dryverpunk_Wheel()`).
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 
 # Adding a wheel
 
-1. Run `task probe` with the wheel attached. Note its VID:PID, which axis moves with the wheel and each pedal, whether the pedals read +1 or -1 when released, and the button numbers of the shifter and of a button for the handbrake.
-2. Hold the right arrow key in the probe. If the wheel turns left, its force sign is the opposite of the generic profile's.
-3. Add a `WheelProfile` to `PROFILES` in `src/profile.rs` and a page under `docs/using/hardware/`.
+For the full procedure — measuring the wheel with `task probe`, adding a `WheelProfile` to `PROFILES` in `src/profile/`, and the hardware page that goes with it — see [Adding hardware support](../../contributing/hardware.md).
 
-Until then, the Wheel settings can do the same in game.
+Until a profile lands, the Wheel settings can do the same in game.
 
 # Separate pedals
 

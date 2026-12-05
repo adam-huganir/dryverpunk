@@ -125,3 +125,18 @@ jobs:
           allow_mod_manager_download: true
           primary_mod_manager_download: true
           show_requirements_pop_up: true
+
+      # The upload action doesn't touch the mod page, so this sends its summary
+      # (nexus/metadata.yaml) and description (nexus/description.bbcode) through the v3 API's
+      # PATCH /mods/{id} (experimental), with the same key; it logs what changes first. The API
+      # can't set the Permissions and credits text: if nexus/credits.bbcode changed since the
+      # previous tag, the script adds a warning to paste it on the site.
+      # It runs after the upload, so if it fails the release is already out: don't rerun the job
+      # (that uploads the file again), run `task nexus:page -- --apply` locally instead.
+      - name: Update Nexus mod page
+        shell: pwsh
+        env:
+          NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+        run: |
+          uv run scripts/nexus_mod_page.py --apply
+          if ($LASTEXITCODE -ne 0) { throw "could not update the Nexus mod page" }

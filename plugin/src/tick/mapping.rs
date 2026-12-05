@@ -3,7 +3,7 @@
 //! command, which change with CyberpunkVR Port's cabin lock.
 
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
-use dryverpunk_core::profile::{self, WheelProfile};
+use dryverpunk_core::profile::{self, Shifter, WheelProfile};
 use dryverpunk_core::steering;
 
 use crate::settings::Settings;
@@ -16,6 +16,8 @@ const MIN_ROTATION_DEG: f32 = 90.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mapping {
     pub profile: &'static str,
+    /// The profile was measured on the device (`WheelProfile::verified`).
+    pub verified: bool,
     pub rotation_deg: f32,
     /// Indices in `State::axes` (X, Y, Z, Rx, Ry, Rz, slider 0, slider 1).
     pub steer_axis: usize,
@@ -29,7 +31,7 @@ pub struct Mapping {
     /// The pedal axes are on the separate pedal device (`input/pedals.rs`), not the wheel.
     pub separate_pedals: bool,
     pub force_sign: f32,
-    pub shifter_reverse_button: Option<usize>,
+    pub shifter: Option<Shifter>,
     pub handbrake_button: Option<usize>,
     pub upshift_button: Option<usize>,
     pub downshift_button: Option<usize>,
@@ -69,8 +71,14 @@ impl Mapping {
             )
         };
         let released = released_at_max != s.invert_pedals;
+        let shifter = shifter(
+            p.shifter,
+            usize::try_from(s.shifter_reverse_button).ok(),
+            usize::try_from(s.shifter_first_gear_button).ok(),
+        );
         Mapping {
             profile: p.name,
+            verified: p.verified,
             rotation_deg,
             steer_axis: axis(s.steer_axis, p.steer_axis),
             throttle_axis: axis(s.throttle_axis, throttle_axis),
@@ -84,7 +92,7 @@ impl Mapping {
             clutch_as_brake: s.clutch_as_brake,
             separate_pedals,
             force_sign: p.force_sign * flip,
-            shifter_reverse_button: pick(s.shifter_reverse_button, p.shifter_reverse_button),
+            shifter,
             handbrake_button: pick(s.handbrake_button, p.handbrake_button),
             upshift_button: pick(s.upshift_button, p.upshift_button),
             downshift_button: pick(s.downshift_button, p.downshift_button),
@@ -102,16 +110,16 @@ impl Mapping {
 
     /// The H-shifter gear; always neutral without a shifter.
     pub fn gear(&self, state: &State) -> Gear {
-        self.shifter_reverse_button
-            .map_or(Gear::Neutral, |b| state.gear(b))
+        self.shifter.map_or(Gear::Neutral, |s| state.gear(s))
     }
 
     pub fn text(&self) -> String {
         let axis = |a: usize| profile::AXIS_NAMES[a];
         let button = |b: Option<usize>| b.map_or("none".to_string(), |b| b.to_string());
         format!(
-            "profile {}\n{:.0}° lock to lock; axes: steering {}, {}throttle {}, brake {}, clutch {}; pedals released at {}{}; force sign {:+}; buttons: shifter reverse {}, handbrake {}, paddles {}/{}",
+            "profile {}{}\n{:.0}° lock to lock; axes: steering {}, {}throttle {}, brake {}, clutch {}; pedals released at {}{}; force sign {:+}; buttons: shifter reverse {}, 1st gear {}, handbrake {}, paddles {}/{}",
             self.profile,
+            if self.verified { "" } else { " (unverified)" },
             self.rotation_deg,
             axis(self.steer_axis),
             if self.separate_pedals {
@@ -131,11 +139,33 @@ impl Mapping {
                 ""
             },
             self.force_sign,
-            button(self.shifter_reverse_button),
+            button(self.shifter.map(|s| s.reverse)),
+            button(self.shifter.map(|s| s.first_gear)),
             button(self.handbrake_button),
             button(self.upshift_button),
             button(self.downshift_button),
         )
+    }
+}
+
+/// The shifter: the profile's, with each button overridden on its own by the settings
+/// (`None` = the profile's). A wheel whose profile has no shifter gets one from a reverse
+/// setting, with 1st gear on the next button unless that is set too.
+fn shifter(
+    profile: Option<Shifter>,
+    reverse: Option<usize>,
+    first_gear: Option<usize>,
+) -> Option<Shifter> {
+    match (profile, reverse) {
+        (Some(p), _) => Some(Shifter {
+            reverse: reverse.unwrap_or(p.reverse),
+            first_gear: first_gear.unwrap_or(p.first_gear),
+        }),
+        (None, Some(reverse)) => Some(Shifter {
+            reverse,
+            first_gear: first_gear.unwrap_or(reverse + 1),
+        }),
+        (None, None) => None,
     }
 }
 
@@ -226,6 +256,48 @@ mod tests {
             Mapping::resolve(&profile::G923, &near_zero, false).rotation_deg,
             900.0
         );
+    }
+
+    #[test]
+    fn shifter_buttons_override_one_at_a_time() {
+        let g923 = |s: &Settings| Mapping::resolve(&profile::G923, s, false).shifter;
+        let at = |reverse, first_gear| {
+            Some(Shifter {
+                reverse,
+                first_gear,
+            })
+        };
+        assert_eq!(g923(&Settings::default()), at(11, 12));
+        // Reverse moved, gears stay: the G29 layout on a G923 profile.
+        let s = Settings {
+            shifter_reverse_button: 18,
+            ..Default::default()
+        };
+        assert_eq!(g923(&s), at(18, 12));
+        let s = Settings {
+            shifter_first_gear_button: 20,
+            ..Default::default()
+        };
+        assert_eq!(g923(&s), at(11, 20));
+        // No shifter in the profile: reverse alone puts the gears after it.
+        let generic = |s: &Settings| Mapping::resolve(&profile::GENERIC, s, false).shifter;
+        assert_eq!(generic(&Settings::default()), None);
+        let s = Settings {
+            shifter_reverse_button: 8,
+            ..Default::default()
+        };
+        assert_eq!(generic(&s), at(8, 9));
+        let s = Settings {
+            shifter_first_gear_button: 2,
+            ..s
+        };
+        assert_eq!(generic(&s), at(8, 2));
+        // 1st gear alone, without reverse, is no shifter.
+        let s = Settings {
+            shifter_first_gear_button: 2,
+            ..Default::default()
+        };
+        assert_eq!(generic(&s), None);
     }
 
     #[test]
