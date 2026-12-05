@@ -134,7 +134,7 @@ Each car's VR dash HUD position comes from `plugin/data/vr-dash-mounts.txt`, com
 | Num + / - | Pitch: face more up / down (starts from the automatic angle) |
 | Page Up / Page Down | Panel larger / smaller |
 | Num 5 | Step: 1 cm, 1° and 5 % size; 5 mm, 0.5° and 2 %; 1 mm, 0.1° and 1 % |
-| Num 0 | Back to the fallback mount with the automatic tilt |
+| Num 0 | Back to the fallback mount (the Outlaw's on a car, the bike one on a motorcycle) with the automatic tilt |
 | Num . | Undo the edits since the last save |
 | Num * | Save this car's line |
 

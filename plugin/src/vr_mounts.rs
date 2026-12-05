@@ -1,6 +1,7 @@
 //! Per-car mounts of the VR dash HUD (docs/using/vr-compatibility.md): where the panel sits
 //! from the car's `steering_wheel` slot and how it's tilted. The table is
-//! `plugin/data/vr-dash-mounts.txt`, compiled in; a car not in it gets [`FALLBACK`].
+//! `plugin/data/vr-dash-mounts.txt`, compiled in; a car not in it gets [`FALLBACK`], a
+//! motorcycle [`BIKE_FALLBACK`].
 //!
 //! Debug builds add [`editor`]: numpad keys that move and tilt the current car's panel live and
 //! save it back into that file in the source tree.
@@ -34,6 +35,23 @@ pub const FALLBACK: Mount = Mount {
     scale: 1.32,
 };
 
+/// The mount of a motorcycle not in the table: a motorcycle has no `steering_wheel` slot, so the
+/// HUD measures from a point above the bars (`vr_dash.reds`), and this sits the panel just left of
+/// it at the quad's own size.
+pub const BIKE_FALLBACK: Mount = Mount {
+    right: -0.25,
+    up: 0.0,
+    fwd: 0.0,
+    yaw: None,
+    pitch: None,
+    scale: 1.0,
+};
+
+/// The mount of a vehicle not in the table.
+fn fallback(bike: bool) -> Mount {
+    if bike { BIKE_FALLBACK } else { FALLBACK }
+}
+
 /// Offsets beyond this (m) are a typo, not a dash.
 const MAX_OFFSET: f32 = 1.5;
 /// Fixed angles beyond this (deg) would show the panel edge-on or from behind.
@@ -59,20 +77,20 @@ fn key(record: TweakDbId) -> u64 {
     u64::from(record) & 0xFF_FFFF_FFFF
 }
 
-/// The mount for the car with vehicle record `record`: the debug editor's while it has one,
-/// else the table's, else [`FALLBACK`].
-pub fn mount_for(record: TweakDbId) -> Mount {
+/// The mount for the vehicle with record `record` (`bike`: a motorcycle): the debug editor's while
+/// it has one, else the table's, else [`fallback`].
+pub fn mount_for(record: TweakDbId, bike: bool) -> Mount {
     let key = key(record);
     #[cfg(debug_assertions)]
-    if let Some(mount) = editor::mount_for(key) {
+    if let Some(mount) = editor::mount_for(key, bike) {
         return mount;
     }
-    stored(key)
+    stored(key, bike)
 }
 
-/// The compiled-in mount for `key`, or [`FALLBACK`].
-fn stored(key: u64) -> Mount {
-    TABLE.get(&key).copied().unwrap_or(FALLBACK)
+/// The compiled-in mount for `key`, or [`fallback`].
+fn stored(key: u64, bike: bool) -> Mount {
+    TABLE.get(&key).copied().unwrap_or_else(|| fallback(bike))
 }
 
 /// Parses the table: `(record name, mount)` per car line, in file order. `#` starts a comment.
@@ -221,7 +239,7 @@ pub mod editor {
     };
 
     use super::{
-        FALLBACK, MAX_ANGLE, MAX_OFFSET, MAX_SCALE, MIN_SCALE, Mount, key, stored, with_line,
+        MAX_ANGLE, MAX_OFFSET, MAX_SCALE, MIN_SCALE, Mount, fallback, key, stored, with_line,
     };
     use crate::game::types::Vector4;
 
@@ -293,6 +311,8 @@ pub mod editor {
         step: usize,
         /// The car the HUD last asked about, by [`key`].
         car: Option<u64>,
+        /// Whether that car is a motorcycle.
+        bike: bool,
         /// Mounts being edited, by car.
         edits: BTreeMap<u64, Mount>,
         /// Mounts saved this session: the compiled-in table is older than the file now.
@@ -306,6 +326,7 @@ pub mod editor {
         on: false,
         step: 0,
         car: None,
+        bike: false,
         edits: BTreeMap::new(),
         saved: BTreeMap::new(),
         held: [None; KEYS.len()],
@@ -318,7 +339,10 @@ pub mod editor {
 
     impl Editor {
         fn stored(&self, car: u64) -> Mount {
-            self.saved.get(&car).copied().unwrap_or_else(|| stored(car))
+            self.saved
+                .get(&car)
+                .copied()
+                .unwrap_or_else(|| stored(car, self.bike))
         }
 
         fn current(&self, car: u64) -> Mount {
@@ -331,9 +355,10 @@ pub mod editor {
 
     /// The mount being edited or saved this session for `car`, if any. Records `car` as the
     /// one the keys edit.
-    pub(super) fn mount_for(car: u64) -> Option<Mount> {
+    pub(super) fn mount_for(car: u64, bike: bool) -> Option<Mount> {
         let mut ed = editor();
         ed.car = Some(car);
+        ed.bike = bike;
         ed.edits.get(&car).or_else(|| ed.saved.get(&car)).copied()
     }
 
@@ -405,7 +430,7 @@ pub mod editor {
             Action::Scale(s) => {
                 m.scale = round((m.scale + s * size).clamp(MIN_SCALE, MAX_SCALE));
             }
-            Action::Reset => m = FALLBACK,
+            Action::Reset => m = fallback(ed.bike),
             Action::Revert => m = ed.stored(car),
             Action::Save => {
                 ed.message = save(ed, car);
@@ -567,6 +592,17 @@ mod tests {
         let added = with_line(text, "Vehicle.v_c", &m);
         assert_eq!(added, format!("{text}{}\n", format_line("Vehicle.v_c", &m)));
         assert_eq!(parse(&added).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn unlisted_bikes_get_their_own_fallback() {
+        let unlisted = key(TweakDbId::new("Vehicle.v_not_in_the_table"));
+        assert_eq!(stored(unlisted, false), FALLBACK);
+        assert_eq!(stored(unlisted, true), BIKE_FALLBACK);
+        let apollo = key(TweakDbId::new(
+            "Vehicle.v_sportbike3_brennan_apollo_player_02",
+        ));
+        assert_ne!(stored(apollo, true), BIKE_FALLBACK);
     }
 
     #[test]

@@ -4,7 +4,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## Unreleased
 
-- **VR dash HUD per car:** the dash panel sits at a position, tilt and size tuned for each car, with the Herrera Outlaw's as the default.
+- **VR dash HUD per car:** the dash panel sits at a position, tilt and size tuned for each car, with the Herrera Outlaw's as the default for cars; motorcycles keep their own default above the bars.
 - **Fixed:** the VR dash HUD never attached to the car and always fell back to the corner HUD.
 - **For developers:** debug builds have a numpad editor that moves, tilts and resizes the panel live and saves each car's mount into `plugin/data/vr-dash-mounts.txt` (see `docs/contributing/development.md`).
 

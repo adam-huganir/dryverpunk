@@ -68,11 +68,12 @@ pub fn vr_dash_surface_ready(component: Ref<IComponent>, root: Ref<InkWidget>) -
     vr::dash_surface_ready(component, root)
 }
 
-/// `Dryverpunk_VrDashMount(record: TweakDBID) -> Vector4`: the dash HUD's mount for the car with
-/// vehicle record `record`: `(right, up, forward)` in meters from its `steering_wheel` slot, and
-/// in `w` the panel's size as a multiple of the quad (`crate::vr_mounts`).
-pub fn vr_dash_mount(record: TweakDbId) -> Vector4 {
-    let m = vr_mounts::mount_for(record);
+/// `Dryverpunk_VrDashMount(record: TweakDBID, bike: Bool) -> Vector4`: the dash HUD's mount for
+/// the vehicle with record `record` (`bike`: a motorcycle): `(right, up, forward)` in meters from
+/// its `steering_wheel` slot, and in `w` the panel's size as a multiple of the quad
+/// (`crate::vr_mounts`).
+pub fn vr_dash_mount(record: TweakDbId, bike: bool) -> Vector4 {
+    let m = vr_mounts::mount_for(record, bike);
     Vector4 {
         x: m.right,
         y: m.up,
@@ -81,10 +82,10 @@ pub fn vr_dash_mount(record: TweakDbId) -> Vector4 {
     }
 }
 
-/// `Dryverpunk_VrDashTilt(record: TweakDBID) -> Vector4`: the mount's fixed angles `(yaw, pitch,
-/// 0, 0)` in degrees, NaN where the tilt is automatic.
-pub fn vr_dash_tilt(record: TweakDbId) -> Vector4 {
-    let m = vr_mounts::mount_for(record);
+/// `Dryverpunk_VrDashTilt(record: TweakDBID, bike: Bool) -> Vector4`: the mount's fixed angles
+/// `(yaw, pitch, 0, 0)` in degrees, NaN where the tilt is automatic.
+pub fn vr_dash_tilt(record: TweakDbId, bike: bool) -> Vector4 {
+    let m = vr_mounts::mount_for(record, bike);
     Vector4 {
         x: m.yaw.unwrap_or(f32::NAN),
         y: m.pitch.unwrap_or(f32::NAN),

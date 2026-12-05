@@ -31,15 +31,13 @@ From the module restructure (`refactor/modules`, 2026-12-03): the FFB model, gea
 - [ ] **Cabin lock in VR.** With `vr.match_cabin_lock` on in VR, the cabin wheel still matches the rim.
 - [ ] **Separate pedals and handbrake lever** (if you have them). Both open and work; unplug and replug one mid-drive: it's found again within a few seconds. The plugin log lists the game controllers once.
 
-# Script restructure
+# VR dash HUD
 
-From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.lua` and `init.lua` became several modules, and `hud.reds` became six files. It's meant to change nothing in game; the Lua was run against stubbed game globals (same plugin calls and CSV as before) and `task reds` compiles the redscript. Before the drive, run `task deploy` so every new file is copied.
+From the per-car VR dash mounts (`feat/vr-dash-mounts`, 2026-12-04). See [Development](development.md#tuning-vr-dash-mounts). Mounting on the dash, the `vr.hud_*` offsets, the editor and per-car saves passed in VR.
 
-- [ ] **VR dash HUD** (in VR). It mounts on the dash, follows the `vr.hud_*` offsets, and goes away when you leave the car; the flat HUD fallback still works.
-
-From the per-car VR dash mounts (`feat/vr-dash-mounts`, 2026-12-04). See [Development](development.md#tuning-vr-dash-mounts).
-
-- [ ] **Per-car dash mounts and the numpad editor** (debug build, in VR, NumLock on). Num / shows the yellow readout on the panel with the car's record. The nudge keys move and tilt the panel live, Page Up / Page Down resize it, and held keys repeat. Num * saves, and `git diff` shows the car's line in `plugin/data/vr-dash-mounts.txt`. After a rebuild and `task deploy`, the same car starts at the saved pose and a car not in the table at the fallback. A release build shows no readout and ignores the numpad.
+- [ ] **Leaving the car** (in VR). The panel goes away when you get out.
+- [ ] **Release build.** A release build shows no editor readout and ignores the numpad.
+- [ ] **Motorcycle fallback** (in VR). On a motorcycle not in the table (anything but the Apollo), the panel sits just left of the bars at the quad's own size, not out past them.
 
 # Telemetry out
 

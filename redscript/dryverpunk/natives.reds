@@ -15,11 +15,12 @@ native func Dryverpunk_VrDashAttach(entity: ref<IScriptable>, parent: ref<IScrip
 native func Dryverpunk_VrDashDespawn(entity: ref<IScriptable>, id: EntityID) -> Void;
 native func Dryverpunk_VrDashCleanupAll() -> Void;
 native func Dryverpunk_VrDashSurfaceReady(component: ref<IComponent>, root: ref<inkWidget>) -> Bool;
-// The car's dash HUD mount (plugin/data/vr-dash-mounts.txt): (right, up, forward) in meters from
-// its steering_wheel slot with the panel's size (a multiple of the quad) in W, and fixed (yaw,
-// pitch) in degrees, NaN where the tilt is automatic.
-native func Dryverpunk_VrDashMount(record: TweakDBID) -> Vector4;
-native func Dryverpunk_VrDashTilt(record: TweakDBID) -> Vector4;
+// The vehicle's dash HUD mount (plugin/data/vr-dash-mounts.txt; bike: a motorcycle, which has its
+// own fallback): (right, up, forward) in meters from its steering_wheel slot with the panel's size
+// (a multiple of the quad) in W, and fixed (yaw, pitch) in degrees, NaN where the tilt is
+// automatic.
+native func Dryverpunk_VrDashMount(record: TweakDBID, bike: Bool) -> Vector4;
+native func Dryverpunk_VrDashTilt(record: TweakDBID, bike: Bool) -> Vector4;
 // The debug build's mount editor readout for the panel; empty while it's off and in release.
 native func Dryverpunk_VrDashEditText() -> String;
 native func Dryverpunk_VrDashWorldRot(vehRight: Vector4, vehUp: Vector4, vehFwd: Vector4, offsets: Vector4, tilt: Vector4) -> Quaternion;

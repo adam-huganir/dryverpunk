@@ -147,8 +147,9 @@ public class DryverpunkVrDash extends IScriptable {
         if !Dryverpunk_Known(adjFwd) { adjFwd = 0.0; }
         // The car's mount, with the Mod Settings fine adjustments on top.
         let record = vehicle.GetRecordID();
-        let mount = Dryverpunk_VrDashMount(record);
-        let tilt = Dryverpunk_VrDashTilt(record);
+        let bike = IsDefined(vehicle as BikeObject);
+        let mount = Dryverpunk_VrDashMount(record, bike);
+        let tilt = Dryverpunk_VrDashTilt(record, bike);
         let rightOff = mount.X + adjRight;
         let upOff = mount.Y + adjUp;
         let fwdOff = mount.Z + adjFwd;

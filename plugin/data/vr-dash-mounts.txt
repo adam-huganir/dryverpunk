@@ -6,7 +6,9 @@
 # to face upward). `auto` angles the panel toward the driver's eyes. scale is the panel's size as a
 # multiple of the 0.60 x 0.30 m quad (0.25 to 3). A car not listed, or a field left out, uses the
 # Herrera Outlaw's: right=-0.270 up=0.130 forward=0.185 yaw=auto pitch=auto scale=1.32
-# (`FALLBACK` in plugin/src/vr_mounts.rs).
+# (`FALLBACK` in plugin/src/vr_mounts.rs). A motorcycle not listed uses right=-0.250 up=0
+# forward=0 yaw=auto pitch=auto scale=1.00 (`BIKE_FALLBACK`), measured from a point above its
+# bars, since bikes have no steering_wheel slot.
 #
 # Tune them in game with a debug build's numpad editor (docs/contributing/development.md,
 # "Tuning VR dash mounts"): its save rewrites this file.
