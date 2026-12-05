@@ -11,6 +11,7 @@ Nexus Mods' Upload API (`Nexus-Mods/upload-action` in `.github/workflows/release
 | `metadata.yaml` | Mod Details (name, category, summary, tags, content flags), Requirements, Permissions toggles, and the `mod_id`/`file_id` used by `.github/workflows/release.yaml`. |
 | `description.bbcode` | **Edit Description** (paste in BBCode mode). |
 | `credits.bbcode` | **Permissions and credits** -> Author's instructions / Credits text. |
+| `file-descriptions.yaml` | The uploaded file version's description on the **Files** tab (max 255 characters), one entry per release. The release workflow uploads the tag's entry and fails before building without one. |
 | `media/` | Main image, optional header banner, and gallery screenshots. |
 
 ## Media Guidelines

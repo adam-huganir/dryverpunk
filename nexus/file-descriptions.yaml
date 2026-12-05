@@ -1,0 +1,12 @@
+# The Nexus Mods file description for each release: the short text shown with the uploaded file
+# version on the mod's Files tab. The release workflow (.github/workflows/release.yaml) reads the
+# entry for the tag's version through scripts/nexus_file_description.py and fails before building
+# if it's missing, empty or over Nexus's 255 characters.
+#
+# One top-level key per version, quoted (so 1.0 stays text), newest first, with a plain-text
+# value; line breaks become spaces. Check an entry with
+# `uv run scripts/nexus_file_description.py <version>`.
+
+"0.4.1-alpha.0": >-
+  Fixes the VR dash HUD, which never attached to the car, and pins it at a position, tilt and size
+  tuned for each car and bike, with a default for vehicles not tuned yet.
