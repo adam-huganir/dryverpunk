@@ -179,7 +179,6 @@ pub fn release() {
     device::stop();
     *probe = None;
     crate::natives::vr::VR_ACTIVE.store(false, Ordering::Relaxed);
-    crate::natives::vr::VR_PORT_LOADED.store(false, Ordering::Relaxed);
     input::xinput::deactivate_buttons();
     game::input_hook::deactivate();
     set_steer(f32::NAN);
@@ -337,7 +336,6 @@ impl Probe {
 
         let vr = self.vr.poll(env, settings.vr_enabled);
         crate::natives::vr::VR_ACTIVE.store(vr.stereo_active, Ordering::Relaxed);
-        crate::natives::vr::VR_PORT_LOADED.store(vr.detected, Ordering::Relaxed);
         let window_focused = self
             .window
             .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
@@ -348,9 +346,9 @@ impl Probe {
         crate::vr_mounts::editor::poll(
             window_focused,
             [
-                settings.hud_dash_right,
-                settings.hud_dash_up,
-                settings.hud_dash_forward,
+                settings.vr_hud_right,
+                settings.vr_hud_up,
+                settings.vr_hud_forward,
             ],
         );
 
@@ -822,13 +820,15 @@ impl Probe {
         Hud::Autodrive.set(hud::autodrive().map_or(f32::NAN, flag));
         Hud::FollowDeg.set(opt(conditions.follow.map(|p| p * map.rotation_deg / 2.0)));
         Hud::FlatTires.set(f32::from(hud::flat_tires()));
-        // The dash panel comes from CyberpunkVR Port, so it needs the port loaded (`detected`,
-        // which needs `vr.enabled`), in VR or flat.
-        let dash = settings.hud_dash && t.vr.detected && !hide_hud_in_vr;
-        Hud::VrDash.set(flag(dash));
-        Hud::VrDashRight.set(settings.hud_dash_right);
-        Hud::VrDashUp.set(settings.hud_dash_up);
-        Hud::VrDashForward.set(settings.hud_dash_forward);
+        // The dash panel comes from CyberpunkVR Port, whose spawn natives exist only in VR.
+        let vr_dash = settings.vr_enabled
+            && settings.vr_hud_dash
+            && !settings.vr_hide_hud
+            && t.vr.stereo_active;
+        Hud::VrDash.set(flag(vr_dash));
+        Hud::VrDashRight.set(settings.vr_hud_right);
+        Hud::VrDashUp.set(settings.vr_hud_up);
+        Hud::VrDashForward.set(settings.vr_hud_forward);
         Hud::RumbleLeft.set(rumble_left);
         Hud::RumbleRight.set(rumble_right);
     }

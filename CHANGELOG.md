@@ -4,9 +4,8 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## Unreleased
 
-- **Breaking — Dash HUD settings moved to the HUD group:** `vr.hud_dash` is now `hud.dash` (**Mount HUD on car dash**) and `vr.hud_right`, `vr.hud_up`, `vr.hud_forward` are now `hud.dash_right`, `hud.dash_up`, `hud.dash_forward`. Saved values for them reset to defaults.
-- **Dash HUD per car, and in flat games:** the dash panel sits at a position, tilt and size tuned for each car, with the Herrera Outlaw's as the default, and now works without a headset too, while CyberpunkVR Port is installed.
-- **Fixed:** the dash HUD never attached to the car and always fell back to the corner HUD.
+- **VR dash HUD per car:** the dash panel sits at a position, tilt and size tuned for each car, with the Herrera Outlaw's as the default.
+- **Fixed:** the VR dash HUD never attached to the car and always fell back to the corner HUD.
 - **For developers:** debug builds have a numpad editor that moves, tilts and resizes the panel live and saves each car's mount into `plugin/data/vr-dash-mounts.txt` (see `docs/contributing/development.md`).
 
 ## v0.4.0-alpha.0 — Two-page Mod Settings & troubleshooting telemetry dumps (2026-12-04)

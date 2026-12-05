@@ -14,8 +14,6 @@ use crate::{vr, vr_mounts};
 
 /// Whether CyberpunkVR Port stereo is currently active (`Dryverpunk_VrActive`).
 pub static VR_ACTIVE: AtomicBool = AtomicBool::new(false);
-/// Whether CyberpunkVR Port is loaded, stereo or not: the dash HUD's panel comes from it.
-pub static VR_PORT_LOADED: AtomicBool = AtomicBool::new(false);
 
 /// `Dryverpunk_VrActive() -> Bool`: true while CyberpunkVR Port stereo is active.
 pub fn vr_active() -> bool {
@@ -23,9 +21,10 @@ pub fn vr_active() -> bool {
 }
 
 /// `Dryverpunk_VrDashSpawn(pos: Vector4, rot: Quaternion) -> EntityID`: spawns a car-attached
-/// 3D dash HUD surface (`vrport\ui\vr_menu.ent`) through CyberpunkVR Port, in VR or flat.
+/// 3D VR dash HUD surface (`vrport\ui\vr_menu.ent`) through CyberpunkVR Port: only while its
+/// stereo is active, the only time it registers its spawn natives.
 pub fn vr_dash_spawn(pos: Vector4, rot: vr::Quaternion) -> EntityId {
-    if !VR_PORT_LOADED.load(Ordering::Relaxed) {
+    if !VR_ACTIVE.load(Ordering::Relaxed) {
         return EntityId::default();
     }
     let id = vr::dash_spawn(pos, rot);
