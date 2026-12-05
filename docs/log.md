@@ -2,6 +2,8 @@
 
 ## 2026-12-05
 
+- **Result** `task docs` builds the site with the PR #38 changes; removed its to do from [Task 11](tasks/11-hud-widgets.md).
+- **Update** Nexus file description per release ([Development](contributing/development.md#ci-and-releases), `.github/workflows/release.yaml`, `nexus/file-descriptions.yaml`, `scripts/nexus_file_description.py`, `nexus/README.md`): the upload's `description` was a fixed "Dryverpunk <tag> (Cyberpunk 2077)". It's now the version's entry in `nexus/file-descriptions.yaml`, written for each release. The workflow reads it right after the tag check and fails before building if it's missing, empty or over 255 characters (the limit in `Nexus-Mods/upload-action`'s `action.yml`). The reader is a uv script with PyYAML, so the release job now sets up uv; tried locally on the 0.4.1 entry, a missing version, an empty entry and a 300-character one. The workflow change hasn't run yet: the next tag runs it.
 - **Update** Version `0.4.1-alpha.0` ([Development](contributing/development.md#versions)): bumped in `Cargo.toml`, `Cargo.lock`, the README, `nexus/metadata.yaml`, the bug form and [Reporting a bug](using/reporting-a-bug.md), with an undated `CHANGELOG.md` section for the per-car VR dash HUD (the former Unreleased notes). Not yet tagged.
 
 ## 2026-12-04
