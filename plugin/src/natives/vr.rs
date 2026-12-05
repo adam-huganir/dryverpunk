@@ -5,15 +5,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::info;
-use red4ext_rs::types::{CName, EntityId, IScriptable, Ref};
+use red4ext_rs::types::{CName, EntityId, IScriptable, Ref, TweakDbId};
 use red4ext_rs_bindings::{Entity, IComponent, InkWidget};
 
 use crate::Dryverpunk;
 use crate::game::types::Vector4;
-use crate::vr;
+use crate::{vr, vr_mounts};
 
 /// Whether CyberpunkVR Port stereo is currently active (`Dryverpunk_VrActive`).
 pub static VR_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Whether CyberpunkVR Port is loaded, stereo or not: the dash HUD's panel comes from it.
+pub static VR_PORT_LOADED: AtomicBool = AtomicBool::new(false);
 
 /// `Dryverpunk_VrActive() -> Bool`: true while CyberpunkVR Port stereo is active.
 pub fn vr_active() -> bool {
@@ -21,9 +23,9 @@ pub fn vr_active() -> bool {
 }
 
 /// `Dryverpunk_VrDashSpawn(pos: Vector4, rot: Quaternion) -> EntityID`: spawns a car-attached
-/// 3D VR dash HUD surface (`vrport\ui\vr_menu.ent`) through CyberpunkVR Port.
+/// 3D dash HUD surface (`vrport\ui\vr_menu.ent`) through CyberpunkVR Port, in VR or flat.
 pub fn vr_dash_spawn(pos: Vector4, rot: vr::Quaternion) -> EntityId {
-    if !VR_ACTIVE.load(Ordering::Relaxed) {
+    if !VR_PORT_LOADED.load(Ordering::Relaxed) {
         return EntityId::default();
     }
     let id = vr::dash_spawn(pos, rot);
@@ -67,15 +69,55 @@ pub fn vr_dash_surface_ready(component: Ref<IComponent>, root: Ref<InkWidget>) -
     vr::dash_surface_ready(component, root)
 }
 
-/// `Dryverpunk_VrDashWorldRot(vehRight, vehUp, vehFwd, offsets) -> Quaternion`: computes the
-/// world orientation of the 3D dash quad angled toward the driver's seat.
+/// `Dryverpunk_VrDashMount(record: TweakDBID) -> Vector4`: the dash HUD's mount for the car with
+/// vehicle record `record`: `(right, up, forward)` in meters from its `steering_wheel` slot, and
+/// in `w` the panel's size as a multiple of the quad (`crate::vr_mounts`).
+pub fn vr_dash_mount(record: TweakDbId) -> Vector4 {
+    let m = vr_mounts::mount_for(record);
+    Vector4 {
+        x: m.right,
+        y: m.up,
+        z: m.fwd,
+        w: m.scale,
+    }
+}
+
+/// `Dryverpunk_VrDashTilt(record: TweakDBID) -> Vector4`: the mount's fixed angles `(yaw, pitch,
+/// 0, 0)` in degrees, NaN where the tilt is automatic.
+pub fn vr_dash_tilt(record: TweakDbId) -> Vector4 {
+    let m = vr_mounts::mount_for(record);
+    Vector4 {
+        x: m.yaw.unwrap_or(f32::NAN),
+        y: m.pitch.unwrap_or(f32::NAN),
+        z: 0.0,
+        w: 0.0,
+    }
+}
+
+/// `Dryverpunk_VrDashEditText() -> String`: the debug build's mount editor readout, shown on the
+/// panel; empty while edit mode is off, and always in a release build.
+pub fn vr_dash_edit_text() -> String {
+    #[cfg(debug_assertions)]
+    {
+        vr_mounts::editor::text()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        String::new()
+    }
+}
+
+/// `Dryverpunk_VrDashWorldRot(vehRight, vehUp, vehFwd, offsets, tilt) -> Quaternion`: the world
+/// orientation of the 3D dash quad, at `tilt`'s fixed angles (deg) or, where NaN, angled toward
+/// the driver's eyes.
 pub fn vr_dash_world_rot(
     veh_right: Vector4,
     veh_up: Vector4,
     veh_fwd: Vector4,
     offsets: Vector4,
+    tilt: Vector4,
 ) -> vr::Quaternion {
-    vr::dash_world_rot(veh_right, veh_up, veh_fwd, offsets)
+    vr::dash_world_rot(veh_right, veh_up, veh_fwd, offsets, tilt)
 }
 
 /// `Dryverpunk_VrDashLocalPos(parentPos, parentRot, worldPos) -> Vector4`: transforms a world

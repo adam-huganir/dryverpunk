@@ -152,6 +152,18 @@ settings! {
     Main [hud_wheel] hud_cue: Bool = true,
         "hud.cue", "HUD", "Force feedback cue",
         "The HUD's name of the vibration cue playing.";
+    Main [hud_wheel] hud_dash: Bool = true,
+        "hud.dash", "HUD", "Mount HUD on car dash",
+        "Show the HUD as a panel on the car's dash, placed for each car (a default spot for cars Dryverpunk has no mount for), instead of in the screen's corner. In VR and in flat games; for now it needs CyberpunkVR Port installed (and VR compatibility on), and without it the HUD stays in the corner. Off: always in the corner.";
+    Main [hud_wheel] hud_dash_right: Float { -0.8, 0.8 } = 0.0,
+        "hud.dash_right", "HUD", "Dash HUD: left / right (m)",
+        "Moves the dash HUD from the car's mount, in meters (positive = right).";
+    Main [hud_wheel] hud_dash_up: Float { -0.5, 0.6 } = 0.0,
+        "hud.dash_up", "HUD", "Dash HUD: down / up (m)",
+        "Moves the dash HUD from the car's mount, in meters (positive = up).";
+    Main [hud_wheel] hud_dash_forward: Float { -0.3, 1.0 } = 0.0,
+        "hud.dash_forward", "HUD", "Dash HUD: back / forward (m)",
+        "Moves the dash HUD from the car's mount, in meters (positive = forward, toward the windshield).";
 
     Main clutch_as_brake: Bool = false,
         "wheel.clutch_as_brake", "Wheel preferences", "Clutch pedal brakes",
@@ -179,18 +191,6 @@ settings! {
     Main [vr_enabled] vr_hide_hud: Bool = false,
         "vr.hide_hud", "VR", "Hide Dryverpunk HUD in VR",
         "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.";
-    Main [vr_enabled] vr_hud_dash: Bool = true,
-        "vr.hud_dash", "VR", "Mount HUD on car dash in VR",
-        "While VR is active, attach the Dryverpunk HUD as a 3D panel directly to the vehicle's dash (via CyberpunkVR Port) so it rides rigidly with the car inside your field of view instead of off the screen edge.";
-    Main [vr_enabled] vr_hud_right: Float { -0.8, 0.8 } = 0.0,
-        "vr.hud_right", "VR", "VR dash HUD: left / right (m)",
-        "Horizontal adjustment of the VR dash HUD from the car's default dash mount (-0.25, 0, 0 m from the steering wheel hub), in meters (positive = right).";
-    Main [vr_enabled] vr_hud_up: Float { -0.5, 0.6 } = 0.0,
-        "vr.hud_up", "VR", "VR dash HUD: down / up (m)",
-        "Vertical adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = up).";
-    Main [vr_enabled] vr_hud_forward: Float { -0.3, 1.0 } = 0.0,
-        "vr.hud_forward", "VR", "VR dash HUD: back / forward (m)",
-        "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).";
 
     Main telemetry_enabled: Bool = false,
         "telemetry.enabled", "Telemetry out", "Enable UDP telemetry",

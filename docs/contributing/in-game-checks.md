@@ -35,7 +35,12 @@ From the module restructure (`refactor/modules`, 2026-12-03): the FFB model, gea
 
 From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.lua` and `init.lua` became several modules, and `hud.reds` became six files. It's meant to change nothing in game; the Lua was run against stubbed game globals (same plugin calls and CSV as before) and `task reds` compiles the redscript. Before the drive, run `task deploy` so every new file is copied.
 
-- [ ] **VR dash HUD** (in VR). It mounts on the dash, follows the `vr.hud_*` offsets, and goes away when you leave the car; the flat HUD fallback still works.
+- [ ] **VR dash HUD** (in VR). It mounts on the dash, follows the `hud.dash_*` offsets, and goes away when you leave the car; the flat HUD fallback still works.
+
+From the per-car VR dash mounts (`feat/vr-dash-mounts`, 2026-12-04). See [Development](development.md#tuning-vr-dash-mounts).
+
+- [ ] **Per-car dash mounts and the numpad editor** (debug build, in VR, NumLock on). Num / shows the yellow readout on the panel with the car's record. The nudge keys move and tilt the panel live, Page Up / Page Down resize it, and held keys repeat. Num * saves, and `git diff` shows the car's line in `plugin/data/vr-dash-mounts.txt`. After a rebuild and `task deploy`, the same car starts at the saved pose and a car not in the table at the fallback. A release build shows no readout and ignores the numpad.
+- [ ] **Dash HUD in a flat game** (VR Port installed, headset off, `hud.dash` on). The panel mounts on the dash and its widgets are painted (the VR Port paints the panel's texture; if it stays blank or black in flat, the flat path needs our own panel). A car not in the table sits at the Outlaw's mount. With `hud.dash` off, the HUD is in the screen's corner.
 
 # Telemetry out
 

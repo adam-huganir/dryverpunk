@@ -45,7 +45,7 @@ While driving, the wheel icon shows on the right edge, turns with the rim every 
 
 # Result
 
-**Partial** (2026-12-01). The HUD runs in game (owner, at the 0.2.0-alpha.0 release; the rectangle tach seen in game) and in VR it can be pinned to the car's dash (`vr.hud_dash`, [VR compatibility](../using/vr-compatibility.md)). Several later layout changes compiled but haven't been seen in game. Still to check:
+**Partial** (2026-12-01). The HUD runs in game (owner, at the 0.2.0-alpha.0 release; the rectangle tach seen in game) and it can be pinned to the car's dash (`hud.dash`, [VR compatibility](../using/vr-compatibility.md)) at a per-car mount tuned with a debug build's numpad editor: mounting, live editing and per-car saves passed in VR (owner, 2026-12-04); flat games not yet checked. Several later layout changes compiled but haven't been seen in game. Still to check:
 
 - That the `wheel` part exists in the autodrive atlas, its look at 124 × 84, and whether the wheel sits in the middle of the 62 × 42 image (the rotation pivots on the image's center, so an off-center wheel would swing).
 - That the virtual window is the right parent: the stack at the right edge in the middle, and that a vertical panel anchored this way sizes to its children.

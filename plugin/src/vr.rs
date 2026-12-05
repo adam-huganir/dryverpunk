@@ -166,51 +166,56 @@ pub fn quad_pose(right: Vec3, up: Vec3) -> Quaternion {
     quat_from_basis(v3_mul(r, -1.0), v3_mul(u, -1.0), n)
 }
 
-/// World orientation of the 3D dash HUD quad mounted in a vehicle frame `(veh_right, veh_up,
-/// veh_fwd)` at offset `offsets = (right_m, up_m, fwd_m, _)` from the steering-wheel hub.
-/// Angles the panel gently toward the driver's eye position (~0.22 m above and 0.45 m behind
-/// the wheel hub) in vehicle-local coordinates so it stays rigidly bolted to the dash.
+/// The automatic tilt `(yaw_deg, pitch_deg)` of the 3D dash HUD quad at `offsets = (right_m,
+/// up_m, fwd_m, _)` from the steering-wheel hub: angled gently toward the driver's eye position
+/// (~0.22 m above and 0.45 m behind the wheel hub), yaw clamped to +/-35 deg, pitch to +/-25 deg.
+pub fn auto_tilt(offsets: Vector4) -> (f32, f32) {
+    let right_off = f64::from(offsets.x);
+    let up_off = f64::from(offsets.y);
+    let fwd_off = f64::from(offsets.z);
+    let dist = (0.45 + fwd_off).max(0.35);
+    // Yaw around vehicle up so the front normal swings toward the driver seat (x = 0).
+    let yaw = right_off.atan2(dist).to_degrees().clamp(-35.0, 35.0);
+    // Pitch toward driver eye height (~0.22 m above wheel hub).
+    let horiz = (dist * dist + right_off * right_off).sqrt();
+    let pitch = (0.22 - up_off).atan2(horiz).to_degrees().clamp(-25.0, 25.0);
+    (yaw as f32, pitch as f32)
+}
+
+/// World orientation of the 3D dash HUD quad in a vehicle frame `(veh_right, veh_up, veh_fwd)`,
+/// turned `yaw_deg` about the car's up axis (positive swings the front normal toward the car's
+/// right) and then tilted `pitch_deg` back (positive faces it upward).
+pub fn tilt_rot(
+    veh_right: Vector4,
+    veh_up: Vector4,
+    veh_fwd: Vector4,
+    yaw_deg: f32,
+    pitch_deg: f32,
+) -> Quaternion {
+    let v = |a: Vector4| v3_norm([f64::from(a.x), f64::from(a.y), f64::from(a.z)]);
+    let (vr, vu, vf) = (v(veh_right), v(veh_up), v(veh_fwd));
+    let yaw = f64::from(yaw_deg).to_radians();
+    let pitch = f64::from(pitch_deg).to_radians();
+    let r = v3_add(v3_mul(vr, yaw.cos()), v3_mul(vf, -yaw.sin()));
+    let fh = v3_add(v3_mul(vf, yaw.cos()), v3_mul(vr, yaw.sin()));
+    let u = v3_add(v3_mul(vu, pitch.cos()), v3_mul(fh, pitch.sin()));
+    quad_pose(r, u)
+}
+
+/// World orientation of the 3D dash HUD quad at `offsets = (right_m, up_m, fwd_m, _)` from the
+/// steering-wheel hub. `tilt = (yaw_deg, pitch_deg, _, _)` fixes an angle; a NaN one uses
+/// [`auto_tilt`]'s.
 pub fn dash_world_rot(
     veh_right: Vector4,
     veh_up: Vector4,
     veh_fwd: Vector4,
     offsets: Vector4,
+    tilt: Vector4,
 ) -> Quaternion {
-    let vr = v3_norm([
-        f64::from(veh_right.x),
-        f64::from(veh_right.y),
-        f64::from(veh_right.z),
-    ]);
-    let vf = v3_norm([
-        f64::from(veh_fwd.x),
-        f64::from(veh_fwd.y),
-        f64::from(veh_fwd.z),
-    ]);
-    let vu = v3_norm([
-        f64::from(veh_up.x),
-        f64::from(veh_up.y),
-        f64::from(veh_up.z),
-    ]);
-
-    let right_off = f64::from(offsets.x);
-    let up_off = f64::from(offsets.y);
-    let fwd_off = f64::from(offsets.z);
-    let dist = (0.45 + fwd_off).max(0.35);
-
-    // Yaw around vehicle up so the front normal swings toward the driver seat (x = 0).
-    let yaw = right_off
-        .atan2(dist)
-        .clamp(-35f64.to_radians(), 35f64.to_radians());
-    let r = v3_add(v3_mul(vr, yaw.cos()), v3_mul(vf, -yaw.sin()));
-    let fh = v3_add(v3_mul(vf, yaw.cos()), v3_mul(vr, yaw.sin()));
-
-    // Pitch toward driver eye height (~0.22 m above wheel hub).
-    let horiz = (dist * dist + right_off * right_off).sqrt();
-    let pitch = (0.22 - up_off)
-        .atan2(horiz)
-        .clamp(-25f64.to_radians(), 25f64.to_radians());
-    let u = v3_add(v3_mul(vu, pitch.cos()), v3_mul(fh, pitch.sin()));
-    quad_pose(r, u)
+    let (auto_yaw, auto_pitch) = auto_tilt(offsets);
+    let yaw = if tilt.x.is_nan() { auto_yaw } else { tilt.x };
+    let pitch = if tilt.y.is_nan() { auto_pitch } else { tilt.y };
+    tilt_rot(veh_right, veh_up, veh_fwd, yaw, pitch)
 }
 
 /// Converts a world-space position into a parent slot/component's local space.
@@ -254,6 +259,7 @@ pub fn dash_spawn(pos: Vector4, rot: Quaternion) -> EntityId {
             tags
         ) -> EntityId
     )
+    .inspect_err(|e| dash_call_failed("VRSpawnTemplate", e))
     .unwrap_or_default()
 }
 
@@ -262,7 +268,9 @@ pub fn dash_entity(id: EntityId) -> Ref<Entity> {
     if !id.is_defined() {
         return Ref::default();
     }
-    call!("VRSpawnedEntity" (id) -> Ref<Entity>).unwrap_or_default()
+    call!("VRSpawnedEntity" (id) -> Ref<Entity>)
+        .inspect_err(|e| dash_call_failed("VRSpawnedEntity", e))
+        .unwrap_or_default()
 }
 
 /// Attach the VR dash entity's root transform component directly to a vehicle slot/component in
@@ -271,7 +279,24 @@ pub fn dash_attach(entity: Ref<IScriptable>, parent: Ref<IScriptable>, slot: CNa
     if entity.is_null() || parent.is_null() {
         return false;
     }
-    call!("VRAttachToSlot" (entity, parent, slot) -> bool).unwrap_or(false)
+    call!("VRAttachToSlot" (entity, parent, slot) -> bool)
+        .inspect_err(|e| dash_call_failed("VRAttachToSlot", e))
+        .unwrap_or(false)
+}
+
+/// Logs a failed CyberpunkVR Port call, once per native and error, so a dash HUD that never
+/// mounts says why.
+fn dash_call_failed(native: &str, error: &impl std::fmt::Display) {
+    static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let line = format!("{native} failed: {error}");
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if !seen.contains(&line) {
+        red4ext_rs::log::warn!(
+            <crate::Dryverpunk as red4ext_rs::PluginOps>::env(),
+            "VR dash HUD: {line}"
+        );
+        seen.push(line);
+    }
 }
 
 /// Detach the VR dash entity from its parent slot and delete it via `VRDetachFromSlot` + `VRSpawnDelete`.
@@ -704,6 +729,35 @@ mod tests {
         assert!(line.contains("hand-at-rim 2"));
     }
 
+    const AUTO: Vector4 = Vector4 {
+        x: f32::NAN,
+        y: f32::NAN,
+        z: 0.0,
+        w: 0.0,
+    };
+
+    #[test]
+    fn fixed_tilt_matches_the_auto_tilt_it_was_seeded_from() {
+        let axis = |x, y, z| Vector4 { x, y, z, w: 0.0 };
+        let (vr, vu, vf) = (
+            axis(1.0, 0.0, 0.0),
+            axis(0.0, 0.0, 1.0),
+            axis(0.0, 1.0, 0.0),
+        );
+        let offsets = axis(-0.25, 0.05, 0.1);
+        let (yaw, pitch) = auto_tilt(offsets);
+        let auto = dash_world_rot(vr, vu, vf, offsets, AUTO);
+        let fixed = dash_world_rot(vr, vu, vf, offsets, axis(yaw, pitch, 0.0));
+        for (a, b) in [
+            (auto.i, fixed.i),
+            (auto.j, fixed.j),
+            (auto.k, fixed.k),
+            (auto.r, fixed.r),
+        ] {
+            assert!((a - b).abs() < 1e-6, "{auto:?} vs {fixed:?}");
+        }
+    }
+
     #[test]
     fn dash_world_rot_faces_driver_and_matches_quad_axes() {
         // Vehicle facing +Y (forward), +X right, +Z up.
@@ -737,6 +791,7 @@ mod tests {
                 z: 0.18,
                 w: 0.0,
             },
+            AUTO,
         );
         let q0_arr = [
             f64::from(q0.i),
@@ -763,6 +818,7 @@ mod tests {
                 z: 0.0,
                 w: 0.0,
             },
+            AUTO,
         );
         let q_arr = [
             f64::from(q.i),

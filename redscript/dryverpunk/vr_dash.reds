@@ -18,6 +18,10 @@ public class DryverpunkVrDash extends IScriptable {
     let right: Float;
     let up: Float;
     let fwd: Float;
+    let yaw: Float;
+    let pitch: Float;
+    let scale: Float;
+    let editText: ref<inkText>;
     let spawnWait: Int32;
     let readyWait: Int32;
 
@@ -39,6 +43,7 @@ public class DryverpunkVrDash extends IScriptable {
         this.display = null;
         this.uiComp = null;
         this.widgetRoot = null;
+        this.editText = null;
         this.vehicleId = new EntityID();
         this.attached = false;
         this.displayOn = false;
@@ -47,8 +52,9 @@ public class DryverpunkVrDash extends IScriptable {
         this.readyWait = 0;
     }
 
-    // Finds a chassis-fixed slot/component on `vehicle` so the 3D dash HUD moves in the engine's
-    // own transform pass without rotating with the steering wheel.
+    // Finds a slot on `vehicle` that rides with the cabin but not the steering wheel, so the 3D
+    // dash HUD moves in the engine's own transform pass: the driver's seat in OccupantSlots,
+    // else the body's root bone (Base in vehicle_slots), else the Chassis component.
     private func ResolveVehicleAttachParent(
         vehicle: wref<VehicleObject>,
         out parentComp: ref<IComponent>,
@@ -56,25 +62,11 @@ public class DryverpunkVrDash extends IScriptable {
         out parentPos: Vector4,
         out parentRot: Quaternion
     ) -> Bool {
-        let slots = vehicle.FindComponentByName(n"vehicle_slots") as SlotComponent;
-        let wt: WorldTransform;
-        if IsDefined(slots) {
-            if slots.GetSlotTransform(n"seat_front_left", wt) {
-                parentComp = slots;
-                slotName = n"seat_front_left";
-                parentPos = WorldPosition.ToVector4(WorldTransform.GetWorldPosition(wt));
-                parentRot = WorldTransform.GetOrientation(wt);
-                return true;
-            }
-            if slots.GetSlotTransform(n"chassis", wt) {
-                parentComp = slots;
-                slotName = n"chassis";
-                parentPos = WorldPosition.ToVector4(WorldTransform.GetWorldPosition(wt));
-                parentRot = WorldTransform.GetOrientation(wt);
-                return true;
-            }
+        if this.TrySlot(vehicle, n"OccupantSlots", n"seat_front_left", parentComp, slotName, parentPos, parentRot)
+            || this.TrySlot(vehicle, n"vehicle_slots", n"Base", parentComp, slotName, parentPos, parentRot) {
+            return true;
         }
-        let chassis = vehicle.FindComponentByName(n"chassis") as IPlacedComponent;
+        let chassis = vehicle.FindComponentByName(n"Chassis") as IPlacedComponent;
         if IsDefined(chassis) {
             parentComp = chassis;
             slotName = n"None";
@@ -85,12 +77,32 @@ public class DryverpunkVrDash extends IScriptable {
         return false;
     }
 
+    private func TrySlot(
+        vehicle: wref<VehicleObject>,
+        component: CName,
+        slot: CName,
+        out parentComp: ref<IComponent>,
+        out slotName: CName,
+        out parentPos: Vector4,
+        out parentRot: Quaternion
+    ) -> Bool {
+        let slots = vehicle.FindComponentByName(component) as SlotComponent;
+        let wt: WorldTransform;
+        if !IsDefined(slots) || !slots.GetSlotTransform(slot, wt) { return false; }
+        parentComp = slots;
+        slotName = slot;
+        parentPos = WorldPosition.ToVector4(WorldTransform.GetWorldPosition(wt));
+        parentRot = WorldTransform.GetOrientation(wt);
+        return true;
+    }
+
     private func ComputeWorldPose(
         player: ref<PlayerPuppet>,
         vehicle: wref<VehicleObject>,
         rightOff: Float,
         upOff: Float,
         fwdOff: Float,
+        tilt: Vector4,
         out worldPos: Vector4,
         out worldRot: Quaternion
     ) -> Bool {
@@ -112,7 +124,7 @@ public class DryverpunkVrDash extends IScriptable {
         let vf = vehicle.GetWorldForward();
         worldPos = basePos + vr * rightOff + vu * upOff + vf * fwdOff;
         worldPos.W = 1.0;
-        worldRot = Dryverpunk_VrDashWorldRot(vr, vu, vf, new Vector4(rightOff, upOff, fwdOff, 0.0));
+        worldRot = Dryverpunk_VrDashWorldRot(vr, vu, vf, new Vector4(rightOff, upOff, fwdOff, 0.0), tilt);
         return true;
     }
 
@@ -133,13 +145,17 @@ public class DryverpunkVrDash extends IScriptable {
         if !Dryverpunk_Known(adjRight) { adjRight = 0.0; }
         if !Dryverpunk_Known(adjUp) { adjUp = 0.0; }
         if !Dryverpunk_Known(adjFwd) { adjFwd = 0.0; }
-        let rightOff = DryverpunkVrDashFallbackRight() + adjRight;
-        let upOff = DryverpunkVrDashFallbackUp() + adjUp;
-        let fwdOff = DryverpunkVrDashFallbackForward() + adjFwd;
+        // The car's mount, with the Mod Settings fine adjustments on top.
+        let record = vehicle.GetRecordID();
+        let mount = Dryverpunk_VrDashMount(record);
+        let tilt = Dryverpunk_VrDashTilt(record);
+        let rightOff = mount.X + adjRight;
+        let upOff = mount.Y + adjUp;
+        let fwdOff = mount.Z + adjFwd;
 
         let worldPos: Vector4;
         let worldRot: Quaternion;
-        if !this.ComputeWorldPose(player, vehicle, rightOff, upOff, fwdOff, worldPos, worldRot) {
+        if !this.ComputeWorldPose(player, vehicle, rightOff, upOff, fwdOff, tilt, worldPos, worldRot) {
             return false;
         }
 
@@ -170,7 +186,11 @@ public class DryverpunkVrDash extends IScriptable {
         if !IsDefined(this.display) {
             this.display = this.entity.FindComponentByName(n"display") as MeshComponent;
             if !IsDefined(this.display) { return false; }
-            this.display.visualScale = new Vector3(DryverpunkVrDashQuadW(), DryverpunkVrDashQuadH(), 1.0);
+            this.scale = 0.0;
+        }
+        if AbsF(mount.W - this.scale) > 0.0005 {
+            this.display.visualScale = new Vector3(DryverpunkVrDashQuadW() * mount.W, DryverpunkVrDashQuadH() * mount.W, 1.0);
+            this.scale = mount.W;
         }
         if !IsDefined(this.rootComp) {
             let placeholder = this.entity.FindComponentByName(n"entPlaceholderComponent") as IPlacedComponent;
@@ -212,7 +232,9 @@ public class DryverpunkVrDash extends IScriptable {
         let offsetChanged = !this.poseApplied
             || AbsF(rightOff - this.right) > 0.0005
             || AbsF(upOff - this.up) > 0.0005
-            || AbsF(fwdOff - this.fwd) > 0.0005;
+            || AbsF(fwdOff - this.fwd) > 0.0005
+            || DryverpunkVrDashAngleChanged(tilt.X, this.yaw)
+            || DryverpunkVrDashAngleChanged(tilt.Y, this.pitch);
         if offsetChanged && haveParent && IsDefined(this.rootComp) {
             let localPos = Dryverpunk_VrDashLocalPos(parentPos, parentRot, worldPos);
             let localRot = Dryverpunk_VrDashLocalRot(parentRot, worldRot);
@@ -220,8 +242,11 @@ public class DryverpunkVrDash extends IScriptable {
             this.right = rightOff;
             this.up = upOff;
             this.fwd = fwdOff;
+            this.yaw = tilt.X;
+            this.pitch = tilt.Y;
             this.poseApplied = true;
         }
+        this.UpdateEditText();
 
         if !IsDefined(this.hud) || !this.hud.EnsureWorldStack(this.widgetRoot) {
             return false;
@@ -236,4 +261,35 @@ public class DryverpunkVrDash extends IScriptable {
         }
         return true;
     }
+
+    // The debug build's mount editor readout, along the top of the panel while edit mode is on.
+    private func UpdateEditText() -> Void {
+        let text = Dryverpunk_VrDashEditText();
+        if StrLen(text) == 0 {
+            if IsDefined(this.editText) { this.editText.SetVisible(false); }
+            return;
+        }
+        if !IsDefined(this.editText) {
+            let label = DryverpunkReadout(n"dryverpunk_vr_dash_edit", 64);
+            // The game's UI font: the readout font has no lowercase for record names.
+            label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+            label.SetAnchor(inkEAnchor.TopCenter);
+            label.SetAnchorPoint(new Vector2(0.5, 0.0));
+            label.SetHorizontalAlignment(textHorizontalAlignment.Center);
+            label.SetMargin(new inkMargin(0.0, 24.0, 0.0, 0.0));
+            label.SetTintColor(new HDRColor(1.0, 0.85, 0.2, 1.0));
+            label.Reparent(this.widgetRoot);
+            this.editText = label;
+        }
+        this.editText.SetText(text);
+        this.editText.SetVisible(true);
+    }
+}
+
+// Whether a mount angle changed: NaN (automatic) only equals NaN.
+func DryverpunkVrDashAngleChanged(now: Float, applied: Float) -> Bool {
+    let nowAuto = now != now;
+    let appliedAuto = applied != applied;
+    if nowAuto || appliedAuto { return !(nowAuto && appliedAuto); }
+    return AbsF(now - applied) > 0.005;
 }

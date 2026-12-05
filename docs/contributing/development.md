@@ -120,6 +120,26 @@ generated:
 | `task fmt` | Format all Rust code |
 | `task test` | Run the workspace tests |
 
+# Tuning VR dash mounts
+
+Each car's VR dash HUD position comes from `plugin/data/vr-dash-mounts.txt`, compiled into the plugin ([VR compatibility](../using/vr-compatibility.md)). A debug build (`task deploy`) has a numpad editor for it (`plugin/src/vr_mounts.rs`, `editor`); release builds don't contain it. With the game's window in front and NumLock on, get in the car in VR:
+
+| Key | Action |
+|---|---|
+| Num / | Edit mode on/off: a yellow readout on the panel shows the car's record, its mount and the step |
+| Num 4 / 6 | Left / right |
+| Num 8 / 2 | Up / down |
+| Num 9 / 3 | Forward / back |
+| Num 7 / 1 | Yaw: face more left / right (starts from the automatic angle) |
+| Num + / - | Pitch: face more up / down (starts from the automatic angle) |
+| Page Up / Page Down | Panel larger / smaller |
+| Num 5 | Step: 1 cm, 1° and 5 % size; 5 mm, 0.5° and 2 %; 1 mm, 0.1° and 1 % |
+| Num 0 | Back to the fallback mount with the automatic tilt |
+| Num . | Undo the edits since the last save |
+| Num * | Save this car's line |
+
+Held nudge keys repeat. The numpad and Page Up / Page Down only act while edit mode is on. Saving writes the car's line into `plugin/data/vr-dash-mounts.txt` in the source tree the DLL was built from (it needs CET's record name for the car, so CET must be running). Review the `git diff` and commit it; the next build bakes it in. Numpad Enter isn't used because Windows reports it as Enter.
+
 # Linting
 
 `task lint` (part of `task check`) runs these over every file through pre-commit; the hooks run them on staged files at each commit.

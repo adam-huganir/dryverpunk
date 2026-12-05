@@ -146,6 +146,51 @@ public class DryverpunkSettings extends ScriptableService {
     public let hud_cue: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "HUD")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.dependency", "hud_wheel")
+    @runtimeProperty("ModSettings.displayName", "Mount HUD on car dash")
+    @runtimeProperty("ModSettings.description", "Show the HUD as a panel on the car's dash, placed for each car (a default spot for cars Dryverpunk has no mount for), instead of in the screen's corner. In VR and in flat games; for now it needs CyberpunkVR Port installed (and VR compatibility on), and without it the HUD stays in the corner. Off: always in the corner.")
+    public let hud_dash: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "HUD")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.dependency", "hud_wheel")
+    @runtimeProperty("ModSettings.displayName", "Dash HUD: left / right (m)")
+    @runtimeProperty("ModSettings.description", "Moves the dash HUD from the car's mount, in meters (positive = right).")
+    @runtimeProperty("ModSettings.min", "-0.8")
+    @runtimeProperty("ModSettings.max", "0.8")
+    @runtimeProperty("ModSettings.step", "0.01")
+    public let hud_dash_right: Float = 0.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "HUD")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "7")
+    @runtimeProperty("ModSettings.dependency", "hud_wheel")
+    @runtimeProperty("ModSettings.displayName", "Dash HUD: down / up (m)")
+    @runtimeProperty("ModSettings.description", "Moves the dash HUD from the car's mount, in meters (positive = up).")
+    @runtimeProperty("ModSettings.min", "-0.5")
+    @runtimeProperty("ModSettings.max", "0.6")
+    @runtimeProperty("ModSettings.step", "0.01")
+    public let hud_dash_up: Float = 0.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "HUD")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.dependency", "hud_wheel")
+    @runtimeProperty("ModSettings.displayName", "Dash HUD: back / forward (m)")
+    @runtimeProperty("ModSettings.description", "Moves the dash HUD from the car's mount, in meters (positive = forward, toward the windshield).")
+    @runtimeProperty("ModSettings.min", "-0.3")
+    @runtimeProperty("ModSettings.max", "1")
+    @runtimeProperty("ModSettings.step", "0.01")
+    public let hud_dash_forward: Float = 0.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Wheel preferences")
     @runtimeProperty("ModSettings.category.order", "4")
     @runtimeProperty("ModSettings.order", "0")
@@ -210,51 +255,6 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.displayName", "Hide Dryverpunk HUD in VR")
     @runtimeProperty("ModSettings.description", "Automatically hide the Dryverpunk HUD widgets while VR stereo is active.")
     public let vr_hide_hud: Bool = false;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "VR")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "3")
-    @runtimeProperty("ModSettings.dependency", "vr_enabled")
-    @runtimeProperty("ModSettings.displayName", "Mount HUD on car dash in VR")
-    @runtimeProperty("ModSettings.description", "While VR is active, attach the Dryverpunk HUD as a 3D panel directly to the vehicle's dash (via CyberpunkVR Port) so it rides rigidly with the car inside your field of view instead of off the screen edge.")
-    public let vr_hud_dash: Bool = true;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "VR")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "4")
-    @runtimeProperty("ModSettings.dependency", "vr_enabled")
-    @runtimeProperty("ModSettings.displayName", "VR dash HUD: left / right (m)")
-    @runtimeProperty("ModSettings.description", "Horizontal adjustment of the VR dash HUD from the car's default dash mount (-0.25, 0, 0 m from the steering wheel hub), in meters (positive = right).")
-    @runtimeProperty("ModSettings.min", "-0.8")
-    @runtimeProperty("ModSettings.max", "0.8")
-    @runtimeProperty("ModSettings.step", "0.01")
-    public let vr_hud_right: Float = 0.0;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "VR")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "5")
-    @runtimeProperty("ModSettings.dependency", "vr_enabled")
-    @runtimeProperty("ModSettings.displayName", "VR dash HUD: down / up (m)")
-    @runtimeProperty("ModSettings.description", "Vertical adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = up).")
-    @runtimeProperty("ModSettings.min", "-0.5")
-    @runtimeProperty("ModSettings.max", "0.6")
-    @runtimeProperty("ModSettings.step", "0.01")
-    public let vr_hud_up: Float = 0.0;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "VR")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "6")
-    @runtimeProperty("ModSettings.dependency", "vr_enabled")
-    @runtimeProperty("ModSettings.displayName", "VR dash HUD: back / forward (m)")
-    @runtimeProperty("ModSettings.description", "Depth adjustment of the VR dash HUD from the car's default dash mount, in meters (positive = forward toward the windshield).")
-    @runtimeProperty("ModSettings.min", "-0.3")
-    @runtimeProperty("ModSettings.max", "1")
-    @runtimeProperty("ModSettings.step", "0.01")
-    public let vr_hud_forward: Float = 0.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Telemetry out")
@@ -333,6 +333,10 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";
         text = text + "hud.pedals=" + ToString(this.hud_pedals) + "\n";
         text = text + "hud.cue=" + ToString(this.hud_cue) + "\n";
+        text = text + "hud.dash=" + ToString(this.hud_dash) + "\n";
+        text = text + "hud.dash_right=" + ToString(this.hud_dash_right) + "\n";
+        text = text + "hud.dash_up=" + ToString(this.hud_dash_up) + "\n";
+        text = text + "hud.dash_forward=" + ToString(this.hud_dash_forward) + "\n";
         text = text + "wheel.clutch_as_brake=" + ToString(this.clutch_as_brake) + "\n";
         text = text + "input.pad_buttons=" + ToString(this.pad_buttons) + "\n";
         text = text + "input.game_rumble=" + ToString(this.game_rumble) + "\n";
@@ -341,10 +345,6 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "vr.enabled=" + ToString(this.vr_enabled) + "\n";
         text = text + "vr.match_cabin_lock=" + ToString(this.vr_match_cabin_lock) + "\n";
         text = text + "vr.hide_hud=" + ToString(this.vr_hide_hud) + "\n";
-        text = text + "vr.hud_dash=" + ToString(this.vr_hud_dash) + "\n";
-        text = text + "vr.hud_right=" + ToString(this.vr_hud_right) + "\n";
-        text = text + "vr.hud_up=" + ToString(this.vr_hud_up) + "\n";
-        text = text + "vr.hud_forward=" + ToString(this.vr_hud_forward) + "\n";
         text = text + "telemetry.enabled=" + ToString(this.telemetry_enabled) + "\n";
         text = text + "telemetry.protocol=" + ToString(EnumInt(this.telemetry_protocol)) + "\n";
         text = text + "telemetry.target=" + this.telemetry_target + "\n";
