@@ -37,6 +37,10 @@ From the CET and redscript split (`refactor/cet-reds`, 2026-12-03): `telemetry.l
 
 - [ ] **VR dash HUD** (in VR). It mounts on the dash, follows the `vr.hud_*` offsets, and goes away when you leave the car; the flat HUD fallback still works.
 
+From the per-car VR dash mounts (`feat/vr-dash-mounts`, 2026-12-04). See [Development](development.md#tuning-vr-dash-mounts).
+
+- [ ] **Per-car dash mounts and the numpad editor** (debug build, in VR, NumLock on). Num / shows the yellow readout on the panel with the car's record. The nudge keys move and tilt the panel live, Page Up / Page Down resize it, and held keys repeat. Num * saves, and `git diff` shows the car's line in `plugin/data/vr-dash-mounts.txt`. After a rebuild and `task deploy`, the same car starts at the saved pose and a car not in the table at the fallback. A release build shows no readout and ignores the numpad.
+
 # Telemetry out
 
 From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The Forza export, the `.drvp` v2 dump, its game-input capture and the first-drive scan passed in game on 0.4.0-alpha.0; the items below haven't been tried yet.
