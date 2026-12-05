@@ -2,13 +2,14 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.5.0-alpha.0 — More wheels
+## v0.5.0-alpha.0 — More wheels (2026-12-05)
 
 - **Moza wheel bases are found:** a Moza base without a matching profile was never opened, because it doesn't report itself as a "driving" device to Windows. Unknown wheels reporting "first person" are opened now too, and the R3, R5, R9, R12 and R16 / R21 / R25 Ultra bases get a Moza profile (unverified: report how the force direction, pedals and paddles behave). Set Pit House's maximum steering angle to 900°, or set **Rotation** under Custom wheel overrides to match it.
 - **More Logitech profiles (unverified):** G29 and G923 PlayStation, G920, and G25 / G27, each with its own axes and buttons. On the G29 and G923 PlayStation, the Driving Force Shifter's reverse now works: it sits after the gears (1–6 on buttons 12–17, reverse on 18), and before, these wheels got the G923 Xbox layout, where reverse never engaged.
 - **Shifter 1st gear button setting:** **Shifter 1st gear button** under Custom wheel overrides sets where gears 1–6 start, separately from reverse. **Breaking:** **Shifter reverse button** now moves only reverse. If you had set it on a wheel whose profile has a shifter, set the 1st gear button too.
 - **Rev lights** are sent only to Logitech wheels.
 - **Troubleshooting:** the plugin log, `task probe -- --list` and the `.drvp` capture show each controller's DirectInput type and whether its profile is verified, and the CET Dryverpunk window marks an unverified profile.
+- **For developers:** wheel profiles live in `src/profile/`, one file per vendor, with per-model product IDs and a `verified` flag; [Adding hardware support](https://adam-huganir.github.io/dryverpunk/contributing/hardware.html) has the steps. Releases now also update the Nexus mod page's summary and description through the v3 API (`scripts/nexus_mod_page.py`, `task nexus:page`), and warn when `nexus/credits.bbcode` changed, since the API can't set the credits. The docs site's top bar links to the GitHub repository.
 
 ## v0.4.1-alpha.0 — VR dash HUD per car (2026-12-05)
 

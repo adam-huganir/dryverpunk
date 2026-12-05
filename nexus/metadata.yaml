@@ -18,7 +18,7 @@ mod:
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
-  # Max 250 characters on Nexus Mods.
+  # Max 250 characters on Nexus Mods (the API allows 350). `task nexus:page -- --apply` uploads it.
   summary: >-
     [EARLY ALPHA] Drive Cyberpunk 2077 (2.5) with a steering wheel: real steering angle,
     analog pedals, H-shifter/paddles, and physics-based FFB. Released for bug reports and

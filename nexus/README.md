@@ -2,15 +2,23 @@
 
 Source-controlled metadata, page copy, and media staging for the **Dryverpunk** page on Nexus Mods.
 
-Nexus Mods' Upload API (`Nexus-Mods/upload-action` in `.github/workflows/release.yaml`) handles **file uploads, versions, and changelogs**, while the mod page description, summary, requirements, permissions, tags, and images are managed in the Nexus Mods web UI. Keeping them here tracks changes alongside the code.
+Nexus Mods' Upload API (`Nexus-Mods/upload-action` in `.github/workflows/release.yaml`) handles **file uploads, versions, and changelogs**. The mod page's **summary and description** go up with `scripts/nexus_mod_page.py` (the v3 API's `PATCH /mods/{id}`). The release workflow runs it after the upload on every tag, and `task nexus:page` runs it by hand. The requirements, permissions, tags, credits and images are still managed in the Nexus Mods web UI. Keeping them all here tracks changes alongside the code.
+
+## Updating the page
+
+`task nexus:page` previews: it reads the live page (no key needed), diffs its description against `description.bbcode`, and prints the summary from `metadata.yaml`. The API doesn't return the summary, so the summary isn't compared. `task nexus:page -- --apply` sends both, with a Nexus API key in `NEXUSMODS_API_KEY` from a user on the mod's team. The endpoint is marked experimental. The site stores the description with `<br />` after each line, `[/*]` closing list items and HTML entities. The preview ignores those differences, so an unchanged file shows "no change".
+
+`--apply` logs the same preview before it sends. Both modes also check `credits.bbcode` against the last `v*` tag before HEAD, including uncommitted edits. If it changed, they print a reminder to paste it under **Permissions and credits** (a warning annotation on GitHub Actions), because `PATCH /mods/{id}` takes only the summary and description. The reminder never fails the run.
+
+On a release, the workflow's `Update Nexus mod page` step runs `--apply` with the `NEXUSMODS_API_KEY` secret. If it fails, the file is already uploaded. Don't rerun the job, which uploads again; run `task nexus:page -- --apply` locally instead. Between releases, run it by hand whenever the summary or `description.bbcode` changes.
 
 ## Contents
 
 | File | Maps to in Nexus Mods UI |
 | --- | --- |
 | `metadata.yaml` | Mod Details (name, category, summary, tags, content flags), Requirements, Permissions toggles, and the `mod_id`/`file_id` used by `.github/workflows/release.yaml`. |
-| `description.bbcode` | **Edit Description** (paste in BBCode mode). |
-| `credits.bbcode` | **Permissions and credits** -> Author's instructions / Credits text. |
+| `description.bbcode` | **Edit Description**: `task nexus:page -- --apply`, or paste it in BBCode mode. |
+| `credits.bbcode` | **Permissions and credits** -> Credits text: paste it in by hand, because the API can't set it. `scripts/nexus_mod_page.py` (and so the release workflow, as a warning) reminds you when it changed since the last release tag. |
 | `file-descriptions.yaml` | The uploaded file version's description on the **Files** tab (max 255 characters), one entry per release. The release workflow uploads the tag's entry and fails before building without one. |
 | `media/` | Main image, optional header banner, and gallery screenshots. |
 
