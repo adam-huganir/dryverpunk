@@ -5,13 +5,13 @@ description: How to add support for a new wheel, a separate pedal set, a handbra
 tags: [hardware, contributing, profiles, directinput]
 status: draft
 generated:
-  by: omp/claude-opus-4.6
+  by: claude-code/claude-opus-5-5
   at: 2026-12-05
 ---
 
 # In short
 
-- A new wheel: measure it with `task probe`, add a `WheelProfile` to `PROFILES` in `src/profile.rs`, and add a hardware page under `docs/using/hardware/` (steps below).
+- A new wheel: measure it with `task probe`, add a `WheelProfile` to `PROFILES` in `src/profile/`, and add a hardware page under `docs/using/hardware/` (steps below).
 - Reference data for wheels without a profile yet — VID:PID, DirectInput mapping and SDK notes — is on the [Wheel references](../references/wheels.md) page; the IDs there still need measuring with `task probe` before a profile pins them.
 - Pedals or a handbrake on their own USB device: usually settings only, no code — the `pedals.*` and `handbrake.*` settings find and read them ([Separate pedals](../using/hardware/wheels.md#separate-pedals), [External handbrake](../using/hardware/handbrake.md)).
 - A shifter on its own USB device: not supported. The plugin reads an H-shifter only from buttons on the wheel device ([Not covered yet](../using/hardware/wheels.md#not-covered-yet)).
@@ -21,55 +21,43 @@ generated:
 
 With the device attached and the game closed:
 
-- `task probe -- --list` lists every attached controller with its `VID:PID` (hex), its force-feedback flag, and the profile it would get.
-- `task probe` shows the device's live axes and buttons, and pushes the wheel with the arrow keys. Note:
+- `task probe -- --list` lists every attached controller with its `VID:PID` (hex), its force-feedback flag, its DirectInput type (`type=0x16` driving, `0x18` first person) and the profile it would get, marked "(unverified)" if it wasn't measured.
+- `task probe` opens the wheel with the profile it matched, shows its live axes, buttons and shifter gear, and pushes the wheel with the arrow keys. Note:
   - which axis moves with the wheel, and which with each pedal;
   - whether the pedals read +1 or -1 when released;
-  - the button numbers of the shifter's reverse, a handbrake button, the paddles and the toggles.
-- Force sign: hold the right arrow key in the probe. If the wheel turns left, its force sign is the opposite of the generic profile's (+1). A wrong force sign pushes the wheel away from center, so this is the measurement that matters most.
-- The plugin log prints every controller once per load, as `game controller: <name> (<hex VID:hex PID> = VID <decimal> PID <decimal>)` (`plugin/src/input/external_device.rs`, shown by `task plugin:log`). The device settings take decimal numbers; the log shows both.
+  - the button numbers of the shifter's reverse and 1st gear, a handbrake button, the paddles and the toggles.
+- Force sign: hold the right arrow key in the probe. If the wheel turns left, the opened profile's force sign is wrong for this wheel: flip it in the profile (or with `wheel.invert_force` in game). A wrong force sign pushes the wheel away from center, so this is the measurement that matters most. `task probe:release` also runs a sign check and says if the sign is wrong.
+- The plugin log prints every controller once per load, as `game controller: <name> (<hex VID:hex PID> = VID <decimal> PID <decimal>), type 0x<type>` (`plugin/src/input/external_device.rs`, shown by `task plugin:log`). The device settings take decimal numbers; the log shows both.
+- Without the device, or for an ID in another mode: Windows Device Manager → the device → Properties → Details → **Hardware Ids** shows `USB\VID_XXXX&PID_XXXX`. Check it in every mode or switch position, because several wheels change their ID with the mode ([Wheel references](../references/wheels.md)).
 
 # Add a wheel profile
 
-1. Add a `pub const <NAME>: WheelProfile` to `src/profile.rs`, copying the `G923` constant as the template. The fields:
-   - `name`, `vid`, `pid` (`None` = any product of that vendor);
+1. Add a `pub const <NAME>: WheelProfile` to the vendor's file in `src/profile/` (`logitech.rs`, `moza.rs`; a new vendor gets a new file, declared and re-exported in `src/profile/mod.rs`). Copy `G923` as the template, or start from a similar model with the `..BASE` struct-update syntax, as `G29` does. The fields:
+   - `name`, `vid`, and `products`: `Products::Only(&[...])` with the model's product IDs in each of its modes (for example the G29's PC `C24F` and PS4-switch `C260`), or `Products::Any` for any product of the vendor;
+   - `verified`: true only once the values were measured on the device; a profile built from the [Wheel references](../references/wheels.md) is false;
    - `rotation_deg`, lock to lock in wheel degrees;
    - `force_sign`, the DirectInput force direction (+1 or -1);
-   - `steer_axis`, `throttle_axis`, `brake_axis`, `clutch_axis`: indices into the DirectInput axis order X, Y, Z, Rx, Ry, Rz, slider 0, slider 1 (`AXIS_NAMES` in the same file);
+   - `steer_axis`, `throttle_axis`, `brake_axis`, `clutch_axis`: indices into the DirectInput axis order X, Y, Z, Rx, Ry, Rz, slider 0, slider 1 (`AXIS_NAMES` in `src/profile/mod.rs`);
    - `pedals_released_at_max`: true when the pedals read +max when released (most standalone pedals read the low end);
-   - `shifter_reverse_button`: the H-shifter's reverse button; gears 1–6 are the next six buttons after it (`State::gear` in `src/input.rs` decodes `reverse+1..=reverse+6`);
+   - `shifter`: `Some(Shifter { reverse, first_gear })`, the H-shifter's reverse button and its 1st gear button; gears 2–6 are the five buttons after 1st (`State::gear` in `src/input.rs`). Reverse can come before the gears (G923 Xbox: 11, then 12–17) or after them (G29: 12–17, then 18);
    - `handbrake_button`, `upshift_button`, `downshift_button`, `ffb_toggle_button`, `gearbox_toggle_button`;
-   - `pad_buttons`: wheel button to Xbox pad button pairs ([Input mappings](../using/input-mappings.md)); the D-pad always passes through.
-2. Add the constant to `PROFILES` in the same file and bump the array length, `pub const PROFILES: [WheelProfile; 2]`. Exact product matches go before vendor-wide ones: the first match wins (`WheelProfile::known`).
-3. For a whole vendor's wheels sharing one device family, use a vendor-wide profile: `pid: None` with the `..BASE` struct-update syntax, as `LOGITECH` does. Mark it unverified until measured.
-4. Add a test mirroring the existing ones at the bottom of `src/profile.rs` (`g923_matches_its_profile`, `other_logitech_wheels_get_the_g923_values`, `unknown_devices_get_the_generic_profile`).
+   - `pad_buttons`: wheel button to Xbox pad button pairs ([Input mappings](../using/input-mappings.md)); the D-pad always passes through;
+   - `rev_lights`: `RevLights::LogitechEscape` for a wheel the Logitech driver lights, else `RevLights::None`.
+2. Add the constant to `PROFILES` in `src/profile/mod.rs`. Exact product matches go before their vendor's `Products::Any` profile: the first match wins (`known`), and a test checks the order.
+3. Use `Products::Any` only for a vendor whose ID covers nothing the profile would misread. Moza's VID also covers its pedals, shifters and handbrakes, and Simagic's (`0483`, STMicroelectronics) other vendors' devices, so list their product IDs.
+4. Add the new IDs to the tests at the bottom of `src/profile/mod.rs` (`logitech_models_get_their_profiles`, `moza_bases_match_and_its_peripherals_do_not`).
 5. Add a page under `docs/using/hardware/` modeled on [G923](../using/hardware/g923.md) with the measured device map, and a bullet in [its index](../using/hardware/index.md).
 6. Run `task check` before the PR.
 
-A profile carries no rev-light behavior: the Logitech LED escape (`src/directinput/logitech.rs`) is sent to whatever wheel is open, and other wheels ignore it.
-
-`Wheel::open` (`src/directinput/wheel.rs`) opens the first attached force-feedback controller that matches a profile, else the first DirectInput device typed "driving". A device that matches nothing still opens with the [generic profile](../using/hardware/wheels.md#profiles), so a missing profile degrades, never blocks.
+`Wheel::open` (`src/directinput/wheel.rs`) opens the first attached force-feedback controller that matches a profile, else the first DirectInput device typed "driving" (0x16) or "first person" (0x18, what Moza bases report; `DeviceInfo::wheel_type`). `task probe -- --list` and the plugin log show each controller's type. A device that matches nothing still opens with the [generic profile](../using/hardware/wheels.md#profiles), so a missing profile degrades, never blocks.
 
 # Override in game instead
 
-The [settings](../using/settings.md) page's **Custom wheel overrides** group overrides every profile value, and the plugin resolves profile plus overrides into one mapping each tick (`Mapping` in `plugin/src/tick/mapping.rs`):
-
-- `wheel.rotation_deg` (a value of 90 or more overrides; under it keeps the profile),
-- `wheel.steer_axis` / `throttle_axis` / `brake_axis` / `clutch_axis` (-1 = profile, 0–7 = axis index),
-- `wheel.invert_pedals`, `wheel.invert_throttle`, `wheel.invert_brake`, `wheel.invert_clutch`,
-- `wheel.invert_force`, `wheel.clutch_as_brake`,
-- `wheel.shifter_reverse_button` / `handbrake_button` / `upshift_button` / `downshift_button` / `ffb_toggle_button` / `gearbox_toggle_button` (-1..127, -1 = profile).
-
-The CET Dryverpunk window shows the resolved mapping, which is how you check a setting took. See [Overrides](../using/hardware/wheels.md#overrides) and the page's [Adding a setting](../using/settings.md#adding-a-setting).
+The **Custom wheel overrides** settings override every profile value except the pad buttons and the rev lights ([Overrides](../using/hardware/wheels.md#overrides); each setting is in the [Settings](../using/settings.md) table). Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping::resolve` in `plugin/src/tick/mapping.rs`). The CET Dryverpunk window shows the resolved mapping, which is how you check a setting took. A wheel that's driven this way is the measurement a profile needs: copy the values that worked into the profile.
 
 # Add separate pedals or a handbrake
 
-A device on its own USB port, no code:
-
-- **Pedals:** turn on `pedals.enabled`, then set `pedals.vid` and `pedals.pid` (decimal, as the plugin log lists them), or leave them 0 and the plugin opens the first game controller without force feedback whose name contains "pedal". The axes default to X, Y and Z and the pedals count as released at the low end; **Invert pedals** and the per-pedal inversions flip that. The steering stays on the wheel. (`plugin/src/input/pedals.rs`; [Separate pedals](../using/hardware/wheels.md#separate-pedals).)
-- **Handbrake:** turn on `handbrake.enabled`, then `handbrake.vid`/`handbrake.pid`, and either `handbrake.axis` (-1 to use a button) or `handbrake.button`; `handbrake.on_at` and `handbrake.invert` tune the reading. Its state is ORed with the wheel's handbrake button. (`plugin/src/input/handbrake.rs`; [External handbrake](../using/hardware/handbrake.md).)
-
-Both devices open non-exclusively and reopen every few seconds when unplugged (`plugin/src/input/external_device.rs`).
+A pedal set or a handbrake lever on its own USB port needs settings, not code: see [Separate pedals](../using/hardware/wheels.md#separate-pedals) and [External handbrake](../using/hardware/handbrake.md). Each one is found by VID/PID or, with those at 0, by a name containing "pedal" or "handbrake" on a controller without force feedback (`picks` in `plugin/src/input/pedals.rs` and `plugin/src/input/handbrake.rs`). Both open non-exclusively and reopen every few seconds when unplugged (`plugin/src/input/external_device.rs`).
 
 # Add a new external device type
 
@@ -83,10 +71,10 @@ For a device that isn't found by name or VID/PID, follow the two existing exampl
 
 # Report a wheel that isn't supported yet
 
-Without the device, ask for a [Wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose): the wheel, pedals and shifter models, the `VID:PID` if known, the Dryverpunk version, a "what works" checklist (steering direction, throttle and brake, clutch, force feedback direction, buttons and D-pad, H-shifter or paddles, rev lights), the axes, buttons and settings used, and notes. A report like this is how another wheel gets a profile.
+Without the device, ask for a [Wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose) (`.github/ISSUE_TEMPLATE/wheel-report.yaml`): the wheel, pedals and shifter models, the `VID:PID`, the DirectInput type and the profile the log or `task probe -- --list` shows, the Dryverpunk version, a "what works" checklist, the axes, buttons and settings used, and notes. A `.drvp` capture of a drive where every axis and button is moved once ([Reporting a bug](../using/reporting-a-bug.md)) records the raw axes and buttons, the device list and the resolved mapping, which is most of a device map. A report like this is how another wheel gets a profile.
 
 # Before merging
 
 - Run `task check` (Rust format, clippy, tests and lint), and `task reds` if you touched redscript and have the game.
-- Keep the docs current in the same PR, with a line in [the log](../log.md) ([CONTRIBUTING](../../CONTRIBUTING.md)).
+- Keep the docs current in the same PR, with a line in [the log](../log.md) ([`CONTRIBUTING.md`](https://github.com/adam-huganir/dryverpunk/blob/main/CONTRIBUTING.md)).
 - A change not tried in game goes on [In-game checks pending](in-game-checks.md), with what to look for.

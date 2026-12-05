@@ -23,7 +23,7 @@ generated:
 | --- | --- |
 | `src/` | `dryverpunk`, the core library (`src/lib.rs`): everything that doesn't need the game, shared by the plugin and the probes and covered by most of the tests. |
 | `src/directinput/` | The DirectInput8 device layer: the wheel and its effects (`wheel.rs`), input-only devices such as pedals and handbrakes (`input_device.rs`), and the Logitech driver's rev-light escape (`logitech.rs`). |
-| `src/profile.rs`, `src/input.rs`, `src/pad.rs` | The wheel profiles ([Wheels](../using/hardware/wheels.md)), a device's state (axes, buttons, the H-shifter's gear), and the Xbox pad's buttons. |
+| `src/profile/`, `src/input.rs`, `src/pad.rs` | The wheel profiles, one file per vendor ([Wheels](../using/hardware/wheels.md)), a device's state (axes, buttons, the H-shifter's gear), and the Xbox pad's buttons. |
 | `src/ffb/` | The FFB model ([task 8](../tasks/08-ffb.md)): the frame stage (`Ffb::effects` in `mod.rs`, with a file per effect group: `aligning.rs`, `base.rs`, `road.rs`, `impact.rs`, `vibration.rs`), the device stage's output shaping (`shaper.rs`) and the [safety gate](../design/ffb/safety.md) (`safety.rs`). |
 | `src/gearbox.rs`, `cet/dryverpunk/gearbox.lua` | Manual gearbox, first version: the H-shifter's or the paddles' gear, stalls, the hold at a standstill and the pedal routing (`gearbox::decide`); the CET side blocks the automatic while on ([task 9](../tasks/09-manual-gearbox.md)). |
 | `src/steering.rs`, `src/car.rs` | Steering math (direct steering, the VR cabin lock, the autodrive follow) and the car state the plugin reads for the FFB (`Motion`, `Chassis`). |

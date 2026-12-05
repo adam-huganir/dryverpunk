@@ -67,17 +67,26 @@ impl State {
         }
     }
 
-    /// The shifter gear, with reverse at button `reverse_button` and gears 1–6 on the next
-    /// six buttons (the profile's `shifter_reverse_button`). If several gear buttons read as
-    /// held, the lowest wins.
-    pub fn gear(&self, reverse_button: usize) -> Gear {
-        let first = reverse_button;
-        match (first..=first + 6).find(|&b| self.buttons.get(b).is_some_and(|&held| held)) {
-            Some(b) if b == first => Gear::Reverse,
-            Some(b) => Gear::Forward((b - first) as u8),
+    /// The H-shifter gear. If several gear buttons read as held, reverse wins, then the
+    /// lowest gear.
+    pub fn gear(&self, shifter: Shifter) -> Gear {
+        let held = |b: usize| self.buttons.get(b).is_some_and(|&held| held);
+        if held(shifter.reverse) {
+            return Gear::Reverse;
+        }
+        match (0..6).find(|&i| held(shifter.first_gear + i)) {
+            Some(i) => Gear::Forward(i as u8 + 1),
             None => Gear::Neutral,
         }
     }
+}
+
+/// An H-shifter's buttons on the wheel device: reverse, and gears 1–6 on the six buttons
+/// from `first_gear` up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shifter {
+    pub reverse: usize,
+    pub first_gear: usize,
 }
 
 #[cfg(test)]
@@ -98,14 +107,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gear_from_the_reverse_button_up() {
-        assert_eq!(with_buttons(&[]).gear(11), Gear::Neutral);
-        assert_eq!(with_buttons(&[11]).gear(11), Gear::Reverse);
-        assert_eq!(with_buttons(&[12]).gear(11), Gear::Forward(1));
-        assert_eq!(with_buttons(&[17]).gear(11), Gear::Forward(6));
-        assert_eq!(with_buttons(&[18]).gear(11), Gear::Neutral);
-        assert_eq!(with_buttons(&[14, 16]).gear(11), Gear::Forward(3));
+    fn gear_with_reverse_before_the_gears() {
+        // G923 Xbox: R 11, 1-6 on 12-17.
+        let s = Shifter {
+            reverse: 11,
+            first_gear: 12,
+        };
+        assert_eq!(with_buttons(&[]).gear(s), Gear::Neutral);
+        assert_eq!(with_buttons(&[11]).gear(s), Gear::Reverse);
+        assert_eq!(with_buttons(&[12]).gear(s), Gear::Forward(1));
+        assert_eq!(with_buttons(&[17]).gear(s), Gear::Forward(6));
+        assert_eq!(with_buttons(&[18]).gear(s), Gear::Neutral);
+        assert_eq!(with_buttons(&[14, 16]).gear(s), Gear::Forward(3));
         // Near the end of the button array: no panic.
-        assert_eq!(with_buttons(&[127]).gear(124), Gear::Forward(3));
+        let end = Shifter {
+            reverse: 124,
+            first_gear: 125,
+        };
+        assert_eq!(with_buttons(&[127]).gear(end), Gear::Forward(3));
+    }
+
+    #[test]
+    fn gear_with_reverse_after_the_gears() {
+        // G29 / G923 PlayStation: 1-6 on 12-17, R 18.
+        let s = Shifter {
+            reverse: 18,
+            first_gear: 12,
+        };
+        assert_eq!(with_buttons(&[18]).gear(s), Gear::Reverse);
+        assert_eq!(with_buttons(&[12]).gear(s), Gear::Forward(1));
+        assert_eq!(with_buttons(&[17]).gear(s), Gear::Forward(6));
+        assert_eq!(with_buttons(&[11]).gear(s), Gear::Neutral);
+        assert_eq!(with_buttons(&[13, 18]).gear(s), Gear::Reverse);
     }
 }

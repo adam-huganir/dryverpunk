@@ -14,7 +14,7 @@ nexus:
 mod:
   name: Dryverpunk
   # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
-  version: "0.4.1-alpha.0"
+  version: "0.5.0-alpha.0"
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
@@ -80,7 +80,7 @@ requirements:
     - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
       notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
     - name: DirectInput Force-Feedback Steering Wheel
-      notes: Tested with Logitech G923 Xbox/PC (046D:C26E); vendor-wide Logitech and generic FFB wheel profiles included. Separate USB pedal sets supported (untested).
+      notes: Tested with Logitech G923 Xbox/PC (046D:C26E). Unverified profiles for Logitech G29, G920, G923 PlayStation, G25 / G27 and Moza bases, plus a generic FFB wheel profile. Separate USB pedal sets supported (untested).
     - name: Logitech G HUB
       notes: Logitech wheels only; must be running for the rev lights (lit through the Logitech driver).
 

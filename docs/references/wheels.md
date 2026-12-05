@@ -2,7 +2,6 @@
 type: Reference
 title: Wheel references
 description: VID:PID, DirectInput mapping and SDK notes for wheels reported or requested, gathered from outside sources and measured with task probe.
-
 tags: [hardware, reference, wheels, directinput]
 status: draft
 generated:
@@ -10,9 +9,11 @@ generated:
   at: 2026-12-05
 ---
 
-Reference data for wheels Dryverpunk doesn't ship a profile for yet: the IDs to match, the axes DirectInput presents, and what the vendor's software adds. Compiled 2026-12-05 from vendor docs, kernel/driver tables, PCGamingWiki, forum and issue reports, and the [Direct Wheel comparison](direct-wheel-comparison.md). Confidence: **confirmed** = primary source or measured in-repo; **community** = forum/wiki/issue-reported; **unconfirmed** = no source found, with the method to get it.
+Reference data for wheels Dryverpunk hadn't measured: the IDs to match, the axes DirectInput presents, and what the vendor's software adds. Compiled 2026-12-05 from vendor docs, kernel/driver tables, PCGamingWiki, forum and issue reports, and the [Direct Wheel comparison](direct-wheel-comparison.md). Confidence: **confirmed** = primary source or measured in-repo; **community** = forum/wiki/issue-reported; **unconfirmed** = no source found, with the method to get it.
 
 Each fact's source, with what the source documented, is on the [Wheel source materials](wheel-sources.md) page.
+
+Unverified profiles built from this page (2026-12-05; [Wheels](../using/hardware/wheels.md#profiles)): Logitech G920, G29 / G923 PlayStation, G25 / G27, and the Moza bases. Fanatec, Thrustmaster, Simagic and VNM have none yet: their axis order and force sign are undocumented, so they get the generic profile until someone measures one.
 
 VID:PID are hex as `task probe -- --list` and the plugin log print them; the device settings take decimal (the log shows both). Axis names are DirectInput order: X, Y, Z, Rx, Ry, Rz, slider 0, slider 1. Measure before pinning anything with `task probe` and the guide in [Adding hardware support](../contributing/hardware.md).
 
@@ -20,12 +21,12 @@ VID:PID are hex as `task probe -- --list` and the plugin log print them; the dev
 
 | Wheel (mode) | VID:PID | Rotation | Confidence | Source |
 | --- | --- | --- | --- | --- |
-| G29, native PC mode | `046D:C24F` | 900° | confirmed | [usb.ids](https://fossies.org/linux/systemd/hwdb.d/usb.ids), [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G920_and_G29), [librecorsa](https://docs.librecorsa.org/porting/wheel-hardware/); repo test already uses it |
+| G29, native PC mode | `046D:C24F` | 900° | confirmed | [usb.ids](https://fossies.org/linux/systemd/hwdb.d/usb.ids), [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G920_and_G29), [librecorsa](https://docs.librecorsa.org/porting/wheel-hardware/) |
 | G29, PS4 switch position | `046D:C260` | 900° | confirmed | PCGamingWiki, librecorsa |
 | G29, compatibility mode (pre-driver switch) | `046D:C294` | 900° | confirmed | librecorsa (kernel); also Driving Force / DF-EX, and any classic wheel in compat mode |
 | G920, PC (HID++) | `046D:C262` | 900° | confirmed | PCGamingWiki, [linux-hardware.org](https://linux-hardware.org/?id=usb%3A046d-c262), librecorsa |
 | G920, start-up Xbox (GIP, not DirectInput-visible) | `046D:C261` | — | confirmed | PCGamingWiki, librecorsa |
-| G923 Xbox/PC, PC mode | `046D:C26E` | 900° | confirmed (measured in-repo) | [G923 page](../using/hardware/g923.md), `src/profile.rs`, PCGamingWiki |
+| G923 Xbox/PC, PC mode | `046D:C26E` | 900° | confirmed (measured in-repo) | [G923 page](../using/hardware/g923.md), `src/profile/logitech.rs`, PCGamingWiki |
 | G923 Xbox/PC, start-up Xbox mode | `046D:C26D` | — | confirmed | librecorsa, [mescon driver](https://github.com/mescon/logitech-trueforce-linux-driver) |
 | G923 PlayStation/PC, PC mode | `046D:C266` | 900° | confirmed | PCGamingWiki, librecorsa, mescon |
 | G27, native | `046D:C29B` | 900° | confirmed | usb.ids, librecorsa |
@@ -49,17 +50,17 @@ From [librecorsa](https://docs.librecorsa.org/porting/wheel-hardware/); PCGaming
 
 - **G29 `C24F` / G923-PS `C266`** (25 buttons + hat): b0 Cross, b1 Square, b2 Circle, b3 Triangle, b4 right paddle, b5 left paddle, b6 R2, b7 L2, b8 Share, b9 Options, b10 R3, b11 L3, b12–17 shifter gears 1–6, b18 shifter reverse (Driving Force Shifter on the wheel's own device), b19 +, b20 −, b21/b22 dial, b23 dial push, b24 PS.
 - **G920 `C262`**: b0–3 A/B/X/Y, b4/b5 paddles, b6/b7 Menu/View (order conflicts between captures; single), b8 RSB, b9 LSB, b10 Xbox, b11 shifter reverse, b12–17 gears 1–6.
-- **G923 Xbox `C26E`**: measured in-repo ([G923 device map](../using/hardware/g923.md)): b11 reverse, b12–17 gears 1–6, b18 +, b19 −, b22 accept.
+- **G923 Xbox `C26E`**: measured in-repo ([G923 device map](../using/hardware/g923.md#device-map-to-measure)): b0–3 A/B/X/Y, b4/b5 paddles (right up), b6 Menu, b7 View, b8 RSB, b9 LSB, b10 Xbox, b11 reverse, b12–17 gears 1–6, b18 +, b19 −, b20/b21 dial, b22 accept. The G920 list above is the same layout without + / −, the dial and accept.
 - **G25 `C299` / G27 `C29B`**: b4/b5 paddles confirmed; gear placement conflicts between sources (b8–13 vs b12–17 with reverse b14) — measure with `task probe` before pinning.
 - **MOMO**: only b0 shift-down / b1 shift-up documented (single).
 
 ## Logitech behavior
 
 - Wheel, pedals and Driving Force Shifter enumerate as **one** DirectInput device; the shifter has no USB of its own.
-- Standard DirectInput effects work with **no Logitech SDK**: Dryverpunk already drives the G923 with constant force plus spring/damper/friction and a sine this way ([G923 page](../using/hardware/g923.md)). The [Steering Wheel SDK](https://www.logitechg.com/en-us/programs/partner-developer-lab) wraps the same controls and adds TrueForce and `LogiPlayLedsDInput`; the repo already reimplements the LED escape as a raw DirectInput call ([logitech.rs](https://github.com/adam-huganir/dryverpunk/blob/main/src/directinput/logitech.rs)).
-- **G HUB (or the old Logitech Gaming Software) is required**: it performs the mode switch that turns the start-up/compat id into the native HID id (G29 `C294`→`C24F`, G920 `C261`→`C262`, G923 `C26D`→`C26E`, `C267`→`C266`), and its settings (operating range, sensitivity, centering spring) override what the game sees ([PCGamingWiki G920/G29](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G920_and_G29), [G923](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G923)). The repo recommends 900°/50/spring off ([G923 page](../using/hardware/g923.md)).
-- **Force sign is −1 on the G923** (measured); a wrong sign pushes the wheel away from center (`src/profile.rs`).
-- HID++ rev-light writes broke FFB until replaced by the driver escape ([G923 rev lights](../using/hardware/g923.md#rev-lights), measured).
+- Standard DirectInput effects work with **no Logitech SDK**: Dryverpunk already drives the G923 with constant force plus spring/damper/friction and a sine this way ([G923 page](../using/hardware/g923.md)). The [Steering Wheel SDK](https://www.logitechg.com/en-us/programs/partner-developer-lab) wraps the same controls and adds TrueForce and `LogiPlayLedsDInput`; Dryverpunk sends the LED escape itself, as a DirectInput escape on the wheel device it already holds (`Wheel::play_leds`, `src/directinput/logitech.rs`).
+- **G HUB (or the old Logitech Gaming Software) is required**: it performs the mode switch that turns the start-up/compat id into the native HID id (G29 `C294`→`C24F`, G920 `C261`→`C262`, G923 `C26D`→`C26E`, `C267`→`C266`), and its settings (operating range, sensitivity, centering spring) override what the game sees ([PCGamingWiki G920/G29](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G920_and_G29), [G923](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G923)). Dryverpunk recommends operating range 900°, sensitivity 50, centering spring off and allow game settings on ([G923 page](../using/hardware/g923.md)).
+- **Force sign is −1 on the G923** (measured); a wrong sign pushes the wheel away from center (`src/profile/logitech.rs`).
+- HID++ rev-light writes broke FFB until replaced by the driver escape ([G923 rev lights](../using/hardware/g923.md#hid-removed-2026-12-01), measured).
 - MOMO wheels need the old LGS 5.10.127 driver, which conflicts with G HUB and HVCI (PCGamingWiki MOMO page).
 
 # Moza (VID `346E`)
@@ -85,11 +86,11 @@ Peripheral PIDs (same VID `346E`): SR-P pedals `0003` (standalone USB), CRP/CRP2
 ## Moza behavior
 
 - Bases enumerate as ordinary DirectInput8 force-feedback devices — proven by Moza's own [official demo](https://github.com/MOZA-Racing/directInput_demo), and by [natpoh's Direct Wheel fork](https://github.com/natpoh/cp2077-wheel-mod-moza) tested on R5 and R3 (see [Direct Wheel comparison](direct-wheel-comparison.md)).
-- **Device type caveat**: a community measurement on an R5 ([DiRT5 fix](https://github.com/mikispike/DiRT5-MOZA-R5-Native-FFB-Fix)) found the base reports DirectInput type `0x18` (1STPERSON), **not** `0x16` (DRIVING) that `Wheel::open`'s generic fallback checks (`src/directinput/mod.rs`, `src/directinput/wheel.rs`). An exact-PID `WheelProfile` still opens the base fine — the known-profile match runs before the type check — but a Moza without a profile won't be caught by the fallback, so a Moza profile must key on VID/PID, not device type. The base can also enumerate as two DirectInput devices on some systems (one synthesized), which SimHub tooling deduplicated ([AZOM_TrackMaps](https://github.com/Ememas07/AZOM_TrackMaps/blob/main/docs/controlmapper.md)).
-- **A `pid: None` vendor-wide profile would be wrong**: VID `346E` also covers Moza pedals, shifters and handbrakes (`0001`–`0003`, `001E`–`0023`). Key on the exact base PIDs above.
+- **Device type caveat**: a community measurement on an R5 ([DiRT5 fix](https://github.com/mikispike/DiRT5-MOZA-R5-Native-FFB-Fix)) found the base reports DirectInput type `0x18` (1STPERSON), **not** `0x16` (DRIVING). `Wheel::open`'s generic fallback checked only DRIVING, so a Moza without a profile never opened; since 2026-12-05 it accepts both (`DeviceInfo::wheel_type`, `src/directinput/mod.rs`), and the Moza profile keys on the base PIDs anyway. The base can also enumerate as two DirectInput devices on some systems (one synthesized), which SimHub tooling deduplicated ([AZOM_TrackMaps](https://github.com/Ememas07/AZOM_TrackMaps/blob/main/docs/controlmapper.md)).
+- **A `Products::Any` vendor-wide profile would be wrong**: VID `346E` also covers Moza pedals, shifters and handbrakes (`0001`–`0003`, `001E`–`0023`). Key on the exact base PIDs above.
 - **Axes**: steering on X (confirmed: Moza's demo uses `DIJOFS_X`, DiRT5 tested mapping, natpoh default). With SR-P Lite on the base: throttle Z, brake Rz (DiRT5, community) — but natpoh's config reports some Moza setups put throttle on Y, so measure per device. Clutch axis unconfirmed.
 - **Buttons** (ES wheel on R3/R5, 0-based, two independent sources agree): A=0–3, D-pad 4–7, paddles 12/13 (right paddle = upshift), N=18 … P=31. Rims are not separate USB devices — aggregated into the base's report, identified by a rim-ID byte.
-- **Rotation is software-set**: no mechanical lock; Pit House "Maximum steering angle" 90–2700° on the R12 V2 (official spec), default 2000 electronically (PCGamingWiki). The axis always spans ±32767 over whatever range is set, so `rotation_deg` must match the user's Pit House setting; Direct Wheel recommends 720° for Cyberpunk 2077.
+- **Rotation is software-set**: no mechanical lock; Pit House "Maximum steering angle" 90–2700° on the R12 V2 (official spec), default 2000 electronically (PCGamingWiki). The axis always spans ±32767 over whatever range is set, so the rotation Dryverpunk uses must match the user's Pit House setting: the Moza profile assumes 900°, and `wheel.rotation_deg` overrides it. Direct Wheel recommends 720° for Cyberpunk 2077.
 - **FFB**: standard DirectInput effects (constant/spring/damper/friction/sine) work without the SDK ([MOZA_PROTOCOL.md](https://github.com/EffortlessMetrics/OpenRacing-swarm/blob/main/docs/protocols/MOZA_PROTOCOL.md)); Pit House's mechanical centering, natural damping/friction/inertia stack on top of game FFB ([Pit House manual](https://support.mozaracing.com/en/support/solutions/articles/70000625635-moza-pit-house-user-manual) §3.1–3.2). Known firmware quirk: an R5 Pro user reported persistent baseline resistance after repeated effect updates on firmware v1.2.10.13, and friction/damper magnitude dropping to ~10% on v1.2.11.9 ([Moza support thread](https://support.mozaracing.com/en/support/discussions/topics/70000509728), community, unanswered).
 - **Force direction**: community reports of inverted FFB on Moza via DirectInput ([Forza forums](https://forums.forza.net/t/moza-r5-force-feedback-is-reversed-when-turning-left/765295), [openOMSI #2376](https://github.com/openOMSI-org/openOMSI/issues/2376)) — `force_sign` matters; the Linux kernel carries a direction quirk for every Moza PID (SDL bug, fixed upstream).
 - **SDK**: the official [MOZA Racing SDK](https://mozaracing.com/pages/sdk) (C++/C#) adds steering angle in degrees, 128-button HID data, two extra effect types (inertia, and one more), device parameter control and calibration. Plain DirectInput already provides axes, buttons and standard FFB — the SDK is not needed for input. **Pit House (which includes the driver package) must be installed**; whether the app must keep running is undocumented.
@@ -155,7 +156,7 @@ Peripheral PIDs (same VID `346E`): SR-P pedals `0003` (standalone USB), CRP/CRP2
 
 - On Windows the Alpha series detects through DirectInput but **requires SimPro Manager installed** (PCGamingWiki). Rotation is electronic, 1080° default.
 - **No public SDK**; rev LEDs/OLED come from SimPro or third-party wrappers. FFB reaches games as standard DirectInput effects.
-- **VID collision**: `0483` is an STMicroelectronics VID shared by Simagic, VRS DirectForce (`0483:A355`) and others (OpenRacing's VID-collision section). A vendor-wide `pid: None` profile on `0483` would be wrong — key on the exact `0483:0522`.
+- **VID collision**: `0483` is an STMicroelectronics VID shared by Simagic, VRS DirectForce (`0483:A355`) and others (OpenRacing's VID-collision section). A vendor-wide `Products::Any` profile on `0483` would be wrong — key on the exact `0483:0522`.
 
 # VNM / RX Racing
 
@@ -163,10 +164,6 @@ Peripheral PIDs (same VID `346E`): SR-P pedals `0003` (standalone USB), CRP/CRP2
 - **VID:PID unconfirmed** — no usb.ids entry, no Linux driver repo, no forum hardware IDs found. Obtain via Device Manager → Hardware Ids, or `task probe -- --list` on a unit.
 - No distinct "RX Racing" brand found; if a report means a specific vendor by that name, it needs its own lookup the same way.
 
-# How to get an ID no source lists
+# IDs and layouts no source lists
 
-1. Windows Device Manager → the wheel → Properties → Details → **Hardware Ids** shows `USB\VID_XXXX&PID_XXXX` in every mode/switch position.
-2. `task probe -- --list` prints every attached controller's VID:PID (hex), force-feedback flag, and the profile it would get.
-3. The plugin log lists every controller once per load (`task plugin:log`), hex and decimal.
-
-Axis indices, button numbers and force sign per model still need measuring with `task probe` — no source above documents them except where marked confirmed.
+[Adding hardware support](../contributing/hardware.md#measure-the-device) has how to read an ID (Device Manager, `task probe -- --list`, the plugin log) and how to measure the axes, buttons and force sign. Measure those on the device whatever the sources say: no source here documents them except where marked confirmed.

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
 use dryverpunk_core::ffb::{Gate, Shaped, Shaper, Target};
 use dryverpunk_core::input::{AXIS_MAX, State};
-use dryverpunk_core::profile::WheelProfile;
+use dryverpunk_core::profile::{RevLights, WheelProfile};
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{error, info, warn};
 use windows::Win32::Foundation::HWND;
@@ -197,7 +197,7 @@ fn run(window: HWND) {
                         i.name,
                         i.vid,
                         i.pid,
-                        w.profile().name
+                        w.profile().label()
                     );
                     shared().snapshot.device = Some((i.clone(), w.profile()));
                     wheel = Some(w);
@@ -272,7 +272,8 @@ fn run(window: HWND) {
                 failure = Some(format!("force feedback failed: {e}"));
             }
             write_max = write_max.max(sent_at.elapsed());
-            if let Some(rpm) = leds.due(rev_lights::driver_rpm(), now)
+            if w.profile().rev_lights == RevLights::LogitechEscape
+                && let Some(rpm) = leds.due(rev_lights::driver_rpm(), now)
                 && let Err(e) = w.play_leds(rpm, rev_lights::START, rev_lights::FULL)
             {
                 warn!(

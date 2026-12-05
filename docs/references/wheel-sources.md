@@ -98,11 +98,3 @@ The sources behind the [Wheel references](wheels.md) tables, one entry per sourc
 | [JacKeTUs/simagic-ff](https://github.com/JacKeTUs/simagic-ff) | Linux Simagic FFB driver | Post-firmware-159 bases dropped the PID descriptor, hence the out-of-tree driver; Alpha series `0483:0522` |
 | [VNM Direct Drive Xtreme product page](https://vnmsimulation.com/product/vnm-direct-drive-xtreme-32-nm), [simline listing](https://simline.eu/en/vnm-direct-drive-bases/vnm-direct-drive-xtreme-32nm-wheelbase), [Boosted Media review](https://boostedmedia.net/sim-racing/hardware-reviews/vnm/vnm-direct-drive-wheelbase-review/) | Vendor/review specs | "DirectInput FFB" plus a telemetry-FFB API; TIC blends the two |
 | [VNM SimCenter docs](https://docs.vnmsimulation.com/devices/latest/direct-drive-config.html) | Vendor config software | Configuration tool for VNM bases |
-
-# Method for IDs no source lists
-
-1. Windows Device Manager → device → Properties → Details → **Hardware Ids** (`USB\VID_XXXX&PID_XXXX`), in every mode/switch position.
-2. `task probe -- --list` (prints VID:PID hex, force-feedback flag, profile per attached controller).
-3. The plugin log, once per load (`task plugin:log`), hex and decimal.
-
-Axis indices, button numbers and force sign per model need measuring with `task probe` regardless of what these sources say — see [Adding hardware support](../contributing/hardware.md).

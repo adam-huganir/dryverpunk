@@ -4,8 +4,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Only the Logitech G923 is tested so far ([Wheels](https://adam-huganir.github.io/dryverpunk/using/hardware/wheels.html)).
-        A report like this is how another wheel gets a profile.
+        Only the Logitech G923 is tested so far. Some other wheels have unverified profiles ([Wheels](https://adam-huganir.github.io/dryverpunk/using/hardware/wheels.html)).
+        A report like this is how another wheel gets a profile, or how an unverified one gets checked.
+        If you can, attach a `.drvp` capture of a drive where you turn the wheel and press every pedal and button once ([Reporting a bug](https://adam-huganir.github.io/dryverpunk/using/reporting-a-bug.html)).
   - type: input
     id: wheel
     attributes:
@@ -16,9 +17,9 @@ body:
   - type: input
     id: vidpid
     attributes:
-      label: VID:PID
-      description: From `task probe -- --list`, the plugin's log, or Windows Device Manager.
-      placeholder: 046D:C24F
+      label: VID:PID, type and profile
+      description: From the plugin's log (`game controller:` and `opened ... profile` lines), `task probe -- --list`, or Windows Device Manager.
+      placeholder: 046D:C24F, type 0x16, Logitech G29 / G923 PlayStation (unverified)
   - type: input
     id: version
     attributes:

@@ -25,7 +25,7 @@ How it works (`plugin/src/input/pad_buttons.rs`): each tick, while the game is f
 
 # G923 buttons
 
-Wheel button numbers are 0-based, as the plugin log prints them, all measured with `task probe` (2026-11-25 and 2026-11-30; [G923](hardware/g923.md#device-map-to-measure)).
+Wheel button numbers are 0-based, as the plugin log prints them, all measured with `task probe` (2026-11-25 and 2026-11-30; [G923](hardware/g923.md#device-map-to-measure)). Other wheels pass the buttons in the same places to the same pad buttons (on a G29 or G923 PlayStation, Cross is A, Circle B, Square X, Triangle Y, Options Menu, Share View and PS RB); each profile's list is on [Wheels](hardware/wheels.md#profiles).
 
 | Wheel button | Pad | In the car (game 2.5 pad bindings) | Elsewhere |
 | --- | --- | --- | --- |
