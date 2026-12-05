@@ -634,6 +634,7 @@ impl Probe {
             mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
                 ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
             }),
+            tire_window: (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
         };
         for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
             triage::report("surface", name, || {

@@ -122,6 +122,10 @@ pub struct Conditions {
     /// `ffb.centering_damper`; 1 = designed level).
     pub centering: f32,
     pub centering_damper: f32,
+    /// Grip from the tires: the front tire slip angles (degrees) where the steering starts to
+    /// go light and where it is lightest (settings `ffb.tire_peak_deg`, `ffb.tire_fade_deg`);
+    /// a peak of 0 = from lateral acceleration.
+    pub tire_window: (f32, f32),
     /// Steering weight for the car's mass ([`mass_weight`](super::mass_weight); 1 =
     /// unchanged): scales aligning torque, spring, damper and friction.
     pub mass_weight: f32,

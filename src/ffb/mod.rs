@@ -34,7 +34,7 @@ pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Target};
 
-use aligning::{GRIP_LIMIT_G, YawRate};
+use aligning::{GRIP_LIMIT_G, TireWeight, YawRate};
 use impact::Impacts;
 use road::Road;
 use vibration::{Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
@@ -56,6 +56,7 @@ pub struct Ffb {
     impacts: Impacts,
     road: Road,
     shift: ShiftKick,
+    tire_weight: TireWeight,
 }
 
 impl Default for Ffb {
@@ -72,6 +73,7 @@ impl Ffb {
             impacts: Impacts::default(),
             road: Road::default(),
             shift: ShiftKick::default(),
+            tire_weight: TireWeight::default(),
         }
     }
 
@@ -106,6 +108,8 @@ impl Ffb {
         let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
         let road = bumps.max(surface) * noise;
 
+        let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
+        let tire_weight = self.tire_weight.update(tire_slip, c.tire_window, false, dt);
         let corner = aligning::cornering(
             c.motion,
             c.road_wheel,
@@ -113,6 +117,9 @@ impl Ffb {
             c.chassis.and_then(|ch| ch.axles),
             front_off,
             c.mass_weight,
+            tire_slip,
+            c.tire_window,
+            tire_weight,
         );
         let aligning = if on(Category::Aligning) {
             corner.aligning
@@ -293,6 +300,7 @@ mod tests {
             centering: 1.0,
             centering_damper: 1.0,
             mass_weight: 1.0,
+            tire_window: (0.0, 0.0),
         }
     }
 
