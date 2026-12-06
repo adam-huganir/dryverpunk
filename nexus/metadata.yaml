@@ -20,7 +20,7 @@ mod:
   category: Gameplay
   # Max 250 characters on Nexus Mods (the API allows 350). `task nexus:page -- --apply` uploads it.
   summary: >-
-    [EARLY ALPHA] Drive Cyberpunk 2077 (2.5) with a steering wheel: real steering angle,
+    [ALPHA] Drive Cyberpunk 2077 (2.5) with a steering wheel: real steering angle,
     analog pedals, H-shifter/paddles, and physics-based FFB. Released for bug reports and
     feature/wheel compatibility requests.
   author: adam-huganir
