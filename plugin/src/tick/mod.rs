@@ -3,6 +3,7 @@
 //! inputs, and publishes values for the scripts. Each phase is its own method, run in order on
 //! the values of one [`Tick`].
 
+mod drive_log;
 mod mapping;
 
 use std::sync::Mutex;
@@ -150,6 +151,8 @@ struct Probe {
     /// and loading screens stop it, and `conditions.paused` doesn't cover them.
     export_player_updates: u32,
     export_player_update_at: Option<Instant>,
+    /// The drive log's trackers (`drive_log.rs`).
+    drive_log: drive_log::DriveLog,
 }
 
 // SAFETY: the state callbacks run on the game's main thread, and `on_unload` only drops the
@@ -267,6 +270,7 @@ impl Probe {
             export_vehicle: 0,
             export_player_updates: 0,
             export_player_update_at: None,
+            drive_log: drive_log::DriveLog::default(),
         }
     }
 
@@ -402,6 +406,8 @@ impl Probe {
         self.export_telemetry(env, &t, &ffb_out, &conditions, pad);
         self.memscan(&t);
         self.inject(&t);
+        self.drive_log
+            .update(env, t.settings.drive_log, &t, &ffb_out, &conditions);
         self.report(env, &t, &ffb_out, pad);
     }
 
@@ -582,6 +588,14 @@ impl Probe {
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
             throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
+            feel: ffb::Feel {
+                brake: settings.ffb_brake_feel,
+                load: settings.ffb_load_feel,
+                heave: settings.ffb_heave_feel,
+                flat: settings.ffb_flat_feel,
+                grind: settings.ffb_grind_feel,
+            },
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (chassis, t.mode, &t.input, car::max_wheel_turn()) {

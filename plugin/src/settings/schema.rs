@@ -219,6 +219,21 @@ settings! {
     Advanced ffb_tire_fade_deg: Float { 1.0, 45.0 } = 22.0,
         "ffb.tire_fade_deg", "Force feedback tuning", "Grip from the tires: lightest at, degrees",
         "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.";
+    Advanced ffb_brake_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.brake_feel", "Force feedback tuning", "Brake buzz and lock-up pulse (0 = off)",
+        "A buzz as the front tires start to slip under the brake, growing toward the lock, and a slower pulse once a front wheel is close to locked. From each front wheel's own speed against the road. 1 is the designed level.";
+    Advanced ffb_load_feel: Float { 0.0, 2.0 } = 1.0,
+        "ffb.load_feel", "Force feedback tuning", "Steering weight follows the front load (0 = off)",
+        "The steering gets heavier in a dip and under braking, and lighter (and quieter) over a crest, from the load on the front tires and the body's own weight. 1 is the designed level.";
+    Advanced ffb_heave_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.heave_feel", "Force feedback tuning", "Suspension swell (0 = off)",
+        "A slow, soft back-and-forth when the front suspension is pressed down (a dip, a compression, a landing), felt with the wheel straight. 1 is the designed level.";
+    Advanced ffb_flat_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.flat_feel", "Force feedback tuning", "Flat tire wobble and pull (0 = off)",
+        "With a flat tire: one soft wobble per turn of the wheel, and the steering pulls toward a flat front tire. 1 is the designed level.";
+    Advanced ffb_grind_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.grind_feel", "Force feedback tuning", "Wall rasp and pull (0 = off)",
+        "Grinding along a wall or another car: a rasp, a pull toward it, and the steering doesn't go light from the front slip it causes. 1 is the designed level.";
     Advanced ffb_centering: Float { 0.0, 2.0 } = 1.0,
         "ffb.centering", "Force feedback tuning", "High-speed centering (0 = off)",
         "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.";
@@ -388,6 +403,9 @@ settings! {
     Advanced debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
         "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+    Advanced drive_log: Bool = true,
+        "debug.drive_log", "Debug", "Drive log",
+        "Writes what the car and the force feedback are doing into the plugin log (red4ext/logs/dryverpunk_plugin-*.log): the car on entering it, a line twice a second while driving, each wheel every two seconds, and gear changes, flat tires, wall contact, jumps and wheel lock as they happen. For reading a drive back afterwards; works without Debug tools.";
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
         "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).";

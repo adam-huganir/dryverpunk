@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
+use super::tires::{Feel, TireFeel};
 use crate::car::{Chassis, Motion};
 
 /// The vibration cue playing (one at a time), for the HUD: its number is exported.
@@ -19,6 +20,11 @@ pub enum Cue {
     Road,
     Shift,
     Engine,
+    /// Front tires slipping under the brake, a front wheel close to locked, and a wall
+    /// grinding along the car (`tires.rs`).
+    Brake,
+    Lockup,
+    Grind,
 }
 
 /// A switchable FFB category, for testing effects one at a time (settings `ffb.fx.*`).
@@ -93,6 +99,10 @@ pub struct Conditions {
     pub motion: Option<Motion>,
     /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
     pub throttle: f32,
+    /// Brake pedal, 0..1 (the wheel's pedal), for the brake buzz and the lock-up pulse.
+    pub brake: f32,
+    /// Strengths of the effects from the wheels' own data (`tires.rs`).
+    pub feel: Feel,
     /// The front road-wheel angle, rad, right positive: the engine's when `chassis` is read,
     /// else what the game is commanded to. `None` skips the front slip angle, a CSV
     /// diagnostic (unknown car lock, or not in direct mode).
@@ -219,6 +229,11 @@ pub struct Output {
     pub friction: f32,
     /// Triggered magnitude of every individual vibration cue candidate before arbitration.
     pub cue_levels: CueLevels,
+    /// The readings and effects from the wheels' own data (`tires.rs`).
+    pub tires: TireFeel,
+    /// Share of the steering weight left by the front tires' grip (1 = full; grip from the
+    /// tires, `aligning.rs`).
+    pub tire_weight: f32,
 }
 
 impl From<Shaped> for Output {
@@ -258,6 +273,8 @@ impl From<Shaped> for Output {
             damper: 0.0,
             friction: 0.0,
             cue_levels: CueLevels::default(),
+            tires: TireFeel::default(),
+            tire_weight: 1.0,
         };
         out.apply(&s);
         out

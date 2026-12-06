@@ -44,6 +44,8 @@ const SEARCH_EVERY: u32 = 60;
 pub(super) const MAX_WHEEL_TURN: usize = 0xC50;
 const WHEELS: usize = 0x5E0;
 const WHEEL_SIZE: usize = 0x190;
+/// A wheel's angular velocity, rad/s, in its block (from Hardwired; not a CSV column).
+const WHEEL_SPEED: usize = 0xE4;
 /// Four `vehicle::Wheel` setup structs inside `WheeledPhysics` (fronts 0/1, rears 2/3;
 /// docs/internals/memory-layout.md#wheel-setup).
 const WHEEL_SETUPS: usize = 0x110;
@@ -424,6 +426,9 @@ pub fn update(vehicle: usize, bike: bool) {
                     damper_force,
                     ground_speed,
                     load,
+                    wheel_speed: [0, 1, 2, 3]
+                        .map(|w| f32_at(physics + WHEELS + w * WHEEL_SIZE + WHEEL_SPEED)),
+                    velocity: vec3_at(data + DATA_VELOCITY),
                     spring_compression: spring_compression
                         .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
                     suspension_travel: setups.map(|(_, travel)| travel),
@@ -501,6 +506,8 @@ mod tests {
             damper_force: [0.0; 4],
             ground_speed: [[0.0; 2]; 4],
             load: [0.0; 4],
+            wheel_speed: [0.0; 4],
+            velocity: [0.0; 3],
             spring_compression: [0.0; 4],
             suspension_travel: [0.0; 4],
             tire_radius: [0.0; 4],

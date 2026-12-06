@@ -69,3 +69,15 @@ From [08.1 version 4](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-fro
 - [ ] **Normal corners keep their weight.** With `ffb.tire_peak_deg` at 12 and `ffb.tire_fade_deg` at 22, ordinary corners at city speed feel weighted, not light. The CET window's grip use stays well under 1.
 - [ ] **Understeer goes light.** Too fast into a corner, the wheel goes light as the front tires push, before the car runs wide; turning more doesn't add weight. Compare a grippy car and a loose one: the loose one goes light sooner.
 - [ ] **Setting 0 is the old feel.** At `ffb.tire_peak_deg` 0 the steering feels as on `0.5.1-alpha.0`.
+
+# Effects from the wheels' own data
+
+From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit tested. With `debug.drive_log` on, the plugin log's `drive:` lines show each reading.
+
+- [ ] **Brake buzz.** Braking hard from 80 km/h: a buzz builds as the front tires start to slip (HUD cue "Brake slip"), and a slower pulse comes if a front wheel locks ("Wheels locked"). Gentle braking: nothing.
+- [ ] **Wheelspin.** A launch at full throttle buzzes ("Wheelspin") and stops as the tires hook up. Gear changes at full throttle: does it still show on every shift, and does the log's `gear:` line show the wheels really spinning?
+- [ ] **Load.** Over a crest at speed the steering goes light and quiet; in a dip and under hard braking it gets heavier. `ffb.load_feel` 0: no change with the road's shape.
+- [ ] **Heave.** A dip or a landing with the wheel straight: a short soft swell. Smooth road: nothing.
+- [ ] **Flat tire.** Shoot out a front tire: a wobble that speeds up with the car, and a pull toward that side. A rear tire: a slower, softer wobble and no pull.
+- [ ] **Wall grind.** Hold the car against a wall or a barrier with the steering: a rasp ("Wall grind"), a pull toward the wall, and the steering keeps its weight. Ends within about a second of steering away. No false grind in a long understeering corner or a drift.
+- [ ] **Drive log.** The log has a `car:` line with the car's name, `drive:` lines twice a second, `wheel 0..3:` lines every two seconds, and a `gear:` pair on each shift. With `debug.drive_log` off: none of them.

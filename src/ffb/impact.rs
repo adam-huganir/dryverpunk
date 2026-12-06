@@ -18,6 +18,9 @@ const IMPACT_DT_MAX: f32 = 0.05;
 /// floor up to all of it.
 const COLLISION_MIN: f32 = 0.1;
 const TOUCH_FLOOR: f32 = 0.5;
+/// A hit's sideways share that counts as having a side at all, and as mostly sideways.
+const HIT_SIDE_SHARE: f32 = 0.25;
+const HIT_SIDEWAYS_SHARE: f32 = 0.7;
 /// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
 /// its decay time constant, s.
 const IMPACT_GAIN: f32 = 0.6;
@@ -39,6 +42,9 @@ pub(super) struct Impacts {
     last_velocity: Option<[f32; 3]>,
     pub(super) jolt: f32,
     pub(super) thump: f32,
+    /// A hit this frame with a side part of a quarter or more: +1 = hit on the right, and
+    /// whether it was mostly sideways (for the wall grind, `tires.rs`).
+    pub(super) hit: Option<(i8, bool)>,
     air_time: f32,
 }
 
@@ -51,6 +57,7 @@ impl Impacts {
             *self = Impacts::default();
             return;
         };
+        self.hit = None;
         self.jolt *= (-dt / IMPACT_TAU).exp();
         self.thump *= (-dt / THUMP_TAU).exp();
         if self.thump < CUE_FLOOR {
@@ -82,6 +89,10 @@ impl Impacts {
                 let jolt = -side.signum() * IMPACT_GAIN * (side.abs() / IMPACT_DV_FULL).min(1.0);
                 if jolt.abs() > self.jolt.abs() {
                     self.jolt = jolt;
+                }
+                if size > 0.0 && side.abs() >= HIT_SIDE_SHARE * size {
+                    let sideways = side.abs() >= HIT_SIDEWAYS_SHARE * size;
+                    self.hit = Some((if side < 0.0 { 1 } else { -1 }, sideways));
                 }
                 let thump = if size > IMPACT_DV_MIN {
                     let strength =

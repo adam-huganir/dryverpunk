@@ -1,5 +1,11 @@
 # Dryverpunk wiki log
 
+## 2026-12-07
+
+- **Creation** Effects from the wheels' own data ([task 08.12](tasks/08-ffb/08.12-tire-effects.md), `src/ffb/tires.rs`), ported from Hardwired: a brake buzz and a lock-up pulse from the front wheels' slip ratio, wheelspin from the wheels' own speeds (it replaces the game's wheel slip level when they can be read), steering weight that follows the front load and the body's weight, a suspension swell, a flat tire wobble and pull from the game's flat tire flags, and a wall grind (rasp, pull, and no light steering from the slip a wall causes). `Chassis` carries each wheel's angular velocity (`+0xE4`, [Memory layout](internals/memory-layout.md#wheel-runtime-data)) and the rigid body's velocity. New settings `ffb.brake_feel`, `ffb.load_feel`, `ffb.heave_feel`, `ffb.flat_feel` and `ffb.grind_feel` ([Settings](using/settings.md)), each 1 by default and off at 0; three new HUD cue names (Brake slip, Wheels locked, Wall grind). The strengths are Hardwired's percentages taken one to one. Unit tested; not yet checked in game ([In-game checks](contributing/in-game-checks.md)).
+- **Creation** The drive log (`plugin/src/tick/drive_log.rs`, setting `debug.drive_log`, on by default): the car, a line twice a second while driving, each wheel every two seconds, and events (gear changes with the RPM and the wheels' slip over the next half second, gate changes, jumps, flat tires, wall grind, wheel lock) in the plugin log. Ported from Hardwired's log, after a day of testing where the plugin log couldn't say which car was driven, how fast, or what the front slip was.
+- **Update** Grip from the tires reworked to Hardwired's peak and fade window ([08.1 version 4](tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires)).
+
 ## 2026-12-05
 
 - **Result** First release on merge: merging PR #45 released `v0.5.1-alpha.0` by itself (`decide` and `release` jobs green; tag on the merge commit; GitHub release marked Latest with the new page, its SHA-256 matching GitHub's digest; Nexus file version and changelog uploaded; mod page summary updated). Follow-up: release pages leave out the version-bump commits (`chore(release): ...`), which listed the bump PR under Tooling ([Development](contributing/development.md#ci-and-releases)).
