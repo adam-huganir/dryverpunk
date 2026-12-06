@@ -8,6 +8,7 @@
 //!   tires, wall grind, the pedals and the gear.
 //! - `wheel N:` every two seconds: each wheel's surface speed, ground speed, slip ratio, load,
 //!   suspension and surface.
+//! - The manual gearbox's `rev match:` (each throttle cut) and `gearbox:` (a refused gear).
 //! - Events as they happen: `gear:` (with the RPM every 50 ms and the driven wheels' slip over
 //!   the next half second), `gate:`, `air:`, `tire:`, `grind:`, `lock:`, `impact:`, `bump:`,
 //!   and `dpad:` (the D-pad as the game's pad sees it, with how long the last state was held).
@@ -72,6 +73,10 @@ pub(super) struct DriveLog {
     /// The D-pad's bits as last published, and since when.
     dpad: u16,
     dpad_since: Instant,
+    /// Rev matching's throttle cut: since when, and the RPM (%) it started at.
+    cut: Option<(Instant, f32)>,
+    /// The manual gearbox refused the selected gear last tick.
+    over_rev: bool,
 }
 
 impl Default for DriveLog {
@@ -95,6 +100,8 @@ impl Default for DriveLog {
             last_bump: now,
             dpad: 0,
             dpad_since: now,
+            cut: None,
+            over_rev: false,
         }
     }
 }
@@ -153,6 +160,7 @@ fn peak_ratio(ch: &Chassis) -> Option<(f32, usize)> {
 impl DriveLog {
     /// Called every tick after the FFB. `on` is the setting; off, the trackers still follow
     /// along so turning it on mid-drive logs no stale events.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn update(
         &mut self,
         env: &SdkEnv,
@@ -161,6 +169,7 @@ impl DriveLog {
         out: &ffb::Output,
         c: &ffb::Conditions,
         pad_buttons: u16,
+        gearbox: &game::transmission::Gearbox,
     ) {
         let now = Instant::now();
         let chassis = c.chassis.as_ref();
@@ -200,6 +209,7 @@ impl DriveLog {
         }
         self.car(env, on, t, chassis, now);
         self.events(env, on, t, out, c, chassis, now);
+        self.gearbox(env, on, t, c, gearbox, now);
         if !c.driving {
             return;
         }
@@ -343,6 +353,53 @@ impl DriveLog {
                 },
                 if t.bike { ", motorcycle" } else { "" }
             );
+        }
+    }
+
+    /// The manual gearbox's own events: rev matching's throttle cut and a refused gear.
+    fn gearbox(
+        &mut self,
+        env: &SdkEnv,
+        on: bool,
+        t: &Tick,
+        c: &ffb::Conditions,
+        gearbox: &game::transmission::Gearbox,
+        now: Instant,
+    ) {
+        let rpm = c.rpm_fraction.map_or(f32::NAN, |r| r * 100.0);
+        match (self.cut, gearbox.cut_throttle) {
+            (None, true) => self.cut = Some((now, rpm)),
+            (Some((since, from)), false) => {
+                if on {
+                    info!(
+                        env,
+                        "rev match: throttle cut for {} ms, rpm {from:.0}% -> {rpm:.0}%, v {:.1} m/s, throttle pedal {:.2}",
+                        now.duration_since(since).as_millis(),
+                        t.speed,
+                        c.throttle
+                    );
+                }
+                self.cut = None;
+            }
+            _ => {}
+        }
+        if gearbox.over_rev != self.over_rev {
+            self.over_rev = gearbox.over_rev;
+            if on {
+                let gear = gearbox.selected_gear.map_or("?".into(), gear_name);
+                if gearbox.over_rev {
+                    info!(
+                        env,
+                        "gearbox: {gear} not engaged at {:.1} m/s, the engine would over-rev",
+                        t.speed
+                    );
+                } else {
+                    info!(
+                        env,
+                        "gearbox: over-rev guard released at {:.1} m/s", t.speed
+                    );
+                }
+            }
         }
     }
 

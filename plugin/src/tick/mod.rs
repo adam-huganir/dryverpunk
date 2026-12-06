@@ -413,8 +413,15 @@ impl Probe {
         self.export_telemetry(env, &t, &ffb_out, &conditions, pad);
         self.memscan(&t);
         self.inject(&t);
-        self.drive_log
-            .update(env, t.settings.drive_log, &t, &ffb_out, &conditions, pad);
+        self.drive_log.update(
+            env,
+            t.settings.drive_log,
+            &t,
+            &ffb_out,
+            &conditions,
+            pad,
+            &self.gearbox,
+        );
         self.report(env, &t, &ffb_out, pad);
     }
 
