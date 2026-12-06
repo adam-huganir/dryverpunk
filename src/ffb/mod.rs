@@ -26,6 +26,7 @@ mod shaper;
 mod tires;
 mod types;
 mod vibration;
+mod water;
 
 use std::time::Instant;
 
@@ -62,6 +63,7 @@ pub struct Ffb {
     shift: ShiftKick,
     tire_weight: TireWeight,
     tires: Tires,
+    water: water::Water,
 }
 
 impl Default for Ffb {
@@ -80,6 +82,7 @@ impl Ffb {
             shift: ShiftKick::default(),
             tire_weight: TireWeight::default(),
             tires: Tires::default(),
+            water: water::Water::default(),
         }
     }
 
@@ -111,9 +114,19 @@ impl Ffb {
         self.impacts.update(c.motion, in_air, dt);
         // Sinking isn't a landing: the fall into the water played as a thump once the car
         // had settled.
-        if c.in_water {
-            self.impacts.no_landing();
-        }
+        let water_fall = if c.in_water {
+            self.impacts.no_landing()
+        } else {
+            0.0
+        };
+        // The water's own effect (`water.rs`), if it is on.
+        let water = self.water.update(
+            c.in_water && c.feel.water > 0.0,
+            c.speed,
+            water_fall,
+            c.stalled,
+            dt,
+        );
         let shift = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt)
             * c.shift_kick
             * level(Category::Shift);
@@ -194,6 +207,8 @@ impl Ffb {
             + tires.heave_force
             + tires.wobble
             + tires.torque_steer;
+        // In water the tires have nothing to push against.
+        let requested = requested * water.light;
         // Against a wall, or on two wheels, front slip isn't a loss of grip: no front buzz.
         let grip_use = if tires.holds_grip(c.speed) {
             0.0
@@ -211,7 +226,7 @@ impl Ffb {
                 SPIN_VIB,
             )
         };
-        let cues = Cues {
+        let mut cues = Cues {
             front: vibration::front_buzz(grip_use) * level(Category::FrontBuzz),
             rear: REAR_VIB * corner.oversteer.abs() * level(Category::RearRumble),
             spin: spin_vib * wheelspin * level(Category::Wheelspin) * noise,
@@ -234,6 +249,24 @@ impl Ffb {
             road_hz,
             shift,
         };
+        if water.active {
+            // No tires on a road: only the entry thump and the dying engine.
+            cues.front = 0.0;
+            cues.rear = 0.0;
+            cues.spin = 0.0;
+            cues.brake = 0.0;
+            cues.lock = 0.0;
+            cues.grind = 0.0;
+            cues.road = 0.0;
+            cues.stall = if water.shudder {
+                STALL_VIB * level(Category::Stall)
+            } else {
+                0.0
+            };
+        }
+        cues.thump = cues
+            .thump
+            .max((water.splash * c.feel.water).min(1.0) * level(Category::Thump));
         let engine_candidate = if !c.stalled {
             c.rpm_fraction.map_or(0.0, |rpm| {
                 vibration::engine_buzz(rpm, c.throttle).0 * c.engine_buzz * level(Category::Engine)
@@ -287,8 +320,10 @@ impl Ffb {
             } else {
                 base::spring(c.speed, in_air)
             } * c.mass_weight
+                * water.light
                 * level(Category::Spring),
-            damper: base::damper(c.speed) * c.mass_weight * quiet * level(Category::Damper),
+            damper: (base::damper(c.speed) * c.mass_weight * quiet + water.drag * c.feel.water)
+                * level(Category::Damper),
             friction: base::friction(c.speed) * c.mass_weight * level(Category::Friction),
             gate: c.gate_inputs(),
             at: now,

@@ -234,6 +234,9 @@ settings! {
     Advanced ffb_torque_steer_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.torque_steer_feel", "Force feedback tuning", "Torque steer (front- and all-wheel drive)",
         "A pull under throttle when the two front wheels drive unevenly (one spinning more than the other). Rear-drive cars have none. 0 = off.";
+    Advanced ffb_water_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.water_feel", "Force feedback tuning", "Driving into water",
+        "A dull thump when the car hits water, stronger with speed and from a drop; then the rim goes light, with some drag while the car still moves, and one short shudder as the engine dies. 0 = off (in water the wheel is just quiet).";
     Advanced ffb_brake_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.brake_feel", "Force feedback tuning", "Brake buzz and lock-up pulse (0 = off)",
         "A buzz as the front tires start to slip under the brake, growing toward the lock, and a slower pulse once a front wheel is close to locked. From each front wheel's own speed against the road. 1 is the designed level.";
