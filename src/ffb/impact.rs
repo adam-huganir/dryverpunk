@@ -26,7 +26,7 @@ const IMPACT_TAU: f32 = 0.08;
 const THUMP_GAIN: f32 = 0.4;
 /// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
 /// pace) is still felt; the strength fills the rest.
-const THUMP_HIT_FLOOR: f32 = 0.3;
+const THUMP_HIT_FLOOR: f32 = 0.5;
 pub(super) const THUMP_HZ: f32 = 10.0;
 const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.

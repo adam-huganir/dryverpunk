@@ -4,7 +4,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## Unreleased
 
-- **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s, and any hit gives at least a light thump. Light touches the game reports as collisions (`GetCollisionForce`) now give a light thump too, and a nudge toward a side hit.
+- **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s and reads the rear wheels too, and any hit gives at least a light thump. Light touches the game reports as collisions (`GetCollisionForce`) now give a light thump too, and a nudge toward a side hit.
 
 ## v0.5.0-alpha.0 — More wheels (2026-12-05)
 

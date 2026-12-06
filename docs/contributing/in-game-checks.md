@@ -52,6 +52,7 @@ From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.
 From `fix/curb-ffb` (GitHub #40, 2026-12-05). See [Task 08.5](../tasks/08-ffb/08.5-road-suspension.md) and [Task 08.6](../tasks/08-ffb/08.6-impacts.md).
 
 - [ ] **Curb at walking pace.** Roll a front wheel up and off a curb at 3–6 km/h: a short buzz each time. Parked with the engine running, only the engine buzz.
+- [ ] **Rear wheel over a curb.** Let only the rear wheels go over a curb at walking pace: a short buzz, like the front's.
 - [ ] **Slow pole hit.** Nose into a pole at about 5 km/h: a short thump. Faster hits should feel as before.
 - [ ] **Light touches.** Brush a pole or wall at 2–3 km/h: a light thump; brushing it with one side also nudges the wheel toward that side. Drive through traffic and along a wall at speed: no steady buzz from scrapes you can't see.
 

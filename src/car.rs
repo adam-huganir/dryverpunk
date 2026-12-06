@@ -90,6 +90,15 @@ impl Chassis {
         if self.two_wheels { &[0] } else { &[0, 1] }
     }
 
+    /// Every wheel: 0..4 on a car, 0 (front) and 1 (rear) on a motorcycle.
+    pub fn wheels(&self) -> &'static [usize] {
+        if self.two_wheels {
+            &[0, 1]
+        } else {
+            &[0, 1, 2, 3]
+        }
+    }
+
     /// No front wheel on the ground.
     pub fn front_off(&self) -> bool {
         self.front_wheels().iter().all(|&w| !self.contact[w])
