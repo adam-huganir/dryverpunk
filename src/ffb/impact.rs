@@ -25,8 +25,18 @@ const HIT_SIDEWAYS_SHARE: f32 = 0.7;
 /// its decay time constant, s.
 const IMPACT_GAIN: f32 = 0.6;
 const IMPACT_TAU: f32 = 0.08;
+/// A crash spread over many ticks (a car plowing into traffic loses 1 m/s per tick, under
+/// `IMPACT_DV_MIN`): the velocity against its own `SLOW_TAU` (s) average. `SLOW_DV_MIN` (m/s)
+/// is 3 g held for that long, well over braking and cornering.
+const SLOW_TAU: f32 = 0.1;
+const SLOW_DV_MIN: f32 = 3.0;
+/// A hit is one event for the log until this long (s) after its last tick.
+const EVENT_GAP: f32 = 0.2;
 /// Thump on the vibration effect: strength, frequency, decay time constant (s).
 const THUMP_GAIN: f32 = 0.4;
+/// Hits over `IMPACT_DV_FULL` add up to this much more, all of it at `IMPACT_DV_BIG` (m/s).
+const THUMP_BIG: f32 = 0.3;
+const IMPACT_DV_BIG: f32 = 20.0;
 /// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
 /// pace) is still felt; the strength fills the rest.
 const THUMP_HIT_FLOOR: f32 = 0.5;
@@ -35,6 +45,15 @@ const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
+
+/// A finished hit, for the log: the largest velocity change (m/s), its sideways part (m/s,
+/// positive = pushed right, so hit on the left) and the thump it played.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hit {
+    pub dv: f32,
+    pub side: f32,
+    pub thump: f32,
+}
 
 /// The decaying jolt and thump, with the last world velocity and the time in the air (s).
 #[derive(Default)]
@@ -46,6 +65,13 @@ pub(super) struct Impacts {
     /// whether it was mostly sideways (for the wall grind, `tires.rs`).
     pub(super) hit: Option<(i8, bool)>,
     air_time: f32,
+    /// The level velocity's short average, for crashes spread over many ticks.
+    slow: Option<[f32; 2]>,
+    /// The hit in progress (its peak so far) and the time since its last tick; and the hit
+    /// that just ended, for one frame.
+    episode: Option<Hit>,
+    since_hit: f32,
+    pub(super) event: Option<Hit>,
 }
 
 impl Impacts {
@@ -58,6 +84,11 @@ impl Impacts {
             return;
         };
         self.hit = None;
+        self.event = None;
+        self.since_hit += dt;
+        if self.since_hit > EVENT_GAP {
+            self.event = self.episode.take();
+        }
         self.jolt *= (-dt / IMPACT_TAU).exp();
         self.thump *= (-dt / THUMP_TAU).exp();
         if self.thump < CUE_FLOOR {
@@ -77,8 +108,22 @@ impl Impacts {
             };
             let touch = cx.hypot(cy);
             let jump_hit = jump > IMPACT_DV_MIN;
-            if !in_air && (jump_hit || touch > COLLISION_MIN) {
+            // Against the short average, taken before this tick joins it. A one-tick hit
+            // restarts the average, so its own jump isn't counted again over the next ticks.
+            let slow = self.slow.get_or_insert([vx, vy]);
+            let (sx, sy) = (vx - slow[0], vy - slow[1]);
+            if jump_hit {
+                *slow = [vx, vy];
+            } else {
+                let a = dt / (SLOW_TAU + dt);
+                slow[0] += sx * a;
+                slow[1] += sy * a;
+            }
+            let sustained = sx.hypot(sy);
+            let slow_hit = !jump_hit && sustained > SLOW_DV_MIN;
+            if !in_air && (jump_hit || touch > COLLISION_MIN || slow_hit) {
                 let size = if jump_hit { jump.max(touch) } else { touch };
+                let size = if slow_hit { size.max(sustained) } else { size };
                 // The larger sideways push of the two readings.
                 let side = [rightward(dx, dy), rightward(cx, cy)]
                     .into_iter()
@@ -101,7 +146,20 @@ impl Impacts {
                 } else {
                     THUMP_HIT_FLOOR * (TOUCH_FLOOR + (1.0 - TOUCH_FLOOR) * size / IMPACT_DV_MIN)
                 };
-                self.thump = self.thump.max(THUMP_GAIN * thump);
+                let big =
+                    ((size - IMPACT_DV_FULL) / (IMPACT_DV_BIG - IMPACT_DV_FULL)).clamp(0.0, 1.0);
+                self.thump = self.thump.max(THUMP_GAIN * thump + THUMP_BIG * big);
+                let pushed = if slow_hit && side == 0.0 {
+                    rightward(sx, sy)
+                } else {
+                    side
+                };
+                let peak = self.episode.get_or_insert(Hit::default());
+                if size > peak.dv {
+                    (peak.dv, peak.side) = (size, pushed);
+                }
+                peak.thump = peak.thump.max(self.thump);
+                self.since_hit = 0.0;
             }
             if in_air {
                 self.air_time += dt;
@@ -163,12 +221,64 @@ mod tests {
         // Hard braking (about 1 g) isn't a hit.
         impacts.update(moving(9.85), false, 0.016);
         assert_eq!(impacts.thump, 0.0);
-        impacts.update(moving(0.0), false, 0.016);
+        // 6 m/s in one tick: the full thump.
+        impacts.update(moving(3.85), false, 0.016);
         assert!(
-            (impacts.thump - THUMP_GAIN).abs() < 1e-6,
+            (impacts.thump - THUMP_GAIN).abs() < 1e-5,
             "{}",
             impacts.thump
         );
+        // 20 m/s and more: the big hit's share on top.
+        let mut impacts = Impacts::default();
+        impacts.update(moving(30.0), false, 0.016);
+        impacts.update(moving(5.0), false, 0.016);
+        assert!(
+            (impacts.thump - THUMP_GAIN - THUMP_BIG).abs() < 1e-5,
+            "{}",
+            impacts.thump
+        );
+    }
+
+    #[test]
+    fn a_crash_spread_over_many_ticks_is_a_hit_and_one_event() {
+        let mut impacts = Impacts::default();
+        let mut v = 40.0;
+        impacts.update(moving(v), false, 0.016);
+        // 147 to 28 km/h in half a second: 1 m/s per tick, under the one-tick threshold.
+        let mut events = 0;
+        for _ in 0..31 {
+            v -= 1.0;
+            impacts.update(moving(v), false, 0.016);
+            events += usize::from(impacts.event.is_some());
+        }
+        assert!(
+            impacts.thump >= THUMP_GAIN * THUMP_HIT_FLOOR,
+            "{}",
+            impacts.thump
+        );
+        assert_eq!(events, 0);
+        // Driving on: the hit ends and is reported once, with its size.
+        let mut hit = None;
+        for _ in 0..40 {
+            impacts.update(moving(v), false, 0.016);
+            if let Some(h) = impacts.event {
+                events += 1;
+                hit = Some(h);
+            }
+        }
+        assert_eq!(events, 1);
+        assert!(
+            hit.is_some_and(|h| h.dv > SLOW_DV_MIN && h.thump > 0.0),
+            "{hit:?}"
+        );
+        // Hard braking at 1.2 g for two seconds isn't one.
+        let mut impacts = Impacts::default();
+        let mut v = 40.0;
+        for _ in 0..125 {
+            impacts.update(moving(v), false, 0.016);
+            v -= 0.19;
+        }
+        assert_eq!(impacts.thump, 0.0);
     }
 
     #[test]

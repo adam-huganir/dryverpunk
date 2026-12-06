@@ -91,6 +91,17 @@ pub fn front_tire_slip(ch: &Chassis) -> Option<f32> {
 /// Steering weight left (1 = full, down to [`TIRE_GRIP_FLOOR`]) at front tire slip angle
 /// `slip_deg`: full up to `peak_deg`, where the tires grip hardest, then falling in a straight
 /// line to the floor at `fade_deg` (Hardwired's grip window).
+/// The grip window for a car whose tires answer `scale` times as fast as the game's usual
+/// (TweakDB `slipAngleCurveScale`; `None` = unknown, 1): both angles divided by it, within
+/// half to twice. Unconfirmed in game, so behind the `ffb.tire_per_car` setting.
+pub fn car_window((peak, fade): (f32, f32), scale: Option<f32>) -> (f32, f32) {
+    let s = scale
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(1.0)
+        .clamp(0.5, 2.0);
+    (peak / s, fade / s)
+}
+
 pub fn tire_grip(slip_deg: f32, peak_deg: f32, fade_deg: f32) -> f32 {
     let slip = slip_deg.abs();
     if slip <= peak_deg {

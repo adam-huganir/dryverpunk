@@ -80,4 +80,10 @@ From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit test
 - [ ] **Heave.** A dip or a landing with the wheel straight: a short soft swell. Smooth road: nothing.
 - [ ] **Flat tire.** Shoot out a front tire: a wobble that speeds up with the car, and a pull toward that side. A rear tire: a slower, softer wobble and no pull.
 - [ ] **Wall grind.** Hold the car against a wall or a barrier with the steering: a rasp ("Wall grind"), a pull toward the wall, and the steering keeps its weight. Ends within about a second of steering away. No false grind in a long understeering corner or a drift.
+- [ ] **Road thump.** A curb, a pothole and a speed bump each give a thud, stronger the harder the hit; a landing after a jump a strong one. Smooth road: none. The log's `bump:` lines name the wheel and the suspension speed.
+- [ ] **Road texture.** A fine buzz on asphalt at speed, clearly stronger on dirt, sand and grass, gone at a standstill. `ffb.texture_feel` 0: only the light floor is left.
+- [ ] **Spin into a wall.** The steering stays light through the spin and against the wall, with the rasp; driving along a barrier it keeps its weight.
+- [ ] **Crash.** A hard crash into traffic gives a strong thump and an `impact:` line with the speed lost.
+- [ ] **Flat tire pull.** Stronger at speed and under braking than at 40 km/h; a rear flat shakes at a rate the wheel can show.
+- [ ] **Grip window per car.** `car:` lines for three different cars: do their slip angle scales differ, and does the car with the larger scale wash out at a smaller front slip angle (the `drive:` lines' front slip where the car stops following the steering)? Then `ffb.tire_per_car` on.
 - [ ] **Drive log.** The log has a `car:` line with the car's name, `drive:` lines twice a second, `wheel 0..3:` lines every two seconds, and a `gear:` pair on each shift. With `debug.drive_log` off: none of them.

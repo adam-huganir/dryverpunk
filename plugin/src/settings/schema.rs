@@ -219,6 +219,15 @@ settings! {
     Advanced ffb_tire_fade_deg: Float { 1.0, 45.0 } = 22.0,
         "ffb.tire_fade_deg", "Force feedback tuning", "Grip from the tires: lightest at, degrees",
         "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.";
+    Advanced ffb_tire_per_car: Bool = false,
+        "ffb.tire_per_car", "Force feedback tuning", "Grip window per car (experimental)",
+        "Divides the two tire grip angles by the car's own tire curve scale (TweakDB slipAngleCurveScale, within half to twice), so a car with quick tires goes light at a smaller slip angle. The plugin log's car: line shows the scale and the window. Not confirmed in game yet.";
+    Advanced ffb_road_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.road_feel", "Force feedback tuning", "Road thump (curbs, potholes, landings)",
+        "A thud when the front suspension moves fast or its damper force jumps: curbs, potholes, joints, landings. 0 = off.";
+    Advanced ffb_texture_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.texture_feel", "Force feedback tuning", "Road texture by surface",
+        "A fine buzz while rolling, by the surface under the front wheels (light on asphalt, strong on dirt and sand), one ripple per half meter of road. 0 = off (only the light floor per surface is left).";
     Advanced ffb_brake_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.brake_feel", "Force feedback tuning", "Brake buzz and lock-up pulse (0 = off)",
         "A buzz as the front tires start to slip under the brake, growing toward the lock, and a slower pulse once a front wheel is close to locked. From each front wheel's own speed against the road. 1 is the designed level.";

@@ -29,8 +29,9 @@ mod vibration;
 
 use std::time::Instant;
 
-pub use aligning::{aligning_torque, front_tire_slip, mass_weight, rear_slide};
-pub use road::{SURFACE_UNKNOWN, surface_level, unknown_surfaces};
+pub use aligning::{aligning_torque, car_window, front_tire_slip, mass_weight, rear_slide};
+pub use impact::Hit;
+pub use road::{SURFACE_UNKNOWN, roughness, surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
 pub use tires::{Feel, GrindStart, TireFeel, slip_ratio};
@@ -40,7 +41,7 @@ use aligning::{GRIP_LIMIT_G, TireWeight, YawRate};
 use impact::Impacts;
 use road::Road;
 use tires::{BRAKE_VIB, GRIND_VIB, LOCK_VIB, SPIN_WHEELS_VIB, TireInputs, Tires};
-use vibration::{Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
+use vibration::{Cues, FLAT_NOISE, REAR_VIB, ROAD_HZ, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
 
 #[cfg(doc)]
 use crate::car::Chassis;
@@ -135,6 +136,15 @@ impl Ffb {
             1.0
         };
         let road = bumps.max(surface) * noise * quiet;
+        // The texture by surface plays as the road cue when it is the stronger of the two,
+        // at its own frequency (one ripple per half meter of road).
+        let (texture, texture_hz) = road::texture(&c.surfaces, c.chassis, c.speed);
+        let texture = texture * c.feel.texture * noise * quiet;
+        let (road_vib, road_hz) = if texture > ROAD_VIB * road {
+            (texture, texture_hz)
+        } else {
+            (ROAD_VIB * road, ROAD_HZ)
+        };
 
         let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
         let tire_weight =
@@ -188,18 +198,15 @@ impl Ffb {
             },
             grind: GRIND_VIB * c.feel.grind * tires.grind_rasp(c.speed),
             spin_from_wheels: tires.usable,
-            thump: self.impacts.thump * level(Category::Thump),
+            thump: self.impacts.thump.max(tires.bump_thump()) * level(Category::Thump),
             stall: if c.stall_shudder {
                 STALL_VIB * level(Category::Stall)
             } else {
                 0.0
             },
             limiter: vibration::limiter(c.stalled, c.rpm_fraction) * level(Category::Limiter),
-            road: if on(Category::Road) {
-                ROAD_VIB * road
-            } else {
-                0.0
-            },
+            road: if on(Category::Road) { road_vib } else { 0.0 },
+            road_hz,
             shift,
         };
         let engine_candidate = if !c.stalled {
@@ -276,6 +283,8 @@ impl Ffb {
             cue_levels,
             tires,
             tire_weight,
+            texture: texture * level(Category::Road),
+            hit: self.impacts.event,
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
         };
@@ -430,6 +439,11 @@ mod tests {
             speed: 20.0,
             chassis: Some(chassis([0.0; 2], true)),
             surfaces: [format!("{surface}.physmat"), format!("{surface}.physmat")],
+            // The floor alone: the texture by surface has its own test (`road.rs`).
+            feel: Feel {
+                texture: 0.0,
+                ..Feel::default()
+            },
             ..engine_conditions(2)
         };
         // Smooth asphalt's floor (0.08 of the road cue) is under the buzz: the buzz plays.

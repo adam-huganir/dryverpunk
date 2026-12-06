@@ -8,13 +8,15 @@
 //!   tires, wall grind, the pedals and the gear.
 //! - `wheel N:` every two seconds: each wheel's surface speed, ground speed, slip ratio, load,
 //!   suspension and surface.
-//! - Events as they happen: `gear:` (with the RPM and the driven wheels' slip over the next
-//!   half second), `gate:`, `air:`, `tire:`, `grind:`, `lock:`.
+//! - Events as they happen: `gear:` (with the RPM every 50 ms and the driven wheels' slip over
+//!   the next half second), `gate:`, `air:`, `tire:`, `grind:`, `lock:`, `impact:`, `bump:`,
+//!   and `dpad:` (the D-pad as the game's pad sees it, with how long the last state was held).
 
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::car::Chassis;
 use dryverpunk_core::ffb::{self, Cue, Gate, GrindStart};
+use dryverpunk_core::pad;
 use red4ext_rs::SdkEnv;
 use red4ext_rs::log::info;
 
@@ -26,8 +28,15 @@ const DRIVE_EVERY: Duration = Duration::from_millis(500);
 const WHEELS_EVERY: Duration = Duration::from_secs(2);
 /// How long after a gear change the RPM and the wheels' slip are watched.
 const SHIFT_WATCH: Duration = Duration::from_millis(500);
-/// How long to wait for the CET mod to name a new car before logging it unnamed.
+/// The RPM is noted this often after a gear change, for the `gear: ... done` line's trace.
+const SHIFT_SAMPLE: Duration = Duration::from_millis(50);
+/// How long to wait for the CET mod to name a new car before logging it unnamed, and for
+/// its wheel data before logging it as not readable (it isn't there on the first frames).
 const NAME_WAIT: Duration = Duration::from_secs(3);
+const CHASSIS_WAIT: Duration = Duration::from_secs(15);
+/// A road thump is logged from this strength, at most once per `BUMP_GAP`.
+const BUMP_LOG: f32 = 0.1;
+const BUMP_GAP: Duration = Duration::from_millis(300);
 
 /// A gear change being watched.
 struct Shift {
@@ -38,6 +47,8 @@ struct Shift {
     speed: f32,
     /// The largest slip ratio seen since, and its wheel.
     peak: (f32, usize),
+    /// The RPM (percent) every [`SHIFT_SAMPLE`] since.
+    trace: Vec<f32>,
 }
 
 pub(super) struct DriveLog {
@@ -55,6 +66,12 @@ pub(super) struct DriveLog {
     locked: bool,
     /// The front suspension's range against its average since the last `drive:` line, m.
     heave: (f32, f32),
+    /// The strongest road thump since the last `drive:` line, and when one was last logged.
+    bump_peak: f32,
+    last_bump: Instant,
+    /// The D-pad's bits as last published, and since when.
+    dpad: u16,
+    dpad_since: Instant,
 }
 
 impl Default for DriveLog {
@@ -74,6 +91,10 @@ impl Default for DriveLog {
             grind_since: None,
             locked: false,
             heave: (0.0, 0.0),
+            bump_peak: 0.0,
+            last_bump: now,
+            dpad: 0,
+            dpad_since: now,
         }
     }
 }
@@ -139,6 +160,7 @@ impl DriveLog {
         t: &Tick,
         out: &ffb::Output,
         c: &ffb::Conditions,
+        pad_buttons: u16,
     ) {
         let now = Instant::now();
         let chassis = c.chassis.as_ref();
@@ -146,8 +168,26 @@ impl DriveLog {
             *self = DriveLog {
                 vehicle: t.vehicle,
                 gate: self.gate,
+                dpad: self.dpad,
+                dpad_since: self.dpad_since,
                 ..DriveLog::default()
             };
+        }
+        // The D-pad as published to the game's pad, on foot and in menus too: a held
+        // direction that drops out for a frame shows as its own lines.
+        let dpad = pad_buttons & (pad::DPAD_UP | pad::DPAD_DOWN | pad::DPAD_LEFT | pad::DPAD_RIGHT);
+        if dpad != self.dpad {
+            if on {
+                info!(
+                    env,
+                    "dpad: {} -> {} (after {} ms)",
+                    pad::text(self.dpad),
+                    pad::text(dpad),
+                    now.duration_since(self.dpad_since).as_millis()
+                );
+            }
+            self.dpad = dpad;
+            self.dpad_since = now;
         }
         if self.gate != Some(out.gate) {
             if on && let Some(before) = self.gate {
@@ -165,6 +205,7 @@ impl DriveLog {
         }
         let tires = &out.tires;
         self.heave = (self.heave.0.min(tires.heave), self.heave.1.max(tires.heave));
+        self.bump_peak = self.bump_peak.max(tires.bump_thump());
         if on && now.duration_since(self.last_drive) >= DRIVE_EVERY {
             self.last_drive = now;
             let (throttle, brake) = t.pedals.map_or((0.0, 0.0), |p| (p.throttle, p.brake));
@@ -175,7 +216,7 @@ impl DriveLog {
                 .map_or("?".into(), |g| gear_name(g as i32));
             info!(
                 env,
-                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | gear {} (game {}) rpm {}",
+                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
                 t.speed,
                 out.yaw_rate.to_radians(),
                 c.road_wheel.map_or(f32::NAN, f32::to_degrees),
@@ -196,6 +237,8 @@ impl DriveLog {
                 self.heave.0 * 100.0,
                 self.heave.1 * 100.0,
                 tires.wobble,
+                out.texture,
+                self.bump_peak,
                 out.force,
                 cue_name(out.cue),
                 out.vibration,
@@ -216,6 +259,7 @@ impl DriveLog {
                     .map_or("?".into(), |r| format!("{:.0}%", r * 100.0)),
             );
             self.heave = (0.0, 0.0);
+            self.bump_peak = 0.0;
         }
         if on
             && now.duration_since(self.last_wheels) >= WHEELS_EVERY
@@ -251,9 +295,10 @@ impl DriveLog {
             return;
         }
         let (name, record) = car::vehicle_info();
-        let waited = now.duration_since(self.vehicle_since) >= NAME_WAIT;
+        let age = now.duration_since(self.vehicle_since);
+        let waited = age >= NAME_WAIT;
         let Some(ch) = chassis.filter(|_| !name.is_empty() || waited) else {
-            if waited && chassis.is_none() {
+            if age >= CHASSIS_WAIT && chassis.is_none() {
                 self.named = true;
                 if on {
                     info!(
@@ -268,14 +313,26 @@ impl DriveLog {
         self.named = true;
         if on {
             let (front, rear) = ch.axles.unwrap_or((f32::NAN, f32::NAN));
+            let (angle, ratio) = car::tire_scales();
+            let scale = |s: Option<f32>| s.map_or("?".into(), |s| format!("{s:.2}"));
+            let s = &t.settings;
+            let set = (s.ffb_tire_peak_deg, s.ffb_tire_fade_deg);
+            let (peak, fade) = ffb::car_window(set, angle.filter(|_| s.ffb_tire_per_car));
             info!(
                 env,
-                "car: \"{name}\" ({record}), mass {:.0} kg, axles {front:.2} / {rear:.2} m from the center of mass, tire radius {:.2} / {:.2} m, suspension travel {:.2} / {:.2} m{}",
+                "car: \"{name}\" ({record}), mass {:.0} kg, axles {front:.2} / {rear:.2} m from the center of mass, tire radius {:.2} / {:.2} m, suspension travel {:.2} / {:.2} m, tire curve scales: slip angle {} slip ratio {}, grip window {peak:.1} to {fade:.1} deg ({}){}",
                 ch.mass,
                 ch.tire_radius[0],
                 ch.tire_radius[if ch.two_wheels { 1 } else { 2 }],
                 ch.suspension_travel[0],
                 ch.suspension_travel[if ch.two_wheels { 1 } else { 2 }],
+                scale(angle),
+                scale(ratio),
+                if s.ffb_tire_per_car {
+                    "per car"
+                } else {
+                    "as set; ffb.tire_per_car is off"
+                },
                 if t.bike { ", motorcycle" } else { "" }
             );
         }
@@ -298,6 +355,10 @@ impl DriveLog {
 
         // Gear changes, and what the engine and the wheels did in the half second after.
         if let Some(shift) = &mut self.shift {
+            let due = SHIFT_SAMPLE * (shift.trace.len() as u32 + 1);
+            if now.duration_since(shift.at) >= due {
+                shift.trace.push(rpm);
+            }
             if let Some(peak) = chassis.and_then(peak_ratio)
                 && peak.0.abs() > shift.peak.0.abs()
             {
@@ -307,7 +368,7 @@ impl DriveLog {
                 if on {
                     info!(
                         env,
-                        "gear: {} -> {} done: rpm {:.0}% -> {:.0}%, v {:.1} -> {:.1} m/s, largest wheel slip ratio since {:+.2} (wheel {})",
+                        "gear: {} -> {} done: rpm {:.0}% -> {:.0}%, v {:.1} -> {:.1} m/s, largest wheel slip ratio since {:+.2} (wheel {}), rpm every 50 ms: {}",
                         gear_name(shift.from),
                         gear_name(shift.to),
                         shift.rpm,
@@ -315,7 +376,13 @@ impl DriveLog {
                         shift.speed,
                         t.speed,
                         shift.peak.0,
-                        shift.peak.1
+                        shift.peak.1,
+                        shift
+                            .trace
+                            .iter()
+                            .map(|r| format!("{r:.0}"))
+                            .collect::<Vec<_>>()
+                            .join(" ")
                     );
                 }
                 self.shift = None;
@@ -345,6 +412,7 @@ impl DriveLog {
                     rpm,
                     speed: t.speed,
                     peak: (0.0, 0),
+                    trace: Vec::new(),
                 });
             }
             self.gear = c.gear;
@@ -395,7 +463,7 @@ impl DriveLog {
                     };
                     info!(
                         env,
-                        "grind: wall or car on the {}, started by {by} (road {:+.1} deg, yaw {:+.2} rad/s, v {:.1} m/s); grip cue muted",
+                        "grind: wall or car on the {}, started by {by} (road {:+.1} deg, yaw {:+.2} rad/s, v {:.1} m/s); {}",
                         if tires.grind_side > 0 {
                             "right"
                         } else {
@@ -403,7 +471,12 @@ impl DriveLog {
                         },
                         c.road_wheel.map_or(f32::NAN, f32::to_degrees),
                         out.yaw_rate.to_radians(),
-                        t.speed
+                        t.speed,
+                        if tires.grind_holds {
+                            "running along it, the steering keeps its weight"
+                        } else {
+                            "spinning or sliding into it, the grip is left to go light"
+                        }
                     );
                 }
             }
@@ -418,6 +491,32 @@ impl DriveLog {
                 }
             }
             _ => {}
+        }
+
+        if on && let Some(hit) = out.hit {
+            info!(
+                env,
+                "impact: speed change {:.1} m/s ({:.0} km/h), sideways part {:+.1} m/s (+ = pushed right), thump {:.2}, v now {:.1} m/s",
+                hit.dv,
+                hit.dv * 3.6,
+                hit.side,
+                hit.thump,
+                t.speed
+            );
+        }
+
+        let thump = tires.bump_thump();
+        if on && thump >= BUMP_LOG && now.duration_since(self.last_bump) >= BUMP_GAP {
+            self.last_bump = now;
+            info!(
+                env,
+                "bump: front {} suspension at {:.0} cm/s, level {:.2}, thump {:.2}, v {:.1} m/s",
+                if tires.bump_side > 0 { "right" } else { "left" },
+                tires.bump_rate * 100.0,
+                tires.bump,
+                thump,
+                t.speed
+            );
         }
 
         if tires.locked != self.locked {

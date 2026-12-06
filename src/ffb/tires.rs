@@ -9,6 +9,7 @@
 //! - **Heave:** a slow swell when the front suspension is pressed below its recent average.
 //! - **Flat tire:** one wobble per turn of the wheel, and a pull toward a flat front tire.
 //! - **Wall grind:** a rasp and a pull toward a wall (or a car) the car is held against.
+//! - **Road thump:** a thud when the front suspension moves fast (curbs, potholes, landings).
 //!
 //! Cars only. Every value here is `None`/neutral without readable wheel data.
 
@@ -66,11 +67,16 @@ const HEAVE_FLOOR: f32 = 0.015;
 /// pull toward a flat front tire, the speed (m/s) for both at full size and their least share,
 /// and the fastest wheel speed (rad/s) the wobble follows.
 const FLAT_WOBBLE: f32 = 0.12;
-const FLAT_REAR: f32 = 0.7;
+const FLAT_REAR: f32 = 1.0;
 const FLAT_PULL: f32 = 0.08;
 const FLAT_FULL_SPEED: f32 = 10.0;
 const FLAT_MIN_SHARE: f32 = 0.3;
-const FLAT_MAX_OMEGA: f32 = 120.0;
+const FLAT_MAX_OMEGA: f32 = 75.0;
+/// Above `FLAT_FULL_SPEED` the pull grows by its own size per `FLAT_PULL_SPEED` (m/s), to at
+/// most 2.5 times; the brake pedal adds up to as much again (the flat side drags harder);
+/// never over `FLAT_PULL_MAX`.
+const FLAT_PULL_SPEED: f32 = 30.0;
+const FLAT_PULL_MAX: f32 = 0.3;
 /// Slowest speed (m/s) for the heave and the flat tire effects.
 const MOVING: f32 = 1.0;
 /// Wall grind: the rasp's strength (at `GRIND_FULL_SPEED` m/s and above, half of it when
@@ -84,6 +90,28 @@ const GRIND_HOLD: f32 = 1.2;
 const GRIND_FADE: f32 = 0.4;
 /// Without a new contact, a grind is kept alive by the steering for at most this long (s).
 const GRIND_KEEP: f32 = 10.0;
+/// Against a wall the front slip isn't a loss of grip, so the steering keeps its weight, but
+/// only while the car runs along it: turning slower than `GRIND_SPIN_YAW` (rad/s; its half
+/// second average under `GRIND_SPIN_YAW_SLOW`) and traveling within `GRIND_OFF_AXIS` (rad) of
+/// where it points. A spin that ends on a wall stays light.
+const GRIND_SPIN_YAW: f32 = 1.0;
+const GRIND_SPIN_YAW_SLOW: f32 = 0.6;
+const GRIND_OFF_AXIS: f32 = 0.3;
+/// Road thump: the front suspension's speed (m/s) under which nothing is felt and where the
+/// level is 1 (faster hits keep rising, to `BUMP_LEVEL_MAX`); moving out counts
+/// `BUMP_REBOUND` of moving in. A second reading, the damper force's jump (N) from its
+/// `BUMP_FORCE_TAU` (s) average, catches sharp edges the travel misses; it fades in over
+/// `BUMP_FORCE_SPEEDS` (m/s). The stronger plays and decays over `BUMP_DECAY` (s).
+const BUMP_RATE: (f32, f32) = (0.15, 1.5);
+const BUMP_REBOUND: f32 = 0.5;
+const BUMP_FORCE: (f32, f32) = (2000.0, 8000.0);
+const BUMP_FORCE_TAU: f32 = 0.05;
+const BUMP_FORCE_SPEEDS: (f32, f32) = (2.0, 8.0);
+const BUMP_DECAY: f32 = 0.15;
+const BUMP_LEVEL_MAX: f32 = 6.0;
+/// The thump's strength at level 1, and its ceiling (approached gradually, [`soft`]).
+const BUMP_VIB: f32 = 0.45;
+const BUMP_VIB_MAX: f32 = 0.8;
 /// Leaning on a wall with no impact: the car turns by less than this share of what its
 /// steering angle gives, for this long (s).
 const LEAN_YAW_SHARE: f32 = 0.15;
@@ -95,7 +123,8 @@ const TOUCH_TIME: f32 = 0.3;
 const AXLE: f32 = 1.4;
 
 /// The strengths of these effects (settings `ffb.brake_feel`, `ffb.load_feel`,
-/// `ffb.heave_feel`, `ffb.flat_feel`, `ffb.grind_feel`): 1 = as tuned in Hardwired, 0 = off.
+/// `ffb.heave_feel`, `ffb.flat_feel`, `ffb.grind_feel`, `ffb.road_feel`, `ffb.texture_feel`):
+/// 1 = as tuned in Hardwired, 0 = off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Feel {
     pub brake: f32,
@@ -103,6 +132,9 @@ pub struct Feel {
     pub heave: f32,
     pub flat: f32,
     pub grind: f32,
+    /// The road thump (`tires.rs`) and the road texture by surface (`road.rs`).
+    pub road: f32,
+    pub texture: f32,
 }
 
 impl Default for Feel {
@@ -113,6 +145,8 @@ impl Default for Feel {
             heave: 1.0,
             flat: 1.0,
             grind: 1.0,
+            road: 1.0,
+            texture: 1.0,
         }
     }
 }
@@ -125,7 +159,20 @@ impl Feel {
         heave: 0.0,
         flat: 0.0,
         grind: 0.0,
+        road: 0.0,
+        texture: 0.0,
     };
+}
+
+/// `x` up to a knee (0.35, or 0.6 of `max` if lower), then approaching `max` gradually: a
+/// harder hit is always a bit stronger, never over `max`.
+fn soft(x: f32, max: f32) -> f32 {
+    let knee = (0.6 * max).min(0.35);
+    if x <= knee {
+        x
+    } else {
+        knee + (max - knee) * (1.0 - (-(x - knee) / (max - knee)).exp())
+    }
 }
 
 /// What started the wall grind, for the log.
@@ -176,6 +223,15 @@ pub struct TireFeel {
     pub grind: f32,
     pub grind_side: i8,
     pub grind_start: GrindStart,
+    /// The grind is the car running along the wall (not a spin ending on it): the steering
+    /// keeps its weight.
+    pub grind_holds: bool,
+    /// Road thump level (1 at a front suspension speed of 1.5 m/s, up to 6), after its
+    /// setting; the fastest front suspension speed this frame, m/s; and the side of the wheel
+    /// that set the level (-1 left, +1 right).
+    pub bump: f32,
+    pub bump_rate: f32,
+    pub bump_side: i8,
     /// The car is tipped onto the two wheels of one side.
     pub side_lift: bool,
     /// Wheels on the ground.
@@ -203,6 +259,10 @@ impl Default for TireFeel {
             grind: 0.0,
             grind_side: 0,
             grind_start: GrindStart::None,
+            grind_holds: false,
+            bump: 0.0,
+            bump_rate: 0.0,
+            bump_side: 0,
             side_lift: false,
             wheels_down: 0,
         }
@@ -213,7 +273,12 @@ impl TireFeel {
     /// The steering must not go light from front slip now: against a wall the slip isn't a
     /// loss of grip, and neither is it on two wheels.
     pub fn holds_grip(&self, speed: f32) -> bool {
-        self.grind > 0.0 || (self.side_lift && speed.abs() > 5.0)
+        self.grind_holds || (self.side_lift && speed.abs() > 5.0)
+    }
+
+    /// The road thump's strength, 0..`BUMP_VIB_MAX`.
+    pub fn bump_thump(&self) -> f32 {
+        soft(BUMP_VIB * self.bump, BUMP_VIB_MAX)
     }
 
     /// The brake buzz, 0..1 of its full strength (half as soon as it starts).
@@ -302,6 +367,12 @@ pub(super) struct Tires {
     touch_side: i8,
     grind_side: i8,
     grind_start: GrindStart,
+    /// Road thump: each front wheel's last suspension compression and its damper force's
+    /// short average, the held level and the wheel that set it.
+    comp_last: [Option<f32>; 2],
+    force_slow: [Option<f32>; 2],
+    bump_level: f32,
+    bump_side: i8,
 }
 
 impl Default for Tires {
@@ -331,6 +402,10 @@ impl Default for Tires {
             touch_side: 0,
             grind_side: 0,
             grind_start: GrindStart::None,
+            comp_last: [None; 2],
+            force_slow: [None; 2],
+            bump_level: 0.0,
+            bump_side: 0,
         }
     }
 }
@@ -401,6 +476,7 @@ impl Tires {
         self.heave(ch, i, speed, on_ground, dt, &mut out);
         self.flat(ch, i, speed, on_ground, dt, &mut out);
         self.grind(ch, i, speed, on_ground, dt, &mut out);
+        self.bump(ch, i, speed, dt, &mut out);
         self.fresh = false;
         out
     }
@@ -542,7 +618,10 @@ impl Tires {
         if left || right {
             self.flat_phase = (self.flat_phase + omega(0, 1) * dt) % TAU;
             out.wobble += FLAT_WOBBLE * size * self.flat_phase.sin();
-            out.pull += f32::from(out.flat_side) * FLAT_PULL * size;
+            let faster = 1.0 + ((speed.abs() - FLAT_FULL_SPEED) / FLAT_PULL_SPEED).clamp(0.0, 1.5);
+            let braking = 1.0 + i.brake.clamp(0.0, 1.0);
+            let pull = (FLAT_PULL * size * faster * braking).min(FLAT_PULL_MAX * i.feel.flat);
+            out.pull += f32::from(out.flat_side) * pull;
         }
         if out.flat_rear {
             self.rear_phase = (self.rear_phase + 0.5 * omega(2, 3) * dt) % TAU;
@@ -672,8 +751,79 @@ impl Tires {
             out.grind = ((GRIND_HOLD - age) / GRIND_FADE).clamp(0.0, 1.0);
             out.grind_side = self.grind_side;
             out.grind_start = self.grind_start;
+            out.grind_holds = i.yaw_rate.abs() < GRIND_SPIN_YAW
+                && self.yaw_slow.abs() < GRIND_SPIN_YAW_SLOW
+                && self.off_axis.abs() < GRIND_OFF_AXIS;
             out.pull += side * out.grind * GRIND_PULL * i.feel.grind;
         }
+    }
+
+    /// The road thump: how fast the front suspension moves, and how far the damper force
+    /// jumps from its short average. A curb, a pothole or a landing thuds; slow body movement
+    /// doesn't.
+    fn bump(&mut self, ch: &Chassis, i: &TireInputs, speed: f32, dt: f32, out: &mut TireFeel) {
+        if i.feel.road <= 0.0 {
+            self.comp_last = [None; 2];
+            self.force_slow = [None; 2];
+            self.bump_level = 0.0;
+            return;
+        }
+        // A frame hitch (the clamped 0.1 s) gives no rate.
+        let timed = dt > 0.001 && dt < 0.1;
+        let (mut rate, mut jump, mut side) = (0.0_f32, 0.0_f32, 0_i8);
+        for w in 0..2 {
+            let of = if w == 0 { -1 } else { 1 };
+            let comp = ch.spring_compression[w];
+            if comp.is_finite() && comp.abs() < 2.0 {
+                if let Some(last) = self.comp_last[w]
+                    && timed
+                {
+                    let moved = (comp - last) / dt;
+                    let r = if moved >= 0.0 {
+                        moved
+                    } else {
+                        -moved * BUMP_REBOUND
+                    };
+                    if r > rate {
+                        (rate, side) = (r.min(20.0), of);
+                    }
+                }
+                self.comp_last[w] = Some(comp);
+            } else {
+                self.comp_last[w] = None;
+            }
+            let force = ch.damper_force[w];
+            if force.is_finite() && ch.contact[w] {
+                let slow = self.force_slow[w].get_or_insert(force);
+                let off = (force - *slow).abs();
+                *slow += (force - *slow) * blend(dt, BUMP_FORCE_TAU);
+                if off > jump {
+                    jump = off;
+                    if rate <= BUMP_RATE.0 {
+                        side = of;
+                    }
+                }
+            } else {
+                self.force_slow[w] = None;
+            }
+        }
+        let level =
+            |x: f32, (min, full): (f32, f32)| ((x - min) / (full - min)).clamp(0.0, BUMP_LEVEL_MAX);
+        let fade = ((speed.abs() - BUMP_FORCE_SPEEDS.0)
+            / (BUMP_FORCE_SPEEDS.1 - BUMP_FORCE_SPEEDS.0))
+            .clamp(0.0, 1.0);
+        let hit = level(rate, BUMP_RATE).max(fade * level(jump, BUMP_FORCE));
+        self.bump_level *= (-dt / BUMP_DECAY).exp();
+        if hit >= self.bump_level && hit > 0.0 {
+            self.bump_level = hit;
+            self.bump_side = side;
+        }
+        if self.bump_level < 0.01 {
+            self.bump_level = 0.0;
+        }
+        out.bump = self.bump_level * i.feel.road;
+        out.bump_rate = rate;
+        out.bump_side = self.bump_side;
     }
 }
 
@@ -857,14 +1007,103 @@ mod tests {
         };
         let right = tires.update(Some(&ch), &flat(0b0010), 0.016);
         assert_eq!((right.flat_side, right.flat_rear), (1, false));
-        assert!((right.pull - FLAT_PULL).abs() < 1e-5 && right.wobble != 0.0);
+        // At 20 m/s: a third more than at 10.
+        let pull = FLAT_PULL * (1.0 + 10.0 / FLAT_PULL_SPEED);
+        assert!((right.pull - pull).abs() < 1e-5 && right.wobble != 0.0);
         let left = tires.update(Some(&ch), &flat(0b0001), 0.016);
-        assert!((left.pull + FLAT_PULL).abs() < 1e-5);
+        assert!((left.pull + pull).abs() < 1e-5);
+        // Braking drags the flat side harder; fast and braking it stops at its ceiling.
+        let braking = TireInputs {
+            brake: 1.0,
+            ..flat(0b0010)
+        };
+        let dragged = tires.update(Some(&ch), &braking, 0.016);
+        assert!((dragged.pull - 2.0 * pull).abs() < 1e-5, "{}", dragged.pull);
+        let fast = TireInputs {
+            brake: 1.0,
+            ..TireInputs {
+                flat_tires: 0b0010,
+                ..inputs(60.0)
+            }
+        };
+        let most = tires.update(Some(&rolling(60.0)), &fast, 0.016);
+        assert!((most.pull - FLAT_PULL_MAX).abs() < 1e-5, "{}", most.pull);
         // A rear flat: a wobble, no pull.
         let rear = tires.update(Some(&ch), &flat(0b0100), 0.016);
         assert!(rear.flat_rear && rear.pull == 0.0 && rear.wobble != 0.0);
         let none = tires.update(Some(&ch), &flat(0), 0.016);
         assert_eq!((none.pull, none.wobble), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_curb_thumps_and_slow_body_movement_does_not() {
+        let mut tires = Tires::default();
+        let mut ch = rolling(10.0);
+        ch.spring_compression = [0.10, 0.10, 0.10, 0.10];
+        for _ in 0..20 {
+            assert_eq!(tires.update(Some(&ch), &inputs(10.0), 0.016).bump, 0.0);
+        }
+        // The body settling 1 mm per frame (6 cm/s): nothing.
+        ch.spring_compression[0] += 0.001;
+        assert_eq!(tires.update(Some(&ch), &inputs(10.0), 0.016).bump, 0.0);
+        // The right front pushed in 3 cm in one frame (1.9 m/s): over level 1, on the right.
+        ch.spring_compression[1] += 0.03;
+        let hit = tires.update(Some(&ch), &inputs(10.0), 0.016);
+        assert!(hit.bump > 1.0 && hit.bump_side == 1, "{hit:?}");
+        assert!(hit.bump_thump() > BUMP_VIB && hit.bump_thump() < BUMP_VIB_MAX);
+        // It fades within a second.
+        let mut last = hit;
+        for _ in 0..60 {
+            last = tires.update(Some(&ch), &inputs(10.0), 0.016);
+        }
+        assert_eq!(last.bump, 0.0);
+        // Coming back out counts half.
+        ch.spring_compression[1] -= 0.03;
+        let out = tires.update(Some(&ch), &inputs(10.0), 0.016);
+        assert!(out.bump > 0.0 && out.bump < hit.bump, "{out:?}");
+        // Off with its setting.
+        let off = TireInputs {
+            feel: Feel {
+                road: 0.0,
+                ..Feel::default()
+            },
+            ..inputs(10.0)
+        };
+        ch.spring_compression[1] += 0.03;
+        tires.update(Some(&ch), &off, 0.016);
+        ch.spring_compression[1] += 0.03;
+        assert_eq!(tires.update(Some(&ch), &off, 0.016).bump, 0.0);
+    }
+
+    #[test]
+    fn the_soft_ceiling_keeps_rising_but_never_passes_it() {
+        assert_eq!(soft(0.2, 0.8), 0.2);
+        assert!(soft(0.6, 0.8) < 0.6 && soft(0.6, 0.8) > 0.35);
+        assert!(soft(3.0, 0.8) > soft(1.0, 0.8) && soft(30.0, 0.8) <= 0.8);
+    }
+
+    #[test]
+    fn a_spin_into_a_wall_stays_light() {
+        let mut tires = Tires::default();
+        let ch = rolling(15.0);
+        for _ in 0..40 {
+            tires.update(Some(&ch), &inputs(15.0), 0.016);
+        }
+        let hit = |yaw_rate: f32, first: bool| TireInputs {
+            hit: first.then_some((1, true)),
+            yaw_rate,
+            ..inputs(15.0)
+        };
+        // Along the wall: the grind holds the steering's weight.
+        let along = tires.update(Some(&ch), &hit(0.0, true), 0.016);
+        assert!(along.grind > 0.0 && along.grind_holds && along.holds_grip(15.0));
+        // Spinning at 2 rad/s: still a grind (the rasp plays), but the grip is free to go.
+        let mut tires = Tires::default();
+        for _ in 0..40 {
+            tires.update(Some(&ch), &inputs(15.0), 0.016);
+        }
+        let spun = tires.update(Some(&ch), &hit(2.0, true), 0.016);
+        assert!(spun.grind > 0.0 && !spun.grind_holds && !spun.holds_grip(15.0));
     }
 
     #[test]

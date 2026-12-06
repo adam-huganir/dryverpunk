@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use super::impact::Hit;
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
 use super::tires::{Feel, TireFeel};
@@ -234,6 +235,10 @@ pub struct Output {
     /// Share of the steering weight left by the front tires' grip (1 = full; grip from the
     /// tires, `aligning.rs`).
     pub tire_weight: f32,
+    /// The road texture by surface (`road.rs`), after its setting: the buzz's strength.
+    pub texture: f32,
+    /// A hit that just ended (one frame), for the log.
+    pub hit: Option<Hit>,
 }
 
 impl From<Shaped> for Output {
@@ -275,6 +280,8 @@ impl From<Shaped> for Output {
             cue_levels: CueLevels::default(),
             tires: TireFeel::default(),
             tire_weight: 1.0,
+            texture: 0.0,
+            hit: None,
         };
         out.apply(&s);
         out

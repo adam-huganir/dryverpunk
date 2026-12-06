@@ -228,6 +228,25 @@ pub fn last_refs() -> (f32, f32) {
     REFS.last().unwrap_or((f32::NAN, f32::NAN))
 }
 
+/// The car's tire curve scales from its TweakDB drive model (`slipAngleCurveScale`,
+/// `slipRatioCurveScale`); NaN until CET sends them, and for a car without them.
+static SLIP_ANGLE_SCALE: AtomicF32 = AtomicF32::nan();
+static SLIP_RATIO_SCALE: AtomicF32 = AtomicF32::nan();
+
+/// `Dryverpunk_SetTireScales(slipAngle: Float, slipRatio: Float)`, called by the CET mod each
+/// tick in a vehicle.
+pub fn set_tire_scales(slip_angle: f32, slip_ratio: f32) {
+    SLIP_ANGLE_SCALE.store(slip_angle);
+    SLIP_RATIO_SCALE.store(slip_ratio);
+}
+
+/// The car's `(slipAngleCurveScale, slipRatioCurveScale)`, each `None` when unknown or not a
+/// plausible scale.
+pub fn tire_scales() -> (Option<f32>, Option<f32>) {
+    let sane = |v: f32| (v.is_finite() && (0.05..=20.0).contains(&v)).then_some(v);
+    (sane(SLIP_ANGLE_SCALE.load()), sane(SLIP_RATIO_SCALE.load()))
+}
+
 /// The car's idle and max RPM from its TweakDB engine data (`vehEngineData` `minRPM` and
 /// `maxRPM`, names unconfirmed); NaN until CET sends them.
 static RPM_IDLE: AtomicF32 = AtomicF32::nan();

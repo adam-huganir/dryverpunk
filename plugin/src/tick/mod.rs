@@ -407,7 +407,7 @@ impl Probe {
         self.memscan(&t);
         self.inject(&t);
         self.drive_log
-            .update(env, t.settings.drive_log, &t, &ffb_out, &conditions);
+            .update(env, t.settings.drive_log, &t, &ffb_out, &conditions, pad);
         self.report(env, &t, &ffb_out, pad);
     }
 
@@ -595,6 +595,8 @@ impl Probe {
                 heave: settings.ffb_heave_feel,
                 flat: settings.ffb_flat_feel,
                 grind: settings.ffb_grind_feel,
+                road: settings.ffb_road_feel,
+                texture: settings.ffb_texture_feel,
             },
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
@@ -648,7 +650,10 @@ impl Probe {
             mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
                 ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
             }),
-            tire_window: (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
+            tire_window: ffb::car_window(
+                (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
+                car::tire_scales().0.filter(|_| settings.ffb_tire_per_car),
+            ),
         };
         for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
             triage::report("surface", name, || {
