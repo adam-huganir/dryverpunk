@@ -70,6 +70,12 @@ pub struct Gearbox {
     cut_at: Option<Instant>,
     /// The selected gear is refused this tick (`Inputs::over_rev`).
     pub over_rev: bool,
+    /// The throttle is cut with the gear already engaged (the part `Revs::settle` limits),
+    /// not while waiting with the clutch in.
+    pub cut_settling: bool,
+    /// The last forward gear engaged (0 none yet), kept through neutral: a lower gear
+    /// selected next is a downshift.
+    pub last_forward: i32,
     /// The engaged gear written last tick, to see a gear engage.
     last_engaged: Option<i32>,
     /// When a forward gear last engaged while moving.
@@ -92,6 +98,8 @@ impl Default for Gearbox {
             throttle_scale: 1.0,
             cut_at: None,
             over_rev: false,
+            cut_settling: false,
+            last_forward: 0,
             last_engaged: None,
             engaged_at: None,
         }
@@ -162,6 +170,7 @@ impl Gearbox {
         revs: Option<&Revs>,
     ) -> Option<i32> {
         self.cut_throttle = false;
+        self.cut_settling = false;
         self.over_rev = false;
         self.selected_gear = None;
         self.stalled = false;
@@ -238,6 +247,8 @@ impl Gearbox {
         self.last_engaged = Some(d.engaged);
         if d.engaged < 1 {
             self.engaged_at = None;
+        } else {
+            self.last_forward = d.engaged;
         }
         let Some(revs) = revs else { return };
         // The gear that is in, or goes in when the clutch comes out.
@@ -269,6 +280,7 @@ impl Gearbox {
             .is_some_and(|t| now.saturating_duration_since(t) < revs.settle);
         self.cut_throttle =
             (d.engaged == -1 || settling) && revs_over(revs.rpm, matched, revs.range);
+        self.cut_settling = self.cut_throttle && d.engaged >= 1;
     }
 
     fn status_text(&self, d: &Decision, ok: bool, input: &Inputs) -> String {
