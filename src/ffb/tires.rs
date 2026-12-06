@@ -134,7 +134,7 @@ const BUMP_DECAY: f32 = 0.15;
 const BUMP_LEVEL_MAX: f32 = 6.0;
 /// The thump's strength at level 1, and its ceiling (approached gradually, [`soft`]).
 const BUMP_VIB: f32 = 0.5;
-const BUMP_VIB_MAX: f32 = 0.8;
+const BUMP_VIB_MAX: f32 = 1.0;
 /// The thump is this much stronger at the second of `BUMP_FAST_SPEEDS` (m/s) and above,
 /// rising from the first: at speed a curb is over sooner and reads smaller.
 const BUMP_FAST: f32 = 0.15;

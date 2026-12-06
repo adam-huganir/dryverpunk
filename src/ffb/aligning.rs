@@ -26,8 +26,10 @@ const OVERSTEER_FULL_DEG: f32 = 15.0;
 /// Counter-steer in a rear slide: the pull toward the angle where the front wheels point the
 /// way the car is going, `COUNTER_GAIN` with the rear fully sliding and the wheels
 /// `COUNTER_FULL_DEG` away from that angle; none once they point along the slide.
-const COUNTER_GAIN: f32 = 0.25;
-const COUNTER_FULL_DEG: f32 = 12.0;
+const COUNTER_GAIN: f32 = 0.5;
+const COUNTER_FULL_DEG: f32 = 8.0;
+/// The pull is full at this share of a full rear slide (9.5 deg of rear slip).
+const COUNTER_SLIDE: f32 = 0.5;
 /// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
 /// Small, so the drop at the grip limit is large.
 const MECH_TRAIL: f32 = 0.1;
@@ -149,7 +151,7 @@ pub fn counter_steer(slip_angle: Option<f32>, oversteer: f32) -> f32 {
         return 0.0;
     };
     let off = (-slip.to_degrees() / COUNTER_FULL_DEG).clamp(-1.0, 1.0);
-    COUNTER_GAIN * oversteer.abs().min(1.0) * off
+    COUNTER_GAIN * (oversteer.abs() / COUNTER_SLIDE).min(1.0) * off
 }
 
 /// The steering weight factor for a car of `mass` kg (see `REFERENCE_MASS`); 1 for an
@@ -320,7 +322,7 @@ mod tests {
         assert!((counter_steer(slip, 1.0) - COUNTER_GAIN).abs() < 1e-5);
         assert!((counter_steer(slip, -1.0) - COUNTER_GAIN).abs() < 1e-5);
         // Half the slide, half the pull; caught (wheels along the slide): none.
-        assert!((counter_steer(slip, 0.5) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
+        assert!((counter_steer(slip, 0.25) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
         assert_eq!(counter_steer(Some(0.0), 1.0), 0.0);
         // Turned past it: pushed back. No rear slide, or no reading: none.
         assert!(counter_steer(Some(6.0_f32.to_radians()), 1.0) < -0.1);
