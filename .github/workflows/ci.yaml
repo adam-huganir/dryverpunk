@@ -53,3 +53,19 @@ jobs:
       - uses: pre-commit/action@v3.0.1
         env:
           SKIP: rustfmt,clippy
+
+  version:
+    # A pull request that changes anything that ships must carry a version that isn't released
+    # yet (scripts/release.py --pr-check), so a merge can't put new code under a released tag.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # Full history and tags, to diff against the base branch.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag
+
+      - name: Check the version isn't released
+        run: uv run --quiet scripts/release.py --pr-check "origin/${{ github.base_ref }}"
