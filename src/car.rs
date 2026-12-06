@@ -27,6 +27,9 @@ pub struct Motion {
     /// The highest `IsSkidding(threshold)` threshold the car exceeds (0 if none): the game's
     /// own wheel slip, mostly driven-wheel spin.
     pub wheel_slip: f32,
+    /// `GetCollisionForce()`, world space: non-zero only in collisions, about the velocity
+    /// change (m/s) the hit causes, pushing the car.
+    pub collision_force: [f32; 3],
 }
 
 impl Motion {
@@ -85,6 +88,15 @@ impl Chassis {
     /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
     pub fn front_wheels(&self) -> &'static [usize] {
         if self.two_wheels { &[0] } else { &[0, 1] }
+    }
+
+    /// Every wheel: 0..4 on a car, 0 (front) and 1 (rear) on a motorcycle.
+    pub fn wheels(&self) -> &'static [usize] {
+        if self.two_wheels {
+            &[0, 1]
+        } else {
+            &[0, 1, 2, 3]
+        }
     }
 
     /// No front wheel on the ground.

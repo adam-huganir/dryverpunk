@@ -1,5 +1,6 @@
-//! Impacts (`docs/tasks/08-ffb/08.6-impacts.md`): a jump in world velocity within one tick
-//! jolts the wheel toward the side that was hit, plus a thump on hits and landings.
+//! Impacts (`docs/tasks/08-ffb/08.6-impacts.md`): a jump in world velocity within one tick,
+//! or the game's collision force, jolts the wheel toward the side that was hit, plus a thump
+//! on hits and landings.
 
 use super::vibration::CUE_FLOOR;
 use crate::car::Motion;
@@ -11,12 +12,21 @@ const IMPACT_DV_FULL: f32 = 6.0;
 /// Longest tick (s) checked for hits: the thresholds are per tick, so over a frame hitch
 /// ordinary cornering or braking would pass them (1 g over 120 ms is 1.2 m/s).
 const IMPACT_DT_MAX: f32 = 0.05;
+/// The game's collision force (`GetCollisionForce`, about the velocity change it causes, m/s)
+/// that counts as a touch: it is only non-zero in collisions, so touches too light to pass
+/// `IMPACT_DV_MIN` (a pole at walking pace) still give a thump, from `TOUCH_FLOOR` of the hit
+/// floor up to all of it.
+const COLLISION_MIN: f32 = 0.1;
+const TOUCH_FLOOR: f32 = 0.5;
 /// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
 /// its decay time constant, s.
 const IMPACT_GAIN: f32 = 0.6;
 const IMPACT_TAU: f32 = 0.08;
 /// Thump on the vibration effect: strength, frequency, decay time constant (s).
 const THUMP_GAIN: f32 = 0.4;
+/// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
+/// pace) is still felt; the strength fills the rest.
+const THUMP_HIT_FLOOR: f32 = 0.5;
 pub(super) const THUMP_HZ: f32 = 10.0;
 const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
@@ -33,8 +43,8 @@ pub(super) struct Impacts {
 }
 
 impl Impacts {
-    /// Detect hits and landings from the car's world velocity and update the decaying jolt
-    /// and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
+    /// Detect hits and landings from the car's world velocity and collision force and update
+    /// the decaying jolt and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
     /// replay.
     pub(super) fn update(&mut self, motion: Option<Motion>, in_air: bool, dt: f32) {
         let Some(m) = motion else {
@@ -50,17 +60,37 @@ impl Impacts {
         if let Some([lx, ly, lz]) = self.last_velocity {
             let (dx, dy) = (vx - lx, vy - ly);
             let [fx, fy] = m.forward;
-            let side = dx * fy - dy * fx; // change toward the car's right
-            let change = dx.hypot(dy);
-            if !in_air && dt <= IMPACT_DT_MAX && change > IMPACT_DV_MIN {
-                let strength =
-                    ((change - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
+            // Toward the car's right.
+            let rightward = |x: f32, y: f32| x * fy - y * fx;
+            let [cx, cy, _] = m.collision_force;
+            let jump = if dt <= IMPACT_DT_MAX {
+                dx.hypot(dy)
+            } else {
+                0.0
+            };
+            let touch = cx.hypot(cy);
+            let jump_hit = jump > IMPACT_DV_MIN;
+            if !in_air && (jump_hit || touch > COLLISION_MIN) {
+                let size = if jump_hit { jump.max(touch) } else { touch };
+                // The larger sideways push of the two readings.
+                let side = [rightward(dx, dy), rightward(cx, cy)]
+                    .into_iter()
+                    .zip([jump_hit, touch > COLLISION_MIN])
+                    .filter_map(|(side, counts)| counts.then_some(side))
+                    .fold(0.0_f32, |a, b| if b.abs() > a.abs() { b } else { a });
                 // Pushed left means hit on the right: jolt the wheel right (toward the hit).
                 let jolt = -side.signum() * IMPACT_GAIN * (side.abs() / IMPACT_DV_FULL).min(1.0);
                 if jolt.abs() > self.jolt.abs() {
                     self.jolt = jolt;
                 }
-                self.thump = self.thump.max(THUMP_GAIN * strength);
+                let thump = if size > IMPACT_DV_MIN {
+                    let strength =
+                        ((size - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
+                    THUMP_HIT_FLOOR + (1.0 - THUMP_HIT_FLOOR) * strength
+                } else {
+                    THUMP_HIT_FLOOR * (TOUCH_FLOOR + (1.0 - TOUCH_FLOOR) * size / IMPACT_DV_MIN)
+                };
+                self.thump = self.thump.max(THUMP_GAIN * thump);
             }
             if in_air {
                 self.air_time += dt;
@@ -75,5 +105,83 @@ impl Impacts {
             }
         }
         self.last_velocity = Some([vx, vy, vz]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moving(vx: f32) -> Option<Motion> {
+        touching(vx, [0.0; 3])
+    }
+
+    fn touching(vx: f32, collision_force: [f32; 3]) -> Option<Motion> {
+        Some(Motion {
+            v_x: vx,
+            v_y: 0.0,
+            heading: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            world_velocity: [vx, 0.0, 0.0],
+            forward: [1.0, 0.0],
+            axes: Motion::flat_axes([1.0, 0.0]),
+            in_air: false,
+            wheel_slip: 0.0,
+            collision_force,
+        })
+    }
+
+    #[test]
+    fn a_hit_just_over_the_threshold_is_still_felt() {
+        let mut impacts = Impacts::default();
+        impacts.update(moving(1.7), false, 0.016);
+        // A pole at walking pace: 1.7 to 0.6 m/s in one tick.
+        impacts.update(moving(0.6), false, 0.016);
+        assert!(
+            impacts.thump >= THUMP_GAIN * THUMP_HIT_FLOOR,
+            "{}",
+            impacts.thump
+        );
+    }
+
+    #[test]
+    fn thump_grows_to_full_and_ignores_driving() {
+        let mut impacts = Impacts::default();
+        impacts.update(moving(10.0), false, 0.016);
+        // Hard braking (about 1 g) isn't a hit.
+        impacts.update(moving(9.85), false, 0.016);
+        assert_eq!(impacts.thump, 0.0);
+        impacts.update(moving(0.0), false, 0.016);
+        assert!(
+            (impacts.thump - THUMP_GAIN).abs() < 1e-6,
+            "{}",
+            impacts.thump
+        );
+    }
+
+    #[test]
+    fn a_light_touch_gives_a_light_thump_and_a_sideways_jolt() {
+        let mut impacts = Impacts::default();
+        impacts.update(moving(0.5), false, 0.016);
+        // Too slow to pass the velocity threshold, but the game reports a collision pushing
+        // the car left (hit on its right, facing +x: right is -y).
+        impacts.update(touching(0.4, [-0.1, 0.4, 0.0]), false, 0.016);
+        let floor = THUMP_GAIN * THUMP_HIT_FLOOR;
+        assert!(
+            impacts.thump > TOUCH_FLOOR * floor && impacts.thump < floor,
+            "{}",
+            impacts.thump
+        );
+        assert!(impacts.jolt > 0.0, "{}", impacts.jolt);
+    }
+
+    #[test]
+    fn tiny_collision_forces_and_ones_in_the_air_are_ignored() {
+        let mut impacts = Impacts::default();
+        impacts.update(moving(5.0), false, 0.016);
+        impacts.update(touching(5.0, [0.05, 0.0, 0.0]), false, 0.016);
+        impacts.update(touching(5.0, [2.0, 0.0, 0.0]), true, 0.016);
+        assert_eq!((impacts.thump, impacts.jolt), (0.0, 0.0));
     }
 }
