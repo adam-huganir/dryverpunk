@@ -43,6 +43,7 @@ generated:
 | `plugin/src/vr.rs` | Runtime compatibility bridge for CyberpunkVR Port: lazy DLL & `CyberpunkVR_Hands_Shared` detection, OpenXR focus heartbeat, VR menu gate, and `CyberpunkVR_WheelRoadCurve` suppression ([VR compatibility](../using/vr-compatibility.md)). |
 | `examples/ffb_probe.rs` | Standalone wheel and FFB probe ([task 3](../tasks/03-device-ffb-in-game.md)) |
 | `examples/ffb_release.rs` | Release probe (`task probe:release`, game closed, hands off): the plugin's high-speed effect set on the bench, released from ±60° with parts switched off case by case, samples in `target/ffb_release.csv` ([08.2](../tasks/08-ffb/08.2-centering.md#high-speed-centering)). |
+| `examples/ffb_slots.rs` | Effect slot probe (`task probe:slots`, game closed): lists the effect types the wheel reports, adds sines until the device refuses one, `--steps` adds a sine a second from 10 Hz, `--seq shape@hz,...` stacks periodic shapes (`--solo` plays them one at a time) ([#41](https://github.com/adam-huganir/dryverpunk/issues/41)) |
 | `examples/ffb_latency.rs` | FFB latency probe (`task probe:latency`, game closed, hands off): times the rim's response to force steps at 60–1000 writes a second, samples in `target/ffb_latency.csv` ([Update rate](../design/ffb/model.md#update-rate)). |
 | `examples/telemetry_probe.rs` | Standalone UDP telemetry probe (`task probe:telemetry`): streams synthetic Forza Data Out packets to test Stryder-IT SIM Dashboard or SimHub without launching the game. |
 | `examples/common/` | What the probes share: the hidden window they open the wheel with, and stopping on Esc or Ctrl+C. |
@@ -107,6 +108,7 @@ generated:
 | `task probe` | Run the standalone wheel probe |
 | `task probe:telemetry` | Stream synthetic Forza Data Out UDP packets to test SIM Dashboard / SimHub without the game (`-- --host ... --port ... --format dash\|horizon`) |
 | `task probe:release` | Release the rim from ±60° into the plugin's high-speed effects on the bench, case by case (game closed, hands off the wheel; `examples/ffb_release.rs`). `-- --rev-lights` writes the rev lights through the driver meanwhile |
+| `task probe:slots` | List the wheel's effect types and count how many effects it plays at once; `-- --steps N` or `-- --seq sine@15,square@15 --solo` plays shapes to feel (game closed; `examples/ffb_slots.rs`) |
 | `task probe:latency` | Time the wheel's response to force steps at 60–1000 writes/s (game closed, hands off the wheel; `examples/ffb_latency.rs`) |
 | `task leds` | Sweep and blink the rev lights through the Logitech driver (G HUB running; plays no force) |
 | `task nexus:page` | Preview the Nexus mod page's summary and description from `nexus/` against the live page; `-- --apply` updates them through the v3 API (`NEXUSMODS_API_KEY`; [`nexus/README.md`](https://github.com/adam-huganir/dryverpunk/blob/main/nexus/README.md)) |

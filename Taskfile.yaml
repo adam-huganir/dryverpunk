@@ -43,6 +43,11 @@ tasks:
     cmds:
       - cargo run --release --example ffb_latency
 
+  probe:slots:
+    desc: "Effect slot probe: lists the wheel's effect types, counts how many effects it plays at once, and plays periodic shapes to feel (game closed; the rim buzzes)"
+    cmds:
+      - cargo run --example ffb_slots -- {{.CLI_ARGS}}
+
   probe:
     desc: "Wheel probe: show the wheel's axes/buttons and push the wheel with arrow keys (pass -- --list to only list devices)"
     cmds:

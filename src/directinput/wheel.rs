@@ -208,6 +208,12 @@ impl Wheel {
         &self.info
     }
 
+    /// The DirectInput device, for bench probes that create their own effects.
+    #[doc(hidden)]
+    pub fn device(&self) -> &IDirectInputDevice8W {
+        &self.device
+    }
+
     /// The profile matched at open ([`profile::GENERIC`] for an unknown device).
     pub fn profile(&self) -> &'static WheelProfile {
         self.profile
