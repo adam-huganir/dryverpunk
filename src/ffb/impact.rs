@@ -45,6 +45,8 @@ const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
+/// Harder landings add up to `THUMP_BIG` more, all of it at this downward speed (m/s).
+const LANDING_VZ_BIG: f32 = 14.0;
 
 /// A finished hit, for the log: the largest velocity change (m/s), its sideways part (m/s,
 /// positive = pushed right, so hit on the left) and the thump it played.
@@ -166,9 +168,11 @@ impl Impacts {
             } else {
                 if self.air_time > AIR_TIME_MIN {
                     // Landing: the downward speed just before touching down.
-                    self.thump = self
-                        .thump
-                        .max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
+                    let big = (-lz - LANDING_VZ_FULL) / (LANDING_VZ_BIG - LANDING_VZ_FULL);
+                    self.thump = self.thump.max(
+                        THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0)
+                            + THUMP_BIG * big.clamp(0.0, 1.0),
+                    );
                 }
                 self.air_time = 0.0;
             }

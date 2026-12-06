@@ -216,7 +216,7 @@ impl DriveLog {
                 .map_or("?".into(), |g| gear_name(g as i32));
             info!(
                 env,
-                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
+                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N, downforce x{:.2}) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
                 t.speed,
                 out.yaw_rate.to_radians(),
                 c.road_wheel.map_or(f32::NAN, f32::to_degrees),
@@ -230,6 +230,7 @@ impl DriveLog {
                 tires.vert_g,
                 tires.front_load,
                 tires.rest_load,
+                tires.aero_load,
                 out.aligning,
                 tires.pull,
                 tires.heave_force,
@@ -318,9 +319,10 @@ impl DriveLog {
             let s = &t.settings;
             let set = (s.ffb_tire_peak_deg, s.ffb_tire_fade_deg);
             let (peak, fade) = ffb::car_window(set, angle.filter(|_| s.ffb_tire_per_car));
+            let [f, r] = car::tire_friction();
             info!(
                 env,
-                "car: \"{name}\" ({record}), mass {:.0} kg, axles {front:.2} / {rear:.2} m from the center of mass, tire radius {:.2} / {:.2} m, suspension travel {:.2} / {:.2} m, tire curve scales: slip angle {} slip ratio {}, grip window {peak:.1} to {fade:.1} deg ({}){}",
+                "car: \"{name}\" ({record}), mass {:.0} kg, axles {front:.2} / {rear:.2} m from the center of mass, tire radius {:.2} / {:.2} m, suspension travel {:.2} / {:.2} m, tire curve scales: slip angle {} slip ratio {}, tire friction front {:.2} (lateral x{:.2}, longitudinal x{:.2}) rear {:.2} (x{:.2}, x{:.2}), grip window {peak:.1} to {fade:.1} deg ({}){}",
                 ch.mass,
                 ch.tire_radius[0],
                 ch.tire_radius[if ch.two_wheels { 1 } else { 2 }],
@@ -328,6 +330,12 @@ impl DriveLog {
                 ch.suspension_travel[if ch.two_wheels { 1 } else { 2 }],
                 scale(angle),
                 scale(ratio),
+                f[0],
+                f[1],
+                f[2],
+                r[0],
+                r[1],
+                r[2],
                 if s.ffb_tire_per_car {
                     "per car"
                 } else {

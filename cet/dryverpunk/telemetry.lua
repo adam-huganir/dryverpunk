@@ -361,6 +361,7 @@ function Telemetry.vehicleName() return state.name end
 -- The current car's idle and max RPM, and its gear table (vehicle_data.lua).
 Telemetry.rpmRange = VehicleData.rpmRange
 Telemetry.tireScales = VehicleData.tireScales
+Telemetry.tireFriction = VehicleData.tireFriction
 Telemetry.gears = VehicleData.gears
 
 -- Start or stop CSV recording (Record CSV button, the record key).

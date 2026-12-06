@@ -78,16 +78,16 @@ pub fn surface_level(name: &str) -> f32 {
 }
 
 /// Road texture by surface (ported from Hardwired): a buzz while rolling, `TEXTURE_VIB` times
-/// the surface's roughness ([`roughness`]: 0.4 on asphalt, 1.5 unpaved), fading in over
+/// the surface's roughness ([`roughness`]: 0.4 on asphalt, 2.0 unpaved), fading in over
 /// `TEXTURE_SPEEDS` (m/s), at most `TEXTURE_MAX`. One ripple per `TEXTURE_RIPPLE` (m) of road,
 /// in steps of period (ms) so the tone doesn't slide all the time.
 const TEXTURE_VIB: f32 = 0.125;
-const TEXTURE_MAX: f32 = 0.25;
+const TEXTURE_MAX: f32 = 0.3;
 const TEXTURE_SPEEDS: (f32, f32) = (2.0, 12.0);
 const TEXTURE_RIPPLE: f32 = 0.5;
 const TEXTURE_PERIODS: [f32; 8] = [70.0, 56.0, 45.0, 35.0, 28.0, 22.0, 18.0, 14.0];
 
-/// How rough a surface material is for the texture buzz, by the words in its name: 1.5
+/// How rough a surface material is for the texture buzz, by the words in its name: 2.0
 /// unpaved, 1.3 loose stone, 1.0 gratings, 0.8 wood and tiles, 0.7 metal, 0.6 concrete, 0.4
 /// asphalt and the game's default material, 0.5 anything else; 0 without a name.
 pub fn roughness(name: &str) -> f32 {
@@ -96,7 +96,7 @@ pub fn roughness(name: &str) -> f32 {
     if name.is_empty() {
         0.0
     } else if has(&["dirt", "sand", "mud", "grass", "soil", "ground", "snow"]) {
-        1.5
+        2.0
     } else if has(&["gravel", "rock", "stone", "brick", "cobble", "rubble"]) {
         1.3
     } else if has(&["hollow", "grat", "grid", "catwalk"]) {
@@ -266,7 +266,7 @@ mod tests {
         assert!((asphalt - 0.05).abs() < 1e-6, "{asphalt}");
         // 20 m/s: a ripple every 25 ms, the 22 ms step.
         assert!((hz - 1000.0 / 22.0).abs() < 1e-3, "{hz}");
-        assert!((texture(&on("sand"), ch, 20.0).0 - 0.1875).abs() < 1e-6);
+        assert!((texture(&on("sand"), ch, 20.0).0 - 0.25).abs() < 1e-6);
         assert_eq!(texture(&on("default_material"), ch, 20.0).0, asphalt);
         // Fades in from 2 m/s; slow is the longest step; very fast the shortest.
         assert_eq!(texture(&on("sand"), ch, 2.0).0, 0.0);

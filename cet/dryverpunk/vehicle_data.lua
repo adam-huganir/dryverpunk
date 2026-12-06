@@ -101,6 +101,29 @@ local WHEEL_FLATS = {
 -- Reads the car's wheel presets into state.wheelPresets ({ name, record, values = {flat=value} })
 -- and builds one findset line per preset (state.wheelFindLines): its distinctive values (not
 -- 0 or +-1, no repeats), searched in the vehicle's blocks and the blocks they point to.
+-- The tires' friction values, front and back, from the first wheel setup that has them: for
+-- the plugin's car: log line (what differs between cars).
+local function readTireFriction(recordId, model)
+    state.tireFriction = {}
+    local roots = { vehicle = recordId, model = model }
+    for i, side in ipairs(WHEEL_PRESET_SIDES) do
+        for _, setup in ipairs(WHEEL_SETUPS) do
+            local root = roots[setup.from]
+            local setupId = root and try(function() return TweakDB:GetFlat(TweakDBID.new(root, "." .. setup.flat)) end)
+            local preset = setupId and try(function() return TweakDB:GetFlat(TweakDBID.new(setupId, "." .. side)) end)
+            local get = function(flat)
+                local v = preset and try(function() return TweakDB:GetFlat(TweakDBID.new(preset, "." .. flat)) end)
+                return type(v) == "number" and v or nil
+            end
+            local coef = get("tireFrictionCoef")
+            if coef then
+                state.tireFriction[i] = { coef, get("frictionMulLateral"), get("frictionMulLongitudinal") }
+                break
+            end
+        end
+    end
+end
+
 local function readWheelPresets(recordId, model, name)
     state.wheelPresets, state.wheelFindLines = {}, {}
     local roots = { vehicle = recordId, model = model }
@@ -225,6 +248,7 @@ function VehicleData.read(vehicle, debug)
     state.gears = {}
     state.rpmMax, state.rpmIdle = nil, nil
     state.slipAngleScale, state.slipRatioScale = nil, nil
+    state.tireFriction = {}
     state.wheelPresets, state.wheelFindLines = {}, {}
     if key == nil then
         table.insert(state.driveModel, "vehicle record not found")
@@ -255,6 +279,7 @@ function VehicleData.read(vehicle, debug)
         return type(v) == "number" and v or nil
     end
     state.slipAngleScale, state.slipRatioScale = scale("slipAngleCurveScale"), scale("slipRatioCurveScale")
+    readTireFriction(recordId, model)
     readGearTable(recordId, name)
     -- Engine limits (vehEngineData maxRPM, minRPM), for the plugin's engine
     -- buzz and the CSV.
@@ -272,6 +297,13 @@ function VehicleData.recordName() return state.recordName end
 
 -- The current car's slipAngleCurveScale and slipRatioCurveScale (nil if unknown).
 function VehicleData.tireScales() return state.slipAngleScale, state.slipRatioScale end
+
+-- The tires' tireFrictionCoef, frictionMulLateral and frictionMulLongitudinal on `axle` (1
+-- front, 2 back; nil if unknown).
+function VehicleData.tireFriction(axle)
+    local f = (state.tireFriction or {})[axle] or {}
+    return f[1], f[2], f[3]
+end
 
 -- The current car's idle and max RPM (nil if unknown).
 function VehicleData.rpmRange() return state.rpmIdle, state.rpmMax end

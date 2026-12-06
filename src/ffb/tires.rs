@@ -53,6 +53,15 @@ const LOAD_FEEL: f32 = 2.0;
 const LOAD_LIGHT: f32 = 1.5;
 const LOAD_PEDALS: f32 = 0.5;
 const LOAD_LIMITS: (f32, f32) = (0.4, 1.4);
+/// Downforce: the front load grows with speed on its own, so it is measured against what
+/// this car carries at this speed, 1 + `aero` × speed². `aero` is learned over `AERO_TAU` (s)
+/// above `AERO_MIN_SPEED` (m/s) while nothing else shifts weight (as for the load at rest,
+/// but the throttle may be down above `AERO_THROTTLE_SPEED`, where a car hardly accelerates);
+/// it never adds more than `AERO_MAX` times the load at rest.
+const AERO_MIN_SPEED: f32 = 15.0;
+const AERO_THROTTLE_SPEED: f32 = 25.0;
+const AERO_TAU: f32 = 2.0;
+const AERO_MAX: f32 = 2.0;
 /// Heave: the swell's force at a front suspension pressed `HEAVE_FULL` (m) below its
 /// `HEAVE_AVERAGE` (s) average, its frequency, and its rise and fall times (s).
 const HEAVE_FORCE: f32 = 0.15;
@@ -110,8 +119,12 @@ const BUMP_FORCE_SPEEDS: (f32, f32) = (2.0, 8.0);
 const BUMP_DECAY: f32 = 0.15;
 const BUMP_LEVEL_MAX: f32 = 6.0;
 /// The thump's strength at level 1, and its ceiling (approached gradually, [`soft`]).
-const BUMP_VIB: f32 = 0.45;
+const BUMP_VIB: f32 = 0.5;
 const BUMP_VIB_MAX: f32 = 0.8;
+/// The thump is this much stronger at the second of `BUMP_FAST_SPEEDS` (m/s) and above,
+/// rising from the first: at speed a curb is over sooner and reads smaller.
+const BUMP_FAST: f32 = 0.15;
+const BUMP_FAST_SPEEDS: (f32, f32) = (14.0, 33.0);
 /// Leaning on a wall with no impact: the car turns by less than this share of what its
 /// steering angle gives, for this long (s).
 const LEAN_YAW_SHARE: f32 = 0.15;
@@ -208,6 +221,9 @@ pub struct TireFeel {
     /// The front tires' load now and at rest, N.
     pub front_load: f32,
     pub rest_load: f32,
+    /// The front load expected at this speed from downforce, as a multiple of the load at
+    /// rest (1 = none).
+    pub aero_load: f32,
     /// Front suspension against its own average, m (pressed in positive), and the swell's
     /// force this frame.
     pub heave: f32,
@@ -250,6 +266,7 @@ impl Default for TireFeel {
             vert_g: 1.0,
             front_load: 0.0,
             rest_load: 0.0,
+            aero_load: 1.0,
             heave: 0.0,
             heave_force: 0.0,
             flat_side: 0,
@@ -345,6 +362,8 @@ pub(super) struct Tires {
     mass: f32,
     fresh: bool,
     rest: f32,
+    /// Downforce on the front tires per (m/s)², as a share of the load at rest.
+    aero: f32,
     ratio: f32,
     vz_slow: f32,
     vert: f32,
@@ -381,6 +400,7 @@ impl Default for Tires {
             mass: 0.0,
             fresh: true,
             rest: 0.0,
+            aero: 0.0,
             ratio: 1.0,
             vz_slow: 0.0,
             vert: 1.0,
@@ -483,7 +503,8 @@ impl Tires {
 
     /// Steering weight from the load on the front tires against the load at rest, which is
     /// learned while nothing shifts weight (no pedals to speak of, no cornering, no bump,
-    /// both fronts down); and the body's own weight from its vertical speed.
+    /// both fronts down), and against the downforce this car has at this speed (`AERO_*`);
+    /// and the body's own weight from its vertical speed.
     fn load(
         &mut self,
         ch: &Chassis,
@@ -496,22 +517,36 @@ impl Tires {
         let finite = |x: f32| if x.is_finite() { x.max(0.0) } else { 0.0 };
         let front = finite(ch.load[0]) + finite(ch.load[1]);
         let down = ch.contact[0] && ch.contact[1];
-        let calm = down
+        let steady = down
             && on_ground
             && i.brake < 0.05
-            && i.throttle < 0.3
             && i.bumps < 0.2
             && (speed * i.yaw_rate).abs() < 1.5;
+        let calm = steady && i.throttle < 0.3;
+        let v2 = speed * speed;
+        let expected = |aero: f32| (1.0 + aero * v2).min(1.0 + AERO_MAX);
         if calm && front > 100.0 {
+            // Without the downforce, so coasting at speed doesn't raise the load at rest.
+            let level = front / expected(self.aero);
             if self.rest <= 0.0 {
-                self.rest = front;
+                self.rest = level;
             } else {
-                self.rest += (front - self.rest) * blend(dt, 3.0);
+                self.rest += (level - self.rest) * blend(dt, 3.0);
             }
         }
+        if steady
+            && self.rest > 100.0
+            && speed.abs() > AERO_MIN_SPEED
+            && (calm || speed.abs() > AERO_THROTTLE_SPEED)
+        {
+            let aero = (front / self.rest - 1.0).clamp(0.0, AERO_MAX) / v2;
+            self.aero += (aero - self.aero) * blend(dt, AERO_TAU);
+        }
+        let aero_load = expected(self.aero);
+        out.aero_load = aero_load;
         let fast = blend(dt, 0.1);
         if self.rest > 100.0 {
-            self.ratio += ((front / self.rest).clamp(0.0, 2.5) - self.ratio) * fast;
+            self.ratio += ((front / (self.rest * aero_load)).clamp(0.0, 2.5) - self.ratio) * fast;
         }
         // What the body weighs: 1 + vertical acceleration / g, from the rigid body's vertical
         // speed against its own 0.1 s average. A crest or a dip shows here whatever the pedals
@@ -821,7 +856,8 @@ impl Tires {
         if self.bump_level < 0.01 {
             self.bump_level = 0.0;
         }
-        out.bump = self.bump_level * i.feel.road;
+        let fast = (speed.abs() - BUMP_FAST_SPEEDS.0) / (BUMP_FAST_SPEEDS.1 - BUMP_FAST_SPEEDS.0);
+        out.bump = self.bump_level * i.feel.road * (1.0 + BUMP_FAST * fast.clamp(0.0, 1.0));
         out.bump_rate = rate;
         out.bump_side = self.bump_side;
     }
@@ -925,6 +961,46 @@ mod tests {
         assert!((out.spin - 0.6).abs() < 1e-4 && out.spin_front < 0.01);
         assert!((out.spin_buzz(false) - 0.75).abs() < 1e-4);
         assert_eq!(out.spin_buzz(true), 0.0);
+    }
+
+    #[test]
+    fn downforce_at_speed_doesnt_pin_the_load() {
+        let mut tires = Tires::default();
+        let mut ch = rolling(10.0);
+        ch.load = [4000.0; 4];
+        // The load at rest, learned at low speed.
+        for _ in 0..200 {
+            tires.update(Some(&ch), &inputs(10.0), 0.016);
+        }
+        // At 40 m/s on the throttle the fronts carry 1.6 times as much: learned as downforce
+        // within seconds, and the steering weight is back at 1.
+        let mut fast = rolling(40.0);
+        fast.load = [6400.0; 4];
+        let on_throttle = || TireInputs {
+            throttle: 1.0,
+            ..inputs(40.0)
+        };
+        let mut out = tires.update(Some(&fast), &on_throttle(), 0.016);
+        for _ in 0..800 {
+            out = tires.update(Some(&fast), &on_throttle(), 0.016);
+        }
+        assert!((out.aero_load - 1.6).abs() < 0.05, "{out:?}");
+        assert!((out.load_factor - 1.0).abs() < 0.05, "{out:?}");
+        // Braking from there still makes it heavier, and lifting keeps the load at rest.
+        let mut braking = fast;
+        braking.load = [8000.0, 8000.0, 4800.0, 4800.0];
+        let brake = TireInputs {
+            brake: 0.8,
+            ..inputs(40.0)
+        };
+        for _ in 0..30 {
+            out = tires.update(Some(&braking), &brake, 0.016);
+        }
+        assert!(out.load_factor > 1.1, "{out:?}");
+        for _ in 0..400 {
+            out = tires.update(Some(&fast), &inputs(40.0), 0.016);
+        }
+        assert!((out.rest_load - 8000.0).abs() < 400.0, "{out:?}");
     }
 
     #[test]

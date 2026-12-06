@@ -98,6 +98,8 @@ From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit test
 - [ ] **Spin into a wall.** The steering stays light through the spin and against the wall, with the rasp; driving along a barrier it keeps its weight.
 - [ ] **Crash.** A hard crash into traffic gives a strong thump and an `impact:` line with the speed lost.
 - [ ] **Flat tire pull.** Stronger at speed and under braking than at 40 km/h; a rear flat shakes at a rate the wheel can show.
+- [ ] **Load at speed.** Above 120 km/h in a car with downforce the `drive:` line's `load` stays near 1.00 on a level road (with `downforce x…` over 1), rises under the brake and falls over a crest.
+- [ ] **Hard landing.** A long jump (over 1 s in the air) thumps harder than a short one.
 - [ ] **Grip window per car.** `car:` lines for three different cars: do their slip angle scales differ, and does the car with the larger scale wash out at a smaller front slip angle (the `drive:` lines' front slip where the car stops following the steering)? Then `ffb.tire_per_car` on.
 - [ ] **Drive log.** The log has a `car:` line with the car's name, `drive:` lines twice a second, `wheel 0..3:` lines every two seconds, and a `gear:` pair on each shift. With `debug.drive_log` off: none of them.
 

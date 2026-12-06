@@ -42,6 +42,10 @@ function Export.update(Telemetry, debug)
     Plugin.setRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0)
     local slipAngle, slipRatio = Telemetry.tireScales()
     Plugin.setTireScales(slipAngle or 0 / 0, slipRatio or 0 / 0)
+    for axle = 1, 2 do
+        local coef, lateral, longitudinal = Telemetry.tireFriction(axle)
+        Plugin.setTireFriction(axle - 1, coef or 0 / 0, lateral or 0 / 0, longitudinal or 0 / 0)
+    end
     if not debug then return end
     local v = Telemetry.value
 

@@ -247,6 +247,33 @@ pub fn tire_scales() -> (Option<f32>, Option<f32>) {
     (sane(SLIP_ANGLE_SCALE.load()), sane(SLIP_RATIO_SCALE.load()))
 }
 
+/// The tires' friction values from the car's TweakDB wheel presets, front then back:
+/// `tireFrictionCoef`, `frictionMulLateral`, `frictionMulLongitudinal`; NaN when unknown.
+static TIRE_FRICTION: [[AtomicF32; 3]; 2] = [
+    [AtomicF32::nan(), AtomicF32::nan(), AtomicF32::nan()],
+    [AtomicF32::nan(), AtomicF32::nan(), AtomicF32::nan()],
+];
+
+/// `Dryverpunk_SetTireFriction(axle: Float, coef: Float, lateral: Float, longitudinal:
+/// Float)`, called by the CET mod each tick in a vehicle; `axle` 0 front, 1 back.
+pub fn set_tire_friction(axle: f32, coef: f32, lateral: f32, longitudinal: f32) {
+    let axle = if axle < 0.5 { 0 } else { 1 };
+    for (slot, value) in TIRE_FRICTION[axle]
+        .iter()
+        .zip([coef, lateral, longitudinal])
+    {
+        slot.store(value);
+    }
+}
+
+/// The tires' `[coef, lateral, longitudinal]` friction values, front then back (NaN when
+/// unknown).
+pub fn tire_friction() -> [[f32; 3]; 2] {
+    TIRE_FRICTION
+        .each_ref()
+        .map(|axle| axle.each_ref().map(AtomicF32::load))
+}
+
 /// The car's idle and max RPM from its TweakDB engine data (`vehEngineData` `minRPM` and
 /// `maxRPM`, names unconfirmed); NaN until CET sends them.
 static RPM_IDLE: AtomicF32 = AtomicF32::nan();

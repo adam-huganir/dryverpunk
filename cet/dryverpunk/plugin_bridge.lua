@@ -157,6 +157,9 @@ end
 function Plugin.setTireScales(slipAngle, slipRatio)
     return try(function() return Game.Dryverpunk_SetTireScales(slipAngle, slipRatio) end)
 end
+function Plugin.setTireFriction(axle, coef, lateral, longitudinal)
+    return try(function() return Game.Dryverpunk_SetTireFriction(axle, coef, lateral, longitudinal) end)
+end
 function Plugin.setManualGearbox(on)
     return try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
 end
