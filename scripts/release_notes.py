@@ -100,11 +100,15 @@ def tag_message(tag: str) -> tuple[str | None, str | None]:
 
 
 def commits(end: str, previous: str | None) -> list[dict]:
+    """The commits since the previous tag, without the version bumps (`chore(release): ...`),
+    which are the release itself."""
     log = git("log", "--first-parent", "--format=%H%x09%s", f"{previous}..{end}" if previous else end)
     out = []
     for line in log.splitlines():
         sha, _, subject = line.partition("\t")
         match = COMMIT.match(subject)
+        if match and match["type"].lower() == "chore" and match["scope"] == "release":
+            continue
         trailing_pr = re.search(r"\(#(\d+)\)\s*$", subject)
         out.append(
             {
