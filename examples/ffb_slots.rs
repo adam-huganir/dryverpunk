@@ -1,0 +1,430 @@
+//! Effect slot probe (GitHub #41): how many effects can the wheel play at once, and how do
+//! the periodic shapes feel? Run with the game closed; the rim buzzes while it runs.
+//!
+//!     task probe:slots [-- --max N --magnitude M --hold-ms MS]
+//!
+//! Opens the wheel like the plugin (constant force, spring, damper, friction and one sine:
+//! five effects), lists the effect types the device reports, then keeps adding sine effects
+//! (`--magnitude`, default 0.005 of full scale each, so the sum stays small) until the
+//! device refuses one or `--max` (default 64) is reached. Each new effect is created,
+//! downloaded and started separately, so the step that fails shows; then every added effect
+//! is asked whether it is still playing. Holds them all for `--hold-ms` (default 2000) and
+//! releases everything. Esc or Ctrl+C stops it.
+//!
+//! `--steps N` instead adds one sine per `--step-ms` (default 1000): 10 Hz, then 15, 20, ...
+//! (`--magnitude` each, default 0.05 here, at most 0.1), to feel whether they add up, then
+//! holds and releases.
+//!
+//! `--seq sine@40,square@40` adds the listed effects the same way, one per `--step-ms`
+//! (shapes: sine, square, triangle, sawup, sawdown; `--magnitude` each, default 0.05).
+//! With `--solo` each plays alone for `--step-ms`, then stops for `--gap-ms` (default 1000).
+
+mod common;
+
+use std::ffi::c_void;
+use std::mem::size_of;
+use std::ptr::null_mut;
+use std::time::{Duration, Instant};
+
+use dryverpunk::directinput::Wheel;
+use windows::Win32::Devices::HumanInterfaceDevice::*;
+use windows::core::{BOOL, GUID, HRESULT, Result};
+
+const INFINITE: u32 = u32::MAX;
+
+fn arg(name: &str) -> Option<String> {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
+}
+
+fn hr_name(hr: HRESULT) -> String {
+    let known = [
+        (DIERR_DEVICEFULL, "DIERR_DEVICEFULL"),
+        (DIERR_EFFECTPLAYING, "DIERR_EFFECTPLAYING"),
+        (DIERR_INCOMPLETEEFFECT, "DIERR_INCOMPLETEEFFECT"),
+        (DIERR_NOTEXCLUSIVEACQUIRED, "DIERR_NOTEXCLUSIVEACQUIRED"),
+        (DIERR_NOTDOWNLOADED, "DIERR_NOTDOWNLOADED"),
+        (DIERR_UNSUPPORTED, "DIERR_UNSUPPORTED"),
+        (DIERR_INPUTLOST.0, "DIERR_INPUTLOST"),
+    ];
+    let name = known
+        .iter()
+        .find(|(code, _)| *code == hr.0)
+        .map(|(_, n)| *n)
+        .unwrap_or("other");
+    format!("{name} (0x{:08X})", hr.0 as u32)
+}
+
+unsafe extern "system" fn on_effect(info: *mut DIEFFECTINFOW, list: *mut c_void) -> BOOL {
+    unsafe {
+        let info = &*info;
+        let list = &mut *(list as *mut Vec<(String, u32)>);
+        let len = info.tszName.iter().position(|&c| c == 0).unwrap_or(260);
+        list.push((
+            String::from_utf16_lossy(&info.tszName[..len]),
+            info.dwEffType,
+        ));
+    }
+    BOOL(1) // DIENUM_CONTINUE
+}
+
+/// Create an infinite sine on X, not yet downloaded or started.
+fn create_sine(
+    device: &IDirectInputDevice8W,
+    magnitude: u32,
+    period_us: u32,
+) -> Result<IDirectInputEffect> {
+    create_periodic(device, &GUID_Sine, magnitude, period_us)
+}
+
+/// Create an infinite periodic effect of the shape `guid` on X, not yet downloaded or started.
+fn create_periodic(
+    device: &IDirectInputDevice8W,
+    guid: &GUID,
+    magnitude: u32,
+    period_us: u32,
+) -> Result<IDirectInputEffect> {
+    let mut sine = DIPERIODIC {
+        dwMagnitude: magnitude,
+        lOffset: 0,
+        dwPhase: 0,
+        dwPeriod: period_us,
+    };
+    let mut axes = [0u32];
+    let mut directions = [1i32];
+    let mut params = DIEFFECT {
+        dwSize: size_of::<DIEFFECT>() as u32,
+        dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
+        dwDuration: INFINITE,
+        dwGain: DI_FFNOMINALMAX,
+        dwTriggerButton: DIEB_NOTRIGGER,
+        cAxes: 1,
+        rgdwAxes: axes.as_mut_ptr(),
+        rglDirection: directions.as_mut_ptr(),
+        lpEnvelope: null_mut(),
+        cbTypeSpecificParams: size_of::<DIPERIODIC>() as u32,
+        lpvTypeSpecificParams: &mut sine as *mut _ as *mut c_void,
+        ..Default::default()
+    };
+    let mut effect = None;
+    // CreateEffect also downloads when it can; Download below reports a full device
+    // either way.
+    unsafe {
+        device.CreateEffect(guid, &mut params, &mut effect, None)?;
+    }
+    Ok(effect.expect("CreateEffect succeeded without an effect"))
+}
+
+fn playing(effect: &IDirectInputEffect) -> std::result::Result<bool, HRESULT> {
+    let mut status = 0u32;
+    unsafe { effect.GetEffectStatus(&mut status) }
+        .map(|_| status & DIEGES_PLAYING != 0)
+        .map_err(|e| e.code())
+}
+
+/// Add a sine every `step`, 10 Hz then 5 Hz higher each, printing as they go.
+fn steps(
+    wheel: &Wheel,
+    count: usize,
+    magnitude: f32,
+    step: Duration,
+    hold: Duration,
+) -> Result<()> {
+    let device = wheel.device();
+    let magnitude_di = (magnitude.clamp(0.0, 0.1) * DI_FFNOMINALMAX as f32) as u32;
+    println!(
+        "adding {count} sines, one every {} ms, {magnitude} each (sum up to {:.2})",
+        step.as_millis(),
+        magnitude.clamp(0.0, 0.1) * count as f32
+    );
+    let start = Instant::now();
+    let mut effects = Vec::new();
+    for i in 0..count {
+        let hz = 10 + 5 * i as u32;
+        let effect = create_sine(device, magnitude_di, 1_000_000 / hz)?;
+        unsafe {
+            effect.Download()?;
+            effect.Start(1, 0)?;
+        }
+        effects.push(effect);
+        let list: Vec<String> = (0..=i).map(|j| format!("{}", 10 + 5 * j)).collect();
+        println!(
+            "{:5.1} s  +{hz} Hz  -> playing: {} Hz",
+            start.elapsed().as_secs_f32(),
+            list.join(" + ")
+        );
+        let until = Instant::now() + step;
+        while Instant::now() < until {
+            if common::quit() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    println!("holding all {} for {} ms", effects.len(), hold.as_millis());
+    let until = Instant::now() + hold;
+    while Instant::now() < until && !common::quit() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for effect in &effects {
+        unsafe {
+            let _ = effect.Stop();
+            let _ = effect.Unload();
+        }
+    }
+    println!("released");
+    Ok(())
+}
+
+/// The periodic effect named `shape`.
+fn shape_guid(shape: &str) -> Option<GUID> {
+    Some(match shape {
+        "sine" => GUID_Sine,
+        "square" => GUID_Square,
+        "triangle" => GUID_Triangle,
+        "sawup" => GUID_SawtoothUp,
+        "sawdown" => GUID_SawtoothDown,
+        _ => return None,
+    })
+}
+
+/// Add the effects in `seq` (`shape@hz`, comma-separated) one per `step`, then hold.
+fn sequence(
+    wheel: &Wheel,
+    seq: &str,
+    magnitude: f32,
+    step: Duration,
+    hold: Duration,
+    solo_gap: Option<Duration>,
+) -> Result<()> {
+    let device = wheel.device();
+    let magnitude_di = (magnitude.clamp(0.0, 0.1) * DI_FFNOMINALMAX as f32) as u32;
+    let items: Vec<(String, GUID, f32)> = seq
+        .split(',')
+        .filter_map(|item| {
+            let (shape, hz) = item.trim().split_once('@')?;
+            let hz: f32 = hz.parse().ok()?;
+            Some((format!("{shape} {hz} Hz"), shape_guid(shape)?, hz))
+        })
+        .collect();
+    if items.is_empty() {
+        println!("no valid items in --seq {seq:?} (use shape@hz,...)");
+        return Ok(());
+    }
+    let start = Instant::now();
+    let mut effects = Vec::new();
+    let mut names = Vec::new();
+    for (name, guid, hz) in &items {
+        let effect = create_periodic(device, guid, magnitude_di, (1_000_000.0 / hz) as u32)?;
+        unsafe {
+            effect.Download()?;
+            effect.Start(1, 0)?;
+        }
+        if solo_gap.is_none() {
+            names.push(name.clone());
+        } else {
+            names = vec![name.clone()];
+        }
+        println!(
+            "{:5.1} s  +{name}  -> playing: {}",
+            start.elapsed().as_secs_f32(),
+            names.join(" + ")
+        );
+        let until = Instant::now() + step;
+        while Instant::now() < until {
+            if common::quit() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if let Some(gap) = solo_gap {
+            unsafe {
+                let _ = effect.Stop();
+                let _ = effect.Unload();
+            }
+            println!("{:5.1} s  off", start.elapsed().as_secs_f32());
+            let until = Instant::now() + gap;
+            while Instant::now() < until {
+                if common::quit() {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        } else {
+            effects.push(effect);
+        }
+    }
+    println!("holding for {} ms", hold.as_millis());
+    let until = Instant::now() + hold;
+    while Instant::now() < until && !common::quit() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for effect in &effects {
+        unsafe {
+            let _ = effect.Stop();
+            let _ = effect.Unload();
+        }
+    }
+    println!("released");
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    common::stop_on_ctrl_c()?;
+    if let Some(seq) = arg("--seq") {
+        let magnitude = arg("--magnitude")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.05);
+        let step = Duration::from_millis(
+            arg("--step-ms")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1000),
+        );
+        let hold =
+            Duration::from_millis(arg("--hold-ms").and_then(|v| v.parse().ok()).unwrap_or(0));
+        let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
+        println!("opened {}; Esc stops", wheel.info().name);
+        let solo = std::env::args().any(|a| a == "--solo").then(|| {
+            Duration::from_millis(arg("--gap-ms").and_then(|v| v.parse().ok()).unwrap_or(1000))
+        });
+        return sequence(&wheel, &seq, magnitude, step, hold, solo);
+    }
+    if let Some(count) = arg("--steps").and_then(|v| v.parse::<usize>().ok()) {
+        let magnitude = arg("--magnitude")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.05);
+        let step = Duration::from_millis(
+            arg("--step-ms")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1000),
+        );
+        let hold = Duration::from_millis(
+            arg("--hold-ms")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(2000),
+        );
+        let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
+        println!("opened {}; Esc stops", wheel.info().name);
+        return steps(&wheel, count, magnitude, step, hold);
+    }
+    let max: usize = arg("--max").and_then(|v| v.parse().ok()).unwrap_or(64);
+    let magnitude: f32 = arg("--magnitude")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.005);
+    let hold = Duration::from_millis(
+        arg("--hold-ms")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2000),
+    );
+    let magnitude_di = (magnitude.clamp(0.0, 0.05) * DI_FFNOMINALMAX as f32) as u32;
+
+    let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
+    let device = wheel.device();
+    println!(
+        "opened {} ({:04X}:{:04X}); the plugin's own 5 effects are running; Esc stops",
+        wheel.info().name,
+        wheel.info().vid,
+        wheel.info().pid
+    );
+
+    let mut types: Vec<(String, u32)> = Vec::new();
+    unsafe {
+        device.EnumEffects(
+            Some(on_effect),
+            &mut types as *mut _ as *mut c_void,
+            DIEFT_ALL,
+        )?;
+    }
+    println!("\neffect types the device reports ({}):", types.len());
+    for (name, kind) in &types {
+        let family = match kind & 0xFF {
+            DIEFT_CONSTANTFORCE => "constant",
+            DIEFT_RAMPFORCE => "ramp",
+            DIEFT_PERIODIC => "periodic",
+            DIEFT_CONDITION => "condition",
+            DIEFT_CUSTOMFORCE => "custom",
+            DIEFT_HARDWARE => "hardware",
+            _ => "?",
+        };
+        println!("  {name:<28} {family}");
+    }
+
+    println!(
+        "\nadding sines at {magnitude} each (sum at most {:.2})...",
+        magnitude.clamp(0.0, 0.05) * max as f32
+    );
+    let mut effects: Vec<IDirectInputEffect> = Vec::new();
+    let mut failure = None;
+    for i in 0..max {
+        if common::quit() {
+            break;
+        }
+        // Spread the frequencies (20..59 Hz) so they don't all add in phase.
+        let period = 1_000_000 / (20 + (i as u32 % 40));
+        let effect = match create_sine(device, magnitude_di, period) {
+            Ok(e) => e,
+            Err(e) => {
+                failure = Some(format!("#{} CreateEffect: {}", i + 1, hr_name(e.code())));
+                break;
+            }
+        };
+        if let Err(e) = unsafe { effect.Download() } {
+            failure = Some(format!("#{} Download: {}", i + 1, hr_name(e.code())));
+            break;
+        }
+        if let Err(e) = unsafe { effect.Start(1, 0) } {
+            failure = Some(format!("#{} Start: {}", i + 1, hr_name(e.code())));
+            break;
+        }
+        effects.push(effect);
+    }
+    let added = effects.len();
+    match &failure {
+        Some(f) => println!("stopped at added sine {f}"),
+        None => println!("no refusal up to --max {max}"),
+    }
+
+    std::thread::sleep(Duration::from_millis(200));
+    let mut not_playing = Vec::new();
+    for (i, effect) in effects.iter().enumerate() {
+        match playing(effect) {
+            Ok(true) => {}
+            Ok(false) => not_playing.push(format!("#{}", i + 1)),
+            Err(hr) => not_playing.push(format!("#{} ({})", i + 1, hr_name(hr))),
+        }
+    }
+    let mut state = 0u32;
+    let ff_state = unsafe { device.GetForceFeedbackState(&mut state) }
+        .map(|_| format!("0x{state:08X}"))
+        .unwrap_or_else(|e| hr_name(e.code()));
+    println!(
+        "\nadded {added} sines on top of the plugin's 5: {} effects total; \
+         reported playing: {}/{added}{}",
+        added + 5,
+        added - not_playing.len(),
+        if not_playing.is_empty() {
+            String::new()
+        } else {
+            format!(" (not playing: {})", not_playing.join(", "))
+        }
+    );
+    println!("force-feedback state flags: {ff_state}");
+
+    println!("\nholding {} ms (feel the buzz)...", hold.as_millis());
+    let start = Instant::now();
+    while start.elapsed() < hold && !common::quit() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for effect in &effects {
+        unsafe {
+            let _ = effect.Stop();
+            let _ = effect.Unload();
+        }
+    }
+    drop(effects);
+    drop(wheel);
+    println!("released");
+    Ok(())
+}
