@@ -240,7 +240,13 @@ settings! {
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
     Advanced rev_match: Bool = true,
         "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
-        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for up to 0.3 s after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+    Advanced rev_match_ms: Int { 0, 500 } = 150,
+        "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
+        "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
+    Advanced over_rev_guard: Bool = true,
+        "gearbox.over_rev_guard", "Steering & gearbox tuning", "Refuse gears that would over-rev",
+        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear.";
     Advanced paddle_dip_ms: Int { 0, 300 } = 0,
         "gearbox.paddle_dip_ms", "Steering & gearbox tuning", "Paddle shift gap (ms)",
         "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.";

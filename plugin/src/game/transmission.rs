@@ -23,9 +23,8 @@ const SHIFT_RPM: usize = 0x1d0;
 
 /// Rev matching only above this speed (m/s): a launch from a stop is the driver's.
 const REV_MATCH_SPEED: f32 = 3.0;
-/// After a gear engages the throttle stays cut for at most this long while the engine is
-/// still over the matched speed.
-const REV_MATCH_SETTLE: Duration = Duration::from_millis(300);
+/// The throttle comes back over this long after a rev-matching cut ends.
+const REV_MATCH_RAMP: Duration = Duration::from_millis(100);
 
 /// What rev matching needs (setting `gearbox.rev_match`).
 pub struct Revs<'a> {
@@ -36,6 +35,9 @@ pub struct Revs<'a> {
     pub max_rpms: &'a [f32],
     /// The engine's `(idle, max)` RPM.
     pub range: (f32, f32),
+    /// After a gear engages the throttle stays cut for at most this long while the engine is
+    /// still over the matched speed (setting `gearbox.rev_match_ms`).
+    pub settle: Duration,
 }
 
 pub struct Gearbox {
@@ -61,6 +63,13 @@ pub struct Gearbox {
     /// Rev matching cuts the throttle this tick: a gear is about to engage, or just did, with
     /// the engine over the speed that gear needs.
     pub cut_throttle: bool,
+    /// The share of the throttle that passes, 0..1: 0 during a rev-matching cut, back to 1
+    /// over `REV_MATCH_RAMP` after it.
+    pub throttle_scale: f32,
+    /// When the throttle was last cut.
+    cut_at: Option<Instant>,
+    /// The selected gear is refused this tick (`Inputs::over_rev`).
+    pub over_rev: bool,
     /// The engaged gear written last tick, to see a gear engage.
     last_engaged: Option<i32>,
     /// When a forward gear last engaged while moving.
@@ -80,6 +89,9 @@ impl Default for Gearbox {
             holding: false,
             held_at: None,
             cut_throttle: false,
+            throttle_scale: 1.0,
+            cut_at: None,
+            over_rev: false,
             last_engaged: None,
             engaged_at: None,
         }
@@ -108,8 +120,8 @@ impl Gearbox {
     /// `REV_MATCH_SPEED`, the engine speed that gear needs at this road speed
     /// (`gearbox::matched_rpm`) is written into the game's post-shift RPM, as the game's
     /// automatic does on its own shifts; and while a gear is selected with the clutch in, or
-    /// for `REV_MATCH_SETTLE` after it engaged, the throttle is cut as long as the engine is
-    /// over that speed. Without it the game takes the gear at the engine's speed (the
+    /// for `Revs::settle` after it engaged, the throttle is cut as long as the engine is
+    /// over that speed, and comes back over `REV_MATCH_RAMP`. Without it the game takes the gear at the engine's speed (the
     /// limiter, after a shift at full throttle) and spins the driven wheels up to it.
     pub fn update(
         &mut self,
@@ -123,7 +135,16 @@ impl Gearbox {
         if written.is_none() {
             self.last_engaged = None;
             self.engaged_at = None;
+            self.cut_at = None;
         }
+        let now = Instant::now();
+        if self.cut_throttle {
+            self.cut_at = Some(now);
+        }
+        self.throttle_scale = self.cut_at.map_or(1.0, |t| {
+            (now.saturating_duration_since(t).as_secs_f32() / REV_MATCH_RAMP.as_secs_f32())
+                .clamp(0.0, 1.0)
+        });
         if written.is_none()
             && let Some(base) = held_at
             && read_i32(base + TARGET_GEAR) == Some(-1)
@@ -141,6 +162,7 @@ impl Gearbox {
         revs: Option<&Revs>,
     ) -> Option<i32> {
         self.cut_throttle = false;
+        self.over_rev = false;
         self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
@@ -201,6 +223,7 @@ impl Gearbox {
         }
         self.reverse = ok && d.selected == Some(0);
         self.active = ok;
+        self.over_rev = ok && input.over_rev && d.selected.is_some();
         if ok {
             self.rev_match(base, &d, input, revs);
         }
@@ -243,7 +266,7 @@ impl Gearbox {
         }
         let settling = self
             .engaged_at
-            .is_some_and(|t| now.saturating_duration_since(t) < REV_MATCH_SETTLE);
+            .is_some_and(|t| now.saturating_duration_since(t) < revs.settle);
         self.cut_throttle =
             (d.engaged == -1 || settling) && revs_over(revs.rpm, matched, revs.range);
     }
@@ -277,6 +300,9 @@ impl Gearbox {
         }
         if self.cut_throttle {
             status += "  rev match";
+        }
+        if self.over_rev {
+            status += "  too fast for this gear (not engaged)";
         }
         if self.stalled && d.stopped_in_gear {
             status += "  STALLED (clutch in to stop)";
