@@ -96,6 +96,22 @@ impl Chassis {
         self.contact.iter().all(|c| !c)
     }
 
+    /// No wheel carries any load (N), whatever the contact flags say; false if a load can't
+    /// be read.
+    pub fn unloaded(&self) -> bool {
+        self.wheels()
+            .iter()
+            .all(|&w| self.load[w].is_finite() && self.load[w] < 1.0)
+    }
+
+    /// The front axle's share of the car's weight standing still, N, from the mass and the
+    /// axles' distances from the center of mass.
+    pub fn static_front_load(&self) -> Option<f32> {
+        let (front, rear) = self.axles?;
+        let ok = self.mass.is_finite() && self.mass > 0.0 && front > 0.0 && rear > 0.0;
+        ok.then(|| self.mass * 9.81 * rear / (front + rear))
+    }
+
     /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
     pub fn front_wheels(&self) -> &'static [usize] {
         if self.two_wheels { &[0] } else { &[0, 1] }

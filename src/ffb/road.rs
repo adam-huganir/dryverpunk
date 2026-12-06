@@ -24,7 +24,7 @@ const ROAD_REAR: f32 = 1.0;
 /// fading in over `SURFACE_SPEEDS` (m/s). Names without `.physmat`. A material not listed
 /// gets `SURFACE_UNKNOWN`; the plugin writes it to its triage file
 /// ([`unknown_surfaces`]) to be given a value here.
-const SURFACES: [(&str, f32); 27] = [
+const SURFACES: [(&str, f32); 29] = [
     // A light floor so smooth roads aren't dead.
     ("asphalt", 0.08),
     // Running people over: the impact cues cover it.
@@ -33,6 +33,7 @@ const SURFACES: [(&str, f32); 27] = [
     ("default_material", 0.08),
     ("concrete", 0.1),
     ("fabrics", 0.1),
+    ("linoleum", 0.1),
     ("paper", 0.15),
     ("tiles", 0.15),
     ("cardboard", 0.2),
@@ -42,6 +43,7 @@ const SURFACES: [(&str, f32); 27] = [
     ("plaster", 0.2),
     ("trash", 0.2),
     ("trash_bag", 0.2),
+    ("cyberware_metal", 0.25),
     ("metal", 0.25),
     ("metal_heavypiercable", 0.25),
     ("metal_hollow", 0.25),
