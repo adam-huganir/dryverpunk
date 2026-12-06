@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-07
+
+- **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC; unit tested, not yet checked in game.
+
 ## 2026-12-05
 
 - **Result** First release on merge: merging PR #45 released `v0.5.1-alpha.0` by itself (`decide` and `release` jobs green; tag on the merge commit; GitHub release marked Latest with the new page, its SHA-256 matching GitHub's digest; Nexus file version and changelog uploaded; mod page summary updated). Follow-up: release pages leave out the version-bump commits (`chore(release): ...`), which listed the bump PR under Tooling ([Development](contributing/development.md#ci-and-releases)).
