@@ -238,6 +238,12 @@ settings! {
     Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Steering & gearbox tuning", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    Advanced rev_match: Bool = true,
+        "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
+        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for up to 0.3 s after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+    Advanced paddle_dip_ms: Int { 0, 300 } = 0,
+        "gearbox.paddle_dip_ms", "Steering & gearbox tuning", "Paddle shift gap (ms)",
+        "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",

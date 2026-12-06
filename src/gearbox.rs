@@ -95,13 +95,11 @@ pub struct Inputs<'a> {
     /// `gearbox.stall_share`): some room to pull away or lug in a high gear. Between this and
     /// the full minimum the game's minimum-speed hold still pushes the car up.
     pub stall_share: f32,
-    /// A paddle shift just happened ([`Sequential::dip`]): the gear is out for a moment,
-    /// like the clutch.
+    /// A paddle shift just happened ([`Sequential::dip`]) and the dip setting is over 0: the
+    /// gear is out for a moment, like the clutch.
     pub shift_dip: bool,
 }
 
-/// How long a paddle shift holds the gear out (the clutch the paddles don't need).
-const SHIFT_DIP: Duration = Duration::from_millis(150);
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
 /// can't select reverse.
 const PADDLE_REVERSE_SPEED: f32 = 1.0;
@@ -117,6 +115,9 @@ pub struct Sequential {
     /// The H-shifter position last tick, to follow its changes.
     last_h: Option<Gear>,
     shifted_at: Option<Instant>,
+    /// The gear was taken over from the game ([`Sequential::adopt`]): the lever resting in
+    /// neutral doesn't replace it on the first reading.
+    adopted: bool,
 }
 
 impl Default for Sequential {
@@ -127,11 +128,20 @@ impl Default for Sequential {
             down_held: false,
             last_h: None,
             shifted_at: None,
+            adopted: false,
         }
     }
 }
 
 impl Sequential {
+    /// Start from the gear the game is in (switching the manual gearbox on while driving),
+    /// instead of neutral: it isn't a shift. The H-shifter resting in neutral keeps it; the
+    /// lever in a gear, or any later move of it, sets the gear as usual.
+    pub fn adopt(&mut self, gear: Gear) {
+        self.gear = gear;
+        self.adopted = true;
+    }
+
     /// This tick's gear. `up`/`down`: the paddles held; `h`: the H-shifter's position, or
     /// `None` when it's ignored; `forward`: the car's forward gears; `speed` in m/s.
     pub fn update(
@@ -143,8 +153,10 @@ impl Sequential {
         speed: f32,
         now: Instant,
     ) -> Gear {
+        let keeps_adopted = self.adopted && self.last_h.is_none() && h == Some(Gear::Neutral);
         if let Some(h) = h
             && self.last_h != Some(h)
+            && !keeps_adopted
         {
             self.gear = h;
         }
@@ -163,11 +175,47 @@ impl Sequential {
         self.gear
     }
 
-    /// A paddle shift happened within `SHIFT_DIP`.
-    pub fn dip(&self, now: Instant) -> bool {
+    /// A paddle shift happened within `length` (setting `gearbox.paddle_dip_ms`; zero: never,
+    /// the paddles go from gear to gear).
+    pub fn dip(&self, now: Instant, length: Duration) -> bool {
         self.shifted_at
-            .is_some_and(|t| now.saturating_duration_since(t) < SHIFT_DIP)
+            .is_some_and(|t| now.saturating_duration_since(t) < length)
     }
+}
+
+/// The engine speed (RPM) forward gear `gear` turns at `speed` (m/s): the gear's top speed
+/// (TweakDB `maxSpeed`) is taken as its top engine speed (`maxEngineRPM`, else the engine's
+/// maximum), and the engine speed as proportional to the road speed below that. Within
+/// `idle..max`. `None` for reverse, neutral, or a gear whose top speed isn't known.
+pub fn matched_rpm(
+    gear: i32,
+    speed: f32,
+    max_speeds: &[f32],
+    max_rpms: &[f32],
+    (idle, max): (f32, f32),
+) -> Option<f32> {
+    let i = usize::try_from(gear - 1).ok()?;
+    let top = max_speeds
+        .get(i)
+        .copied()
+        .filter(|v| v.is_finite() && *v > 1.0)?;
+    let top_rpm = max_rpms
+        .get(i)
+        .copied()
+        .filter(|r| r.is_finite() && *r > idle)
+        .unwrap_or(max);
+    Some((speed.abs() / top * top_rpm).clamp(idle, max))
+}
+
+/// Share of the engine's range the engine may turn over the matched speed before
+/// [`revs_over`] counts it.
+const REV_MATCH_MARGIN: f32 = 0.05;
+
+/// The engine turns faster than the gear about to engage needs ([`matched_rpm`]): engaging
+/// now would spin the driven wheels up to the engine instead of pulling the engine down, so
+/// the throttle is cut meanwhile (`game/transmission.rs`). NaN (unknown) is never over.
+pub fn revs_over(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> bool {
+    rpm > matched + REV_MATCH_MARGIN * (max - idle)
 }
 
 /// H-shifter positions on a car with more than six forward gears
@@ -479,7 +527,7 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{SHIFT_DIP, Sequential};
+    use super::{Sequential, matched_rpm, revs_over};
     use crate::input::Gear;
     use std::time::{Duration, Instant};
 
@@ -544,14 +592,64 @@ mod paddle_tests {
     fn a_paddle_shift_dips_the_clutch_briefly() {
         let now = Instant::now();
         let mut s = Sequential::default();
-        assert!(!s.dip(now));
+        let dip = Duration::from_millis(150);
+        assert!(!s.dip(now, dip));
         tap(&mut s, true, None, 0.0, now);
-        assert!(s.dip(now + Duration::from_millis(50)));
-        assert!(!s.dip(now + SHIFT_DIP));
+        assert!(s.dip(now + Duration::from_millis(50), dip));
+        assert!(!s.dip(now + dip, dip));
+        // No dip set: gear to gear.
+        assert!(!s.dip(now, Duration::ZERO));
         // An H-shifter move isn't a paddle shift.
         let mut h = Sequential::default();
         h.update(false, false, Some(Gear::Forward(2)), 5, 0.0, now);
-        assert!(!h.dip(now));
+        assert!(!h.dip(now, dip));
+    }
+
+    #[test]
+    fn the_games_gear_is_kept_when_the_manual_gearbox_comes_on() {
+        let now = Instant::now();
+        let n = Some(Gear::Neutral);
+        // Paddles only, and with the lever resting in neutral: 3rd stays, the paddles go on.
+        for h in [None, n] {
+            let mut s = Sequential::default();
+            s.adopt(Gear::Forward(3));
+            assert_eq!(s.update(false, false, h, 5, 20.0, now), Gear::Forward(3));
+            assert!(!s.dip(now, Duration::from_millis(150)));
+            assert_eq!(tap(&mut s, true, h, 20.0, now), Gear::Forward(4));
+        }
+        // The lever in a gear wins, and so does moving it later.
+        let mut s = Sequential::default();
+        s.adopt(Gear::Forward(3));
+        let fifth = Some(Gear::Forward(5));
+        assert_eq!(
+            s.update(false, false, fifth, 5, 20.0, now),
+            Gear::Forward(5)
+        );
+        assert_eq!(s.update(false, false, n, 5, 20.0, now), Gear::Neutral);
+    }
+
+    #[test]
+    fn the_matched_engine_speed_follows_the_road_speed() {
+        const TOP: [f32; 3] = [15.0, 30.0, 45.0];
+        const RPM: [f32; 3] = [8000.0, 8000.0, f32::NAN];
+        let range = (1000.0, 9000.0);
+        // 2nd at half its top speed: half its top engine speed.
+        assert_eq!(matched_rpm(2, 15.0, &TOP, &RPM, range), Some(4000.0));
+        // Backward counts the same; under idle is idle; over the top is the engine's maximum.
+        assert_eq!(matched_rpm(2, -15.0, &TOP, &RPM, range), Some(4000.0));
+        assert_eq!(matched_rpm(2, 1.0, &TOP, &RPM, range), Some(1000.0));
+        assert_eq!(matched_rpm(1, 30.0, &TOP, &RPM, range), Some(9000.0));
+        // No top engine speed for the gear: the engine's maximum.
+        assert_eq!(matched_rpm(3, 22.5, &TOP, &RPM, range), Some(4500.0));
+        // Reverse, neutral and unknown gears have none.
+        assert_eq!(matched_rpm(0, 5.0, &TOP, &RPM, range), None);
+        assert_eq!(matched_rpm(-1, 5.0, &TOP, &RPM, range), None);
+        assert_eq!(matched_rpm(4, 5.0, &TOP, &RPM, range), None);
+        assert_eq!(matched_rpm(2, 5.0, &[15.0, f32::NAN], &RPM, range), None);
+        // Over by more than 5% of the range (400 here).
+        assert!(revs_over(8500.0, 4000.0, range));
+        assert!(!revs_over(4300.0, 4000.0, range));
+        assert!(!revs_over(f32::NAN, 4000.0, range));
     }
 }
 

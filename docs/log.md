@@ -3,6 +3,7 @@
 ## 2026-12-07
 
 - **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC; unit tested, not yet checked in game.
+- **Update** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): paddle shifts go straight from gear to gear (the 150 ms gap let the engine rev up and spun the wheels on every shift; `gearbox.paddle_dip_ms` brings it back), rev matching when a gear engages (`gearbox.rev_match`: the post-shift RPM written, the throttle cut while the engine is over the gear's speed), and switching the manual gearbox on while driving keeps the game's gear instead of neutral. From a G29 test log; unit tested, not yet checked in game.
 
 ## 2026-12-05
 

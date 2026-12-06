@@ -463,6 +463,25 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     public let stall_share: Float = 0.5;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.displayName", "Rev matching")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for up to 0.3 s after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.")
+    public let rev_match: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.displayName", "Paddle shift gap (ms)")
+    @runtimeProperty("ModSettings.description", "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "300")
+    @runtimeProperty("ModSettings.step", "1")
+    public let paddle_dip_ms: Int32 = 0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "0")
@@ -948,6 +967,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
         text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
         text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
+        text = text + "gearbox.rev_match=" + ToString(this.rev_match) + "\n";
+        text = text + "gearbox.paddle_dip_ms=" + ToString(this.paddle_dip_ms) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
         text = text + "ffb.fx.impact=" + ToString(this.fx_impact) + "\n";
