@@ -28,6 +28,12 @@ const REV_MATCH_RAMP: Duration = Duration::from_millis(100);
 /// After a gear engages, the engine speed it needs is written for this long: the game keeps
 /// the last value written while the gear was out (free revving), whatever the road speed.
 const REV_SEAT: Duration = Duration::from_millis(300);
+/// A gear coming in from neutral or the clutch waits at most this long while its engine
+/// speed is written first: the game takes the gear at the last speed written while the gear
+/// was out (idle after a free rev off the throttle), and follows writes only while it is out.
+const REV_PRESEAT: Duration = Duration::from_millis(80);
+/// Share of the engine's range within which the engine counts as at the gear's speed.
+const REV_PRESEAT_MARGIN: f32 = 0.05;
 
 /// What rev matching needs (setting `gearbox.rev_match`).
 pub struct Revs<'a> {
@@ -97,6 +103,10 @@ pub struct Gearbox {
     pub high_choice: Option<dryverpunk_core::gearbox::HighChoice>,
     /// The clutch pedal now (0..1) and how long ago it was last past its bite point, and what
     /// last ended a clutch-to-shift block; set by the tick, for the log.
+    /// Since when a gear has waited for its engine speed (`REV_PRESEAT`), and whether it
+    /// waits this tick.
+    seat_since: Option<Instant>,
+    preseat: bool,
     pub clutch_seen: (f32, Option<Duration>),
     pub block_cleared: &'static str,
 }
@@ -126,6 +136,8 @@ impl Default for Gearbox {
             free_rpm: None,
             no_clutch: false,
             high_choice: None,
+            seat_since: None,
+            preseat: false,
             clutch_seen: (f32::NAN, None),
             block_cleared: "",
         }
@@ -238,7 +250,28 @@ impl Gearbox {
             return None;
         }
 
-        let d = decide(shifter, forward, &mut self.last_gear, was_holding, input);
+        let mut d = decide(shifter, forward, &mut self.last_gear, was_holding, input);
+        // A gear coming in from neutral or the clutch: its engine speed first (`REV_PRESEAT`).
+        self.preseat = false;
+        let matched = revs
+            .filter(|_| input.speed >= REV_MATCH_SPEED)
+            .and_then(|r| {
+                matched_rpm(d.engaged, input.speed, r.max_speeds, r.max_rpms, r.range)
+                    .map(|m| (r, m))
+            });
+        match matched {
+            Some((r, m)) if d.engaged >= 1 && self.last_engaged == Some(-1) => {
+                let now = Instant::now();
+                let since = *self.seat_since.get_or_insert(now);
+                let off = (r.rpm - m).abs() > REV_PRESEAT_MARGIN * (r.range.1 - r.range.0);
+                if (off || !r.rpm.is_finite()) && now.saturating_duration_since(since) < REV_PRESEAT
+                {
+                    self.preseat = true;
+                    d.engaged = -1;
+                }
+            }
+            _ => self.seat_since = None,
+        }
         self.selected_gear = Some(d.selected.unwrap_or(-1));
 
         // Never target −1 with a gear engaged, even between the two writes: into a hold the
@@ -318,7 +351,10 @@ impl Gearbox {
         let seating = d.engaged >= 1 && since_engaged.is_some_and(|t| t < REV_SEAT);
         // Free-revving: the driver's engine speed. As a gear goes in and just after: the
         // speed that gear needs.
-        if let Some(rpm) = self.free_rpm.or(matched.filter(|_| seating)) {
+        if let Some(rpm) = self
+            .free_rpm
+            .or(matched.filter(|_| seating || self.preseat))
+        {
             // Only over a value that reads like an engine speed (another build otherwise).
             let mut b = [0u8; 4];
             if read(base + SHIFT_RPM, &mut b) && (0.0..=30_000.0).contains(&f32::from_le_bytes(b)) {

@@ -125,6 +125,13 @@ struct Probe {
     /// and when the refused-gear buzz starts if the gear is still blocked.
     block_vehicle: usize,
     clutch_at: Option<Instant>,
+    /// The clutch pedal counts as pressed (in at the bite point, out a little below it, so
+    /// a foot resting at the bite point doesn't flip the gear in and out).
+    clutch_down: bool,
+    /// The H-shifter's position as read and since when, and the last one that held for
+    /// `LEVER_SETTLE` (a gate brushed on the way isn't a gear).
+    lever_raw: Option<(Gear, Instant)>,
+    lever_held: Option<Gear>,
     grind_at: Option<Instant>,
     /// The gear-refused buzz plays until then.
     grind_until: Option<Instant>,
@@ -277,6 +284,9 @@ impl Probe {
             clutch_block: false,
             block_vehicle: 0,
             clutch_at: None,
+            clutch_down: false,
+            lever_raw: None,
+            lever_held: None,
             grind_at: None,
             grind_until: None,
             high_choice: None,
@@ -804,14 +814,34 @@ impl Probe {
             self.clutch_block = false;
             self.grind_at = None;
         }
-        let clutch_pedal = pedal(2) > settings.clutch_bite;
+        const CLUTCH_SLACK: f32 = 0.08;
+        const LEVER_SETTLE: Duration = Duration::from_millis(40);
+        let clutch_raw = pedal(2);
+        if clutch_raw >= settings.clutch_bite {
+            self.clutch_down = true;
+        } else if clutch_raw.is_nan() || clutch_raw < settings.clutch_bite - CLUTCH_SLACK {
+            self.clutch_down = false;
+        }
+        let clutch_pedal = self.clutch_down;
+        let lever = t.input.as_ref().map(|s| {
+            let raw = map.gear(s);
+            if self.lever_raw.is_none_or(|(g, _)| g != raw) {
+                self.lever_raw = Some((raw, now));
+            }
+            let settled = self
+                .lever_raw
+                .is_some_and(|(_, since)| now.saturating_duration_since(since) >= LEVER_SETTLE);
+            if settled || self.lever_held.is_none() {
+                self.lever_held = Some(raw);
+            }
+            self.lever_held.unwrap_or(raw)
+        });
         if clutch_pedal {
             self.clutch_at = Some(now);
         }
         let clutch_ago = self.clutch_at.map(|t| now.saturating_duration_since(t));
         self.gearbox.clutch_seen = (pedal(2), clutch_ago);
-        if let Some(s) = t.input.as_ref() {
-            let lever = map.gear(s);
+        if let (Some(s), Some(lever)) = (t.input.as_ref(), lever) {
             let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
             let paddle = t.paddle_shift && (held(map.upshift_button) || held(map.downshift_button));
             let moved = self.h_lever.is_some_and(|l| l != lever);
@@ -867,7 +897,7 @@ impl Probe {
             // (gearbox::HighGears).
             let mut h_gear = || {
                 self.high_gears.update(
-                    map.gear(s),
+                    lever.unwrap_or_else(|| map.gear(s)),
                     forward,
                     high_last,
                     t.speed,
@@ -923,7 +953,8 @@ impl Probe {
                         now,
                         Duration::from_millis(u64::try_from(settings.paddle_dip_ms).unwrap_or(0)),
                     ),
-                clutch: pedal(2),
+                // Pressed or not (`clutch_down`); the gearbox only compares it with the bite.
+                clutch: if clutch_pedal { 1.0 } else { 0.0 },
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,
