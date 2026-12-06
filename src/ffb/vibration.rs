@@ -43,12 +43,15 @@ pub(super) const LIMITER_HZ: f32 = 18.0;
 /// between; times the `ffb.engine_buzz` setting.
 const ENGINE_VIB: (f32, f32) = (0.02, 0.05);
 const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
+/// The buzz is this many times stronger again at full throttle (an engine under load shakes
+/// more than one coasting at the same speed).
+const ENGINE_THROTTLE: f32 = 1.5;
 /// Shift kick: least speed (m/s; selecting a gear at a standstill gives none), the pulse's
 /// strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
 const SHIFT_MIN_SPEED: f32 = 1.0;
-pub(super) const SHIFT_VIB: f32 = 0.3;
+pub(super) const SHIFT_VIB: f32 = 0.45;
 const SHIFT_HZ: f32 = 12.0;
-const SHIFT_TAU: f32 = 0.06;
+const SHIFT_TAU: f32 = 0.1;
 /// Vibration below this counts as none: the engine buzz plays under it, and the decaying
 /// thump and shift kick are cut to 0 there (an exponential decay never reaches 0, and its
 /// tail would keep the buzz off for seconds).
@@ -78,12 +81,19 @@ pub(super) fn limiter(stalled: bool, rpm_fraction: Option<f32>) -> f32 {
     }
 }
 
-/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
-/// frequency, Hz.
-pub(super) fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
+/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM) and `throttle` (0..1): strength
+/// (before the setting) and frequency, Hz.
+pub(super) fn engine_buzz(rpm_fraction: f32, throttle: f32) -> (f32, f32) {
     let t = rpm_fraction.clamp(0.0, 1.0);
+    let load = 1.0
+        + ENGINE_THROTTLE
+            * if throttle.is_finite() {
+                throttle.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
     (
-        ENGINE_VIB.0 + (ENGINE_VIB.1 - ENGINE_VIB.0) * t,
+        (ENGINE_VIB.0 + (ENGINE_VIB.1 - ENGINE_VIB.0) * t) * load,
         ENGINE_HZ.0 + (ENGINE_HZ.1 - ENGINE_HZ.0) * t,
     )
 }
@@ -169,6 +179,7 @@ pub(super) fn with_engine(
     playing: Playing,
     stalled: bool,
     rpm_fraction: Option<f32>,
+    throttle: f32,
     setting: f32,
     switch: f32,
 ) -> (Playing, f32) {
@@ -177,7 +188,7 @@ pub(super) fn with_engine(
         && !stalled
         && let Some(rpm) = rpm_fraction
     {
-        let (level, hz) = engine_buzz(rpm);
+        let (level, hz) = engine_buzz(rpm, throttle);
         let buzz = level * setting * switch;
         if buzz > 0.0 && buzz >= vibration {
             return ((buzz, hz, Cue::Engine), buzz);
@@ -224,12 +235,15 @@ mod tests {
 
     #[test]
     fn engine_buzz_rises_with_rpm() {
-        let (idle, idle_hz) = engine_buzz(0.0);
-        let (max, max_hz) = engine_buzz(1.0);
+        let (idle, idle_hz) = engine_buzz(0.0, 0.0);
+        let (max, max_hz) = engine_buzz(1.0, 0.0);
         assert_eq!((idle, idle_hz), (ENGINE_VIB.0, ENGINE_HZ.0));
         assert_eq!((max, max_hz), (ENGINE_VIB.1, ENGINE_HZ.1));
-        let (mid, mid_hz) = engine_buzz(0.5);
+        let (mid, mid_hz) = engine_buzz(0.5, 0.0);
         assert!(idle < mid && mid < max && idle_hz < mid_hz && mid_hz < max_hz);
+        // Full throttle: stronger at the same speed, same tone.
+        let (loaded, loaded_hz) = engine_buzz(0.5, 1.0);
+        assert!((loaded - mid * (1.0 + ENGINE_THROTTLE)).abs() < 1e-6 && loaded_hz == mid_hz);
     }
 
     #[test]
@@ -241,7 +255,7 @@ mod tests {
         let first = kick.update(Some(2), 10.0, dt);
         assert_eq!(first, SHIFT_VIB);
         let mut last = first;
-        for _ in 0..30 {
+        for _ in 0..60 {
             last = kick.update(Some(2), 10.0, dt);
         }
         assert!(last < 0.01, "{last}");

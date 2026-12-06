@@ -228,6 +228,12 @@ settings! {
     Advanced ffb_texture_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.texture_feel", "Force feedback tuning", "Road texture by surface",
         "A fine buzz while rolling, by the surface under the front wheels (light on asphalt, strong on dirt and sand), one ripple per half meter of road. 0 = off (only the light floor per surface is left).";
+    Advanced ffb_counter_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.counter_feel", "Force feedback tuning", "Counter-steer pull in a slide",
+        "When the rear slides, the rim is pulled toward the angle where the front wheels point the way the car is going, and goes quiet once you have caught the slide. 0 = off.";
+    Advanced ffb_torque_steer_feel: Float { 0.0, 3.0 } = 1.0,
+        "ffb.torque_steer_feel", "Force feedback tuning", "Torque steer (front- and all-wheel drive)",
+        "A pull under throttle when the two front wheels drive unevenly (one spinning more than the other). Rear-drive cars have none. 0 = off.";
     Advanced ffb_brake_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.brake_feel", "Force feedback tuning", "Brake buzz and lock-up pulse (0 = off)",
         "A buzz as the front tires start to slip under the brake, growing toward the lock, and a slower pulse once a front wheel is close to locked. From each front wheel's own speed against the road. 1 is the designed level.";

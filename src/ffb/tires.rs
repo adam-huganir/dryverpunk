@@ -60,8 +60,22 @@ const LOAD_LIMITS: (f32, f32) = (0.4, 1.4);
 /// it never adds more than `AERO_MAX` times the load at rest.
 const AERO_MIN_SPEED: f32 = 15.0;
 const AERO_THROTTLE_SPEED: f32 = 25.0;
-const AERO_TAU: f32 = 2.0;
+const AERO_TAU: f32 = 3.0;
+/// Road bump level under which the downforce is learned (the load at rest needs 0.2: a
+/// fast road is never that smooth).
+const AERO_BUMPS: f32 = 0.6;
 const AERO_MAX: f32 = 2.0;
+/// Torque steer: the pull when the front wheels drive unevenly under throttle. A front wheel
+/// counts as driving from the first slip ratio of `TORQUE_STEER_RATIO` and fully at the
+/// second (a rear-drive car's fronts roll free and stay under the first); the pull is
+/// `TORQUE_STEER` when one front wheel drives with the whole front load at rest and the
+/// other not at all, toward the side that drives less. Above `TORQUE_STEER_THROTTLE` and
+/// `TORQUE_STEER_SPEED` (m/s), eased over `TORQUE_STEER_TAU` (s).
+const TORQUE_STEER: f32 = 0.12;
+const TORQUE_STEER_RATIO: (f32, f32) = (0.02, 0.10);
+const TORQUE_STEER_THROTTLE: f32 = 0.2;
+const TORQUE_STEER_SPEED: f32 = 3.0;
+const TORQUE_STEER_TAU: f32 = 0.1;
 /// Heave: the swell's force at a front suspension pressed `HEAVE_FULL` (m) below its
 /// `HEAVE_AVERAGE` (s) average, its frequency, and its rise and fall times (s).
 const HEAVE_FORCE: f32 = 0.15;
@@ -136,8 +150,8 @@ const TOUCH_TIME: f32 = 0.3;
 const AXLE: f32 = 1.4;
 
 /// The strengths of these effects (settings `ffb.brake_feel`, `ffb.load_feel`,
-/// `ffb.heave_feel`, `ffb.flat_feel`, `ffb.grind_feel`, `ffb.road_feel`, `ffb.texture_feel`):
-/// 1 = as tuned in Hardwired, 0 = off.
+/// `ffb.heave_feel`, `ffb.flat_feel`, `ffb.grind_feel`, `ffb.road_feel`, `ffb.texture_feel`,
+/// `ffb.counter_feel`, `ffb.torque_steer_feel`): 1 = as tuned, 0 = off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Feel {
     pub brake: f32,
@@ -148,6 +162,10 @@ pub struct Feel {
     /// The road thump (`tires.rs`) and the road texture by surface (`road.rs`).
     pub road: f32,
     pub texture: f32,
+    /// The pull toward the slide's angle when the rear steps out (`aligning::counter_steer`).
+    pub counter: f32,
+    /// Torque steer on cars whose front wheels drive.
+    pub torque_steer: f32,
 }
 
 impl Default for Feel {
@@ -160,6 +178,8 @@ impl Default for Feel {
             grind: 1.0,
             road: 1.0,
             texture: 1.0,
+            counter: 1.0,
+            torque_steer: 1.0,
         }
     }
 }
@@ -174,6 +194,8 @@ impl Feel {
         grind: 0.0,
         road: 0.0,
         texture: 0.0,
+        counter: 0.0,
+        torque_steer: 0.0,
     };
 }
 
@@ -224,6 +246,10 @@ pub struct TireFeel {
     /// The front load expected at this speed from downforce, as a multiple of the load at
     /// rest (1 = none).
     pub aero_load: f32,
+    /// The downforce was being learned this frame (steady enough, fast enough).
+    pub aero_learning: bool,
+    /// Torque steer's pull this frame, as a force (right positive).
+    pub torque_steer: f32,
     /// Front suspension against its own average, m (pressed in positive), and the swell's
     /// force this frame.
     pub heave: f32,
@@ -267,6 +293,8 @@ impl Default for TireFeel {
             front_load: 0.0,
             rest_load: 0.0,
             aero_load: 1.0,
+            aero_learning: false,
+            torque_steer: 0.0,
             heave: 0.0,
             heave_force: 0.0,
             flat_side: 0,
@@ -364,6 +392,7 @@ pub(super) struct Tires {
     rest: f32,
     /// Downforce on the front tires per (m/s)², as a share of the load at rest.
     aero: f32,
+    torque_steer: f32,
     ratio: f32,
     vz_slow: f32,
     vert: f32,
@@ -401,6 +430,7 @@ impl Default for Tires {
             fresh: true,
             rest: 0.0,
             aero: 0.0,
+            torque_steer: 0.0,
             ratio: 1.0,
             vz_slow: 0.0,
             vert: 1.0,
@@ -437,17 +467,22 @@ fn blend(dt: f32, tau: f32) -> f32 {
 
 impl Tires {
     /// This frame's wheel readings and effects. Runs whether or not the gate is open, so the
-    /// averages are ready when it opens. Without a car's chassis: neutral, trackers restarted.
+    /// averages are ready when it opens. Without a chassis: neutral, trackers restarted. A
+    /// motorcycle is read as a car whose two wheels of each axle are the same wheel
+    /// (`Chassis::as_four`), without the effects that need a left and a right.
     pub(super) fn update(
         &mut self,
         chassis: Option<&Chassis>,
         i: &TireInputs,
         dt: f32,
     ) -> TireFeel {
-        let Some(ch) = chassis.filter(|ch| !ch.two_wheels) else {
+        let Some(real) = chassis else {
             *self = Tires::default();
             return TireFeel::default();
         };
+        let bike = real.two_wheels;
+        let four = real.as_four();
+        let ch = &four;
         if (ch.mass - self.mass).abs() > 1.0 {
             // Another car.
             *self = Tires {
@@ -497,8 +532,59 @@ impl Tires {
         self.flat(ch, i, speed, on_ground, dt, &mut out);
         self.grind(ch, i, speed, on_ground, dt, &mut out);
         self.bump(ch, i, speed, dt, &mut out);
+        self.torque_steer(ch, i, &ratios, speed, on_ground, dt, &mut out);
+        if bike {
+            // One wheel per axle: no flat tire side, wall side or tipping onto one side.
+            out.pull = 0.0;
+            out.wobble = 0.0;
+            out.flat_side = 0;
+            out.flat_rear = false;
+            out.grind = 0.0;
+            out.grind_holds = false;
+            out.side_lift = false;
+            out.torque_steer = 0.0;
+            out.wheels_down = real.contact[..2].iter().filter(|c| **c).count() as u8;
+        }
         self.fresh = false;
         out
+    }
+
+    /// Torque steer (`TORQUE_STEER`): the front wheels' drive, from their slip ratios and
+    /// loads, left against right.
+    #[allow(clippy::too_many_arguments)]
+    fn torque_steer(
+        &mut self,
+        ch: &Chassis,
+        i: &TireInputs,
+        ratios: &[Option<f32>; 4],
+        speed: f32,
+        on_ground: bool,
+        dt: f32,
+        out: &mut TireFeel,
+    ) {
+        let drive = |w: usize| {
+            let (from, full) = TORQUE_STEER_RATIO;
+            let share = ratios[w].map_or(0.0, |r| ((r - from) / (full - from)).clamp(0.0, 1.0));
+            let load = if ch.load[w].is_finite() {
+                ch.load[w].max(0.0)
+            } else {
+                0.0
+            };
+            share * load
+        };
+        let active = i.feel.torque_steer > 0.0
+            && on_ground
+            && self.rest > 100.0
+            && i.throttle > TORQUE_STEER_THROTTLE
+            && speed.abs() > TORQUE_STEER_SPEED;
+        // More drive on the left turns the wheels to the right, and the other way round.
+        let target = if active {
+            ((drive(0) - drive(1)) / self.rest).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        self.torque_steer += (target - self.torque_steer) * blend(dt, TORQUE_STEER_TAU);
+        out.torque_steer = TORQUE_STEER * self.torque_steer * i.feel.torque_steer;
     }
 
     /// Steering weight from the load on the front tires against the load at rest, which is
@@ -520,9 +606,9 @@ impl Tires {
         let steady = down
             && on_ground
             && i.brake < 0.05
-            && i.bumps < 0.2
+            && i.bumps < AERO_BUMPS
             && (speed * i.yaw_rate).abs() < 1.5;
-        let calm = steady && i.throttle < 0.3;
+        let calm = steady && i.bumps < 0.2 && i.throttle < 0.3;
         let v2 = speed * speed;
         let expected = |aero: f32| (1.0 + aero * v2).min(1.0 + AERO_MAX);
         if calm && front > 100.0 {
@@ -541,6 +627,7 @@ impl Tires {
         {
             let aero = (front / self.rest - 1.0).clamp(0.0, AERO_MAX) / v2;
             self.aero += (aero - self.aero) * blend(dt, AERO_TAU);
+            out.aero_learning = true;
         }
         let aero_load = expected(self.aero);
         out.aero_load = aero_load;
@@ -964,6 +1051,76 @@ mod tests {
     }
 
     #[test]
+    fn a_motorcycle_reads_as_one_front_and_one_rear_wheel() {
+        let mut tires = Tires::default();
+        let mut ch = rolling(20.0);
+        ch.two_wheels = true;
+        ch.contact = [true, true, false, false];
+        ch.load = [1200.0, 1600.0, 0.0, 0.0];
+        ch.wheel_speed[2] = 0.0;
+        ch.wheel_speed[3] = 0.0;
+        let mut out = tires.update(Some(&ch), &inputs(20.0), 0.016);
+        for _ in 0..200 {
+            out = tires.update(Some(&ch), &inputs(20.0), 0.016);
+        }
+        // The front wheel's load is the front load; both wheels are down.
+        assert!(
+            out.usable && (out.rest_load - 1200.0).abs() < 20.0,
+            "{out:?}"
+        );
+        assert_eq!(out.wheels_down, 2);
+        assert!(!out.side_lift && out.pull == 0.0);
+        // The rear spinning under throttle shows as wheelspin.
+        ch.wheel_speed[1] = 2.0 * 20.0 / 0.35;
+        let spin = TireInputs {
+            throttle: 1.0,
+            ..inputs(20.0)
+        };
+        let out = tires.update(Some(&ch), &spin, 0.016);
+        assert!(out.spin > 0.9 && out.spin_front < 0.01, "{out:?}");
+    }
+
+    #[test]
+    fn torque_steer_pulls_away_from_the_front_wheel_that_drives() {
+        let mut tires = Tires::default();
+        let mut ch = rolling(15.0);
+        ch.load = [4000.0; 4];
+        for _ in 0..200 {
+            tires.update(Some(&ch), &inputs(15.0), 0.016);
+        }
+        let throttle = || TireInputs {
+            throttle: 1.0,
+            ..inputs(15.0)
+        };
+        // Rear drive: the rears spin, the fronts roll free. Nothing.
+        let mut rwd = ch;
+        rwd.wheel_speed[2] *= 1.3;
+        rwd.wheel_speed[3] *= 1.3;
+        let mut out = tires.update(Some(&rwd), &throttle(), 0.016);
+        for _ in 0..40 {
+            out = tires.update(Some(&rwd), &throttle(), 0.016);
+        }
+        assert_eq!(out.torque_steer, 0.0);
+        // The front left drives (10% slip), the right doesn't: a pull to the right, half
+        // of the full one (one wheel's load of the two).
+        let mut fwd = ch;
+        fwd.wheel_speed[0] *= 1.1;
+        for _ in 0..80 {
+            out = tires.update(Some(&fwd), &throttle(), 0.016);
+        }
+        assert!(
+            (out.torque_steer - 0.5 * TORQUE_STEER).abs() < 0.005,
+            "{out:?}"
+        );
+        // Both the same: none. Off the throttle: none.
+        fwd.wheel_speed[1] *= 1.1;
+        for _ in 0..80 {
+            out = tires.update(Some(&fwd), &throttle(), 0.016);
+        }
+        assert!(out.torque_steer.abs() < 0.002, "{out:?}");
+    }
+
+    #[test]
     fn downforce_at_speed_doesnt_pin_the_load() {
         let mut tires = Tires::default();
         let mut ch = rolling(10.0);
@@ -1237,16 +1394,10 @@ mod tests {
     }
 
     #[test]
-    fn motorcycles_and_missing_data_are_neutral() {
+    fn missing_data_is_neutral() {
         let mut tires = Tires::default();
         assert_eq!(
             tires.update(None, &inputs(20.0), 0.016),
-            TireFeel::default()
-        );
-        let mut bike = rolling(20.0);
-        bike.two_wheels = true;
-        assert_eq!(
-            tires.update(Some(&bike), &inputs(20.0), 0.016),
             TireFeel::default()
         );
     }

@@ -23,6 +23,11 @@ const GRIP_LIMIT: f32 = 1.2 * LAT_ACCEL_FULL;
 /// 2-3 deg, slides reach 8-40 deg).
 const OVERSTEER_START_DEG: f32 = 4.0;
 const OVERSTEER_FULL_DEG: f32 = 15.0;
+/// Counter-steer in a rear slide: the pull toward the angle where the front wheels point the
+/// way the car is going, `COUNTER_GAIN` with the rear fully sliding and the wheels
+/// `COUNTER_FULL_DEG` away from that angle; none once they point along the slide.
+const COUNTER_GAIN: f32 = 0.25;
+const COUNTER_FULL_DEG: f32 = 12.0;
 /// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
 /// Small, so the drop at the grip limit is large.
 const MECH_TRAIL: f32 = 0.1;
@@ -132,6 +137,19 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
     let amount =
         ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
     rear_slip.signum() * amount
+}
+
+/// The pull toward the slide's angle, as a requested force (right positive): in a rear slide
+/// (`oversteer`, -1..1 from [`rear_slide`]) the front tires' own aligning torque turns them
+/// toward where the car is going, against their slip angle `slip_angle` (rad, positive when
+/// they point right of it). The rim follows the slide if left alone and goes quiet when the
+/// driver has caught it; turning past the slide's angle pushes back.
+pub fn counter_steer(slip_angle: Option<f32>, oversteer: f32) -> f32 {
+    let Some(slip) = slip_angle.filter(|s| s.is_finite()) else {
+        return 0.0;
+    };
+    let off = (-slip.to_degrees() / COUNTER_FULL_DEG).clamp(-1.0, 1.0);
+    COUNTER_GAIN * oversteer.abs().min(1.0) * off
 }
 
 /// The steering weight factor for a car of `mass` kg (see `REFERENCE_MASS`); 1 for an
@@ -293,6 +311,22 @@ pub(super) fn cornering(
 mod tests {
     use super::*;
     use crate::car::test_chassis;
+
+    #[test]
+    fn counter_steer_pulls_toward_the_slides_angle() {
+        // Rear sliding fully, wheels held straight while the car goes 12 deg to the right
+        // of where they point (slip -12 deg): the full pull, to the right.
+        let slip = Some((-12.0_f32).to_radians());
+        assert!((counter_steer(slip, 1.0) - COUNTER_GAIN).abs() < 1e-5);
+        assert!((counter_steer(slip, -1.0) - COUNTER_GAIN).abs() < 1e-5);
+        // Half the slide, half the pull; caught (wheels along the slide): none.
+        assert!((counter_steer(slip, 0.5) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
+        assert_eq!(counter_steer(Some(0.0), 1.0), 0.0);
+        // Turned past it: pushed back. No rear slide, or no reading: none.
+        assert!(counter_steer(Some(6.0_f32.to_radians()), 1.0) < -0.1);
+        assert_eq!(counter_steer(slip, 0.0), 0.0);
+        assert_eq!(counter_steer(None, 1.0), 0.0);
+    }
 
     #[test]
     fn front_tire_slip_from_ground_speeds() {

@@ -612,6 +612,8 @@ impl Probe {
                 grind: settings.ffb_grind_feel,
                 road: settings.ffb_road_feel,
                 texture: settings.ffb_texture_feel,
+                counter: settings.ffb_counter_feel,
+                torque_steer: settings.ffb_torque_steer_feel,
             },
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.

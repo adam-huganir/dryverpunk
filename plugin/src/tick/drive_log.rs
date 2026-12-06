@@ -226,7 +226,7 @@ impl DriveLog {
                 .map_or("?".into(), |g| gear_name(g as i32));
             info!(
                 env,
-                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N, downforce x{:.2}) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
+                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N, downforce x{:.2} {}) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} counter {:+.2} torque steer {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
                 t.speed,
                 out.yaw_rate.to_radians(),
                 c.road_wheel.map_or(f32::NAN, f32::to_degrees),
@@ -241,6 +241,11 @@ impl DriveLog {
                 tires.front_load,
                 tires.rest_load,
                 tires.aero_load,
+                if tires.aero_learning {
+                    "learning"
+                } else {
+                    "held"
+                },
                 out.aligning,
                 tires.pull,
                 tires.heave_force,
@@ -248,6 +253,8 @@ impl DriveLog {
                 self.heave.0 * 100.0,
                 self.heave.1 * 100.0,
                 tires.wobble,
+                out.counter,
+                tires.torque_steer,
                 out.texture,
                 self.bump_peak,
                 out.force,

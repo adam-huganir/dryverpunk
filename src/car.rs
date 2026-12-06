@@ -110,6 +110,39 @@ impl Chassis {
         }
     }
 
+    /// A motorcycle's readings laid out like a car's: the front wheel as both front wheels
+    /// and the rear as both rears, each carrying half its load, so effects written for four
+    /// wheels read a motorcycle the same way (left and right are then always equal). A car
+    /// is returned as it is.
+    pub fn as_four(&self) -> Chassis {
+        if !self.two_wheels {
+            return *self;
+        }
+        let pick = |a: [f32; 4]| [a[0], a[0], a[1], a[1]];
+        Chassis {
+            contact: [
+                self.contact[0],
+                self.contact[0],
+                self.contact[1],
+                self.contact[1],
+            ],
+            damper_force: pick(self.damper_force),
+            ground_speed: [
+                self.ground_speed[0],
+                self.ground_speed[0],
+                self.ground_speed[1],
+                self.ground_speed[1],
+            ],
+            load: pick(self.load).map(|n| n * 0.5),
+            wheel_speed: pick(self.wheel_speed),
+            spring_compression: pick(self.spring_compression),
+            suspension_travel: pick(self.suspension_travel),
+            tire_radius: pick(self.tire_radius),
+            two_wheels: false,
+            ..*self
+        }
+    }
+
     /// No front wheel on the ground.
     pub fn front_off(&self) -> bool {
         self.front_wheels().iter().all(|&w| !self.contact[w])
