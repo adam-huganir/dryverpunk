@@ -765,7 +765,7 @@ impl Probe {
             let down = down
                 && !(settings.over_rev_guard
                     && matches!(self.paddles.gear(), dryverpunk_core::input::Gear::Forward(n)
-                        if gearbox::over_revs(i32::from(n) - 1, t.speed, &max_speeds, forward)));
+                        if gearbox::over_revs(i32::from(n) - 1, t.speed, &max_speeds, forward, true)));
             let h = (settings.shift_mode == 2).then(&mut h_gear);
             self.paddles.update(
                 up, down, // "both": the H-shifter's moves set the gear too.
@@ -778,7 +778,13 @@ impl Probe {
                 Some(dryverpunk_core::input::Gear::Forward(n)) => {
                     let gear = i32::from(n).min(forward);
                     self.gear_written != Some(gear)
-                        && gearbox::over_revs(gear, t.speed, &max_speeds, forward)
+                        && gearbox::over_revs(
+                            gear,
+                            t.speed,
+                            &max_speeds,
+                            forward,
+                            gear < self.gearbox.last_forward,
+                        )
                 }
                 _ => false,
             };

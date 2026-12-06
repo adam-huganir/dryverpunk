@@ -223,14 +223,18 @@ pub fn matched_rpm(
     Some((speed.abs() / top * top_rpm).clamp(idle, max))
 }
 
-/// A gear isn't taken above this many times its top speed ([`over_revs`]).
+/// A gear isn't taken above this many times its top speed ([`over_revs`]); a downshift not
+/// above `OVER_REV_DOWN` times it, so it doesn't land on the limiter.
 const OVER_REV: f32 = 1.25;
+const OVER_REV_DOWN: f32 = 1.05;
 
-/// Forward gear `gear` would turn the engine far past its top speed at `speed` (m/s): more
+/// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s): more
 /// than [`OVER_REV`] times the gear's top speed (TweakDB `maxSpeed`), as 1st at motorway speed
-/// would. Never for the top gear of `forward` (the car may outrun it downhill), reverse,
-/// neutral, or a gear whose top speed isn't known.
-pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32) -> bool {
+/// would, or [`OVER_REV_DOWN`] times for a `downshift` (from a higher gear). Never for the
+/// top gear of `forward` (the car may outrun it downhill), reverse, neutral, or a gear whose
+/// top speed isn't known.
+pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32, downshift: bool) -> bool {
+    let limit = if downshift { OVER_REV_DOWN } else { OVER_REV };
     if gear < 1 || gear >= forward {
         return false;
     }
@@ -238,7 +242,7 @@ pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32) -> boo
         .ok()
         .and_then(|i| max_speeds.get(i).copied())
         .filter(|v| v.is_finite() && *v > 1.0)
-        .is_some_and(|top| speed.abs() > OVER_REV * top)
+        .is_some_and(|top| speed.abs() > limit * top)
 }
 
 /// Share of the engine's range the engine may turn over the matched speed before
@@ -626,15 +630,18 @@ mod paddle_tests {
     fn a_gear_that_would_over_rev_is_refused() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 1st (top 12 m/s) at 24 m/s; fine at 14.
-        assert!(over_revs(1, 24.4, &max, 4));
-        assert!(!over_revs(1, 14.0, &max, 4));
-        assert!(over_revs(2, -30.0, &max, 4));
+        assert!(over_revs(1, 24.4, &max, 4, false));
+        assert!(!over_revs(1, 14.0, &max, 4, false));
+        assert!(over_revs(2, -30.0, &max, 4, false));
         // Never the top gear, reverse, neutral or an unknown gear.
-        assert!(!over_revs(4, 80.0, &max, 4));
-        assert!(!over_revs(0, 80.0, &max, 4));
-        assert!(!over_revs(-1, 80.0, &max, 4));
-        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4));
-        assert!(!over_revs(3, 80.0, &[12.0], 4));
+        assert!(!over_revs(4, 80.0, &max, 4, false));
+        assert!(!over_revs(0, 80.0, &max, 4, false));
+        assert!(!over_revs(-1, 80.0, &max, 4, false));
+        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4, false));
+        assert!(!over_revs(3, 80.0, &[12.0], 4, false));
+        // A downshift is refused sooner: 2nd (top 22 m/s) at 25 m/s.
+        assert!(over_revs(2, 25.0, &max, 4, true) && !over_revs(2, 25.0, &max, 4, false));
+        assert!(!over_revs(2, 22.5, &max, 4, true));
     }
 
     #[test]
