@@ -67,6 +67,9 @@ pub(super) struct Impacts {
     /// whether it was mostly sideways (for the wall grind, `tires.rs`).
     pub(super) hit: Option<(i8, bool)>,
     air_time: f32,
+    /// The fastest downward speed while in the air (m/s, positive down): the landing's
+    /// speed, since the last frame before touchdown can already be slowed by the wheels.
+    air_fall: f32,
     /// The level velocity's short average, for crashes spread over many ticks.
     slow: Option<[f32; 2]>,
     /// The hit in progress (its peak so far) and the time since its last tick; and the hit
@@ -165,16 +168,19 @@ impl Impacts {
             }
             if in_air {
                 self.air_time += dt;
+                self.air_fall = self.air_fall.max(-vz).max(-lz);
             } else {
                 if self.air_time > AIR_TIME_MIN {
-                    // Landing: the downward speed just before touching down.
-                    let big = (-lz - LANDING_VZ_FULL) / (LANDING_VZ_BIG - LANDING_VZ_FULL);
+                    // Landing: the downward speed before touching down.
+                    let fall = self.air_fall.max(-lz);
+                    let big = (fall - LANDING_VZ_FULL) / (LANDING_VZ_BIG - LANDING_VZ_FULL);
                     self.thump = self.thump.max(
-                        THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0)
+                        THUMP_GAIN * (fall / LANDING_VZ_FULL).clamp(0.0, 1.0)
                             + THUMP_BIG * big.clamp(0.0, 1.0),
                     );
                 }
                 self.air_time = 0.0;
+                self.air_fall = 0.0;
             }
         }
         self.last_velocity = Some([vx, vy, vz]);
