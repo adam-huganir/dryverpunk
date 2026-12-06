@@ -630,6 +630,22 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "7")
+    @runtimeProperty("ModSettings.displayName", "Free revving with the clutch in")
+    @runtimeProperty("ModSettings.description", "Manual gearbox, with rev matching on: while rolling with the clutch pedal in or in neutral, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.")
+    public let free_rev: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.")
+    public let clutch_to_shift: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "Paddle shift gap (ms)")
     @runtimeProperty("ModSettings.description", "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.")
     @runtimeProperty("ModSettings.min", "0")
@@ -1147,6 +1163,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.rev_match=" + ToString(this.rev_match) + "\n";
         text = text + "gearbox.rev_match_ms=" + ToString(this.rev_match_ms) + "\n";
         text = text + "gearbox.over_rev_guard=" + ToString(this.over_rev_guard) + "\n";
+        text = text + "gearbox.free_rev=" + ToString(this.free_rev) + "\n";
+        text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
         text = text + "gearbox.paddle_dip_ms=" + ToString(this.paddle_dip_ms) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";

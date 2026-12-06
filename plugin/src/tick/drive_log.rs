@@ -8,7 +8,9 @@
 //!   tires, wall grind, the pedals and the gear.
 //! - `wheel N:` every two seconds: each wheel's surface speed, ground speed, slip ratio, load,
 //!   suspension and surface.
-//! - The manual gearbox's `rev match:` (each throttle cut) and `gearbox:` (a refused gear).
+//! - The manual gearbox's `rev match:` (each throttle cut), `free rev:` (each spell with the
+//!   clutch in or in neutral), `high gears:` (each 7th-and-up decision) and `gearbox:` (a
+//!   refused gear).
 //! - Events as they happen: `gear:` (with the RPM every 50 ms and the driven wheels' slip over
 //!   the next half second), `gate:`, `air:`, `tire:`, `grind:`, `lock:`, `impact:`, `bump:`,
 //!   and `dpad:` (the D-pad as the game's pad sees it, with how long the last state was held).
@@ -78,6 +80,11 @@ pub(super) struct DriveLog {
     cut: Option<(Instant, f32, Option<Instant>)>,
     /// The manual gearbox refused the selected gear last tick.
     over_rev: bool,
+    /// A free rev under way: its start, the game's RPM % then and at its peak, the highest
+    /// RPM written and the highest throttle.
+    free: Option<(Instant, f32, f32, f32, f32)>,
+    no_clutch: bool,
+    high_choice: Option<dryverpunk_core::gearbox::HighChoice>,
 }
 
 impl Default for DriveLog {
@@ -103,6 +110,9 @@ impl Default for DriveLog {
             dpad_since: now,
             cut: None,
             over_rev: false,
+            free: None,
+            no_clutch: false,
+            high_choice: None,
         }
     }
 }
@@ -398,6 +408,62 @@ impl DriveLog {
                 self.cut = None;
             }
             _ => {}
+        }
+        if gearbox.high_choice != self.high_choice {
+            self.high_choice = gearbox.high_choice;
+            if on && let Some(h) = gearbox.high_choice {
+                info!(
+                    env,
+                    "high gears: lever {}, last gear {}, v {:.1} m/s: gear {} {} (last gear next to it: {}, it fits the speed: {}, gear {} fits the speed: {})",
+                    h.pos,
+                    h.last,
+                    h.speed,
+                    h.pos + 6,
+                    if h.high { "chosen" } else { "not chosen" },
+                    h.adjacent,
+                    h.fits_high,
+                    h.pos,
+                    h.fits_low
+                );
+            }
+        }
+        match (&mut self.free, gearbox.free_rpm) {
+            (None, Some(w)) => self.free = Some((now, rpm, rpm, w, c.throttle)),
+            (Some((_, _, peak, wrote, throttle)), Some(w)) => {
+                *peak = peak.max(rpm);
+                *wrote = wrote.max(w);
+                *throttle = throttle.max(c.throttle);
+            }
+            (Some((since, from, peak, wrote, throttle)), None) => {
+                if on {
+                    info!(
+                        env,
+                        "free rev: {} ms, wrote up to {wrote:.0} rpm, the game's rpm {from:.0}% -> peak {peak:.0}% -> {rpm:.0}%, throttle pedal up to {throttle:.2}, v {:.1} m/s",
+                        now.duration_since(*since).as_millis(),
+                        t.speed
+                    );
+                }
+                self.free = None;
+            }
+            (None, None) => {}
+        }
+        if gearbox.no_clutch != self.no_clutch {
+            self.no_clutch = gearbox.no_clutch;
+            if on {
+                let gear = gearbox.selected_gear.map_or("?".into(), gear_name);
+                if gearbox.no_clutch {
+                    info!(
+                        env,
+                        "gearbox: {gear} not engaged at {:.1} m/s, the lever moved without the clutch",
+                        t.speed
+                    );
+                } else {
+                    info!(
+                        env,
+                        "gearbox: clutch-to-shift released at {:.1} m/s", t.speed
+                    );
+                }
+            }
         }
         if gearbox.over_rev != self.over_rev {
             self.over_rev = gearbox.over_rev;
