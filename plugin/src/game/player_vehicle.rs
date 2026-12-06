@@ -1,6 +1,7 @@
 //! The vehicle the player is driving, looked up on the game thread each tick
 //! (`GetPlayerObject` → `GetMountedVehicle` → `IsPlayerDriver`), and its state for the FFB and
-//! gearbox: speed, velocity and heading, in the air, the game's wheel slip (`IsSkidding`). Also
+//! gearbox: speed, velocity and heading, in the air, the game's wheel slip (`IsSkidding`), the
+//! collision force (`GetCollisionForce`). Also
 //! exposes the car's address (`player_vehicle_ptr`) for the input hook, the memory scan and
 //! the gearbox.
 
@@ -98,6 +99,9 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
             axes,
             in_air: call!(vehicle, "IsInAir" () -> bool).unwrap_or(false),
             wheel_slip: wheel_slip(&vehicle),
+            collision_force: call!(vehicle, "GetCollisionForce" () -> Vector4)
+                .map(|f| [f.x, f.y, f.z])
+                .unwrap_or_default(),
         })
     })();
     let bike = vehicle.is_a::<BikeObject>();

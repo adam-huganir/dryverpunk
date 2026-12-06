@@ -53,6 +53,7 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). See [Task 08.5](../tasks/08-ffb/08
 
 - [ ] **Curb at walking pace.** Roll a front wheel up and off a curb at 3–6 km/h: a short buzz each time. Parked with the engine running, only the engine buzz.
 - [ ] **Slow pole hit.** Nose into a pole at about 5 km/h: a short thump. Faster hits should feel as before.
+- [ ] **Light touches.** Brush a pole or wall at 2–3 km/h: a light thump; brushing it with one side also nudges the wheel toward that side. Drive through traffic and along a wall at speed: no steady buzz from scrapes you can't see.
 
 # Wheel profiles
 

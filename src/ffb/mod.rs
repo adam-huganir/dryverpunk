@@ -610,6 +610,7 @@ mod tests {
             axes: Motion::flat_axes([1.0, 0.0]),
             in_air: false,
             wheel_slip: 5.0,
+            collision_force: [0.0; 3],
         });
         let (_, plain) = Ffb::new().effects(0.0, &c);
         c.flat_tires = 0b0001;

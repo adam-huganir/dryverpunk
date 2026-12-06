@@ -27,6 +27,9 @@ pub struct Motion {
     /// The highest `IsSkidding(threshold)` threshold the car exceeds (0 if none): the game's
     /// own wheel slip, mostly driven-wheel spin.
     pub wheel_slip: f32,
+    /// `GetCollisionForce()`, world space: non-zero only in collisions, about the velocity
+    /// change (m/s) the hit causes, pushing the car.
+    pub collision_force: [f32; 3],
 }
 
 impl Motion {

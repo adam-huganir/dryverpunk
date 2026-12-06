@@ -287,6 +287,7 @@ mod tests {
             axes: Motion::flat_axes([0.0, 1.0]),
             in_air: false,
             wheel_slip: 0.0,
+            collision_force: [0.0; 3],
         };
         assert_eq!(tracker.update(Some(base), 0.05), [0.0, 0.0, 0.0]);
         // Accelerate +5 m/s^2 right (+x) and +10 m/s^2 forward (+y) over 0.05 s.
@@ -321,6 +322,7 @@ mod tests {
             axes,
             in_air: false,
             wheel_slip: 0.0,
+            collision_force: [0.0; 3],
         };
         assert!(base.to_local(base.world_velocity)[1].abs() < 1e-5);
         let mut tracker = AccelTracker::default();
