@@ -237,7 +237,7 @@ impl DriveLog {
                 .map_or("?".into(), |g| gear_name(g as i32));
             info!(
                 env,
-                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N, downforce x{:.2} {}) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} counter {:+.2} torque steer {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
+                "drive: v {:.1} m/s yaw {:+.2} rad/s road {:+.1} deg | front slip {:.1} deg (motion {:+.1}, rear {:+.1}) grip use {:.2} weight {:.2} load {:.2} (body {:.2} g, front {:.0} of {:.0} N, downforce x{:.2} {}) | aligning {:+.2} pull {:+.2} heave {:+.2} (front susp {:+.1} cm, {:+.1} / {:+.1} since) wobble {:+.2} counter {:+.2} torque steer {:+.2} | texture {:.2} bump {:.2} | force {:+.2} cue {} {:.2} at {:.0} Hz | spin {:.2} brake slip {:.2} lock={} flat={} grind={:.1} lift={} down={} air={} water={} | pedals T {:.2} B {:.2} | engaged {} (game {}) rpm {}",
                 t.speed,
                 out.yaw_rate.to_radians(),
                 c.road_wheel.map_or(f32::NAN, f32::to_degrees),
@@ -245,6 +245,7 @@ impl DriveLog {
                     .and_then(ffb::front_tire_slip)
                     .map_or(f32::NAN, f32::to_degrees),
                 out.slip_angle,
+                out.rear_slip,
                 out.grip_use,
                 out.tire_weight,
                 tires.load_factor,
@@ -280,6 +281,7 @@ impl DriveLog {
                 u8::from(tires.side_lift),
                 tires.wheels_down,
                 u8::from(out.in_air),
+                u8::from(c.in_water),
                 throttle,
                 brake,
                 c.gear.map_or("?".into(), gear_name),

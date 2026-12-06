@@ -161,6 +161,9 @@ end
 function Plugin.setRefs(gear, rpm)
     return try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
 end
+function Plugin.setInWater(on)
+    return try(function() return Game.Dryverpunk_SetInWater(on) end)
+end
 function Plugin.setRpmRange(idle, max)
     return try(function() return Game.Dryverpunk_SetRpmRange(idle, max) end)
 end

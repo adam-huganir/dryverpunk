@@ -30,6 +30,9 @@ const COUNTER_GAIN: f32 = 0.5;
 const COUNTER_FULL_DEG: f32 = 8.0;
 /// The pull is full at this share of a full rear slide (9.5 deg of rear slip).
 const COUNTER_SLIDE: f32 = 0.5;
+/// The rear's slip angle minus the fronts', degrees: no pull below the first, all of it from
+/// the second.
+const COUNTER_EXCESS_DEG: (f32, f32) = (-2.0, 2.0);
 /// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
 /// Small, so the drop at the grip limit is large.
 const MECH_TRAIL: f32 = 0.1;
@@ -146,12 +149,21 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
 /// toward where the car is going, against their slip angle `slip_angle` (rad, positive when
 /// they point right of it). The rim follows the slide if left alone and goes quiet when the
 /// driver has caught it; turning past the slide's angle pushes back.
-pub fn counter_steer(slip_angle: Option<f32>, oversteer: f32) -> f32 {
+pub fn counter_steer(slip_angle: Option<f32>, oversteer: f32, rear_slip_deg: f32) -> f32 {
     let Some(slip) = slip_angle.filter(|s| s.is_finite()) else {
         return 0.0;
     };
     let off = (-slip.to_degrees() / COUNTER_FULL_DEG).clamp(-1.0, 1.0);
-    COUNTER_GAIN * (oversteer.abs() / COUNTER_SLIDE).min(1.0) * off
+    // Oversteer proper: the rear slides more than the fronts. In a fast corner taken on the
+    // front tires (they slip more than the rear) there is nothing to catch.
+    let excess = rear_slip_deg.abs() - slip.to_degrees().abs();
+    let (none, full) = COUNTER_EXCESS_DEG;
+    let rear_out = if excess.is_finite() {
+        ((excess - none) / (full - none)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    COUNTER_GAIN * (oversteer.abs() / COUNTER_SLIDE).min(1.0) * off * rear_out
 }
 
 /// The steering weight factor for a car of `mass` kg (see `REFERENCE_MASS`); 1 for an
@@ -319,15 +331,20 @@ mod tests {
         // Rear sliding fully, wheels held straight while the car goes 12 deg to the right
         // of where they point (slip -12 deg): the full pull, to the right.
         let slip = Some((-12.0_f32).to_radians());
-        assert!((counter_steer(slip, 1.0) - COUNTER_GAIN).abs() < 1e-5);
-        assert!((counter_steer(slip, -1.0) - COUNTER_GAIN).abs() < 1e-5);
+        assert!((counter_steer(slip, 1.0, 30.0) - COUNTER_GAIN).abs() < 1e-5);
+        assert!((counter_steer(slip, -1.0, 30.0) - COUNTER_GAIN).abs() < 1e-5);
         // Half the slide, half the pull; caught (wheels along the slide): none.
-        assert!((counter_steer(slip, 0.25) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
-        assert_eq!(counter_steer(Some(0.0), 1.0), 0.0);
+        assert!((counter_steer(slip, 0.25, 30.0) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
+        assert_eq!(counter_steer(Some(0.0), 1.0, 30.0), 0.0);
         // Turned past it: pushed back. No rear slide, or no reading: none.
-        assert!(counter_steer(Some(6.0_f32.to_radians()), 1.0) < -0.1);
-        assert_eq!(counter_steer(slip, 0.0), 0.0);
-        assert_eq!(counter_steer(None, 1.0), 0.0);
+        assert!(counter_steer(Some(6.0_f32.to_radians()), 1.0, 30.0) < -0.1);
+        assert_eq!(counter_steer(slip, 0.0, 30.0), 0.0);
+        assert_eq!(counter_steer(None, 1.0, 30.0), 0.0);
+        // The fronts slipping more than the rear (a fast corner on the front tires): none;
+        // the same either side: half.
+        assert_eq!(counter_steer(slip, 1.0, 9.0), 0.0);
+        assert!((counter_steer(slip, 1.0, 12.0) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
+        assert_eq!(counter_steer(slip, 1.0, f32::NAN), 0.0);
     }
 
     #[test]

@@ -685,6 +685,7 @@ impl Probe {
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder
                 || self.grind_until.is_some_and(|t| Instant::now() < t),
+            in_water: car::in_water(),
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.

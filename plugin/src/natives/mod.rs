@@ -48,6 +48,7 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_SetAutodrive", hud::set_autodrive)),
         GlobalExport(global!(c"Dryverpunk_SetFlatTires", hud::set_flat_tires)),
         GlobalExport(global!(c"Dryverpunk_SetRefs", car::set_refs)),
+        GlobalExport(global!(c"Dryverpunk_SetInWater", car::set_in_water)),
         GlobalExport(global!(c"Dryverpunk_SetRpmRange", car::set_rpm_range)),
         GlobalExport(global!(c"Dryverpunk_SetTireScales", car::set_tire_scales)),
         GlobalExport(global!(
