@@ -43,6 +43,19 @@ pub(super) fn spring(speed: f32, in_air: bool) -> f32 {
         * if in_air { AIR_SPRING } else { 1.0 }
 }
 
+/// A motorcycle's centering grows with speed and isn't handed over (no aligning torque on a
+/// motorcycle): this much more spring between these speeds (m/s).
+const BIKE_SPRING_FAST: (f32, f32) = (0.0, 0.15);
+const BIKE_SPRING_FAST_SPEEDS: (f32, f32) = (10.0, 30.0);
+
+/// The firmware spring on a motorcycle at `speed`: the bars center harder the faster it
+/// goes, and go light with the front wheel off the ground.
+pub(super) fn bike_spring(speed: f32, front_off: bool) -> f32 {
+    (by_speed(speed, SPRING, SPRING_SPEEDS)
+        + by_speed(speed, BIKE_SPRING_FAST, BIKE_SPRING_FAST_SPEEDS))
+        * if front_off { AIR_SPRING } else { 1.0 }
+}
+
 /// The firmware damper at `speed`, with the high-speed part.
 pub(super) fn damper(speed: f32) -> f32 {
     by_speed(speed, DAMPER, DAMPER_SPEEDS) + by_speed(speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)

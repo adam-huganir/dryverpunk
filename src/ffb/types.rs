@@ -237,6 +237,8 @@ pub struct Output {
     pub tire_weight: f32,
     /// The road texture by surface (`road.rs`), after its setting: the buzz's strength.
     pub texture: f32,
+    /// The counter-steer pull in a rear slide, as a force (right positive).
+    pub counter: f32,
     /// A hit that just ended (one frame), for the log.
     pub hit: Option<Hit>,
 }
@@ -281,6 +283,7 @@ impl From<Shaped> for Output {
             tires: TireFeel::default(),
             tire_weight: 1.0,
             texture: 0.0,
+            counter: 0.0,
             hit: None,
         };
         out.apply(&s);

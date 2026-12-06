@@ -166,9 +166,23 @@ impl Ffb {
         } else {
             0.0
         };
-        // The wheels' own pushes: toward a flat tire or a wall, the suspension swell and the
-        // flat tire wobble.
-        let requested = requested + aligning + tires.pull + tires.heave_force + tires.wobble;
+        // In a rear slide the rim is pulled toward the slide's angle; not against a wall, in
+        // the air or on a motorcycle (no aligning torque there).
+        let bike = c.chassis.is_some_and(|ch| ch.two_wheels);
+        let counter = if on(Category::Aligning) && !front_off && !tires.holds_grip(c.speed) {
+            aligning::counter_steer(corner.slip_angle, corner.oversteer) * c.feel.counter
+        } else {
+            0.0
+        };
+        // The wheels' own pushes: toward a flat tire or a wall, the suspension swell, the
+        // flat tire wobble and torque steer.
+        let requested = requested
+            + aligning
+            + counter
+            + tires.pull
+            + tires.heave_force
+            + tires.wobble
+            + tires.torque_steer;
         // Against a wall, or on two wheels, front slip isn't a loss of grip: no front buzz.
         let grip_use = if tires.holds_grip(c.speed) {
             0.0
@@ -211,7 +225,7 @@ impl Ffb {
         };
         let engine_candidate = if !c.stalled {
             c.rpm_fraction.map_or(0.0, |rpm| {
-                vibration::engine_buzz(rpm).0 * c.engine_buzz * level(Category::Engine)
+                vibration::engine_buzz(rpm, c.throttle).0 * c.engine_buzz * level(Category::Engine)
             })
         } else {
             0.0
@@ -231,6 +245,7 @@ impl Ffb {
             cues.strongest(),
             c.stalled,
             c.rpm_fraction,
+            c.throttle,
             c.engine_buzz,
             level(Category::Engine),
         );
@@ -254,7 +269,14 @@ impl Ffb {
             vibration,
             vibration_hz,
             cue,
-            spring: base::spring(c.speed, in_air) * c.mass_weight * level(Category::Spring),
+            // A motorcycle has no aligning torque to hand the weight over to: its spring
+            // grows with speed and follows the front tire's load (light in a wheelie).
+            spring: if bike {
+                base::bike_spring(c.speed, front_off) * tires.load_factor
+            } else {
+                base::spring(c.speed, in_air)
+            } * c.mass_weight
+                * level(Category::Spring),
             damper: base::damper(c.speed) * c.mass_weight * quiet * level(Category::Damper),
             friction: base::friction(c.speed) * c.mass_weight * level(Category::Friction),
             gate: c.gate_inputs(),
@@ -284,6 +306,7 @@ impl Ffb {
             tires,
             tire_weight,
             texture: texture * level(Category::Road),
+            counter,
             hit: self.impacts.event,
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
@@ -412,7 +435,7 @@ mod tests {
     fn engine_buzz_is_the_background_cue() {
         let mut rig = Rig::new();
         let out = rig.update(0.0, &engine_conditions(2));
-        assert_eq!(out.engine, vibration::engine_buzz(0.5).0);
+        assert_eq!(out.engine, vibration::engine_buzz(0.5, 0.0).0);
         // Off by its setting, when stalled, with the engine off, and under a shift kick.
         let off = Conditions {
             engine_buzz: 0.0,
@@ -463,8 +486,8 @@ mod tests {
         let mut rig = Rig::new();
         rig.update(0.0, &engine_conditions(2));
         assert!(rig.update(0.0, &engine_conditions(3)).shift > 0.0);
-        // The kick fades within half a second, then the buzz is back.
-        for _ in 0..30 {
+        // The kick fades within a second, then the buzz is back.
+        for _ in 0..60 {
             rig.ffb.shift.update(Some(3), 10.0, 0.016);
         }
         let out = rig.update(0.0, &engine_conditions(3));

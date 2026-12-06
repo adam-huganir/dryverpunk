@@ -85,6 +85,10 @@ From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit test
 - [ ] **Spin into a wall.** The steering stays light through the spin and against the wall, with the rasp; driving along a barrier it keeps its weight.
 - [ ] **Crash.** A hard crash into traffic gives a strong thump and an `impact:` line with the speed lost.
 - [ ] **Flat tire pull.** Stronger at speed and under braking than at 40 km/h; a rear flat shakes at a rate the wheel can show.
+- [ ] **Counter-steer.** In a slide the rim turns into it by itself and goes quiet once caught; no pull in normal cornering (`counter +0.00` on the `drive:` line).
+- [ ] **Torque steer.** A front- or all-wheel-drive car pulls under hard throttle with one front wheel on a loose surface; a rear-drive car never (`torque steer +0.00`). Is the direction right?
+- [ ] **Motorcycle.** The bars center harder with speed, go light in a wheelie, and the brake buzz, wheelspin and road thump play.
+- [ ] **Shift kick and engine.** The kick is felt on a G29; the engine buzz is stronger on the throttle than off it.
 - [ ] **Load at speed.** Above 120 km/h in a car with downforce the `drive:` line's `load` stays near 1.00 on a level road (with `downforce x…` over 1), rises under the brake and falls over a crest.
 - [ ] **Hard landing.** A long jump (over 1 s in the air) thumps harder than a short one.
 - [ ] **Grip window per car.** `car:` lines for three different cars: do their slip angle scales differ, and does the car with the larger scale wash out at a smaller front slip angle (the `drive:` lines' front slip where the car stops following the steering)? Then `ffb.tire_per_car` on.
