@@ -224,6 +224,7 @@ function VehicleData.read(vehicle, debug)
     state.driveModel = {}
     state.gears = {}
     state.rpmMax, state.rpmIdle = nil, nil
+    state.slipAngleScale, state.slipRatioScale = nil, nil
     state.wheelPresets, state.wheelFindLines = {}, {}
     if key == nil then
         table.insert(state.driveModel, "vehicle record not found")
@@ -247,6 +248,13 @@ function VehicleData.read(vehicle, debug)
         local value = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
+    -- The tire curves' scales, for the plugin's per-car grip window (ffb.tire_per_car) and
+    -- its car: log line.
+    local scale = function(flat)
+        local v = try(function() return TweakDB:GetFlat(TweakDBID.new(model, "." .. flat)) end)
+        return type(v) == "number" and v or nil
+    end
+    state.slipAngleScale, state.slipRatioScale = scale("slipAngleCurveScale"), scale("slipRatioCurveScale")
     readGearTable(recordId, name)
     -- Engine limits (vehEngineData maxRPM, minRPM), for the plugin's engine
     -- buzz and the CSV.
@@ -261,6 +269,9 @@ end
 
 -- The vehicle's TweakDB record name (empty string if unknown).
 function VehicleData.recordName() return state.recordName end
+
+-- The current car's slipAngleCurveScale and slipRatioCurveScale (nil if unknown).
+function VehicleData.tireScales() return state.slipAngleScale, state.slipRatioScale end
 
 -- The current car's idle and max RPM (nil if unknown).
 function VehicleData.rpmRange() return state.rpmIdle, state.rpmMax end

@@ -6,6 +6,7 @@
 //! own modules.
 
 use super::impact::THUMP_HZ;
+use super::tires::{BRAKE_HZ, GRIND_HZ, LOCK_HZ, SPIN_WHEELS_HZ};
 use super::types::Cue;
 
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
@@ -26,7 +27,7 @@ const SPIN_HZ: f32 = 25.0;
 /// The road texture's strongest buzz (it only plays when no slip cue is active) and its
 /// frequency.
 pub(super) const ROAD_VIB: f32 = 0.12;
-const ROAD_HZ: f32 = 30.0;
+pub(super) const ROAD_HZ: f32 = 30.0;
 /// Flat tires are noisier: the road texture and wheelspin vibrations are this much stronger
 /// with any tire flat.
 pub(super) const FLAT_NOISE: f32 = 1.4;
@@ -96,7 +97,15 @@ pub(super) struct Cues {
     pub stall: f32,
     pub limiter: f32,
     pub road: f32,
+    /// The road cue's frequency: `ROAD_HZ` for the bumps, the texture's own when that plays.
+    pub road_hz: f32,
     pub shift: f32,
+    /// From the wheels' own data (`tires.rs`): brake buzz, lock-up pulse, wall rasp, and
+    /// whether the wheelspin is theirs (it has its own frequency).
+    pub brake: f32,
+    pub lock: f32,
+    pub grind: f32,
+    pub spin_from_wheels: bool,
 }
 
 /// The cue playing: its strength, frequency and kind.
@@ -106,15 +115,43 @@ impl Cues {
     /// The strongest cue (one vibration at a time). The road texture only plays when no slip
     /// cue is active, so it can't hide their onsets.
     pub(super) fn strongest(&self) -> Playing {
-        let slipping = self.front > 0.0 || self.rear > 0.0 || self.spin > 0.0;
+        let slipping = self.front > 0.0
+            || self.rear > 0.0
+            || self.spin > 0.0
+            || self.brake > 0.0
+            || self.lock > 0.0
+            || self.grind > 0.0;
+        let spin_hz = if self.spin_from_wheels {
+            SPIN_WHEELS_HZ
+        } else {
+            SPIN_HZ
+        };
+        // The rasp along a wall plays at the size of the stronger of it and the wheelspin
+        // (a car pushed along a wall spins its wheels).
+        let grind = if self.grind > 0.0 {
+            self.grind.max(self.spin)
+        } else {
+            0.0
+        };
         [
             (self.front, FRONT_VIB_HZ, Cue::FrontBuzz),
             (self.rear, REAR_VIB_HZ, Cue::RearRumble),
-            (self.spin, SPIN_HZ, Cue::Wheelspin),
+            (
+                if grind > 0.0 { 0.0 } else { self.spin },
+                spin_hz,
+                Cue::Wheelspin,
+            ),
+            (self.brake, BRAKE_HZ, Cue::Brake),
+            (self.lock, LOCK_HZ, Cue::Lockup),
+            (grind, GRIND_HZ, Cue::Grind),
             (self.thump, THUMP_HZ, Cue::Thump),
             (self.stall, STALL_HZ, Cue::Stall),
             (self.limiter, LIMITER_HZ, Cue::Limiter),
-            (if slipping { 0.0 } else { self.road }, ROAD_HZ, Cue::Road),
+            (
+                if slipping { 0.0 } else { self.road },
+                self.road_hz,
+                Cue::Road,
+            ),
             (self.shift, SHIFT_HZ, Cue::Shift),
         ]
         .into_iter()

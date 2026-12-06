@@ -154,6 +154,9 @@ end
 function Plugin.setRpmRange(idle, max)
     return try(function() return Game.Dryverpunk_SetRpmRange(idle, max) end)
 end
+function Plugin.setTireScales(slipAngle, slipRatio)
+    return try(function() return Game.Dryverpunk_SetTireScales(slipAngle, slipRatio) end)
+end
 function Plugin.setManualGearbox(on)
     return try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
 end

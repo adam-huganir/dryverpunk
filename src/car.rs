@@ -61,6 +61,17 @@ pub struct Chassis {
     /// Each wheel's damped spring force, N (`dampedSpringForce`): its fast part is the road's
     /// bumps and texture (docs/tasks/08-ffb/08.5-road-suspension.md).
     pub damper_force: [f32; 4],
+    /// Each wheel's ground speed at its contact patch, m/s: `[along, across]` the wheel
+    /// (`+0xF4`, `+0xF8`). Across has no established sign, so only its size is used. A wheel
+    /// off the ground holds stale values.
+    pub ground_speed: [[f32; 2]; 4],
+    /// Each wheel's vertical load, N (`+0xFC`).
+    pub load: [f32; 4],
+    /// Each wheel's angular velocity, rad/s (`+0xE4`): times the tire radius it is the wheel's
+    /// surface speed, to compare with the ground speed along it (lock-up, wheelspin).
+    pub wheel_speed: [f32; 4],
+    /// The rigid body's world velocity, m/s (z up; `PhysicsData + 0x18`).
+    pub velocity: [f32; 3],
     /// Each wheel's logical spring compression, m (`springCompression`, `+0x120`).
     pub spring_compression: [f32; 4],
     /// Each wheel's total vertical suspension travel, m (wheel setup `+0x64`, or `0` if
@@ -123,6 +134,10 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
         steer_deg: [0.0; 2],
         contact: [contact; 4],
         damper_force: [front_damper[0], front_damper[1], 0.0, 0.0],
+        ground_speed: [[0.0; 2]; 4],
+        load: [3700.0; 4],
+        wheel_speed: [0.0; 4],
+        velocity: [0.0; 3],
         spring_compression: [0.0; 4],
         suspension_travel: [0.0; 4],
         tire_radius: [0.0; 4],

@@ -40,6 +40,8 @@ function Export.update(Telemetry, debug)
     -- nil sends NaN, and the plugin falls back to its defaults.
     local rpmIdle, rpmMax = Telemetry.rpmRange()
     Plugin.setRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0)
+    local slipAngle, slipRatio = Telemetry.tireScales()
+    Plugin.setTireScales(slipAngle or 0 / 0, slipRatio or 0 / 0)
     if not debug then return end
     local v = Telemetry.value
 
