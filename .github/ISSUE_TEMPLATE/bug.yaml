@@ -41,12 +41,13 @@ body:
     id: vr
     attributes:
       label: VR
+      default: No
       options:
         - No
         - CyberpunkVR Port
         - Other
     validations:
-      required: true
+      required: false
   - type: textarea
     id: log
     attributes:

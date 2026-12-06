@@ -1,11 +1,21 @@
 name: Release
 
+# A merge to main whose Cargo.toml version has no v* tag yet releases it: the decide job checks
+# the release is ready (scripts/release.py) and the release job tags, builds and publishes. A
+# push to main whose version is already tagged (docs, CI) does nothing. Pushing a v* tag by hand
+# (`task release -- --push`) still releases that tag, as a fallback.
 on:
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
   contents: write
+
+# One release at a time, never cancelled half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -14,15 +24,58 @@ env:
   BINDGEN_EXTRA_CLANG_ARGS: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
 
 jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag
+
+      # On main: release only a version that isn't tagged yet, and only once scripts/release.py's
+      # checks pass (versions bumped everywhere, a dated CHANGELOG section, the Nexus file
+      # description). CI on the merge commit runs alongside, so it isn't waited for: the PR's CI
+      # passed and the release job builds again.
+      - name: Decide
+        id: decide
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "$tag is already released; nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          uv run --quiet scripts/release.py --skip-ci
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: decide
+    if: needs.decide.outputs.release == 'true'
     runs-on: windows-latest
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.decide.outputs.tag }}
     steps:
       # Full history is needed so release_notes.py can find the previous v* tag and commit log.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      # A release from main tags the commit here first, so build.rs stamps the DLL with exactly
+      # the version; the tag is pushed only when the release is created, after the build.
+      - name: Tag the commit
+        if: github.ref_type != 'tag'
+        run: git tag $env:TAG
 
       # The tag must name the version in Cargo.toml, or the DLL would carry a different one.
       - name: Check tag matches the crate version
@@ -93,6 +146,10 @@ jobs:
             --body-out release-notes.md `
             --nexus-out nexus-changelog.txt
           if ($LASTEXITCODE -ne 0) { throw "could not build the release notes" }
+          if ($env:GITHUB_REF_TYPE -ne 'tag') {
+            git push origin "refs/tags/$env:TAG"
+            if ($LASTEXITCODE -ne 0) { throw "could not push $env:TAG" }
+          }
           $title = (Get-Content -Path release-title.txt -Raw -Encoding utf8).Trim()
           $ghArgs = @("release", "create", $env:TAG,
             "dryverpunk-$env:TAG.zip", "dryverpunk_plugin-$env:TAG.pdb",
