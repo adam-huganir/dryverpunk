@@ -230,6 +230,9 @@ struct Tick {
     manual: bool,
     /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
     paddle_shift: bool,
+    /// A menu, photo mode or slowed time (`pause_signals`): the paddles are the pad's bumpers
+    /// there, not gears.
+    paused: bool,
     /// The pedals from the wheel or the pedal device, before the gearbox routes them; `None`
     /// without a wheel.
     pedals: Option<Pedals>,
@@ -392,8 +395,10 @@ impl Probe {
             vehicle: game::player_vehicle::player_vehicle_ptr(),
             refs: car::fresh_refs(),
             pedals,
+            paused: false,
         };
         let paused = self.pause_signals(env, &t.vr);
+        t.paused = paused;
         self.car_physics(env, &mut t);
         let (ffb_out, conditions) = self.ffb(&t, paused);
 
@@ -685,7 +690,7 @@ impl Probe {
 
     /// The wheel's buttons and D-pad, and the external handbrake lever, as pad buttons
     /// (`input/pad_buttons.rs`), while focused. The paddles shift gears with the manual gearbox
-    /// (unless it's set to the H-shifter only), and are the bumpers otherwise. With the pad
+    /// (unless it's set to the H-shifter only), and are the bumpers otherwise and in menus. With the pad
     /// buttons off, only the handbrake still goes through. Returns the pad buttons.
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
@@ -701,7 +706,7 @@ impl Probe {
                     },
                     dpad: settings.pad_buttons,
                     handbrake: map.handbrake_button,
-                    bumpers: (settings.pad_buttons && !t.paddle_shift)
+                    bumpers: (settings.pad_buttons && (!t.paddle_shift || t.paused))
                         .then_some((map.upshift_button, map.downshift_button)),
                 },
                 lever,
@@ -773,17 +778,31 @@ impl Probe {
                 return h_gear();
             }
             let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
+            let (up, down) = (held(map.upshift_button), held(map.downshift_button));
+            if t.paused {
+                return self.paddles.hold(up, down);
+            }
+            // A downshift that would over-rev waits until the car is slow enough for it.
+            let down = down
+                && !(settings.over_rev_guard
+                    && matches!(self.paddles.gear(), dryverpunk_core::input::Gear::Forward(n)
+                        if gearbox::over_revs(i32::from(n) - 1, t.speed, &max_speeds, forward)));
             let h = (settings.shift_mode == 2).then(&mut h_gear);
             self.paddles.update(
-                held(map.upshift_button),
-                held(map.downshift_button),
-                // "both": the H-shifter's moves set the gear too.
-                h,
-                forward,
-                t.speed,
-                now,
+                up, down, // "both": the H-shifter's moves set the gear too.
+                h, forward, t.speed, now,
             )
         });
+        // A gear that isn't in yet and would over-rev stays out (one already in is kept).
+        let over_rev = settings.over_rev_guard
+            && match shifter {
+                Some(dryverpunk_core::input::Gear::Forward(n)) => {
+                    let gear = i32::from(n).min(forward);
+                    self.gear_written != Some(gear)
+                        && gearbox::over_revs(gear, t.speed, &max_speeds, forward)
+                }
+                _ => false,
+            };
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
             t.vehicle,
@@ -804,6 +823,7 @@ impl Probe {
                 strict_clutch: settings.strict_clutch,
                 clutch_bite: settings.clutch_bite,
                 stall_share: settings.stall_share,
+                over_rev,
             },
             settings
                 .rev_match
@@ -812,6 +832,9 @@ impl Probe {
                     max_speeds: &max_speeds,
                     max_rpms: &max_rpms,
                     range: car::rpm_range(),
+                    settle: Duration::from_millis(
+                        u64::try_from(settings.rev_match_ms).unwrap_or(0),
+                    ),
                 })
                 .as_ref(),
         );
@@ -1321,9 +1344,11 @@ impl Probe {
         let injected = t.pedals.map(|mut values| {
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
-            if self.gearbox.stalled || self.gearbox.cut_throttle {
+            if self.gearbox.stalled {
                 values.throttle = 0.0;
             }
+            // Rev matching: cut, then back over a moment.
+            values.throttle *= self.gearbox.throttle_scale;
             if self.gearbox.active {
                 (values.throttle, values.brake) = gearbox::route_pedals(
                     values.throttle,

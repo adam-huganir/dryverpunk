@@ -582,13 +582,32 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Rev matching")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for up to 0.3 s after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.")
     public let rev_match: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.displayName", "Rev matching: longest throttle cut (ms)")
+    @runtimeProperty("ModSettings.description", "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "500")
+    @runtimeProperty("ModSettings.step", "1")
+    public let rev_match_ms: Int32 = 150;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.displayName", "Refuse gears that would over-rev")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear.")
+    public let over_rev_guard: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Paddle shift gap (ms)")
     @runtimeProperty("ModSettings.description", "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.")
     @runtimeProperty("ModSettings.min", "0")
@@ -1102,6 +1121,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
         text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
         text = text + "gearbox.rev_match=" + ToString(this.rev_match) + "\n";
+        text = text + "gearbox.rev_match_ms=" + ToString(this.rev_match_ms) + "\n";
+        text = text + "gearbox.over_rev_guard=" + ToString(this.over_rev_guard) + "\n";
         text = text + "gearbox.paddle_dip_ms=" + ToString(this.paddle_dip_ms) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";

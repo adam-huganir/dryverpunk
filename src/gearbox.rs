@@ -98,6 +98,10 @@ pub struct Inputs<'a> {
     /// A paddle shift just happened ([`Sequential::dip`]) and the dip setting is over 0: the
     /// gear is out for a moment, like the clutch.
     pub shift_dip: bool,
+    /// The selected gear isn't engaged yet and would over-rev the engine at this speed
+    /// ([`over_revs`], setting `gearbox.over_rev_guard`): it stays out, like a gear that
+    /// won't go in.
+    pub over_rev: bool,
 }
 
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
@@ -175,6 +179,18 @@ impl Sequential {
         self.gear
     }
 
+    /// The gear now, without reading the paddles.
+    pub fn gear(&self) -> Gear {
+        self.gear
+    }
+
+    /// Note which paddles are held without shifting (a menu is open and they are the pad's
+    /// bumpers there), so a paddle still held when the menu closes doesn't shift.
+    pub fn hold(&mut self, up: bool, down: bool) -> Gear {
+        (self.up_held, self.down_held) = (up, down);
+        self.gear
+    }
+
     /// A paddle shift happened within `length` (setting `gearbox.paddle_dip_ms`; zero: never,
     /// the paddles go from gear to gear).
     pub fn dip(&self, now: Instant, length: Duration) -> bool {
@@ -205,6 +221,24 @@ pub fn matched_rpm(
         .filter(|r| r.is_finite() && *r > idle)
         .unwrap_or(max);
     Some((speed.abs() / top * top_rpm).clamp(idle, max))
+}
+
+/// A gear isn't taken above this many times its top speed ([`over_revs`]).
+const OVER_REV: f32 = 1.25;
+
+/// Forward gear `gear` would turn the engine far past its top speed at `speed` (m/s): more
+/// than [`OVER_REV`] times the gear's top speed (TweakDB `maxSpeed`), as 1st at motorway speed
+/// would. Never for the top gear of `forward` (the car may outrun it downhill), reverse,
+/// neutral, or a gear whose top speed isn't known.
+pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32) -> bool {
+    if gear < 1 || gear >= forward {
+        return false;
+    }
+    usize::try_from(gear - 1)
+        .ok()
+        .and_then(|i| max_speeds.get(i).copied())
+        .filter(|v| v.is_finite() && *v > 1.0)
+        .is_some_and(|top| speed.abs() > OVER_REV * top)
 }
 
 /// Share of the engine's range the engine may turn over the matched speed before
@@ -472,7 +506,7 @@ pub fn decide(
             input.min_speeds,
             input.stall_share(),
         );
-    let engaged = if selected.is_some() && !clutch_in && !stalled {
+    let engaged = if selected.is_some() && !clutch_in && !stalled && !input.over_rev {
         *last_gear
     } else {
         -1
@@ -527,7 +561,7 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{Sequential, matched_rpm, revs_over};
+    use super::{Sequential, matched_rpm, over_revs, revs_over};
     use crate::input::Gear;
     use std::time::{Duration, Instant};
 
@@ -586,6 +620,35 @@ mod paddle_tests {
         let n = Some(Gear::Neutral);
         assert_eq!(s.update(false, false, n, 5, 10.0, now), Gear::Neutral);
         assert_eq!(tap(&mut s, true, n, 10.0, now), Gear::Forward(1));
+    }
+
+    #[test]
+    fn a_gear_that_would_over_rev_is_refused() {
+        let max = [12.0, 22.0, 33.0, 45.0];
+        // 1st (top 12 m/s) at 24 m/s; fine at 14.
+        assert!(over_revs(1, 24.4, &max, 4));
+        assert!(!over_revs(1, 14.0, &max, 4));
+        assert!(over_revs(2, -30.0, &max, 4));
+        // Never the top gear, reverse, neutral or an unknown gear.
+        assert!(!over_revs(4, 80.0, &max, 4));
+        assert!(!over_revs(0, 80.0, &max, 4));
+        assert!(!over_revs(-1, 80.0, &max, 4));
+        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4));
+        assert!(!over_revs(3, 80.0, &[12.0], 4));
+    }
+
+    #[test]
+    fn held_paddles_dont_shift_after_a_menu() {
+        let now = Instant::now();
+        let mut s = Sequential::default();
+        s.adopt(Gear::Forward(3));
+        // In the menu the paddles are only noted; still held on leaving, no shift.
+        assert_eq!(s.hold(true, false), Gear::Forward(3));
+        assert_eq!(s.update(true, false, None, 5, 20.0, now), Gear::Forward(3));
+        assert_eq!(s.gear(), Gear::Forward(3));
+        // Released and pressed again: a shift.
+        s.update(false, false, None, 5, 20.0, now);
+        assert_eq!(s.update(true, false, None, 5, 20.0, now), Gear::Forward(4));
     }
 
     #[test]
