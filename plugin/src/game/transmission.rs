@@ -25,6 +25,9 @@ const SHIFT_RPM: usize = 0x1d0;
 const REV_MATCH_SPEED: f32 = 3.0;
 /// The throttle comes back over this long after a rev-matching cut ends.
 const REV_MATCH_RAMP: Duration = Duration::from_millis(100);
+/// After a gear engages, the engine speed it needs is written for this long: the game keeps
+/// the last value written while the gear was out (free revving), whatever the road speed.
+const REV_SEAT: Duration = Duration::from_millis(300);
 
 /// What rev matching needs (setting `gearbox.rev_match`).
 pub struct Revs<'a> {
@@ -92,6 +95,10 @@ pub struct Gearbox {
     pub no_clutch: bool,
     /// The last high-gear decision (`gearbox::HighGears`), set by the tick, for the log.
     pub high_choice: Option<dryverpunk_core::gearbox::HighChoice>,
+    /// The clutch pedal now (0..1) and how long ago it was last past its bite point, and what
+    /// last ended a clutch-to-shift block; set by the tick, for the log.
+    pub clutch_seen: (f32, Option<Duration>),
+    pub block_cleared: &'static str,
 }
 
 impl Default for Gearbox {
@@ -119,6 +126,8 @@ impl Default for Gearbox {
             free_rpm: None,
             no_clutch: false,
             high_choice: None,
+            clutch_seen: (f32::NAN, None),
+            block_cleared: "",
         }
     }
 }
@@ -271,60 +280,56 @@ impl Gearbox {
             self.last_forward = d.engaged;
         }
         let Some(revs) = revs else { return };
-        // Free rev: the clutch pedal in, or neutral, while rolling. Not during the automatic
-        // clutch, a paddle shift's gap, a stall or a refused gear.
+        // The gear that is in, or goes in when the clutch comes out, and the engine speed it
+        // needs at this road speed.
+        let matched = d
+            .selected
+            .filter(|g| *g >= 1 && input.speed >= REV_MATCH_SPEED && !d.stalled)
+            .and_then(|gear| {
+                matched_rpm(
+                    gear,
+                    input.speed,
+                    revs.max_speeds,
+                    revs.max_rpms,
+                    revs.range,
+                )
+            });
+        // Free rev: rolling with the drive out by the driver's doing: the clutch pedal in,
+        // neutral, or a refused gear (which is neutral too). Not during the automatic clutch,
+        // a paddle shift's gap, a stall or the hold.
         let dt = self
             .free_at
             .replace(now)
             .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32());
+        let refused = input.over_rev || input.no_clutch;
         let free = revs.free_rev
             && d.engaged == -1
             && !d.stalled
             && !d.holding
-            && !input.over_rev
-            && !input.no_clutch
             && input.speed.abs() >= REV_MATCH_SPEED
-            && (input.clutch > input.clutch_bite || d.selected.is_none());
+            && (input.clutch > input.clutch_bite || d.selected.is_none() || refused);
         self.free_rpm = self
             .free
             .update(free, revs.rpm, input.throttle, revs.range, dt);
-        if let Some(rpm) = self.free_rpm {
+        if engaging && matched.is_some() {
+            self.engaged_at = Some(now);
+        }
+        let since_engaged = self.engaged_at.map(|t| now.saturating_duration_since(t));
+        let seating = d.engaged >= 1 && since_engaged.is_some_and(|t| t < REV_SEAT);
+        // Free-revving: the driver's engine speed. As a gear goes in and just after: the
+        // speed that gear needs.
+        if let Some(rpm) = self.free_rpm.or(matched.filter(|_| seating)) {
+            // Only over a value that reads like an engine speed (another build otherwise).
             let mut b = [0u8; 4];
             if read(base + SHIFT_RPM, &mut b) && (0.0..=30_000.0).contains(&f32::from_le_bytes(b)) {
                 write(base + SHIFT_RPM, &rpm.to_le_bytes());
             }
         }
-        // The gear that is in, or goes in when the clutch comes out.
-        let Some(gear) = d.selected.filter(|g| *g >= 1) else {
-            return;
-        };
-        if input.speed < REV_MATCH_SPEED || d.stalled {
-            return;
-        }
-        let Some(matched) = matched_rpm(
-            gear,
-            input.speed,
-            revs.max_speeds,
-            revs.max_rpms,
-            revs.range,
-        ) else {
-            return;
-        };
-        if engaging {
-            self.engaged_at = Some(now);
-            // Only over a value that reads like an engine speed (another build otherwise).
-            let mut b = [0u8; 4];
-            if read(base + SHIFT_RPM, &mut b) && (0.0..=30_000.0).contains(&f32::from_le_bytes(b)) {
-                write(base + SHIFT_RPM, &matched.to_le_bytes());
-            }
-        }
-        let settling = self
-            .engaged_at
-            .is_some_and(|t| now.saturating_duration_since(t) < revs.settle);
+        let settling = since_engaged.is_some_and(|t| t < revs.settle);
         // Free-revving, the throttle is the driver's (a blip before the clutch comes out).
         self.cut_throttle = self.free_rpm.is_none()
             && (d.engaged == -1 || settling)
-            && revs_over(revs.rpm, matched, revs.range);
+            && matched.is_some_and(|m| revs_over(revs.rpm, m, revs.range));
         self.cut_settling = self.cut_throttle && d.engaged >= 1;
     }
 

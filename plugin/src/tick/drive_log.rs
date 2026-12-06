@@ -399,7 +399,7 @@ impl DriveLog {
                     let after = engaged.map_or(0, |at| now.duration_since(at).as_millis());
                     info!(
                         env,
-                        "rev match: throttle cut for {total} ms ({} ms with the clutch in, {after} ms after the gear engaged), rpm {from:.0}% -> {rpm:.0}%, v {:.1} m/s, throttle pedal {:.2}",
+                        "rev match: throttle cut for {total} ms ({} ms with the gear out, {after} ms after the gear engaged), rpm {from:.0}% -> {rpm:.0}%, v {:.1} m/s, throttle pedal {:.2}",
                         total - after,
                         t.speed,
                         c.throttle
@@ -452,15 +452,19 @@ impl DriveLog {
             if on {
                 let gear = gearbox.selected_gear.map_or("?".into(), gear_name);
                 if gearbox.no_clutch {
+                    let (clutch, ago) = gearbox.clutch_seen;
                     info!(
                         env,
-                        "gearbox: {gear} not engaged at {:.1} m/s, the lever moved without the clutch",
-                        t.speed
+                        "gearbox: {gear} not engaged at {:.1} m/s, the lever moved without the clutch (clutch pedal {clutch:.2}, last past the bite point {})",
+                        t.speed,
+                        ago.map_or("never".into(), |a| format!("{} ms ago", a.as_millis()))
                     );
                 } else {
                     info!(
                         env,
-                        "gearbox: clutch-to-shift released at {:.1} m/s", t.speed
+                        "gearbox: clutch-to-shift released by {} at {:.1} m/s",
+                        gearbox.block_cleared,
+                        t.speed
                     );
                 }
             }

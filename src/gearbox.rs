@@ -229,7 +229,7 @@ pub fn matched_rpm(
 /// A gear isn't taken above this many times its top speed ([`over_revs`]); a downshift not
 /// above `OVER_REV_DOWN` times it, so it doesn't land on the limiter.
 const OVER_REV: f32 = 1.25;
-const OVER_REV_DOWN: f32 = 1.05;
+const OVER_REV_DOWN: f32 = 0.97;
 
 /// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s): more
 /// than [`OVER_REV`] times the gear's top speed (TweakDB `maxSpeed`), as 1st at motorway speed
@@ -732,7 +732,8 @@ mod paddle_tests {
         assert!(!over_revs(3, 80.0, &[12.0], 4, false));
         // A downshift is refused sooner: 2nd (top 22 m/s) at 25 m/s.
         assert!(over_revs(2, 25.0, &max, 4, true) && !over_revs(2, 25.0, &max, 4, false));
-        assert!(!over_revs(2, 22.5, &max, 4, true));
+        assert!(!over_revs(2, 21.0, &max, 4, true));
+        assert!(over_revs(2, 22.0, &max, 4, true));
     }
 
     #[test]

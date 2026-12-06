@@ -121,6 +121,11 @@ struct Probe {
     /// clutch pedal (setting `gearbox.clutch_to_shift`).
     h_lever: Option<dryverpunk_core::input::Gear>,
     clutch_block: bool,
+    /// The car the lever state belongs to, when the clutch pedal was last past its bite point,
+    /// and when the refused-gear buzz starts if the gear is still blocked.
+    block_vehicle: usize,
+    clutch_at: Option<Instant>,
+    grind_at: Option<Instant>,
     /// The gear-refused buzz plays until then.
     grind_until: Option<Instant>,
     /// The last `high_gears` decision, for the log.
@@ -270,6 +275,9 @@ impl Probe {
             high_last: (0, Instant::now(), 0),
             h_lever: None,
             clutch_block: false,
+            block_vehicle: 0,
+            clutch_at: None,
+            grind_at: None,
             grind_until: None,
             high_choice: None,
             paddles_for: (0, false),
@@ -757,8 +765,6 @@ impl Probe {
             self.paddles = gearbox::Sequential::default();
             self.high_gears = gearbox::HighGears::default();
             self.high_last = (0, Instant::now(), 0);
-            self.h_lever = None;
-            self.clutch_block = false;
             // Switched on while driving: go on from the game's gear, not from neutral.
             if t.paddle_shift
                 && t.speed > ADOPT_GEAR_SPEED
@@ -786,9 +792,24 @@ impl Probe {
         } else {
             self.gearbox.last_gear()
         };
-        // Clutch to shift: the lever moved into a gear without the clutch pedal. The clutch,
-        // neutral or a paddle ends it.
+        // Clutch to shift: the lever moved into a gear without the clutch pedal. A press from
+        // `CLUTCH_BEFORE` before the lever arrives counts (a quick dip); a press after it lets
+        // the gear in, and within `CLUTCH_AFTER` without the buzz (foot and hand together).
+        // Neutral or a paddle ends it too. A menu (no car for a while) doesn't.
+        const CLUTCH_BEFORE: Duration = Duration::from_millis(400);
+        const CLUTCH_AFTER: Duration = Duration::from_millis(200);
+        if t.vehicle != 0 && t.vehicle != self.block_vehicle {
+            self.block_vehicle = t.vehicle;
+            self.h_lever = None;
+            self.clutch_block = false;
+            self.grind_at = None;
+        }
         let clutch_pedal = pedal(2) > settings.clutch_bite;
+        if clutch_pedal {
+            self.clutch_at = Some(now);
+        }
+        let clutch_ago = self.clutch_at.map(|t| now.saturating_duration_since(t));
+        self.gearbox.clutch_seen = (pedal(2), clutch_ago);
         if let Some(s) = t.input.as_ref() {
             let lever = map.gear(s);
             let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
@@ -796,15 +817,29 @@ impl Probe {
             let moved = self.h_lever.is_some_and(|l| l != lever);
             self.h_lever = Some(lever);
             let in_gear = !matches!(lever, dryverpunk_core::input::Gear::Neutral);
-            if !settings.clutch_to_shift
-                || settings.shift_mode == 1
-                || clutch_pedal
-                || !in_gear
-                || paddle
-            {
+            let cleared = if !settings.clutch_to_shift || settings.shift_mode == 1 {
+                Some("the setting")
+            } else if clutch_pedal {
+                Some("the clutch")
+            } else if !in_gear {
+                Some("neutral")
+            } else if paddle {
+                Some("a paddle")
+            } else {
+                None
+            };
+            if let Some(by) = cleared {
+                if self.clutch_block {
+                    self.gearbox.block_cleared = by;
+                }
                 self.clutch_block = false;
-            } else if moved && t.manual {
+                self.grind_at = None;
+            } else if moved && t.manual && clutch_ago.is_none_or(|ago| ago > CLUTCH_BEFORE) {
                 self.clutch_block = true;
+                self.grind_at = Some(now + CLUTCH_AFTER);
+            }
+            if self.clutch_block && self.grind_at.is_some_and(|at| now >= at) {
+                self.grind_at = None;
                 self.grind_until = Some(now + Duration::from_millis(350));
             }
         }
