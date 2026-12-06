@@ -103,7 +103,10 @@ local function readBlackboard(bb, defs)
         put("bb " .. name, try(function() return bb:GetInt(defs[name]) end))
     end
     for _, name in ipairs(BB_BOOLS) do
-        put("bb " .. name, try(function() return bb:GetBool(defs[name]) end))
+        local value = try(function() return bb:GetBool(defs[name]) end)
+        put("bb " .. name, value)
+        -- The plugin quietens the landing thump and the stall shake in water.
+        if name == "IsInWater" then Plugin.setInWater(value == true) end
     end
 end
 

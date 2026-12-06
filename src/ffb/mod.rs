@@ -109,6 +109,11 @@ impl Ffb {
             None => in_air,
         };
         self.impacts.update(c.motion, in_air, dt);
+        // Sinking isn't a landing: the fall into the water played as a thump once the car
+        // had settled.
+        if c.in_water {
+            self.impacts.no_landing();
+        }
         let shift = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt)
             * c.shift_kick
             * level(Category::Shift);
@@ -174,7 +179,7 @@ impl Ffb {
         let counter = if on(Category::Aligning) && !front_off && !tires.holds_grip(c.speed) {
             // At the front tires' own grip weight: past their peak they have little to pull
             // with, so the rim still goes light at the limit.
-            aligning::counter_steer(corner.slip_angle, corner.oversteer)
+            aligning::counter_steer(corner.slip_angle, corner.oversteer, corner.rear_slip)
                 * c.feel.counter
                 * tire_weight
         } else {
@@ -219,7 +224,7 @@ impl Ffb {
             grind: GRIND_VIB * c.feel.grind * tires.grind_rasp(c.speed),
             spin_from_wheels: tires.usable,
             thump: self.impacts.thump.max(tires.bump_thump()) * level(Category::Thump),
-            stall: if c.stall_shudder {
+            stall: if c.stall_shudder && !c.in_water {
                 STALL_VIB * level(Category::Stall)
             } else {
                 0.0
@@ -389,6 +394,7 @@ mod tests {
             surfaces: [String::new(), String::new()],
             stalled: false,
             stall_shudder: false,
+            in_water: false,
             gear: Some(gear),
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,

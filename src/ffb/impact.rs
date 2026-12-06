@@ -83,6 +83,13 @@ impl Impacts {
     /// Detect hits and landings from the car's world velocity and collision force and update
     /// the decaying jolt and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
     /// replay.
+    /// Forget the fall under way and its thump (in water).
+    pub(super) fn no_landing(&mut self) {
+        self.air_time = 0.0;
+        self.air_fall = 0.0;
+        self.thump = 0.0;
+    }
+
     pub(super) fn update(&mut self, motion: Option<Motion>, in_air: bool, dt: f32) {
         let Some(m) = motion else {
             *self = Impacts::default();

@@ -122,6 +122,8 @@ pub struct Conditions {
     pub stalled: bool,
     /// Play the stall shudder (not for a stop stall once the car has stopped).
     pub stall_shudder: bool,
+    /// The car is in water (the game's `IsInWater`): no landing thump, no stall shudder.
+    pub in_water: bool,
     /// The game's gear (-1 neutral, 0 reverse, 1.. forward), if known.
     pub gear: Option<i32>,
     /// RPM as a fraction of idle..max, `None` when unknown or the engine is off.
