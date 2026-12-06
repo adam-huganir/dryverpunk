@@ -463,6 +463,47 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     public let ffb_water_feel: Float = 1.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "0")
+    @runtimeProperty("ModSettings.displayName", "ABS")
+    @runtimeProperty("ModSettings.description", "Optional. While braking, when a wheel is close to locking the brake is let go until it turns again, then comes back a little lower and climbs to find the limit, with a pulse in the rim while it works. Needs the wheels' own speeds (game 2.5).")
+    public let abs_enabled: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "ABS: wheel slip that counts as locking")
+    @runtimeProperty("ModSettings.description", "How much slower than the road a braked wheel turns before the ABS lets the brake go: 0 is rolling, 1 is locked. Lower works earlier and more often.")
+    @runtimeProperty("ModSettings.min", "0.1")
+    @runtimeProperty("ModSettings.max", "0.9")
+    @runtimeProperty("ModSettings.step", "0.001")
+    public let abs_slip: Float = 0.4;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.displayName", "ABS: pulse in the rim (0 = off)")
+    @runtimeProperty("ModSettings.description", "The strength of the pulse while the ABS works.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "3")
+    @runtimeProperty("ModSettings.step", "0.01")
+    public let abs_vibration: Float = 1.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.displayName", "Brake pedal: full braking at")
+    @runtimeProperty("ModSettings.description", "The share of the brake pedal's travel that gives full braking. 1 = the pedal as it reads. Lower it (0.8 to 0.85) for pedals with a hard stop near the end of their travel, which otherwise never reach full braking.")
+    @runtimeProperty("ModSettings.min", "0.5")
+    @runtimeProperty("ModSettings.max", "1")
+    @runtimeProperty("ModSettings.step", "0.001")
+    public let brake_full_at: Float = 1.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "10")
@@ -572,7 +613,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "0")
+    @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Steering curve (1 = linear)")
     @runtimeProperty("ModSettings.description", "Applies scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.")
     @runtimeProperty("ModSettings.min", "1")
@@ -583,7 +624,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Clutch pedal counts as in past")
     @runtimeProperty("ModSettings.description", "Clutch pedal travel (0..1) past which the gear is disengaged.")
     @runtimeProperty("ModSettings.min", "0.05")
@@ -594,7 +635,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Stall share of the gear's minimum speed")
     @runtimeProperty("ModSettings.description", "Without strict clutch, a gear stalls below this share of its minimum speed.")
     @runtimeProperty("ModSettings.min", "0")
@@ -1096,6 +1137,10 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.counter_feel=" + ToString(this.ffb_counter_feel) + "\n";
         text = text + "ffb.torque_steer_feel=" + ToString(this.ffb_torque_steer_feel) + "\n";
         text = text + "ffb.water_feel=" + ToString(this.ffb_water_feel) + "\n";
+        text = text + "abs.enabled=" + ToString(this.abs_enabled) + "\n";
+        text = text + "abs.slip=" + ToString(this.abs_slip) + "\n";
+        text = text + "abs.vibration=" + ToString(this.abs_vibration) + "\n";
+        text = text + "pedals.brake_full_at=" + ToString(this.brake_full_at) + "\n";
         text = text + "ffb.brake_feel=" + ToString(this.ffb_brake_feel) + "\n";
         text = text + "ffb.load_feel=" + ToString(this.ffb_load_feel) + "\n";
         text = text + "ffb.heave_feel=" + ToString(this.ffb_heave_feel) + "\n";

@@ -122,6 +122,12 @@ struct Probe {
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
     gearbox: game::transmission::Gearbox,
+    /// The optional ABS (`dryverpunk_core::abs`): its state, when it last ran, whether it
+    /// worked last tick (the wheel's pulse), and its last event for the log.
+    abs: dryverpunk_core::abs::Abs,
+    abs_at: Option<Instant>,
+    abs_active: bool,
+    pub abs_event: Option<dryverpunk_core::abs::Event>,
     /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
     gear_written: Option<i32>,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
@@ -255,6 +261,10 @@ impl Probe {
             toggles_held: (false, false),
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
+            abs: dryverpunk_core::abs::Abs::default(),
+            abs_at: None,
+            abs_active: false,
+            abs_event: None,
             gear_written: None,
             pedal_seen: [false; 3],
             pause_logged: (None, None, None, false, false),
@@ -637,6 +647,12 @@ impl Probe {
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder,
             in_water: car::in_water(),
+            // Last tick's ABS state (it runs after the FFB).
+            abs_pulse: if self.abs_active {
+                settings.abs_vibration
+            } else {
+                0.0
+            },
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
@@ -1294,7 +1310,36 @@ impl Probe {
     /// Feed the game through the selected path while the wheel is readable.
     fn inject(&mut self, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
+        let now = Instant::now();
+        let abs_dt = self
+            .abs_at
+            .replace(now)
+            .map_or(0.0, |at| now.saturating_duration_since(at).as_secs_f32());
+        self.abs_active = false;
         let injected = t.pedals.map(|mut values| {
+            // The owner's optional brake module: full braking before the pedal's hard stop,
+            // and ABS from the wheels' own speeds.
+            values.brake = dryverpunk_core::abs::brake_travel(values.brake, settings.brake_full_at);
+            if settings.abs_enabled && !self.gearbox.reverse {
+                let chassis = game::wheel_phys::chassis();
+                let out = self.abs.update(
+                    &dryverpunk_core::abs::Inputs {
+                        brake: values.brake,
+                        throttle: values.throttle,
+                        handbrake: self.handbrake,
+                        speed: t.speed,
+                        on_ground: chassis.is_some_and(|ch| !ch.airborne()),
+                        slip: chassis.as_ref().and_then(dryverpunk_core::abs::axle_slip),
+                        threshold: settings.abs_slip,
+                    },
+                    abs_dt,
+                );
+                values.brake = out.brake;
+                self.abs_active = out.active;
+                if out.event.is_some() {
+                    self.abs_event = out.event;
+                }
+            }
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
             if self.gearbox.stalled {

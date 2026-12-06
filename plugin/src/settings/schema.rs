@@ -237,6 +237,18 @@ settings! {
     Advanced ffb_water_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.water_feel", "Force feedback tuning", "Driving into water",
         "A dull thump when the car hits water, stronger with speed and from a drop; then the rim goes light, with some drag while the car still moves, and one short shudder as the engine dies. 0 = off (in water the wheel is just quiet).";
+    Advanced abs_enabled: Bool = false,
+        "abs.enabled", "Steering & gearbox tuning", "ABS",
+        "Optional. While braking, when a wheel is close to locking the brake is let go until it turns again, then comes back a little lower and climbs to find the limit, with a pulse in the rim while it works. Needs the wheels' own speeds (game 2.5).";
+    Advanced abs_slip: Float { 0.1, 0.9 } = 0.4,
+        "abs.slip", "Steering & gearbox tuning", "ABS: wheel slip that counts as locking",
+        "How much slower than the road a braked wheel turns before the ABS lets the brake go: 0 is rolling, 1 is locked. Lower works earlier and more often.";
+    Advanced abs_vibration: Float { 0.0, 3.0 } = 1.0,
+        "abs.vibration", "Steering & gearbox tuning", "ABS: pulse in the rim (0 = off)",
+        "The strength of the pulse while the ABS works.";
+    Advanced brake_full_at: Float { 0.5, 1.0 } = 1.0,
+        "pedals.brake_full_at", "Steering & gearbox tuning", "Brake pedal: full braking at",
+        "The share of the brake pedal's travel that gives full braking. 1 = the pedal as it reads. Lower it (0.8 to 0.85) for pedals with a hard stop near the end of their travel, which otherwise never reach full braking.";
     Advanced ffb_brake_feel: Float { 0.0, 3.0 } = 1.0,
         "ffb.brake_feel", "Force feedback tuning", "Brake buzz and lock-up pulse (0 = off)",
         "A buzz as the front tires start to slip under the brake, growing toward the lock, and a slower pulse once a front wheel is close to locked. From each front wheel's own speed against the road. 1 is the designed level.";

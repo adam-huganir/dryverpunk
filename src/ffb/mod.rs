@@ -66,6 +66,9 @@ pub struct Ffb {
     water: water::Water,
 }
 
+/// The ABS pulse on the lock-up cue (`crate::abs`), before its setting.
+const ABS_VIB: f32 = 0.3;
+
 impl Default for Ffb {
     fn default() -> Self {
         Self::new()
@@ -235,7 +238,8 @@ impl Ffb {
                 LOCK_VIB * c.feel.brake
             } else {
                 0.0
-            },
+            }
+            .max(ABS_VIB * c.abs_pulse),
             grind: GRIND_VIB * c.feel.grind * tires.grind_rasp(c.speed),
             spin_from_wheels: tires.usable,
             thump: self.impacts.thump.max(tires.bump_thump()) * level(Category::Thump),
@@ -430,6 +434,7 @@ mod tests {
             stalled: false,
             stall_shudder: false,
             in_water: false,
+            abs_pulse: 0.0,
             gear: Some(gear),
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,
