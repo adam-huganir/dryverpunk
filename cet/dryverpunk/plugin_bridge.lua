@@ -79,6 +79,16 @@ Plugin.FFB = {
     centering = 29,
     speed_damper = 30,
     rim_speed = 31,
+    load_factor = 32,
+    front_load = 33,
+    rest_load = 34,
+    downforce = 35,
+    counter = 36,
+    torque_steer = 37,
+    pull = 38,
+    bump = 39,
+    throttle_out = 40,
+    rev_cut = 41,
 }
 
 -- Status and identity.

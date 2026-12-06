@@ -1364,6 +1364,7 @@ impl Probe {
             }
             // Rev matching: cut, then back over a moment.
             values.throttle *= self.gearbox.throttle_scale;
+            telemetry::set_throttle(values.throttle, self.gearbox.cut_throttle);
             if self.gearbox.active {
                 (values.throttle, values.brake) = gearbox::route_pedals(
                     values.throttle,
@@ -1374,6 +1375,9 @@ impl Probe {
             }
             values
         });
+        if injected.is_none() {
+            telemetry::set_throttle(f32::NAN, false);
+        }
         match (injected, t.mode) {
             // Direct writes bypass the game's input contexts, so only while the game (or VR
             // headset session) has focus and no VR menu/world map is open.

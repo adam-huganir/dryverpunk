@@ -73,8 +73,9 @@ pub(super) struct DriveLog {
     /// The D-pad's bits as last published, and since when.
     dpad: u16,
     dpad_since: Instant,
-    /// Rev matching's throttle cut: since when, and the RPM (%) it started at.
-    cut: Option<(Instant, f32)>,
+    /// Rev matching's throttle cut: since when, the RPM (%) it started at, and when the gear
+    /// engaged during it.
+    cut: Option<(Instant, f32, Option<Instant>)>,
     /// The manual gearbox refused the selected gear last tick.
     over_rev: bool,
 }
@@ -374,14 +375,22 @@ impl DriveLog {
         now: Instant,
     ) {
         let rpm = c.rpm_fraction.map_or(f32::NAN, |r| r * 100.0);
-        match (self.cut, gearbox.cut_throttle) {
-            (None, true) => self.cut = Some((now, rpm)),
-            (Some((since, from)), false) => {
+        match (&mut self.cut, gearbox.cut_throttle) {
+            (None, true) => self.cut = Some((now, rpm, gearbox.cut_settling.then_some(now))),
+            (Some((_, _, engaged @ None)), true) if gearbox.cut_settling => {
+                *engaged = Some(now);
+            }
+            (Some((since, from, engaged)), false) => {
+                let (since, from, engaged) = (*since, *from, *engaged);
                 if on {
+                    // Waiting: the clutch in with a gear selected. After: the part
+                    // `gearbox.rev_match_ms` limits.
+                    let total = now.duration_since(since).as_millis();
+                    let after = engaged.map_or(0, |at| now.duration_since(at).as_millis());
                     info!(
                         env,
-                        "rev match: throttle cut for {} ms, rpm {from:.0}% -> {rpm:.0}%, v {:.1} m/s, throttle pedal {:.2}",
-                        now.duration_since(since).as_millis(),
+                        "rev match: throttle cut for {total} ms ({} ms with the clutch in, {after} ms after the gear engaged), rpm {from:.0}% -> {rpm:.0}%, v {:.1} m/s, throttle pedal {:.2}",
+                        total - after,
                         t.speed,
                         c.throttle
                     );

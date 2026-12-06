@@ -59,10 +59,26 @@ enum FfbValue {
     SpeedDamper,
     /// Degrees per second.
     RimSpeed,
+    /// The wheel effects (`ffb/tires.rs`): the steering weight from the front load, the
+    /// front load now and at rest (N), and the downforce's share (1 = none).
+    LoadFactor,
+    FrontLoad,
+    RestLoad,
+    Downforce,
+    /// Pulls, as forces: counter-steer, torque steer, flat tire and wall.
+    Counter,
+    TorqueSteer,
+    Pull,
+    /// Road thump level.
+    Bump,
+    /// The throttle sent to the game, after the stall and rev-matching cuts (NaN without a
+    /// wheel), and whether rev matching cuts it (0/1).
+    ThrottleOut,
+    RevCut,
 }
 
 impl FfbValue {
-    const COUNT: usize = FfbValue::RimSpeed as usize + 1;
+    const COUNT: usize = FfbValue::RevCut as usize + 1;
 
     fn set(self, value: f32) {
         FFB_VALUES[self as usize].store(value);
@@ -107,6 +123,21 @@ pub fn set_ffb_values(out: &ffb::Output) {
     F::Centering.set(out.centering);
     F::SpeedDamper.set(out.speed_damper);
     F::RimSpeed.set(out.rim_speed);
+    F::LoadFactor.set(out.tires.load_factor);
+    F::FrontLoad.set(out.tires.front_load);
+    F::RestLoad.set(out.tires.rest_load);
+    F::Downforce.set(out.tires.aero_load);
+    F::Counter.set(out.counter);
+    F::TorqueSteer.set(out.tires.torque_steer);
+    F::Pull.set(out.tires.pull);
+    F::Bump.set(out.tires.bump);
+}
+
+/// The throttle sent to the game this tick (NaN without a wheel) and whether rev matching
+/// cuts it, for the CSV.
+pub fn set_throttle(throttle_out: f32, rev_cut: bool) {
+    FfbValue::ThrottleOut.set(throttle_out);
+    FfbValue::RevCut.set(rev_cut as i32 as f32);
 }
 
 /// `Dryverpunk_Ffb(index: Int32) -> Float`: one value of the last FFB tick ([`FfbValue`]), NaN if

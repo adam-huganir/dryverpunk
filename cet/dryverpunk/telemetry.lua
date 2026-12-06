@@ -268,6 +268,17 @@ local function readPlugin()
     put("ffb centering", ffb(FFB.centering))
     put("ffb speed damper", ffb(FFB.speed_damper))
     put("rim speed", ffb(FFB.rim_speed))
+    -- The wheel effects (ffb/tires.rs) and the manual gearbox's throttle.
+    put("ffb load factor", ffb(FFB.load_factor))
+    put("ffb front load", ffb(FFB.front_load))
+    put("ffb rest load", ffb(FFB.rest_load))
+    put("ffb downforce", ffb(FFB.downforce))
+    put("ffb counter", ffb(FFB.counter))
+    put("ffb torque steer", ffb(FFB.torque_steer))
+    put("ffb pull", ffb(FFB.pull))
+    put("ffb bump", ffb(FFB.bump))
+    put("throttle out", ffb(FFB.throttle_out))
+    put("rev cut", ffb(FFB.rev_cut))
 
     -- The car's physics read from memory by the plugin (game/wheel_phys.rs): the drive model's
     -- maxWheelTurnDeg (should equal "max wheel turn deg"), the rigid body, and each wheel's
