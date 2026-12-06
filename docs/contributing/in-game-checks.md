@@ -47,6 +47,13 @@ From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.
 - [ ] **Dump follow-up fixes.** With `general.enabled` off and the dump on, press the gearbox toggle key while driving: `Dryverpunk:GearboxToggle` doesn't appear in the decoded actions (the key doesn't act then). With a real Xbox pad plugged in mid-drive, the decoded XInput state shows the pad's buttons and sticks from the first connected frame.
 - [ ] **Legacy `user.ini` warning and `.bak` backup.** Launch once with a pre-split `red4ext/plugins/mod_settings/user.ini`: verify `user.ini.dryverpunk.bak` is created, the plugin log and CET Dryverpunk window show the warning, and loading a save shows the HUD notification. Launch again without changing anything: the backup isn't overwritten, there's no warning or notification, and the log notes the leftover keys. Note whether clicking **Defaults** on both pages removes the old keys from `user.ini` (unknown whether Mod Settings prunes them).
 
+# Slow curbs and hits
+
+From `fix/curb-ffb` (GitHub #40, 2026-12-05). See [Task 08.5](../tasks/08-ffb/08.5-road-suspension.md) and [Task 08.6](../tasks/08-ffb/08.6-impacts.md).
+
+- [ ] **Curb at walking pace.** Roll a front wheel up and off a curb at 3–6 km/h: a short buzz each time. Parked with the engine running, only the engine buzz.
+- [ ] **Slow pole hit.** Nose into a pole at about 5 km/h: a short thump. Faster hits should feel as before.
+
 # Wheel profiles
 
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).

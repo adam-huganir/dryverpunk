@@ -2,6 +2,10 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.ps1`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## Unreleased
+
+- **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s, and any hit gives at least a light thump.
+
 ## v0.5.0-alpha.0 — More wheels (2026-12-05)
 
 - **Moza wheel bases are found:** a Moza base without a matching profile was never opened, because it doesn't report itself as a "driving" device to Windows. Unknown wheels reporting "first person" are opened now too, and the R3, R5, R9, R12 and R16 / R21 / R25 Ultra bases get a Moza profile (unverified: report how the force direction, pedals and paddles behave). Set Pit House's maximum steering angle to 900°, or set **Rotation** under Custom wheel overrides to match it.

@@ -17,6 +17,9 @@ const IMPACT_GAIN: f32 = 0.6;
 const IMPACT_TAU: f32 = 0.08;
 /// Thump on the vibration effect: strength, frequency, decay time constant (s).
 const THUMP_GAIN: f32 = 0.4;
+/// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
+/// pace) is still felt; the strength fills the rest.
+const THUMP_HIT_FLOOR: f32 = 0.3;
 pub(super) const THUMP_HZ: f32 = 10.0;
 const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
@@ -60,7 +63,9 @@ impl Impacts {
                 if jolt.abs() > self.jolt.abs() {
                     self.jolt = jolt;
                 }
-                self.thump = self.thump.max(THUMP_GAIN * strength);
+                self.thump = self
+                    .thump
+                    .max(THUMP_GAIN * (THUMP_HIT_FLOOR + (1.0 - THUMP_HIT_FLOOR) * strength));
             }
             if in_air {
                 self.air_time += dt;
@@ -75,5 +80,53 @@ impl Impacts {
             }
         }
         self.last_velocity = Some([vx, vy, vz]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moving(vx: f32) -> Option<Motion> {
+        Some(Motion {
+            v_x: vx,
+            v_y: 0.0,
+            heading: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            world_velocity: [vx, 0.0, 0.0],
+            forward: [1.0, 0.0],
+            axes: Motion::flat_axes([1.0, 0.0]),
+            in_air: false,
+            wheel_slip: 0.0,
+        })
+    }
+
+    #[test]
+    fn a_hit_just_over_the_threshold_is_still_felt() {
+        let mut impacts = Impacts::default();
+        impacts.update(moving(1.7), false, 0.016);
+        // A pole at walking pace: 1.7 to 0.6 m/s in one tick.
+        impacts.update(moving(0.6), false, 0.016);
+        assert!(
+            impacts.thump >= THUMP_GAIN * THUMP_HIT_FLOOR,
+            "{}",
+            impacts.thump
+        );
+    }
+
+    #[test]
+    fn thump_grows_to_full_and_ignores_driving() {
+        let mut impacts = Impacts::default();
+        impacts.update(moving(10.0), false, 0.016);
+        // Hard braking (about 1 g) isn't a hit.
+        impacts.update(moving(9.85), false, 0.016);
+        assert_eq!(impacts.thump, 0.0);
+        impacts.update(moving(0.0), false, 0.016);
+        assert!(
+            (impacts.thump - THUMP_GAIN).abs() < 1e-6,
+            "{}",
+            impacts.thump
+        );
     }
 }

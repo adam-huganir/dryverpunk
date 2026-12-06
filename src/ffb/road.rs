@@ -7,14 +7,15 @@ use crate::car::Chassis;
 /// The front wheels' damper force minus its short average (time constant `ROAD_TAU`, s;
 /// short enough to keep weight transfer under braking out) is the bumps. Its size (N) where
 /// the buzz starts and is full (asphalt stays below the start), and the speed (m/s) over
-/// which it fades in (nothing to feel when parked).
+/// which it fades in. The fade is low so a curb taken at walking pace is felt; a parked car's
+/// damper force is steady, so the fade only stops stray readings at a standstill.
 const ROAD_TAU: f32 = 0.05;
 const ROAD_MIN: f32 = 2000.0;
 const ROAD_FULL: f32 = 8000.0;
 /// The strength holds its peaks and decays with this time constant (s), so the 30 Hz tone's
 /// amplitude doesn't change faster than its period.
 const ROAD_HOLD: f32 = 0.1;
-const ROAD_SPEEDS: (f32, f32) = (2.0, 8.0);
+const ROAD_SPEEDS: (f32, f32) = (0.3, 1.5);
 /// Per-surface texture floor: the damper force follows the ground's shape more than its
 /// material, so each material also gets a steady texture, 0..1 of the road cue's full scale,
 /// fading in over `SURFACE_SPEEDS` (m/s). Names without `.physmat`. A material not listed
@@ -233,6 +234,33 @@ mod tests {
             last = road.bumps(Some(chassis([30_000.0, 20_000.0], true)), 0.016);
         }
         assert!(last < 0.01, "{last}");
+    }
+
+    #[test]
+    fn walking_pace_curb_is_felt_but_parked_is_not() {
+        let mut road = Road::default();
+        let surfaces = [String::new(), String::new()];
+        for _ in 0..50 {
+            road.update(&surfaces, Some(chassis([5_000.0; 2], true)), 1.5, 0.016);
+        }
+        // A curb at 1.5 m/s (about 5 km/h): the front left damper jumps.
+        let (bumps, _) = road.update(
+            &surfaces,
+            Some(chassis([15_000.0, 5_000.0], true)),
+            1.5,
+            0.016,
+        );
+        assert!(bumps > 0.9, "{bumps}");
+        // The same jump parked gives nothing.
+        let mut parked = Road::default();
+        parked.update(&surfaces, Some(chassis([5_000.0; 2], true)), 0.0, 0.016);
+        let (bumps, _) = parked.update(
+            &surfaces,
+            Some(chassis([15_000.0, 5_000.0], true)),
+            0.0,
+            0.016,
+        );
+        assert_eq!(bumps, 0.0);
     }
 
     #[test]
