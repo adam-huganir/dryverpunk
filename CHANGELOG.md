@@ -2,6 +2,10 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.5.2-alpha.0 — Wheel data at speed (2026-12-06)
+
+- **Fixed:** the tire model, grip and road bumps lost their wheel data at speed and on landings, and fell back to their no-data paths. The read was rejected when the four wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car. The limit is now 8 times the weight. Checked in game on a G29 with four cars (Shion, Semimaru, a modded six-wheeler and a truck): the data holds up to each car's top speed and drops only in the air.
+
 ## v0.5.1-alpha.0 — Curbs and slow hits (2026-12-05)
 
 - **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s and reads the rear wheels too, and any hit gives at least a light thump. Light touches the game reports as collisions (`GetCollisionForce`) now give a light thump too, and a nudge toward a side hit.

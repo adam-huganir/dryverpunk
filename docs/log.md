@@ -1,8 +1,8 @@
 # Dryverpunk wiki log
 
-## 2026-12-07
+## 2026-12-06
 
-- **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC; unit tested, not yet checked in game.
+- **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC. Checked in game on four cars (Shion, Semimaru, a modded six-wheeler, a truck): the data now holds to each car's top speed (100 to 150 km/h) and drops only in the air; before, the Semimaru lost it from 65 km/h. Released as `0.5.2-alpha.0`.
 
 ## 2026-12-05
 
