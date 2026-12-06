@@ -44,7 +44,7 @@ tasks:
       - cargo run --release --example ffb_latency
 
   release:
-    desc: "Check main is ready to release Cargo.toml's version (version bumps, CHANGELOG, Nexus description, CI); -- --push tags it and starts the Release workflow, -- --watch follows it"
+    desc: "Check main is ready to release Cargo.toml's version (version bumps, CHANGELOG, Nexus description, CI); merging a bump releases by itself, and -- --push tags it by hand as a fallback (-- --watch follows the run)"
     cmds:
       - uv run --quiet scripts/release.py {{.CLI_ARGS}}
 

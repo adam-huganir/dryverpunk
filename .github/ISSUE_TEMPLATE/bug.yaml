@@ -19,7 +19,7 @@ body:
     attributes:
       label: Dryverpunk version
       description: Shown in the Dryverpunk window while the CET overlay is open.
-      placeholder: 0.5.0-alpha.0
+      placeholder: 0.5.1-alpha.0
     validations:
       required: true
   - type: input
@@ -41,12 +41,13 @@ body:
     id: vr
     attributes:
       label: VR
+      default: No
       options:
         - No
         - CyberpunkVR Port
         - Other
     validations:
-      required: true
+      required: false
   - type: textarea
     id: log
     attributes:

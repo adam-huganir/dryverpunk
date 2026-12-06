@@ -2,12 +2,13 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6"]
 # ///
-"""Check that main is ready to release the version in Cargo.toml, then tag it to start the release.
+"""Check that main is ready to release the version in Cargo.toml, and optionally tag it.
 
 The version bump, the CHANGELOG.md section and the Nexus file description are written by hand in
-a normal PR. Once it has merged, this checks the release can go out, and with --push creates the
-tag v<version> on main and pushes it; the tag runs .github/workflows/release.yaml, which builds
-and publishes to GitHub and Nexus Mods. Without --push it only reports.
+a normal PR. Merging it releases: .github/workflows/release.yaml runs these checks on main
+(`--skip-ci`), then tags, builds and publishes to GitHub and Nexus Mods. Run by hand, this
+reports whether main is ready, and with --push creates and pushes the tag v<version> itself,
+which runs the same workflow: a fallback, for example to retry a release that failed.
 
     uv run scripts/release.py [--push] [--watch] [--skip-ci]
 
@@ -23,7 +24,9 @@ Checks (any failure stops it; nothing is tagged):
 - CI passed on HEAD (`gh`; --skip-ci skips this).
 
 `--pr-check BASE` is CI's check on pull requests instead: if the branch changes anything that
-ships (`RELEASE_PATHS`) since BASE, the version in Cargo.toml must not be tagged yet.
+ships (`RELEASE_PATHS`) since BASE, the version in Cargo.toml must not be tagged yet, and the
+release checks that don't need main (versions, CHANGELOG.md, Nexus description) must pass,
+since merging releases it.
 """
 
 from __future__ import annotations
@@ -193,7 +196,7 @@ def check_ci(c: Checks, head: str) -> None:
 def pr_check(base: str) -> int:
     """CI on a pull request: if it changes anything that ships (`RELEASE_PATHS`), the version in
     Cargo.toml must not be released yet, so merging can't leave shipped changes under an old
-    version."""
+    version, and the release must be ready, since merging releases it."""
     version = crate_version()
     tag = f"v{version}"
     changed = run("git", "diff", "--name-only", f"{base}...HEAD").splitlines()
@@ -213,7 +216,14 @@ def pr_check(base: str) -> int:
             "(docs/contributing/development.md#ci-and-releases)."
         )
         return 1
-    print(f"\n{tag} isn't released yet: ok.")
+    print(f"\n{tag} isn't released yet. Merging releases it, so checking it's ready:")
+    c = Checks()
+    check_hand_bumps(c, version)
+    check_changelog(c, version)
+    check_nexus_description(c, version)
+    if c.failures:
+        print(f"\nNot ready to release: {len(c.failures)} check(s) failed.")
+        return 1
     return 0
 
 
