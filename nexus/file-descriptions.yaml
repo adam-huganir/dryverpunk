@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.5.2-alpha.0": >-
+  Fixes the tire and road force feedback dropping out at speed: wheel data was rejected once
+  downforce pushed the wheel loads above 1.1 times the car's weight (from 65 km/h on some cars)
+  and on landings.
+
 "0.5.1-alpha.0": >-
   Curbs at walking pace, rear wheels over curbs and slow hits now give force feedback: the road
   texture starts from 0.3 m/s and reads all four wheels, and every hit or light touch gives a

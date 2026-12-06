@@ -1,7 +1,8 @@
 # Dryverpunk wiki log
 
-## 2026-12-07
+## 2026-12-06
 
+<<<<<<< HEAD
 - **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC; unit tested, not yet checked in game.
 - **Update** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): paddle shifts go straight from gear to gear (the 150 ms gap let the engine rev up and spun the wheels on every shift; `gearbox.paddle_dip_ms` brings it back), rev matching when a gear engages (`gearbox.rev_match`: the post-shift RPM written, the throttle cut while the engine is over the gear's speed), and switching the manual gearbox on while driving keeps the game's gear instead of neutral. From a G29 test log; unit tested, not yet checked in game.
 - **Update** After the first test of [task 08.12](tasks/08-ffb/08.12-tire-effects.md) on a G29: a road thump from the front suspension's speed and the damper force's jumps (`ffb.road_feel`), a road texture by surface (`ffb.texture_feel`), both ported from Hardwired; the flat tire pull grows with speed and the brake; the wall grind keeps the steering's weight only while the car runs along the wall, so a spin that ends on one stays light; crashes spread over many frames count as hits and big hits thump harder ([08.6](tasks/08-ffb/08.6-impacts.md)); `ffb.tire_per_car` (experimental, off) scales the grip window by the car's `slipAngleCurveScale`, which the CET mod now sends (`Dryverpunk_SetTireScales`). The drive log gains `impact:`, `bump:` and `dpad:` lines, the RPM every 50 ms after a gear change, and the tire scales in the `car:` line (which no longer says "wheel data not readable" for a car whose data arrives a few seconds late). Unit tested; not yet checked in game.
@@ -12,6 +13,9 @@
 ## 2026-12-06
 
 - **Update** New setting `steer.linear_lock` ([Settings](using/settings.md)), off by default: off, the steering speed-taper patch (`game::steer_taper`) never runs. On a G29, the game crashed six times in about twelve hard drives with `Cyberpunk2077.exe+0x2FB6A8 read at 0x98`, 6 to 25 seconds into full throttle; four hard drives with the patch off gave no crash. Two of the crashes had no `linear steering speed-taper compensation active` line before them: the patch calls the engine's curve function every tick, and the line only prints once the taper passes 1%. The crash is in a game worker job (a null object's field +0x98, while it checks a record's type), and no Dryverpunk frame is on its stack. The same signature never appeared in Hardwired sessions on that PC. Paddles, the manual gearbox and a steering input aren't needed for it. A strong lead, not proof: the default goes back on once the cause is fixed.
+=======
+- **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC. Checked in game on four cars (Shion, Semimaru, a modded six-wheeler, a truck): the data now holds to each car's top speed (100 to 150 km/h) and drops only in the air; before, the Semimaru lost it from 65 km/h. Released as `0.5.2-alpha.0`.
+>>>>>>> fix/wheel-load-limit
 
 ## 2026-12-05
 
