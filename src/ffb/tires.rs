@@ -603,6 +603,12 @@ impl Tires {
         let finite = |x: f32| if x.is_finite() { x.max(0.0) } else { 0.0 };
         let front = finite(ch.load[0]) + finite(ch.load[1]);
         let down = ch.contact[0] && ch.contact[1];
+        // Until it is learned, the load at rest is the car's own: its weight on the front axle.
+        if self.rest <= 0.0
+            && let Some(rest) = ch.static_front_load()
+        {
+            self.rest = rest;
+        }
         let steady = down
             && on_ground
             && i.brake < 0.05

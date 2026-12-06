@@ -98,8 +98,10 @@ impl Ffb {
         let yaw_rate = self.yaw.update(c.motion, c.chassis, dt);
         // In the air: no wheel touching (engine), else the game's IsInAir. Aligning torque
         // also needs a front wheel on the ground.
+        // A wheel that reports contact with no load on it isn't on the ground yet (seen while
+        // still falling: the landing was called early and its thump missed).
         let in_air = match c.chassis {
-            Some(ch) => ch.airborne(),
+            Some(ch) => ch.airborne() || ch.unloaded(),
             None => c.motion.is_some_and(|m| m.in_air),
         };
         let front_off = match c.chassis {
@@ -170,7 +172,11 @@ impl Ffb {
         // the air or on a motorcycle (no aligning torque there).
         let bike = c.chassis.is_some_and(|ch| ch.two_wheels);
         let counter = if on(Category::Aligning) && !front_off && !tires.holds_grip(c.speed) {
-            aligning::counter_steer(corner.slip_angle, corner.oversteer) * c.feel.counter
+            // At the front tires' own grip weight: past their peak they have little to pull
+            // with, so the rim still goes light at the limit.
+            aligning::counter_steer(corner.slip_angle, corner.oversteer)
+                * c.feel.counter
+                * tire_weight
         } else {
             0.0
         };
