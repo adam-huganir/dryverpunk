@@ -6,7 +6,11 @@
 //! Game 2.5 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
 
-use dryverpunk_core::gearbox::{Decision, Inputs, STOPPED_SPEED, decide, stall_speed};
+use std::time::{Duration, Instant};
+
+use dryverpunk_core::gearbox::{
+    Decision, Inputs, STOPPED_SPEED, decide, matched_rpm, revs_over, stall_speed,
+};
 
 use super::mem::{looks_like_pointer, read, write};
 
@@ -14,6 +18,25 @@ use super::mem::{looks_like_pointer, read, write};
 const TRANSMISSION: usize = 0xbc8;
 const TARGET_GEAR: usize = 0x1c4;
 const ENGAGED_GEAR: usize = 0x1c8;
+/// The engine speed the game sets after a shift (RPM).
+const SHIFT_RPM: usize = 0x1d0;
+
+/// Rev matching only above this speed (m/s): a launch from a stop is the driver's.
+const REV_MATCH_SPEED: f32 = 3.0;
+/// After a gear engages the throttle stays cut for at most this long while the engine is
+/// still over the matched speed.
+const REV_MATCH_SETTLE: Duration = Duration::from_millis(300);
+
+/// What rev matching needs (setting `gearbox.rev_match`).
+pub struct Revs<'a> {
+    /// The engine speed now, RPM (NaN if unknown).
+    pub rpm: f32,
+    /// Each forward gear's top speed (m/s) and top engine speed (RPM), 1st first.
+    pub max_speeds: &'a [f32],
+    pub max_rpms: &'a [f32],
+    /// The engine's `(idle, max)` RPM.
+    pub range: (f32, f32),
+}
 
 pub struct Gearbox {
     /// Last real gear selected (0 reverse, 1..); the target gear while in neutral.
@@ -35,6 +58,13 @@ pub struct Gearbox {
     pub holding: bool,
     /// The held transmission (its base address), to restore the target gear if writing stops.
     held_at: Option<usize>,
+    /// Rev matching cuts the throttle this tick: a gear is about to engage, or just did, with
+    /// the engine over the speed that gear needs.
+    pub cut_throttle: bool,
+    /// The engaged gear written last tick, to see a gear engage.
+    last_engaged: Option<i32>,
+    /// When a forward gear last engaged while moving.
+    engaged_at: Option<Instant>,
 }
 
 impl Default for Gearbox {
@@ -49,6 +79,9 @@ impl Default for Gearbox {
             active: false,
             holding: false,
             held_at: None,
+            cut_throttle: false,
+            last_engaged: None,
+            engaged_at: None,
         }
     }
 }
@@ -70,9 +103,27 @@ impl Gearbox {
     /// If the car was held (target −1) and nothing is written this tick (alt-tab, out of the
     /// car, no wheel, no gear table), the held transmission gets its real target gear back, so
     /// −1 can't stay in memory while the car starts rolling.
-    pub fn update(&mut self, enabled: bool, vehicle: usize, input: &Inputs) -> Option<i32> {
+    ///
+    /// `revs`: rev matching (`None` = off). When a forward gear engages above
+    /// `REV_MATCH_SPEED`, the engine speed that gear needs at this road speed
+    /// (`gearbox::matched_rpm`) is written into the game's post-shift RPM, as the game's
+    /// automatic does on its own shifts; and while a gear is selected with the clutch in, or
+    /// for `REV_MATCH_SETTLE` after it engaged, the throttle is cut as long as the engine is
+    /// over that speed. Without it the game takes the gear at the engine's speed (the
+    /// limiter, after a shift at full throttle) and spins the driven wheels up to it.
+    pub fn update(
+        &mut self,
+        enabled: bool,
+        vehicle: usize,
+        input: &Inputs,
+        revs: Option<&Revs>,
+    ) -> Option<i32> {
         let held_at = self.held_at.take();
-        let written = self.write_gear(enabled, vehicle, input);
+        let written = self.write_gear(enabled, vehicle, input, revs);
+        if written.is_none() {
+            self.last_engaged = None;
+            self.engaged_at = None;
+        }
         if written.is_none()
             && let Some(base) = held_at
             && read_i32(base + TARGET_GEAR) == Some(-1)
@@ -82,7 +133,14 @@ impl Gearbox {
         written
     }
 
-    fn write_gear(&mut self, enabled: bool, vehicle: usize, input: &Inputs) -> Option<i32> {
+    fn write_gear(
+        &mut self,
+        enabled: bool,
+        vehicle: usize,
+        input: &Inputs,
+        revs: Option<&Revs>,
+    ) -> Option<i32> {
+        self.cut_throttle = false;
         self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
@@ -143,8 +201,51 @@ impl Gearbox {
         }
         self.reverse = ok && d.selected == Some(0);
         self.active = ok;
+        if ok {
+            self.rev_match(base, &d, input, revs);
+        }
         self.status = self.status_text(&d, ok, input);
         ok.then_some(d.engaged)
+    }
+
+    /// Rev matching for this tick's written gears ([`Gearbox::update`]).
+    fn rev_match(&mut self, base: usize, d: &Decision, input: &Inputs, revs: Option<&Revs>) {
+        let now = Instant::now();
+        let engaging = d.engaged >= 1 && self.last_engaged != Some(d.engaged);
+        self.last_engaged = Some(d.engaged);
+        if d.engaged < 1 {
+            self.engaged_at = None;
+        }
+        let Some(revs) = revs else { return };
+        // The gear that is in, or goes in when the clutch comes out.
+        let Some(gear) = d.selected.filter(|g| *g >= 1) else {
+            return;
+        };
+        if input.speed < REV_MATCH_SPEED || d.stalled {
+            return;
+        }
+        let Some(matched) = matched_rpm(
+            gear,
+            input.speed,
+            revs.max_speeds,
+            revs.max_rpms,
+            revs.range,
+        ) else {
+            return;
+        };
+        if engaging {
+            self.engaged_at = Some(now);
+            // Only over a value that reads like an engine speed (another build otherwise).
+            let mut b = [0u8; 4];
+            if read(base + SHIFT_RPM, &mut b) && (0.0..=30_000.0).contains(&f32::from_le_bytes(b)) {
+                write(base + SHIFT_RPM, &matched.to_le_bytes());
+            }
+        }
+        let settling = self
+            .engaged_at
+            .is_some_and(|t| now.saturating_duration_since(t) < REV_MATCH_SETTLE);
+        self.cut_throttle =
+            (d.engaged == -1 || settling) && revs_over(revs.rpm, matched, revs.range);
     }
 
     fn status_text(&self, d: &Decision, ok: bool, input: &Inputs) -> String {
@@ -173,6 +274,9 @@ impl Gearbox {
         }
         if input.strict_clutch {
             status += "  strict";
+        }
+        if self.cut_throttle {
+            status += "  rev match";
         }
         if self.stalled && d.stopped_in_gear {
             status += "  STALLED (clutch in to stop)";

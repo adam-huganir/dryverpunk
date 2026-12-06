@@ -36,6 +36,8 @@ const SLOWED_TIME: f32 = 0.95;
 /// Settle delay after the focus, menu, overlay and active-driving gates open before the
 /// game's input is captured in `.drvp` dumps.
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
+/// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
+const ADOPT_GEAR_SPEED: f32 = 1.0;
 
 #[derive(Default)]
 struct InputGate {
@@ -702,10 +704,22 @@ impl Probe {
             self.paddles_for = (t.vehicle, t.paddle_shift);
             self.paddles = gearbox::Sequential::default();
             self.high_gears = gearbox::HighGears::default();
+            // Switched on while driving: go on from the game's gear, not from neutral.
+            if t.paddle_shift
+                && t.speed > ADOPT_GEAR_SPEED
+                && let Some((gear, _)) = t.refs
+                && (1.0..=32.0).contains(&gear)
+            {
+                self.paddles
+                    .adopt(dryverpunk_core::input::Gear::Forward(gear as u8));
+            }
         }
         let gear_count = car::gear_count();
         let forward = if gear_count > 0 { gear_count } else { 6 };
         let now = Instant::now();
+        let max_rpms: Vec<f32> = (1..=forward)
+            .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
+            .collect();
         // Borrowed (no copy each tick) and released right after the gearbox update.
         let min_speeds = car::GEAR_MIN_SPEEDS
             .lock()
@@ -754,7 +768,11 @@ impl Probe {
             t.vehicle,
             &gearbox::Inputs {
                 shifter,
-                shift_dip: t.paddle_shift && self.paddles.dip(now),
+                shift_dip: t.paddle_shift
+                    && self.paddles.dip(
+                        now,
+                        Duration::from_millis(u64::try_from(settings.paddle_dip_ms).unwrap_or(0)),
+                    ),
                 clutch: pedal(2),
                 brake: pedal(1),
                 throttle: pedal(0),
@@ -766,6 +784,15 @@ impl Probe {
                 clutch_bite: settings.clutch_bite,
                 stall_share: settings.stall_share,
             },
+            settings
+                .rev_match
+                .then(|| game::transmission::Revs {
+                    rpm: t.refs.map_or(f32::NAN, |(_, rpm)| rpm),
+                    max_speeds: &max_speeds,
+                    max_rpms: &max_rpms,
+                    range: car::rpm_range(),
+                })
+                .as_ref(),
         );
     }
 
@@ -1273,7 +1300,7 @@ impl Probe {
         let injected = t.pedals.map(|mut values| {
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
-            if self.gearbox.stalled {
+            if self.gearbox.stalled || self.gearbox.cut_throttle {
                 values.throttle = 0.0;
             }
             if self.gearbox.active {

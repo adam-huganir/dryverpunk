@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-07
+
+- **Update** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): paddle shifts go straight from gear to gear (the 150 ms gap let the engine rev up and spun the wheels on every shift; `gearbox.paddle_dip_ms` brings it back), rev matching when a gear engages (`gearbox.rev_match`: the post-shift RPM written, the throttle cut while the engine is over the gear's speed), and switching the manual gearbox on while driving keeps the game's gear instead of neutral. From a G29 test log; unit tested, not yet checked in game.
+
 ## 2026-12-05
 
 - **Result** First release on merge: merging PR #45 released `v0.5.1-alpha.0` by itself (`decide` and `release` jobs green; tag on the merge commit; GitHub release marked Latest with the new page, its SHA-256 matching GitHub's digest; Nexus file version and changelog uploaded; mod page summary updated). Follow-up: release pages leave out the version-bump commits (`chore(release): ...`), which listed the bump PR under Tooling ([Development](contributing/development.md#ci-and-releases)).
