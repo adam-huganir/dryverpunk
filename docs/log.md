@@ -1,7 +1,8 @@
 # Dryverpunk wiki log
 
-## 2026-12-07
+## 2026-12-06
 
+- **Update** Manual gearbox ([task 9](tasks/09-manual-gearbox.md)), after the owner's G29 test of 2026-12-06: free revving with the clutch in or in neutral (`gearbox.free_rev`, experimental: the engine speed is written every tick), an opt-in "H-shifter needs the clutch" (`gearbox.clutch_to_shift`), and the 7th gear on the H-shifter no longer lost when the lever brushes another gear or a gear is refused (three 6 → "1" moves on a 7-speed motorcycle gave 1st).
 - **Update** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): paddle shifts go straight from gear to gear (the 150 ms gap let the engine rev up and spun the wheels on every shift; `gearbox.paddle_dip_ms` brings it back), rev matching when a gear engages (`gearbox.rev_match`: the post-shift RPM written, the throttle cut while the engine is over the gear's speed), and switching the manual gearbox on while driving keeps the game's gear instead of neutral. From a G29 test log; unit tested, not yet checked in game.
 - **Result** Manual gearbox in game (G29, 2026-12-06): rev matching brings the revs down at each upshift and the gear is kept when the manual gearbox comes on at speed; the 300 ms throttle cut felt like a bog. **Update**: the cut is at most `gearbox.rev_match_ms` (150 ms) and the throttle comes back over 100 ms; a gear that would over-rev isn't taken (`gearbox.over_rev_guard`); and in menus the paddles are the pad's bumpers again with the manual gearbox on ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)). After the second test: a downshift is refused above 1.05 times the gear's top speed (1.25 put the engine on the limiter).
 

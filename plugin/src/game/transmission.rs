@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
-    Decision, Inputs, STOPPED_SPEED, decide, matched_rpm, revs_over, stall_speed,
+    Decision, FreeRev, Inputs, STOPPED_SPEED, decide, matched_rpm, revs_over, stall_speed,
 };
 
 use super::mem::{looks_like_pointer, read, write};
@@ -38,6 +38,9 @@ pub struct Revs<'a> {
     /// After a gear engages the throttle stays cut for at most this long while the engine is
     /// still over the matched speed (setting `gearbox.rev_match_ms`).
     pub settle: Duration,
+    /// With the clutch pedal in or in neutral, write a free-revving engine speed that follows
+    /// the throttle (setting `gearbox.free_rev`).
+    pub free_rev: bool,
 }
 
 pub struct Gearbox {
@@ -80,6 +83,13 @@ pub struct Gearbox {
     last_engaged: Option<i32>,
     /// When a forward gear last engaged while moving.
     engaged_at: Option<Instant>,
+    /// The free-revving engine speed with the drive disconnected (`Revs::free_rev`).
+    free: FreeRev,
+    free_at: Option<Instant>,
+    /// The engine speed written this tick while free-revving (RPM), for the log.
+    pub free_rpm: Option<f32>,
+    /// The selected gear waits for the clutch pedal this tick (`Inputs::no_clutch`).
+    pub no_clutch: bool,
 }
 
 impl Default for Gearbox {
@@ -102,6 +112,10 @@ impl Default for Gearbox {
             last_forward: 0,
             last_engaged: None,
             engaged_at: None,
+            free: FreeRev::default(),
+            free_at: None,
+            free_rpm: None,
+            no_clutch: false,
         }
     }
 }
@@ -172,6 +186,8 @@ impl Gearbox {
         self.cut_throttle = false;
         self.cut_settling = false;
         self.over_rev = false;
+        self.no_clutch = false;
+        self.free_rpm = None;
         self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
@@ -233,6 +249,7 @@ impl Gearbox {
         self.reverse = ok && d.selected == Some(0);
         self.active = ok;
         self.over_rev = ok && input.over_rev && d.selected.is_some();
+        self.no_clutch = ok && input.no_clutch && d.selected.is_some();
         if ok {
             self.rev_match(base, &d, input, revs);
         }
@@ -251,6 +268,29 @@ impl Gearbox {
             self.last_forward = d.engaged;
         }
         let Some(revs) = revs else { return };
+        // Free rev: the clutch pedal in, or neutral, while rolling. Not during the automatic
+        // clutch, a paddle shift's gap, a stall or a refused gear.
+        let dt = self
+            .free_at
+            .replace(now)
+            .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32());
+        let free = revs.free_rev
+            && d.engaged == -1
+            && !d.stalled
+            && !d.holding
+            && !input.over_rev
+            && !input.no_clutch
+            && input.speed.abs() >= REV_MATCH_SPEED
+            && (input.clutch > input.clutch_bite || d.selected.is_none());
+        self.free_rpm = self
+            .free
+            .update(free, revs.rpm, input.throttle, revs.range, dt);
+        if let Some(rpm) = self.free_rpm {
+            let mut b = [0u8; 4];
+            if read(base + SHIFT_RPM, &mut b) && (0.0..=30_000.0).contains(&f32::from_le_bytes(b)) {
+                write(base + SHIFT_RPM, &rpm.to_le_bytes());
+            }
+        }
         // The gear that is in, or goes in when the clutch comes out.
         let Some(gear) = d.selected.filter(|g| *g >= 1) else {
             return;
@@ -278,8 +318,10 @@ impl Gearbox {
         let settling = self
             .engaged_at
             .is_some_and(|t| now.saturating_duration_since(t) < revs.settle);
-        self.cut_throttle =
-            (d.engaged == -1 || settling) && revs_over(revs.rpm, matched, revs.range);
+        // Free-revving, the throttle is the driver's (a blip before the clutch comes out).
+        self.cut_throttle = self.free_rpm.is_none()
+            && (d.engaged == -1 || settling)
+            && revs_over(revs.rpm, matched, revs.range);
         self.cut_settling = self.cut_throttle && d.engaged >= 1;
     }
 
@@ -312,6 +354,12 @@ impl Gearbox {
         }
         if self.cut_throttle {
             status += "  rev match";
+        }
+        if self.free_rpm.is_some() {
+            status += "  free rev";
+        }
+        if self.no_clutch {
+            status += "  needs the clutch (not engaged)";
         }
         if self.over_rev {
             status += "  too fast for this gear (not engaged)";

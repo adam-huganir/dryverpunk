@@ -102,6 +102,9 @@ pub struct Inputs<'a> {
     /// ([`over_revs`], setting `gearbox.over_rev_guard`): it stays out, like a gear that
     /// won't go in.
     pub over_rev: bool,
+    /// The H-shifter moved into this gear without the clutch pedal (setting
+    /// `gearbox.clutch_to_shift`): it stays out until the clutch is pressed.
+    pub no_clutch: bool,
 }
 
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
@@ -266,7 +269,30 @@ pub fn revs_over(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> bool {
 pub struct HighGears {
     last_h: Option<Gear>,
     gear: Option<Gear>,
+    /// The last decision on a car that has the higher gear, until [`HighGears::take_choice`]
+    /// (for the log).
+    choice: Option<HighChoice>,
 }
+
+/// One [`HighGears`] decision: lever position `pos` stood for gear `pos + 6` if all four
+/// conditions held.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HighChoice {
+    pub pos: i32,
+    pub last: i32,
+    pub speed: f32,
+    /// The last gear was next to the high gear.
+    pub adjacent: bool,
+    /// The high gear fits the speed.
+    pub fits_high: bool,
+    /// The lever's own gear fits the speed (then it wins).
+    pub fits_low: bool,
+    pub high: bool,
+}
+
+/// How long a gear must stay engaged to count as the last gear for [`HighGears`]: a gear
+/// brushed on the way through the gate doesn't.
+pub const HIGH_GEAR_SETTLE: Duration = Duration::from_millis(400);
 
 /// The speed band a gear fits, per forward gear, 1st first (TweakDB `minSpeed` and
 /// `maxSpeed`, m/s; NaN or missing is no limit). A gear fits from the speed it stalls under
@@ -308,12 +334,19 @@ impl HighGears {
             self.gear = Some(match h {
                 Gear::Forward(p) => {
                     let high = i32::from(p) + 6;
-                    if high <= forward
-                        && (last - high).abs() == 1
-                        && speeds.fits(high, speed)
-                        && !speeds.fits(i32::from(p), speed)
-                    {
-                        Gear::Forward(p + 6)
+                    if high <= forward {
+                        let c = HighChoice {
+                            pos: i32::from(p),
+                            last,
+                            speed,
+                            adjacent: (last - high).abs() == 1,
+                            fits_high: speeds.fits(high, speed),
+                            fits_low: speeds.fits(i32::from(p), speed),
+                            high: false,
+                        };
+                        let high = c.adjacent && c.fits_high && !c.fits_low;
+                        self.choice = Some(HighChoice { high, ..c });
+                        if high { Gear::Forward(p + 6) } else { h }
                     } else {
                         h
                     }
@@ -322,6 +355,62 @@ impl HighGears {
             });
         }
         self.gear.unwrap_or(h)
+    }
+
+    /// The decision made since the last call, if any (for the log).
+    pub fn take_choice(&mut self) -> Option<HighChoice> {
+        self.choice.take()
+    }
+}
+
+/// The engine's speed with the drive disconnected (clutch pedal in, or neutral, while
+/// rolling): the game keeps it tied to the wheels through the target gear, so the plugin
+/// writes this instead (setting `gearbox.free_rev`). It follows the throttle between idle
+/// and the limiter, rising faster than it falls.
+#[derive(Default)]
+pub struct FreeRev {
+    rpm: Option<f32>,
+}
+
+const FREE_REV_UP_TAU: f32 = 0.25;
+const FREE_REV_DOWN_TAU: f32 = 0.6;
+
+impl FreeRev {
+    /// `active`: the drive is disconnected this tick; `current`: the engine speed now (the
+    /// start value; NaN = unknown, then nothing). Returns the engine speed to write.
+    pub fn update(
+        &mut self,
+        active: bool,
+        current: f32,
+        throttle: f32,
+        (idle, max): (f32, f32),
+        dt: f32,
+    ) -> Option<f32> {
+        let span = max - idle;
+        if !active || span.is_nan() || span <= 0.0 {
+            self.rpm = None;
+            return None;
+        }
+        let from = match self.rpm {
+            Some(r) => r,
+            None if current.is_finite() => current,
+            None => return None,
+        };
+        let throttle = if throttle.is_finite() {
+            throttle.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let goal = idle + throttle * (max - idle);
+        let tau = if goal > from {
+            FREE_REV_UP_TAU
+        } else {
+            FREE_REV_DOWN_TAU
+        };
+        let k = 1.0 - (-dt.clamp(0.0, 0.1) / tau).exp();
+        let rpm = (from + (goal - from) * k).clamp(idle, max);
+        self.rpm = Some(rpm);
+        self.rpm
     }
 }
 
@@ -481,7 +570,9 @@ pub fn decide(
         Gear::Neutral => None,
         Gear::Forward(n) => Some(i32::from(n).min(forward)),
     };
-    if let Some(g) = selected {
+    // A refused gear isn't the last gear: the target stays on the gear before it.
+    let refused = input.over_rev || input.no_clutch;
+    if let Some(g) = selected.filter(|_| !refused) {
         *last_gear = g;
     }
     // In neutral the last gear may be from a car with more gears: keep it in this car's range.
@@ -510,7 +601,7 @@ pub fn decide(
             input.min_speeds,
             input.stall_share(),
         );
-    let engaged = if selected.is_some() && !clutch_in && !stalled && !input.over_rev {
+    let engaged = if selected.is_some() && !clutch_in && !stalled && !refused {
         *last_gear
     } else {
         -1
@@ -793,7 +884,7 @@ mod pedal_tests {
 
 #[cfg(test)]
 mod high_gear_tests {
-    use super::{GearSpeeds, HighGears};
+    use super::{FreeRev, GearSpeeds, HighGears};
     use crate::input::Gear;
 
     // An 8-speed car: 1st up to 15 m/s, 7th from 30 (stalls under 15 at half), 8th from 35.
@@ -824,6 +915,58 @@ mod high_gear_tests {
         assert_eq!(shift(&mut h, Gear::Forward(2), 7, 40.0), Gear::Forward(8));
         // Down from 8th: "1" is 7th again.
         assert_eq!(shift(&mut h, Gear::Forward(1), 8, 40.0), Gear::Forward(7));
+    }
+
+    #[test]
+    fn free_rev_follows_the_throttle_between_idle_and_the_limiter() {
+        let range = (800.0, 8000.0);
+        let mut f = FreeRev::default();
+        assert_eq!(f.update(false, 5000.0, 1.0, range, 0.01), None);
+        assert_eq!(f.update(true, f32::NAN, 1.0, range, 0.01), None);
+        let mut rpm = 0.0;
+        for _ in 0..200 {
+            rpm = f.update(true, 3000.0, 1.0, range, 0.01).unwrap();
+        }
+        assert!(rpm > 7900.0 && rpm <= 8000.0, "{rpm}");
+        let first_down = f.update(true, 3000.0, 0.0, range, 0.01).unwrap();
+        assert!(first_down < rpm);
+        for _ in 0..600 {
+            rpm = f.update(true, 3000.0, 0.0, range, 0.01).unwrap();
+        }
+        assert!((800.0..850.0).contains(&rpm), "{rpm}");
+        // Out and in again starts from the engine's speed then.
+        f.update(false, 0.0, 0.0, range, 0.01);
+        let again = f.update(true, 4000.0, 0.0, range, 0.01).unwrap();
+        assert!(again > 3900.0 && again < 4000.0, "{again}");
+    }
+
+    #[test]
+    fn the_high_gear_decision_is_kept_for_the_log() {
+        let mut h = HighGears::default();
+        let speeds = GearSpeeds {
+            min: &[],
+            max: &[10.0],
+            stall_share: 0.5,
+        };
+        assert_eq!(
+            h.update(Gear::Forward(1), 7, 6, 30.0, &speeds),
+            Gear::Forward(7)
+        );
+        let c = h.take_choice().unwrap();
+        assert!(c.high && c.adjacent && c.fits_high && !c.fits_low);
+        assert_eq!((c.pos, c.last), (1, 6));
+        assert_eq!(h.take_choice(), None);
+        // After 4th the same move is 1st.
+        let mut h = HighGears::default();
+        assert_eq!(
+            h.update(Gear::Forward(1), 7, 4, 30.0, &speeds),
+            Gear::Forward(1)
+        );
+        assert!(!h.take_choice().unwrap().adjacent);
+        // Six gears: nothing to decide.
+        let mut h = HighGears::default();
+        h.update(Gear::Forward(1), 6, 6, 30.0, &speeds);
+        assert_eq!(h.take_choice(), None);
     }
 
     #[test]

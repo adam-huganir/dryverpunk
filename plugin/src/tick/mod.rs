@@ -113,6 +113,17 @@ struct Probe {
     paddles: gearbox::Sequential,
     /// The H-shifter's positions past six forward gears.
     high_gears: gearbox::HighGears,
+    /// The last forward gear engaged, when it changed, and the last one that stayed in for
+    /// `gearbox::HIGH_GEAR_SETTLE` (the "last gear" for `high_gears`).
+    high_last: (i32, Instant, i32),
+    /// The H-shifter's last position, and whether the gear it moved into waits for the
+    /// clutch pedal (setting `gearbox.clutch_to_shift`).
+    h_lever: Option<dryverpunk_core::input::Gear>,
+    clutch_block: bool,
+    /// The gear-refused buzz plays until then.
+    grind_until: Option<Instant>,
+    /// The last `high_gears` decision, for the log.
+    pub high_choice: Option<gearbox::HighChoice>,
     /// The car and paddle-shift state the paddles' gear belongs to; when either changes the
     /// paddles start again from neutral, so a new car (or paddle shifting turned back on)
     /// doesn't get the last car's gear written while stopped.
@@ -253,6 +264,11 @@ impl Probe {
             pedals: input::pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
+            high_last: (0, Instant::now(), 0),
+            h_lever: None,
+            clutch_block: false,
+            grind_until: None,
+            high_choice: None,
             paddles_for: (0, false),
             toggles_held: (false, false),
             memscan: game::memscan::Memscan::default(),
@@ -623,7 +639,8 @@ impl Probe {
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
-            stall_shudder: self.gearbox.shudder,
+            stall_shudder: self.gearbox.shudder
+                || self.grind_until.is_some_and(|t| Instant::now() < t),
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
@@ -709,6 +726,9 @@ impl Probe {
             self.paddles_for = (t.vehicle, t.paddle_shift);
             self.paddles = gearbox::Sequential::default();
             self.high_gears = gearbox::HighGears::default();
+            self.high_last = (0, Instant::now(), 0);
+            self.h_lever = None;
+            self.clutch_block = false;
             // Switched on while driving: go on from the game's gear, not from neutral.
             if t.paddle_shift
                 && t.speed > ADOPT_GEAR_SPEED
@@ -722,6 +742,42 @@ impl Probe {
         let gear_count = car::gear_count();
         let forward = if gear_count > 0 { gear_count } else { 6 };
         let now = Instant::now();
+        // The last gear for the high gears: one that really engaged and stayed in, so a gear
+        // brushed or refused on the way through the gate doesn't count.
+        let engaged_forward = self.gearbox.last_forward;
+        if engaged_forward != self.high_last.0 {
+            self.high_last.0 = engaged_forward;
+            self.high_last.1 = now;
+        } else if now.saturating_duration_since(self.high_last.1) >= gearbox::HIGH_GEAR_SETTLE {
+            self.high_last.2 = engaged_forward;
+        }
+        let high_last = if self.high_last.2 >= 1 {
+            self.high_last.2
+        } else {
+            self.gearbox.last_gear()
+        };
+        // Clutch to shift: the lever moved into a gear without the clutch pedal. The clutch,
+        // neutral or a paddle ends it.
+        let clutch_pedal = pedal(2) > settings.clutch_bite;
+        if let Some(s) = t.input.as_ref() {
+            let lever = map.gear(s);
+            let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
+            let paddle = t.paddle_shift && (held(map.upshift_button) || held(map.downshift_button));
+            let moved = self.h_lever.is_some_and(|l| l != lever);
+            self.h_lever = Some(lever);
+            let in_gear = !matches!(lever, dryverpunk_core::input::Gear::Neutral);
+            if !settings.clutch_to_shift
+                || settings.shift_mode == 1
+                || clutch_pedal
+                || !in_gear
+                || paddle
+            {
+                self.clutch_block = false;
+            } else if moved && t.manual {
+                self.clutch_block = true;
+                self.grind_until = Some(now + Duration::from_millis(350));
+            }
+        }
         let max_rpms: Vec<f32> = (1..=forward)
             .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
             .collect();
@@ -748,7 +804,7 @@ impl Probe {
                 self.high_gears.update(
                     map.gear(s),
                     forward,
-                    self.gearbox.last_gear(),
+                    high_last,
                     t.speed,
                     &speeds,
                 )
@@ -788,6 +844,9 @@ impl Probe {
                 }
                 _ => false,
             };
+        if let Some(c) = self.high_gears.take_choice() {
+            self.high_choice = Some(c);
+        }
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
             t.vehicle,
@@ -809,6 +868,7 @@ impl Probe {
                 clutch_bite: settings.clutch_bite,
                 stall_share: settings.stall_share,
                 over_rev,
+                no_clutch: self.clutch_block,
             },
             settings
                 .rev_match
@@ -820,6 +880,7 @@ impl Probe {
                     settle: Duration::from_millis(
                         u64::try_from(settings.rev_match_ms).unwrap_or(0),
                     ),
+                    free_rev: settings.free_rev,
                 })
                 .as_ref(),
         );
