@@ -19,7 +19,7 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
     steps:
-      # Full history is needed so release_notes.ps1 can find the previous v* tag and commit log.
+      # Full history is needed so release_notes.py can find the previous v* tag and commit log.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -73,26 +73,30 @@ jobs:
           # Debug symbols ship as a separate asset to keep the mod zip small.
           Copy-Item target/release/dryverpunk_plugin.pdb "dryverpunk_plugin-$env:TAG.pdb"
 
-      # Tags with a hyphen (v0.2.0-rc1) become prereleases.
-      # Title, release notes and Nexus changelog come from CHANGELOG.md (when a matching section
-      # exists), an annotated tag message, and the commit log since the previous v* tag.
+      # Title, release page and Nexus changelog come from scripts/release_notes.py: a facts table
+      # (version, game, wheels, requirements, the zip's size and SHA-256), the CHANGELOG.md
+      # section, the commits since the previous v* tag grouped by type, and the issues their PRs
+      # closed (gh). Every release is marked Latest, prereleases included: GitHub can't mark a
+      # prerelease Latest, so alpha versions aren't flagged as prereleases; the page's banner and
+      # table say alpha instead.
       - name: Create release
         id: github_release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ./scripts/release_notes.ps1 `
-            -Tag $env:TAG `
-            -Repo $env:GITHUB_REPOSITORY `
-            -TitleOut release-title.txt `
-            -BodyOut release-notes.md `
-            -NexusOut nexus-changelog.txt
+          uv run scripts/release_notes.py `
+            --tag $env:TAG `
+            --repo $env:GITHUB_REPOSITORY `
+            --asset "dryverpunk-$env:TAG.zip" `
+            --title-out release-title.txt `
+            --body-out release-notes.md `
+            --nexus-out nexus-changelog.txt
+          if ($LASTEXITCODE -ne 0) { throw "could not build the release notes" }
           $title = (Get-Content -Path release-title.txt -Raw -Encoding utf8).Trim()
           $ghArgs = @("release", "create", $env:TAG,
             "dryverpunk-$env:TAG.zip", "dryverpunk_plugin-$env:TAG.pdb",
-            "--title", $title, "--notes-file", "release-notes.md")
-          if ($env:TAG -match '-') { $ghArgs += "--prerelease" }
+            "--title", $title, "--notes-file", "release-notes.md", "--latest")
           gh @ghArgs
           $nexusNotes = (Get-Content -Path nexus-changelog.txt -Raw -Encoding utf8).Trim()
           $eof = "EOF_$([guid]::NewGuid().ToString('N'))"

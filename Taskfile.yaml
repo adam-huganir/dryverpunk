@@ -43,6 +43,11 @@ tasks:
     cmds:
       - cargo run --release --example ffb_latency
 
+  release:
+    desc: "Check main is ready to release Cargo.toml's version (version bumps, CHANGELOG, Nexus description, CI); -- --push tags it and starts the Release workflow, -- --watch follows it"
+    cmds:
+      - uv run --quiet scripts/release.py {{.CLI_ARGS}}
+
   probe:slots:
     desc: "Effect slot probe: lists the wheel's effect types, counts how many effects it plays at once, and plays periodic shapes to feel (game closed; the rim buzzes)"
     cmds:
