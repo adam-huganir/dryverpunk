@@ -262,6 +262,9 @@ settings! {
     Advanced steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering & gearbox tuning", "Steering curve (1 = linear)",
         "Applies scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
+    Advanced steer_linear_lock: Bool = false,
+        "steer.linear_lock", "Steering & gearbox tuning", "Full steering lock at speed",
+        "On, the car's wheels keep their full steering lock at every speed: the game's speed curve that cuts the lock as speed rises is cancelled by raising the car's maxWheelTurnDeg. Off (the default while a game crash linked to it is open), the game's own taper applies and Dryverpunk leaves maxWheelTurnDeg alone.";
     Advanced clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";

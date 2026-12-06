@@ -97,3 +97,10 @@ From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit test
 - [ ] **Flat tire pull.** Stronger at speed and under braking than at 40 km/h; a rear flat shakes at a rate the wheel can show.
 - [ ] **Grip window per car.** `car:` lines for three different cars: do their slip angle scales differ, and does the car with the larger scale wash out at a smaller front slip angle (the `drive:` lines' front slip where the car stops following the steering)? Then `ffb.tire_per_car` on.
 - [ ] **Drive log.** The log has a `car:` line with the car's name, `drive:` lines twice a second, `wheel 0..3:` lines every two seconds, and a `gear:` pair on each shift. With `debug.drive_log` off: none of them.
+
+# Full steering lock switch
+
+From the `steer.linear_lock` setting (2026-12-06). Unit tests only cover the settings page.
+
+- [ ] **Off leaves the car alone.** With `steer.linear_lock` off, drive past 100 km/h: the plugin log has no `linear steering speed-taper compensation active` line, and the car's steering lock shrinks with speed as without Dryverpunk. Turn it on again while driving: the line appears and the lock is full again.
+- [ ] **Crash check.** On a PC that shows the `Cyberpunk2077.exe+0x2FB6A8` crash: several drives with the setting off, accelerating hard as in the crashed sessions. No crash with it off and the crash back with it on points at the patch.

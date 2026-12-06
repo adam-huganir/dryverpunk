@@ -563,6 +563,7 @@ impl Probe {
         game::steer_taper::update(
             t.vehicle,
             s.enabled
+                && s.steer_linear_lock
                 && !t.bike
                 && t.vehicle != 0
                 && hud::autodrive() != Some(true)
