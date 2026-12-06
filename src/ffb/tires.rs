@@ -166,6 +166,8 @@ pub struct Feel {
     pub counter: f32,
     /// Torque steer on cars whose front wheels drive.
     pub torque_steer: f32,
+    /// Driving into water (`water.rs`).
+    pub water: f32,
 }
 
 impl Default for Feel {
@@ -180,6 +182,7 @@ impl Default for Feel {
             texture: 1.0,
             counter: 1.0,
             torque_steer: 1.0,
+            water: 1.0,
         }
     }
 }
@@ -196,6 +199,7 @@ impl Feel {
         texture: 0.0,
         counter: 0.0,
         torque_steer: 0.0,
+        water: 0.0,
     };
 }
 

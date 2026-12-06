@@ -3,6 +3,7 @@
 //! profiles, and the pure logic the plugin runs each tick, so the probes (`examples/`) and unit
 //! tests share it.
 
+pub mod abs;
 pub mod car;
 #[cfg(windows)]
 pub mod directinput;
