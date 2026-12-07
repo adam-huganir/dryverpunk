@@ -50,6 +50,26 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
    - wheelspin (reverse, floor it) and a hard stop that would lock the wheels: look for unnamed floats that move
 3. Try a second car: the anchors should hold.
 
+## Wheel load range
+
+How far the wheel loads go over the car's weight sets the load limit in `plausible()` (`plugin/src/game/wheel_phys.rs`), the check that the wheel blocks are this layout. The FFB doesn't use the loads themselves.
+
+**Driving** (11 recordings from 2026-12-02 to 12-05, 21,210 rows, 6 cars of 1,100–1,930 kg, up to 144 km/h): the four loads sum to 1.00 m·g on five of the cars at every speed. On the sixth (1,875 kg) downforce raises the sum from about 50 km/h: over 1.1 m·g in 12% of rows at 50–80 km/h, 30% at 80–120 and all of them at 120–160, reaching **1.40 m·g** and staying flat there from 120 km/h, which hints at a cap on downforce. No recording had a landing.
+
+| Speed (km/h) | Rows | Median | 99th percentile | Max | Over 1.1 m·g |
+| --- | --- | --- | --- | --- | --- |
+| 0–20 | 13,211 | 1.00 | 1.00 | 1.15 | 0% |
+| 20–50 | 1,861 | 1.00 | 1.05 | 1.19 | 1% |
+| 50–80 | 2,265 | 1.00 | 1.16 | 1.24 | 12% |
+| 80–120 | 3,114 | 1.00 | 1.31 | 1.31 | 30% |
+| 120–160 | 759 | 1.37 | 1.40 | 1.40 | 100% |
+
+**Drops** (2026-12-06, `telemetry-20261206-222007.csv`, 1,800 kg car, 153 s): the car was teleported straight up from CET (`GetTeleportationFacility():Teleport`, 3 m per press, stacked) and dropped onto flat ground 16 times, 0.35–12 s in the air, landing at up to 45 m/s. **Landings don't raise `load`**: the sum stays at most 1.00 m·g across the file. Each wheel's `load` is its share of the static weight while its `contact` is 1 (here fronts about 5,440 N, rears 3,390 N) and 0 in the air; when wheels lift, the others don't take their share. On the hardest landing the car went from −45.3 to +8.6 m/s in one 20 ms frame: the loads read 1.00 m·g, then 0.62 as the rears lifted, then 0 as it bounced. The impact shows only in `dampedSpringForce` (28,000 N on each front there, up to 81,758 N, 4.6 m·g on one wheel, after a 3.5 s fall) and `springCompression` (0.185).
+
+**One wheel:** across all 28,601 rows (driving and drops), no wheel carried more than **0.395 m·g** (the 1,875 kg car at speed, sum 1.28).
+
+So `load` goes over m·g only through downforce. A limit of 2 m·g on the sum, or 1 m·g on each wheel, keeps every read seen.
+
 # Result
 
 **Pass** (2026-11-26). The fork's layout holds on 2.5 with corrections: the wheeled physics' parameters sit 0x40 later, and the per-wheel runtime blocks (road-wheel angle, contact, suspension, damper force, spin) were placed and confirmed on three cars. The FFB uses them since 2026-11-26. Current offsets are in [Memory layout](../internals/memory-layout.md). Still open: a per-car tire friction or grip limit (below). The run history follows.

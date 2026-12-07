@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- **Result** Wheel load range ([Task 10](tasks/10-wheel-physics.md#wheel-load-range), [Memory layout](internals/memory-layout.md#wheel-runtime-data)): the 11 recordings from 2026-12-02 to 12-05 (21,210 rows, 6 cars, up to 144 km/h) peak at 1.40 m·g, from downforce on one 1,875 kg car, flat at that value from 120 km/h; the other five stay at 1.00. Sixteen drops of a 1,800 kg car from a CET teleport (landing at up to 45 m/s) never raise the sum over 1.00 m·g: each wheel's `load` is its static share gated by `contact`, and the impact appears only in `dampedSpringForce` (up to 81,758 N on one wheel). One wheel never carried more than 0.395 m·g. So landings don't take the loads over the car's weight, contrary to the entry below; only downforce does.
 - **Update** Wheel data no longer drops out at speed: the chassis read was rejected when the wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car, and a landing passes too. The limit is now 8 times the weight (`plugin/src/game/wheel_phys.rs`). Until then the tire model, grip and bump effects fell back to their no-data paths at speed. Found from logs on a G29 test PC. Checked in game on four cars (Shion, Semimaru, a modded six-wheeler, a truck): the data now holds to each car's top speed (100 to 150 km/h) and drops only in the air; before, the Semimaru lost it from 65 km/h. Released as `0.5.2-alpha.0`.
 
 ## 2026-12-05
