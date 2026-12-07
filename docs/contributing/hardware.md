@@ -53,7 +53,7 @@ With the device attached and the game closed:
 
 # Override in game instead
 
-The **Custom wheel overrides** settings override every profile value except the pad buttons and the rev lights ([Overrides](../using/hardware/wheels.md#overrides); each setting is in the [Settings](../using/settings.md) table). Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping::resolve` in `plugin/src/tick/mapping.rs`). The CET Dryverpunk window shows the resolved mapping, which is how you check a setting took. A wheel that's driven this way is the measurement a profile needs: copy the values that worked into the profile.
+The **Custom wheel overrides** settings override every profile value except the pad buttons and the rev lights ([Overrides](../using/hardware/wheels.md#overrides); each setting is in the [Settings](../using/settings.md) table). Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping::resolve` in `plugin/src/tick/mapping.rs`). The CET **Dryverpunk debug** window (debug tools on) shows the resolved mapping under **Wheel mapping**, which is how you check a setting took. A wheel that's driven this way is the measurement a profile needs: copy the values that worked into the profile.
 
 # Add separate pedals or a handbrake
 

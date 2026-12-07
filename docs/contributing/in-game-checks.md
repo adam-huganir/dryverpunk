@@ -57,7 +57,14 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
-- [ ] **G923 regression.** On the G923: the plugin log says `profile Logitech G923` without "(unverified)", and the CET Dryverpunk window shows shifter reverse 11 and 1st gear 12. Reverse and gears 1–6 all engage with the manual gearbox, the paddles shift, + and − toggle FFB and the gearbox, the rev lights work, and FFB centers. `task probe -- --list` shows `type=0x16` for the wheel.
+- [ ] **G923 regression.** On the G923: the plugin log says `profile Logitech G923` without "(unverified)", and the CET Dryverpunk debug window's **Wheel mapping** shows shifter reverse 11 and 1st gear 12. Reverse and gears 1–6 all engage with the manual gearbox, the paddles shift, + and − toggle FFB and the gearbox, the rev lights work, and FFB centers. `task probe -- --list` shows `type=0x16` for the wheel.
 - [ ] **Shifter overrides.** With `wheel.shifter_reverse_button` 18 and `wheel.shifter_first_gear_button` left at -1, the window shows reverse 18 and 1st gear 12; set 1st gear and it moves on its own.
 - [ ] **G29 / G923 PlayStation** (needs a reporter). Profile `Logitech G29 / G923 PlayStation (unverified)`; FFB pulls toward center (the force sign is the G923's, a guess); the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.
+
+# CET windows
+
+From the CET window split (2026-12-07; [Development](development.md#cet-mod)). Checked only against stubbed game globals.
+
+- [ ] **Player window.** With Debug off, open the CET overlay: only the **Dryverpunk** window shows. It lists the wheel and profile (no USB IDs), force feedback "on, strength 80%" while driving, "ready (starts when you drive)" on foot and "paused (menu, slow motion or photo mode)" in a menu, the steering range, and the gearbox (automatic, or manual with the shift mode). Turn off **Force feedback**, then **Enable Dryverpunk**: the window says so. Unplug the wheel: "Wheel: not found".
+- [ ] **Debug window.** Turn Debug on: a second **Dryverpunk debug** window appears with the plugin status (open by default), **Wheel mapping**, recording, the method dump, Memory scan, the drive model and Export telemetry, all working as before. Turn Debug off: it disappears. F6 still records with Debug on.

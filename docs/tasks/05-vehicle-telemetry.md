@@ -37,7 +37,7 @@ Discover what's available in Lua first, then port the fields we need into the Ru
 
   Files go to `<game>/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-- **Export telemetry** (`export_telemetry.lua`; a window until 2026-11-30, now a section of the Dryverpunk window with the debug tools on): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../design/overview.md) packet and is CET-only for now. The channels are:
+- **Export telemetry** (`export_telemetry.lua`; a window until 2026-11-30, now a section of the Dryverpunk debug window, shown with the debug tools on): the values a dashboard or overlay would use, as channels with stable snake_case ids and units. It's a first draft of the [Phase 6](../design/overview.md) packet and is CET-only for now. The channels are:
   - **Drivetrain:** speed in km/h, mph and m/s forward; RPM, plus max and idle RPM and the fraction of max; gear and gear count; reversing; engine on. Max and idle RPM and the gear count are read from the vehicle record's `vehEngineData` (`maxRPM`, `minRPM`, `gears`); these names are unconfirmed.
   - **Inputs:**
     - the throttle and brake the game applies (`acceleration`, `deceleration`)
