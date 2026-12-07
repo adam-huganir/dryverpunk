@@ -2,7 +2,7 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## Unreleased
+## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
 
 - **Simpler CET window:** the Dryverpunk window in the CET overlay now shows only what a player needs, in plain words: the wheel, whether force feedback is on (or why it's paused), the steering range and the gearbox. The developer tools and raw status moved to a separate **Dryverpunk debug** window, shown with **Debug** on (Mod Settings, Dryverpunk: Advanced).
 
