@@ -2,6 +2,10 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
+
+- **Simpler CET window:** the Dryverpunk window in the CET overlay now shows only what a player needs, in plain words: the wheel, whether force feedback is on (or why it's paused), the steering range and the gearbox. The developer tools and raw status moved to a separate **Dryverpunk debug** window, shown with **Debug** on (Mod Settings, Dryverpunk: Advanced).
+
 ## v0.5.1-alpha.0 — Curbs and slow hits (2026-12-05)
 
 - **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s and reads the rear wheels too, and any hit gives at least a light thump. Light touches the game reports as collisions (`GetCollisionForce`) now give a light thump too, and a nudge toward a side hit.

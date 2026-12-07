@@ -381,7 +381,7 @@ settings! {
 
     Advanced debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
         "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).";
