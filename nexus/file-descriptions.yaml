@@ -7,6 +7,16 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.5.6-alpha.0": >-
+  Manual gearbox: paddle shifts without a neutral gap, rev matching, an over-rev guard,
+  paddles act as bumpers in menus, 7th gear and clutch fixes. New optional settings: H-shifter
+  needs the clutch, free revving, H-shifter on motorcycles.
+
+"0.5.2-alpha.0": >-
+  The CET overlay's Dryverpunk window now shows only the basics in plain words: the wheel,
+  force feedback state, steering range and gearbox. Developer tools moved to a separate
+  Dryverpunk debug window, shown with Debug on.
+
 "0.5.1-alpha.0": >-
   Curbs at walking pace, rear wheels over curbs and slow hits now give force feedback: the road
   texture starts from 0.3 m/s and reads all four wheels, and every hit or light touch gives a

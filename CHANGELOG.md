@@ -2,6 +2,18 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.5.6-alpha.0 — Manual gearbox (2026-12-08)
+
+- **Smoother manual shifts:** paddle shifts go straight from gear to gear with no neutral gap, the engine speed is matched to the new gear (**Rev matching**, on), and switching the manual gearbox on while driving keeps the current gear.
+- **Over-rev guard:** a gear that would put the engine far past its limit doesn't go in; a paddle downshift waits and the H-shifter's gear stays out.
+- **Paddles in menus:** with the manual gearbox on, the paddles are the pad's bumpers again in menus, photo mode and slowed time, and don't shift there.
+- **H-shifter:** 7th gear no longer misses after brushing another gear on the way, and the clutch pedal no longer flickers in and out at the bite point.
+- **New optional settings** (Dryverpunk: Advanced, Steering & gearbox tuning), all off by default: **H-shifter needs the clutch**, **Free revving** (experimental: the engine revs freely with the clutch in or in neutral) and **H-shifter on motorcycles**. With the last one off, a motorcycle shifts with the paddles only.
+
+## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
+
+- **Simpler CET window:** the Dryverpunk window in the CET overlay now shows only what a player needs, in plain words: the wheel, whether force feedback is on (or why it's paused), the steering range and the gearbox. The developer tools and raw status moved to a separate **Dryverpunk debug** window, shown with **Debug** on (Mod Settings, Dryverpunk: Advanced).
+
 ## v0.5.1-alpha.0 — Curbs and slow hits (2026-12-05)
 
 - **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s and reads the rear wheels too, and any hit gives at least a light thump. Light touches the game reports as collisions (`GetCollisionForce`) now give a light thump too, and a nudge toward a side hit.

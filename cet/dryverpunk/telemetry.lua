@@ -391,7 +391,7 @@ function Telemetry.dump()
     end
 end
 
--- Controls for the Dryverpunk window (window.lua draws the window around them).
+-- Controls for the Dryverpunk debug window (window.lua draws the window around them).
 -- No value table: the dashboard values are in the export telemetry window, and everything
 -- else is in the CSV.
 function Telemetry.drawControls()

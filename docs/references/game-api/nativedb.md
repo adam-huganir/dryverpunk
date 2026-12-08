@@ -76,7 +76,7 @@ Related records: `vehicleWheelDimensionsPreset` (`rimRadius`, `tireRadius`, `tir
 
 # Vehicle lights
 
-Found 2026-11-30 in NativeDB (`classes.json`, `enums.json`), the CET vehicle method dump (`vehicle-methods.txt`, Dump vehicle methods in the Dryverpunk window) and the game's input files. Nothing here is tested in game yet.
+Found 2026-11-30 in NativeDB (`classes.json`, `enums.json`), the CET vehicle method dump (`vehicle-methods.txt`, Dump vehicle methods in the Dryverpunk debug window) and the game's input files. Nothing here is tested in game yet.
 
 - **Player control today:** the input action `CycleLights` (mapping `Vehicle_CycleLights`: keyboard V, pad D-pad left) in the vehicle contexts of `r6/config/inputContexts.xml`, with a 0.25 s hold rule. D-pad left is also `Vehicle_Siren`. The wheel's D-pad reaches it through the pad pass-through ([Input mappings](../../using/input-mappings.md)).
 - **Head light mode:** enum `vehicleELightMode` (Off 0, On 1, HighBeams 2). `vehicleControllerPS` holds it (`lightMode`, offset 504) with `GetHeadLightMode()`, `SetHeadLightMode(lightMode)` and `CycleHeadLightMode(opt isPlayer)`, likely what the button ends in. The `VehicleDef` blackboard also has `HeadLightMode` (Int32). Scripts reach it with `VehicleComponent.GetVehicleControllerPS()`; the component is on the vehicle.

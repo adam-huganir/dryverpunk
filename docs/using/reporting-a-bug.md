@@ -82,7 +82,7 @@ The `.drvp` capture is designed for troubleshooting bug reports without leaking 
    Go to Dryverpunk's [New issue → Bug report](https://github.com/adam-huganir/dryverpunk/issues/new?template=bug.yaml) page on GitHub (requires a free GitHub account).
 3. **Fill out the fields:**
    - **What happened:** Describe what you did, what you expected, and what happened instead. For the reverse gear example: *"Shifted my G923 H-shifter into Reverse while stopped in a Quadra Turbo-R with Manual gearbox on (`both`) and pressed the throttle, but the car stayed in Neutral."* If the drive had several attempts, mention roughly how many seconds into the drive the bug happened.
-   - **Dryverpunk version:** Copy the version at the top of the **Dryverpunk** window in the CET overlay (for example `0.5.1-alpha.0`).
+   - **Dryverpunk version:** Copy the version at the top of the **Dryverpunk** window in the CET overlay (for example `0.5.6-alpha.0`).
    - **Game version**, **Wheel and pedals**, **VR**, and **Settings changed from the defaults.**
    - **Plugin log:** Paste the end of the newest `red4ext\logs\dryverpunk_plugin-*.log`.
 4. **Attach the `.zip` file:**
