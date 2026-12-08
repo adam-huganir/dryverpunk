@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-08
+
+- **Update** Version 0.5.5-alpha.0 ([Development](contributing/development.md#versions)), a patch bump for grip from the front tires' slip angle (ffb.tire_peak_deg, ffb.tire_fade_deg). 0.5.3-alpha.0 and 0.5.4-alpha.0 are held by the wheel-load and steering-lock PRs. Bumped in the usual places, with a dated CHANGELOG.md section and a nexus/file-descriptions.yaml entry.
+
 ## 2026-12-07
 
 - **Update** Version `0.5.2-alpha.0` ([Development](contributing/development.md#versions)), a patch bump for the CET window split. Bumped in `Cargo.toml`, `Cargo.lock`, the README, `nexus/metadata.yaml`, the bug form and [Reporting a bug](using/reporting-a-bug.md); the Unreleased `CHANGELOG.md` note became the dated `v0.5.2-alpha.0` section, and `nexus/file-descriptions.yaml` has its entry. Merging the PR releases it.

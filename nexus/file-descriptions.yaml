@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.5.5-alpha.0": >-
+  Steering weight now follows the front tires' own slip angle from each car's wheel data, so
+  every car goes light at its own limit. Two new tuning settings (Dryverpunk: Advanced, Force
+  feedback tuning); 0 on the first restores the old behavior.
+
 "0.5.2-alpha.0": >-
   The CET overlay's Dryverpunk window now shows only the basics in plain words: the wheel,
   force feedback state, steering range and gearbox. Developer tools moved to a separate

@@ -2,6 +2,10 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.5.5-alpha.0 — Grip from the tires (2026-12-08)
+
+- **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees); 0 on the first goes back to the old behavior, which is also used when the wheel data can't be read.
+
 ## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
 
 - **Simpler CET window:** the Dryverpunk window in the CET overlay now shows only what a player needs, in plain words: the wheel, whether force feedback is on (or why it's paused), the steering range and the gearbox. The developer tools and raw status moved to a separate **Dryverpunk debug** window, shown with **Debug** on (Mod Settings, Dryverpunk: Advanced).
