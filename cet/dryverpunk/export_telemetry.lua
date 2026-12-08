@@ -1,7 +1,7 @@
 -- Dryverpunk export telemetry: the values an external dashboard, sim-racing telemetry app
 -- or HUD overlay would want (speed, RPM, gear, pedals, steering, g-forces, flags).
 --
--- They show as a section of the Dryverpunk window (debug tools). Each channel has a stable id
+-- They show as a section of the Dryverpunk debug window. Each channel has a stable id
 -- (snake_case) and a unit, so an exporter (UDP, shared memory, file) can send the same list.
 -- Most values come from the telemetry explorer (telemetry.lua), which reads the vehicle
 -- every tick; the wheel's own pedals come from the plugin (Dryverpunk_Pedal).
@@ -107,7 +107,7 @@ local function bar(label, fraction)
     ImGui.ProgressBar(math.max(0, math.min(1, fraction or 0)), -1, 0, text)
 end
 
--- The "Export telemetry" section of the Dryverpunk window (window.lua; debug tools only).
+-- The "Export telemetry" section of the Dryverpunk debug window (window.lua; debug tools only).
 function Export.draw(Telemetry)
     if ImGui.CollapsingHeader("Export telemetry") then
         if #state.channels == 0 then

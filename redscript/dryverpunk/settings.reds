@@ -914,7 +914,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Debug tools")
-    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
+    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
     public let debug: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
