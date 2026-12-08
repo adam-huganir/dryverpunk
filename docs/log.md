@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-08
+
+- **Creation** Setting `gearbox.bike_shifter` ([Settings](using/settings.md), off): with the manual gearbox, a motorcycle shifts with the paddles only (sequential, as on a real bike) and the H-shifter does nothing on it; on, it follows **Shift with** like a car. In the G29 tests an H-pattern on a bike felt wrong, and the 6 -> "1" seventh gear failed on a modded bike. `plugin/src/tick/mod.rs` picks the shift mode per vehicle.
+
 ## 2026-12-06
 
 - **Result** Third manual gearbox test (G29, 2026-12-06, [task 9](tasks/09-manual-gearbox.md)): clutch to shift, free rev while refused and the 0.97 downshift guard confirmed; the engine speed written after a gear engaged had no effect. Now the gear waits up to 80 ms for its engine speed before it goes in; the clutch pedal has a margin at the bite point and the lever a 40 ms settle time.

@@ -250,6 +250,9 @@ struct Tick {
     manual: bool,
     /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
     paddle_shift: bool,
+    /// `gearbox.shift_mode` for this vehicle: 0 shifter, 1 paddles, 2 both. Paddles only on a
+    /// motorcycle unless `gearbox.bike_shifter` is on.
+    shift_mode: i32,
     /// A menu, photo mode or slowed time (`pause_signals`): the paddles are the pad's bumpers
     /// there, not gears.
     paused: bool,
@@ -408,9 +411,15 @@ impl Probe {
         );
 
         let manual = car::manual_gearbox();
+        let shift_mode = if bike && !settings.bike_shifter {
+            1
+        } else {
+            settings.shift_mode
+        };
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
-            paddle_shift: manual && settings.shift_mode != 0,
+            paddle_shift: manual && shift_mode != 0,
+            shift_mode,
             manual,
             settings,
             window_focused,
@@ -817,7 +826,7 @@ impl Probe {
             let moved = self.h_lever.is_some_and(|l| l != lever);
             self.h_lever = Some(lever);
             let in_gear = !matches!(lever, dryverpunk_core::input::Gear::Neutral);
-            let cleared = if !settings.clutch_to_shift || settings.shift_mode == 1 {
+            let cleared = if !settings.clutch_to_shift || t.shift_mode == 1 {
                 Some("the setting")
             } else if clutch_pedal {
                 Some("the clutch")
@@ -887,7 +896,7 @@ impl Probe {
                 && !(settings.over_rev_guard
                     && matches!(self.paddles.gear(), dryverpunk_core::input::Gear::Forward(n)
                         if gearbox::over_revs(i32::from(n) - 1, t.speed, &max_speeds, forward, true)));
-            let h = (settings.shift_mode == 2).then(&mut h_gear);
+            let h = (t.shift_mode == 2).then(&mut h_gear);
             self.paddles.update(
                 up, down, // "both": the H-shifter's moves set the gear too.
                 h, forward, t.speed, now,

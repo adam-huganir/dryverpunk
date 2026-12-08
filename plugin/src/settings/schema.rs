@@ -253,6 +253,9 @@ settings! {
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
         "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
+    Advanced bike_shifter: Bool = false,
+        "gearbox.bike_shifter", "Steering & gearbox tuning", "H-shifter on motorcycles",
+        "Manual gearbox: off, a motorcycle shifts with the paddles only (R, N, 1, 2, ... as with Shift with: paddles), whatever Shift with says, and the H-shifter does nothing on it. On, a motorcycle uses Shift with like a car.";
     Advanced paddle_dip_ms: Int { 0, 300 } = 0,
         "gearbox.paddle_dip_ms", "Steering & gearbox tuning", "Paddle shift gap (ms)",
         "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.";

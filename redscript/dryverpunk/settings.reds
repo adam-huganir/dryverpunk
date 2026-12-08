@@ -509,6 +509,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.displayName", "H-shifter on motorcycles")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: off, a motorcycle shifts with the paddles only (R, N, 1, 2, ... as with Shift with: paddles), whatever Shift with says, and the H-shifter does nothing on it. On, a motorcycle uses Shift with like a car.")
+    public let bike_shifter: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "Paddle shift gap (ms)")
     @runtimeProperty("ModSettings.description", "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.")
     @runtimeProperty("ModSettings.min", "0")
@@ -1007,6 +1015,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.over_rev_guard=" + ToString(this.over_rev_guard) + "\n";
         text = text + "gearbox.free_rev=" + ToString(this.free_rev) + "\n";
         text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
+        text = text + "gearbox.bike_shifter=" + ToString(this.bike_shifter) + "\n";
         text = text + "gearbox.paddle_dip_ms=" + ToString(this.paddle_dip_ms) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
