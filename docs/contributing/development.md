@@ -59,12 +59,13 @@ generated:
 
 # CET mod
 
-`cet/dryverpunk/` holds the game-side work the plugin can't do itself, and one ImGui window, **Dryverpunk**, shown only while the CET overlay is open.
+`cet/dryverpunk/` holds the game-side work the plugin can't do itself, and two ImGui windows, shown only while the CET overlay is open.
 
-- **The window** shows the version, the plugin's status (`Dryverpunk_Status()`: wheel, FFB gate, input path) and the wheel and mapping in use (`Dryverpunk_Wheel()`). With the debug tools on ([settings](../using/settings.md) `debug.enabled`, off by default) it also shows the input mode, recording (F6: the CSV and the memory scan together), the memory scan controls, the vehicle method dump, the drive model and the export telemetry section (`export_telemetry.lua`, dashboard values).
+- **Dryverpunk**, for players, in plain words: the version (and a warning if the plugin DLL's differs), any settings warning, the wheel and its profile (the first line of `Dryverpunk_Wheel()`, without the USB IDs), force feedback (the `ffb.enabled` and `ffb.gain` settings, else the FFB gate from `Dryverpunk_Ffb` as a reason such as "paused (menu, slow motion or photo mode)"), the steering range (`Dryverpunk_Hud` and `Dryverpunk_WheelRotation`), the gearbox (`gearbox.manual`, `gearbox.shift_mode`), a manual gearbox error, a hint to turn on Debug when telemetry fails, and where the settings are. No raw values.
+- **Dryverpunk debug**, only with the debug tools on ([settings](../using/settings.md) `debug.enabled`, off by default): the mod and plugin versions, telemetry errors, the plugin's full status text (`Dryverpunk_Status()`: frame rates, focus, FFB gate and output, input path, pad, pedals, gearbox, telemetry out, VR), the full wheel mapping (`Dryverpunk_Wheel()`), the input mode, recording (F6: the CSV and the memory scan together), the memory scan controls, the vehicle method dump, the drive model and the export telemetry section (`export_telemetry.lua`, dashboard values).
 - **Settings.** It reads the two settings it needs from the plugin (`Dryverpunk_Setting`): `debug.enabled`, and `gearbox.manual`, for which `gearbox.lua` sets the game option that blocks the automatic.
 - **Files.**
-  - `init.lua` registers the events and runs each tick's steps in order; `window.lua` draws the window.
+  - `init.lua` registers the events and runs each tick's steps in order; `window.lua` draws both windows.
   - `plugin_bridge.lua` holds every call to the plugin's natives, and the `Dryverpunk_Hud` and `Dryverpunk_Ffb` index tables (a plugin test checks them against the plugin's enums). `util.lua` has the shared helpers.
   - `telemetry.lua` reads the vehicle every tick for the window and the CSV, and sends the car's data the plugin needs (full lock, blackboard gear and RPM). `vehicle_data.lua` reads the car's TweakDB data once per car (drive model, gear table, RPM range, wheel presets).
   - `csv_recorder.lua` writes the CSV, `memscan_ui.lua` draws the Memory scan section and `reflection_dump.lua` lists the blackboard entries and dumps the vehicle's methods.

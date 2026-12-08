@@ -2,6 +2,28 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.5.7-alpha.0 — Effects from the wheels (2026-12-08)
+
+- **Braking:** a buzz as the front tires start to slip under the brake, and a slower pulse when a front wheel is close to locked.
+- **Road:** a thud over curbs, potholes, joints and landings from the front suspension itself, and a road texture that changes with the surface (light on asphalt, strong on dirt and sand).
+- **Steering weight follows the front load:** heavier in a dip and under braking, lighter and quieter over a crest, with a soft swell when the suspension is pressed down.
+- **Slides:** in a rear slide the rim pulls toward the counter-steer angle and goes quiet once the slide is caught. Front- and all-wheel-drive cars pull under throttle when the front wheels drive unevenly.
+- **Wheelspin** is read from the wheels themselves when their data is readable.
+- **Flat tires and walls:** a flat tire wobbles once per turn of the wheel and a flat front pulls toward its side; grinding along a wall gives a rasp and a pull toward it, and the steering keeps its weight.
+- **Crashes:** a crash spread over many frames now counts as a hit, and fast hits thump harder.
+- **Water:** a dull thump when the car hits water, then a light rim and one shudder as the engine dies; no stall shake on a sunk car.
+- **Motorcycles:** a light centering spring that grows with speed.
+- **Drive log** (Debug, on): the plugin log records the car, the forces and events while driving, for reading a drive back.
+- Each effect has its own strength under Dryverpunk: Advanced, Force feedback tuning; 0 turns it off. All need the car's wheel data and stay quiet without it.
+
+## v0.5.5-alpha.0 — Grip from the tires (2026-12-08)
+
+- **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees); 0 on the first goes back to the old behavior, which is also used when the wheel data can't be read.
+
+## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
+
+- **Simpler CET window:** the Dryverpunk window in the CET overlay now shows only what a player needs, in plain words: the wheel, whether force feedback is on (or why it's paused), the steering range and the gearbox. The developer tools and raw status moved to a separate **Dryverpunk debug** window, shown with **Debug** on (Mod Settings, Dryverpunk: Advanced).
+
 ## v0.5.1-alpha.0 — Curbs and slow hits (2026-12-05)
 
 - **Fixed:** curbs taken at walking pace and slow hits (a pole at about 5 km/h) gave no force feedback (#40). The road texture now fades in from 0.3 m/s instead of 2 m/s and reads the rear wheels too, and any hit gives at least a light thump. Light touches the game reports as collisions (`GetCollisionForce`) now give a light thump too, and a nudge toward a side hit.

@@ -420,7 +420,7 @@ settings! {
 
     Advanced debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
     Advanced drive_log: Bool = true,
         "debug.drive_log", "Debug", "Drive log",
         "Writes what the car and the force feedback are doing into the plugin log (red4ext/logs/dryverpunk_plugin-*.log): the car on entering it, a line twice a second while driving, each wheel every two seconds, and gear changes, flat tires, wall contact, jumps and wheel lock as they happen. For reading a drive back afterwards; works without Debug tools.";

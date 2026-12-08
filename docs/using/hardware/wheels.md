@@ -47,7 +47,7 @@ Rev lights are sent only to a profile with the Logitech driver escape (`RevLight
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter's reverse and 1st gear buttons (each on its own; on a wheel whose profile has no shifter, setting reverse alone puts 1st gear on the next button), the handbrake and paddle buttons, and inversions of the pedal direction (all pedals, or one at a time) and the force sign. **Clutch pedal brakes** (`wheel.clutch_as_brake`) makes the clutch pedal brake too (the harder-pressed of the two counts) and takes it away from the manual gearbox, for pedal sets where the clutch is the softer pedal. A value of -1 (shown as 0 on the page; or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/tick/mapping.rs`). The CET Dryverpunk window shows that mapping (`Dryverpunk_Wheel()`).
+Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter's reverse and 1st gear buttons (each on its own; on a wheel whose profile has no shifter, setting reverse alone puts 1st gear on the next button), the handbrake and paddle buttons, and inversions of the pedal direction (all pedals, or one at a time) and the force sign. **Clutch pedal brakes** (`wheel.clutch_as_brake`) makes the clutch pedal brake too (the harder-pressed of the two counts) and takes it away from the manual gearbox, for pedal sets where the clutch is the softer pedal. A value of -1 (shown as 0 on the page; or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/tick/mapping.rs`). The CET **Dryverpunk debug** window (debug tools on) shows that mapping under **Wheel mapping** (`Dryverpunk_Wheel()`).
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 
@@ -63,7 +63,7 @@ Pedals on their own USB device (for example a Moza or Fanatec pedal set next to 
 
 - **Turn on** `pedals.enabled` (group "Separate pedals"). The plugin opens the first game controller without force feedback whose name contains "pedal", or the one with `pedals.vid` (and `pedals.pid`, if set), in decimal as the plugin log lists them. It's opened non-exclusively (`InputDevice`, as for the [external handbrake](handbrake.md)), read once per game frame (`plugin/src/input/pedals.rs`), and reopened every few seconds if it's unplugged.
 - **Axes:** while the pedal device is in use, the Wheel group's throttle, brake and clutch axis settings pick its axes, which default to X, Y and Z. The pedals count as released at the low end of the axis (most standalone pedals); **Invert pedals** and the per-pedal inversions flip that. The steering stays on the wheel.
-- **Until it's found**, and if it's unplugged, the wheel's own pedal axes are used. The CET Dryverpunk window shows the mapping in use ("on the pedal device: ...") and the overlay's `pedals` field shows the device or "searching".
+- **Until it's found**, and if it's unplugged, the wheel's own pedal axes are used. The CET **Dryverpunk debug** window's **Wheel mapping** shows the mapping in use ("on the pedal device: ...") and the overlay's `pedals` field shows the device or "searching".
 
 # Not covered yet
 
