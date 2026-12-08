@@ -445,8 +445,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Full steering lock at speed")
-    @runtimeProperty("ModSettings.description", "On, the car's wheels keep their full steering lock at every speed: the game's speed curve that cuts the lock as speed rises is cancelled by raising the car's maxWheelTurnDeg. Off (the default while a game crash linked to it is open), the game's own taper applies and Dryverpunk leaves maxWheelTurnDeg alone.")
-    public let steer_linear_lock: Bool = false;
+    @runtimeProperty("ModSettings.description", "On (the default), the car's wheels keep their full steering lock at every speed: the game's speed curve that cuts the lock as speed rises is cancelled by raising the car's maxWheelTurnDeg. Off, the game's own taper applies and Dryverpunk leaves maxWheelTurnDeg alone. Turn it off if the game crashes a few seconds into hard acceleration.")
+    public let steer_linear_lock: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
@@ -900,7 +900,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Debug tools")
-    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, drive model and export telemetry in the CET Dryverpunk window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
+    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
     public let debug: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

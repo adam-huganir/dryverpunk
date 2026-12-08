@@ -16,7 +16,7 @@ Three tests per offset and type (docs/internals/memory-scan.md):
   reverse as 7). For discrete references.
 - changes: the offset changes in the same frames (+-1) as the reference.
 - corr: |Pearson r| with the reference. For continuous references.
-Each result prints a poke line (path;kind) to paste in game (Dryverpunk window -> Memory scan).
+Each result prints a poke line (path;kind) to paste in game (Dryverpunk debug window -> Memory scan).
 """
 
 import argparse
