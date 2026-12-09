@@ -1,4 +1,4 @@
--- The Memory scan section of the Dryverpunk window (debug tools; docs/internals/memory-scan.md):
+-- The Memory scan section of the Dryverpunk debug window (debug tools; docs/internals/memory-scan.md):
 -- the plugin's scan status, and the poke lines that hold or watch values.
 
 local Plugin = require("plugin_bridge")

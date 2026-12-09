@@ -68,7 +68,7 @@ How far the wheel loads go over the car's weight sets the load limit in `plausib
 
 **One wheel:** across all 28,601 rows (driving and drops), no wheel carried more than **0.395 m·g** (the 1,875 kg car at speed, sum 1.28).
 
-So `load` goes over m·g only through downforce. A limit of 2 m·g on the sum, or 1 m·g on each wheel, keeps every read seen.
+So `load` goes over m·g only through downforce. A limit of 2 m·g on the sum, or 1 m·g on each wheel, keeps every read seen; `plausible()` uses the per-wheel range (0 to m·g each), which needs no tuning for downforce.
 
 # Result
 

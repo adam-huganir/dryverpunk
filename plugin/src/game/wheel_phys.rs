@@ -116,24 +116,20 @@ const BIKE_CONTACT_MAX: f32 = 1.5;
 
 /// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
-/// can't check the layout alone), each load finite and not negative, the loads summing to at
-/// most [`LOAD_MAX`] m·g, and with any wheel touching at least `0.05` m·g. Rejects other layouts
-/// (a stale pointer) whose small floats would otherwise read as wheels on the ground. A
-/// motorcycle passes: its wheels 2 and 3 read all zeros.
-/// Highest sum of the wheel loads a plausible read may have, in m·g. The loads carry the
-/// game's downforce and the suspension's compression, so a car at speed or landing reads far
-/// over its weight: a limit of 1.1 dropped every read from 65 to 150 km/h up, depending on
-/// the car's downforce (PC logs 2026-12-06). Garbage from another layout is far larger still.
-const LOAD_MAX: f32 = 8.0;
-
+/// can't check the layout alone), each load finite and between 0 and m·g, and with any wheel
+/// touching the loads summing to at least `0.05` m·g. Downforce takes the sum over m·g at
+/// speed, but one wheel stays well under it. Rejects other layouts (a stale pointer) whose
+/// small floats would otherwise read as wheels on the ground. A motorcycle passes: its
+/// wheels 2 and 3 read all zeros.
 fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> bool {
     let weight = mass * 9.81;
     let total: f32 = load.iter().sum();
     let contact_max = if two_wheels { BIKE_CONTACT_MAX } else { 1.0 };
     mass > 0.0
         && contact.iter().all(|c| (0.0..=contact_max).contains(c))
-        && load.iter().all(|l| l.is_finite() && *l >= 0.0)
-        && total <= LOAD_MAX * weight
+        && load
+            .iter()
+            .all(|l| l.is_finite() && (0.0..=weight).contains(l))
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
 }
 
@@ -568,11 +564,15 @@ mod tests {
         assert!(plausible([0.0; 4], [0.0; 4], 1930.0, false));
         // Another layout: tiny floats as contact and load.
         assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0, false));
-        // Downforce at speed and a landing: well over the car's weight.
-        assert!(plausible([1.0; 4], [9_000.0; 4], 1930.0, false));
-        assert!(plausible([1.0; 4], [25_000.0; 4], 1930.0, false));
-        // Loads far over the car's weight, negative or NaN.
-        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0, false));
+        // Downforce at speed: the sum over the car's weight (1.4 m·g), each wheel under it.
+        assert!(plausible([1.0; 4], [6_600.0; 4], 1930.0, false));
+        // One wheel over the car's weight, negative or NaN.
+        assert!(!plausible(
+            [1.0; 4],
+            [20_000.0, 4_700.0, 4_700.0, 4_700.0],
+            1930.0,
+            false
+        ));
         assert!(!plausible(
             [1.0; 4],
             [-5.0, 4_700.0, 4_700.0, 4_700.0],

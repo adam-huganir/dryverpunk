@@ -2,9 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.5.2-alpha.0 — Wheel data at speed (2026-12-06)
+## v0.5.3-alpha.0 — Wheel data at speed (2026-12-08)
 
-- **Fixed:** the tire model, grip and road bumps lost their wheel data at speed and on landings, and fell back to their no-data paths. The read was rejected when the four wheel loads summed to more than 1.1 times the car's weight, which the game's downforce passes from 65 to 150 km/h depending on the car. The limit is now 8 times the weight. Checked in game on a G29 with four cars (Shion, Semimaru, a modded six-wheeler and a truck): the data holds up to each car's top speed and drops only in the air.
+- **Fixed:** the tire model, grip and road bumps lost their wheel data at speed on cars with a lot of downforce, and fell back to their no-data paths. The read was rejected when the four wheel loads summed to more than 1.1 times the car's weight, which downforce passes from about 65 km/h on some cars. It now checks each wheel's load on its own instead. Checked in game on a G29 with four cars (Shion, Semimaru, a modded six-wheeler and a truck): the data holds up to each car's top speed and drops only in the air.
+
+## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
+
+- **Simpler CET window:** the Dryverpunk window in the CET overlay now shows only what a player needs, in plain words: the wheel, whether force feedback is on (or why it's paused), the steering range and the gearbox. The developer tools and raw status moved to a separate **Dryverpunk debug** window, shown with **Debug** on (Mod Settings, Dryverpunk: Advanced).
 
 ## v0.5.1-alpha.0 — Curbs and slow hits (2026-12-05)
 

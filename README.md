@@ -2,13 +2,13 @@
 
 Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitech G923): a real steering angle, analog pedals, an H-shifter and force feedback computed from the car's physics.
 
-**Status: early alpha (`0.5.2-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
+**Status: early alpha (`0.5.3-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
 
 ## Requirements
 
 - Cyberpunk 2077 **2.5** (executable 3.0.88.46235)
 - [RED4ext](https://github.com/WopsS/RED4ext) for game 2.5
-- [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, telemetry) and the Dryverpunk window (status and debug tools)
+- [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.
 - A force-feedback wheel. Tested only with the Logitech G923 Xbox One and PC version (`046D:C26E`). Other Logitech wheels (G29, G920, G923 PlayStation, G25 / G27) and Moza bases get profiles built from outside sources, not yet checked on the device; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
