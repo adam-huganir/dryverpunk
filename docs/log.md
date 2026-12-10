@@ -1,8 +1,14 @@
 # Dryverpunk wiki log
 
+## 2026-12-10
+
+- **Update** `steer.linear_lock` after review ([Settings](using/settings.md)): the Mod Settings description is in plain words (no `maxWheelTurnDeg` or "taper") and says off is not compatible with the VR mod: with the switch off and the wheel active in VR, VR Port's steering curve is still suppressed, so the game's own tapered steering applies. The comments on `steer_taper::update` and its call in `tick/mod.rs`, and the [task 4](tasks/04-xinput-steering-linearity.md) page, now list the switch among the patch's conditions.
+- **Update** Version: `steer.linear_lock` ships in `0.5.3-alpha.0` with the per-wheel load check (the wheel-load PR, #47) instead of as its own `0.5.4-alpha.0`; the steering switch PR (#51) builds on #47, so the two release together. One `CHANGELOG.md` section and one Nexus file description cover both.
+
 ## 2026-12-08
 
 - **Update** Wheel load check ([Task 10](tasks/10-wheel-physics.md#wheel-load-range), `plugin/src/game/wheel_phys.rs`): `plausible()` now checks each wheel's load between 0 and m·g instead of the sum against a limit, replacing the 8 m·g limit from 2026-12-06 before it shipped. From the measured range, one wheel never carried more than 0.395 m·g while the sum reached 1.40 m·g under downforce, so the per-wheel range keeps every read seen and needs no constant to tune. The minimum sum with a wheel touching (0.05 m·g) stays. Released as `0.5.3-alpha.0` ([Development](contributing/development.md#versions)), bumped in the usual places with its `CHANGELOG.md` section and Nexus file description.
+- **Creation** New setting `steer.linear_lock` ([Settings](using/settings.md)), on by default: off, the steering speed-taper patch (`game::steer_taper`) never runs and the game's own steering curve applies. Full lock stays the default because the mod aims at real-life steering on a plain game. The switch exists because of a crash on one G29 PC: `Cyberpunk2077.exe+0x2FB6A8 read at 0x98`, 6 to 25 seconds into full throttle, six times in about twelve hard drives with the patch running and none in four with it off. That PC also runs other vehicle physics mods (Authentic Shift's collection). Two of the crashes had no `linear steering speed-taper compensation active` line before them: the patch calls the engine's curve function every tick, and the line only prints once the taper passes 1%. The crash is in a game worker job (a null object's field +0x98, while it checks a record's type), and no Dryverpunk frame is on its stack. A strong lead, not proof.
 
 ## 2026-12-07
 
