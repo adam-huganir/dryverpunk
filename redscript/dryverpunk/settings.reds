@@ -493,6 +493,49 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     public let stall_share: Float = 0.5;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.displayName", "Rev matching")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.")
+    public let rev_match: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.displayName", "Rev matching: longest throttle cut (ms)")
+    @runtimeProperty("ModSettings.description", "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "500")
+    @runtimeProperty("ModSettings.step", "1")
+    public let rev_match_ms: Int32 = 150;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.displayName", "Refuse gears that would over-rev")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.")
+    public let over_rev_guard: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "7")
+    @runtimeProperty("ModSettings.displayName", "Free revving with the clutch in")
+    @runtimeProperty("ModSettings.description", "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.")
+    public let free_rev: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.")
+    public let clutch_to_shift: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "0")
@@ -981,6 +1024,11 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "steer.linear_lock=" + ToString(this.steer_linear_lock) + "\n";
         text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
         text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
+        text = text + "gearbox.rev_match=" + ToString(this.rev_match) + "\n";
+        text = text + "gearbox.rev_match_ms=" + ToString(this.rev_match_ms) + "\n";
+        text = text + "gearbox.over_rev_guard=" + ToString(this.over_rev_guard) + "\n";
+        text = text + "gearbox.free_rev=" + ToString(this.free_rev) + "\n";
+        text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
         text = text + "ffb.fx.impact=" + ToString(this.fx_impact) + "\n";

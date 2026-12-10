@@ -247,6 +247,21 @@ settings! {
     Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Steering & gearbox tuning", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    Advanced rev_match: Bool = true,
+        "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
+        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+    Advanced rev_match_ms: Int { 0, 500 } = 150,
+        "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
+        "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
+    Advanced over_rev_guard: Bool = false,
+        "gearbox.over_rev_guard", "Steering & gearbox tuning", "Refuse gears that would over-rev",
+        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.";
+    Advanced free_rev: Bool = false,
+        "gearbox.free_rev", "Steering & gearbox tuning", "Free revving with the clutch in",
+        "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
+    Advanced clutch_to_shift: Bool = false,
+        "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
+        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
