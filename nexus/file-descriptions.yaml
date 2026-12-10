@@ -7,10 +7,10 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
-"0.5.4-alpha.0": >-
-  New setting Full steering lock at speed (Dryverpunk: Advanced), on by default as before. Off
-  gives the game's own steering curve, which cuts the lock as speed rises. Try off if the game
-  crashes a few seconds into hard acceleration.
+"0.5.3-alpha.0": >-
+  Fixes the tire and road force feedback dropping out at speed on cars with a lot of
+  downforce. New setting Full steering lock at speed (Dryverpunk: Advanced), on by default:
+  try off if the game crashes a few seconds into hard acceleration.
 
 "0.5.2-alpha.0": >-
   The CET overlay's Dryverpunk window now shows only the basics in plain words: the wheel,
