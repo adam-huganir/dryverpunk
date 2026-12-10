@@ -381,9 +381,9 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "2")
-    @runtimeProperty("ModSettings.displayName", "Grip from the tires: light from, degrees (0 = off)")
-    @runtimeProperty("ModSettings.description", "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner. 0 uses lateral g against one fixed limit for every car instead.")
-    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.displayName", "Grip from the tires: light from, degrees")
+    @runtimeProperty("ModSettings.description", "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.")
+    @runtimeProperty("ModSettings.min", "1")
     @runtimeProperty("ModSettings.max", "30")
     @runtimeProperty("ModSettings.step", "0.1")
     public let ffb_tire_peak_deg: Float = 12.0;

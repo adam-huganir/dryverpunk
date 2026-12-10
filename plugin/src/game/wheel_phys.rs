@@ -91,7 +91,7 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("airTime", 0x134),
     ("uBC", 0xBC),
     ("uF0", 0xF0),
-    ("uF8", 0xF8),
+    ("groundSpeedAcross?", 0xF8),
     ("u12C", 0x12C),
     ("u130", 0x130),
     ("u164", 0x164),
@@ -110,7 +110,7 @@ const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
 const LOAD_FIELD: usize = 2;
 /// Indices of the ground speed along the wheel (`groundSpeed?`, `+0xF4`) and across it
-/// (`uF8`, `+0xF8`) in `WHEEL_FIELDS`.
+/// (`groundSpeedAcross?`, `+0xF8`) in `WHEEL_FIELDS`.
 const GROUND_ALONG_FIELD: usize = 5;
 const GROUND_ACROSS_FIELD: usize = 15;
 

@@ -213,9 +213,9 @@ settings! {
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
-    Advanced ffb_tire_peak_deg: Float { 0.0, 30.0 } = 12.0,
-        "ffb.tire_peak_deg", "Force feedback tuning", "Grip from the tires: light from, degrees (0 = off)",
-        "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner. 0 uses lateral g against one fixed limit for every car instead.";
+    Advanced ffb_tire_peak_deg: Float { 1.0, 30.0 } = 12.0,
+        "ffb.tire_peak_deg", "Force feedback tuning", "Grip from the tires: light from, degrees",
+        "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.";
     Advanced ffb_tire_fade_deg: Float { 1.0, 45.0 } = 22.0,
         "ffb.tire_fade_deg", "Force feedback tuning", "Grip from the tires: lightest at, degrees",
         "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.";

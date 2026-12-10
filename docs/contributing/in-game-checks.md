@@ -68,4 +68,3 @@ From [08.1 version 4](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-fro
 
 - [ ] **Normal corners keep their weight.** With `ffb.tire_peak_deg` at 12 and `ffb.tire_fade_deg` at 22, ordinary corners at city speed feel weighted, not light. The CET window's grip use stays well under 1.
 - [ ] **Understeer goes light.** Too fast into a corner, the wheel goes light as the front tires push, before the car runs wide; turning more doesn't add weight. Compare a grippy car and a loose one: the loose one goes light sooner.
-- [ ] **Setting 0 is the old feel.** At `ffb.tire_peak_deg` 0 the steering feels as on `0.5.1-alpha.0`.

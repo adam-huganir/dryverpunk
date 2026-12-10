@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-10
+
+- **Update** Grip from the tires is the only method ([08.1 version 4](tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires), after review): the lateral-acceleration method (the fixed 1.2 g limit and the brush trail: `GRIP_LIMIT`, `MECH_TRAIL`, `trail`, `aligning_torque`) is removed, and `ffb.tire_peak_deg` no longer takes 0 (its range starts at 1). Keeping both made the weight jump when the code switched: at 0.6 g the tire path gives full weight and the old one about 0.66. Without a reading the weight now eases back to full over 0.1 s (it snapped before) and the grip in use is 0. `TireWeight::update` decides this alone and hands `cornering` the weight and the grip in use (`TireGrip`); its unused `hold` argument is gone. The `ffb grip limit` CSV column and its telemetry index are removed (the indices after it move down by one), and the wheel CSV column `uF8` is now `groundSpeedAcross?`. [Risks](design/risks.md) has the no-data case.
+
 ## 2026-12-08
 
 - **Update** Version 0.5.5-alpha.0 ([Development](contributing/development.md#versions)), a patch bump for grip from the front tires' slip angle (ffb.tire_peak_deg, ffb.tire_fade_deg). 0.5.3-alpha.0 and 0.5.4-alpha.0 are held by the wheel-load and steering-lock PRs. Bumped in the usual places, with a dated CHANGELOG.md section and a nexus/file-descriptions.yaml entry.

@@ -123,8 +123,7 @@ pub struct Conditions {
     pub centering: f32,
     pub centering_damper: f32,
     /// Grip from the tires: the front tire slip angles (degrees) where the steering starts to
-    /// go light and where it is lightest (settings `ffb.tire_peak_deg`, `ffb.tire_fade_deg`);
-    /// a peak of 0 = from lateral acceleration.
+    /// go light and where it is lightest (settings `ffb.tire_peak_deg`, `ffb.tire_fade_deg`).
     pub tire_window: (f32, f32),
     /// Steering weight for the car's mass ([`mass_weight`](super::mass_weight); 1 =
     /// unchanged): scales aligning torque, spring, damper and friction.
@@ -165,10 +164,9 @@ pub struct Output {
     pub slip_angle: f32,
     /// Aligning torque part of `requested`.
     pub aligning: f32,
-    /// Grip in use: lateral acceleration over the grip limit, 0..1.
+    /// Grip in use, 0..1, from the front tires' slip angle against the grip window's peak
+    /// (0 without wheel data).
     pub grip_use: f32,
-    /// Grip limit used, g.
-    pub grip_limit: f32,
     /// Rear slip angle, degrees (NaN when not computed).
     pub rear_slip: f32,
     /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
@@ -229,7 +227,6 @@ impl From<Shaped> for Output {
             slip_angle: f32::NAN,
             aligning: 0.0,
             grip_use: 0.0,
-            grip_limit: 0.0,
             rear_slip: f32::NAN,
             oversteer: 0.0,
             vibration: 0.0,

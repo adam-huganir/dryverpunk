@@ -4,7 +4,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## v0.5.5-alpha.0 — Grip from the tires (2026-12-08)
 
-- **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees); 0 on the first goes back to the old behavior, which is also used when the wheel data can't be read.
+- **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees). When the wheel data can't be read the steering keeps its full weight.
 
 ## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
 
