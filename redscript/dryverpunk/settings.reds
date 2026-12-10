@@ -466,6 +466,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Full steering lock at speed")
+    @runtimeProperty("ModSettings.description", "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).")
+    public let steer_linear_lock: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "Clutch pedal counts as in past")
     @runtimeProperty("ModSettings.description", "Clutch pedal travel (0..1) past which the gear is disengaged.")
     @runtimeProperty("ModSettings.min", "0.05")
@@ -476,7 +484,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "Stall share of the gear's minimum speed")
     @runtimeProperty("ModSettings.description", "Without strict clutch, a gear stalls below this share of its minimum speed.")
     @runtimeProperty("ModSettings.min", "0")
@@ -970,6 +978,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.shift_kick=" + ToString(this.ffb_shift_kick) + "\n";
         text = text + "ffb.device_rate=" + ToString(EnumInt(this.ffb_device_rate)) + "\n";
         text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
+        text = text + "steer.linear_lock=" + ToString(this.steer_linear_lock) + "\n";
         text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
         text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";

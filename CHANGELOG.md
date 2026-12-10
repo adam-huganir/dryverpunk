@@ -2,9 +2,11 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.5.5-alpha.0 — Grip from the tires (2026-12-08)
+## v0.5.3-alpha.0 — Wheel data at speed, grip from the tires and a steering lock switch (2026-12-10)
 
+- **Fixed:** the tire model, grip and road bumps lost their wheel data at speed on cars with a lot of downforce, and fell back to their no-data paths. The read was rejected when the four wheel loads summed to more than 1.1 times the car's weight, which downforce passes from about 65 km/h on some cars. It now checks each wheel's load on its own instead. Checked in game on a G29 with four cars (Shion, Semimaru, a modded six-wheeler and a truck): the data holds up to each car's top speed and drops only in the air.
 - **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees). When the wheel data can't be read the steering keeps its full weight.
+- **New setting:** **Full steering lock at speed** (Mod Settings, Dryverpunk: Advanced, Steering & gearbox tuning), on by default as before. Turn it off to get the game's own steering curve back, which cuts the steering lock as speed rises. Try off if the game crashes a few seconds into hard acceleration: on one PC with other vehicle physics mods, the crash came only with it on.
 
 ## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
 
