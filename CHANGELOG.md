@@ -7,8 +7,8 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Smoother manual shifts:** paddle shifts go straight from gear to gear with no neutral gap, the engine speed is matched to the new gear (**Rev matching**, on), and switching the manual gearbox on while driving keeps the current gear.
 - **H-shifter without the clutch:** the throttle lifts for a moment between gears (at most half a second), so the engine no longer revs up in neutral and spins the wheels as the next gear goes in.
 - **Over-rev guard** (optional, off): with it on, a gear that would put the engine far past its limit doesn't go in; a paddle downshift waits and the H-shifter's gear stays out.
-- **Paddles in menus:** with the manual gearbox on, the paddles are the pad's bumpers again in menus, photo mode and slowed time, and don't shift there.
-- **H-shifter:** 7th gear no longer misses after brushing another gear on the way, and the clutch pedal no longer flickers in and out at the bite point.
+- **Paddles in menus:** with the manual gearbox on, the paddles are the pad's bumpers again in menus and photo mode, and don't shift there. They still shift in slow motion.
+- **H-shifter:** 7th gear no longer misses after brushing another gear on the way, and the clutch pedal no longer flickers in and out at the bite point. Getting into a car, the gear starts in neutral whichever gate the lever was left in, until you move it.
 - **New optional settings** (Dryverpunk: Advanced, Steering & gearbox tuning), all off by default: **H-shifter needs the clutch**, **Refuse gears that would over-rev** and **Free revving with the clutch in** (experimental: with a gear selected and the clutch pedal in, the engine follows the throttle).
 - **Motorcycles** shift with the paddles only, whatever **Shift with** is set to.
 

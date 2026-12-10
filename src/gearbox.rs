@@ -123,9 +123,6 @@ pub struct Sequential {
     down_held: bool,
     /// The H-shifter position last tick, to follow its changes.
     last_h: Option<Gear>,
-    /// The gear was taken over from the game ([`Sequential::adopt`]): the lever resting in
-    /// neutral doesn't replace it on the first reading.
-    adopted: bool,
 }
 
 impl Default for Sequential {
@@ -135,18 +132,16 @@ impl Default for Sequential {
             up_held: false,
             down_held: false,
             last_h: None,
-            adopted: false,
         }
     }
 }
 
 impl Sequential {
     /// Start from the gear the game is in (switching the manual gearbox on while driving),
-    /// instead of neutral: it isn't a shift. The H-shifter resting in neutral keeps it; the
-    /// lever in a gear, or any later move of it, sets the gear as usual.
+    /// instead of neutral: it isn't a shift. The H-shifter is ignored until it moves
+    /// ([`LeverStart`]), and then sets the gear as usual.
     pub fn adopt(&mut self, gear: Gear) {
         self.gear = gear;
-        self.adopted = true;
     }
 
     /// This tick's gear. `up`/`down`: the paddles held; `h`: the H-shifter's position, or
@@ -159,10 +154,8 @@ impl Sequential {
         forward: i32,
         speed: f32,
     ) -> Gear {
-        let keeps_adopted = self.adopted && self.last_h.is_none() && h == Some(Gear::Neutral);
         if let Some(h) = h
             && self.last_h != Some(h)
-            && !keeps_adopted
         {
             self.gear = h;
         }
@@ -366,6 +359,33 @@ impl Lever {
             self.held = Some(raw);
         }
         self.held.unwrap_or(raw)
+    }
+}
+
+/// The H-shifter after the player's car changes or the manual gearbox comes on: where the
+/// lever rests then is ignored until it moves, so the gear starts in neutral (or in the
+/// game's gear, switched on while driving) whichever gate the lever was left in. Nothing
+/// carries over from the last car.
+#[derive(Default)]
+pub struct LeverStart {
+    /// Where the lever rested at the start (`None` before the first reading).
+    rest: Option<Gear>,
+    moved: bool,
+}
+
+impl LeverStart {
+    /// Start again: the next reading is the resting position.
+    pub fn reset(&mut self) {
+        *self = LeverStart::default();
+    }
+
+    /// `lever`: the H-shifter's settled position. `None` until it moves from where it rested.
+    pub fn update(&mut self, lever: Gear) -> Option<Gear> {
+        if !self.moved {
+            let rest = *self.rest.get_or_insert(lever);
+            self.moved = lever != rest;
+        }
+        self.moved.then_some(lever)
     }
 }
 
@@ -828,7 +848,7 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error};
+    use super::{LeverStart, REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error};
     use crate::input::Gear;
 
     /// Press and release one paddle; returns the gear after the press.
@@ -916,20 +936,34 @@ mod paddle_tests {
 
     #[test]
     fn the_games_gear_is_kept_when_the_manual_gearbox_comes_on() {
-        let n = Some(Gear::Neutral);
-        // Paddles only, and with the lever resting in neutral: 3rd stays, the paddles go on.
-        for h in [None, n] {
-            let mut s = Sequential::default();
+        // Wherever the lever rests (neutral or 5th), 3rd stays and the paddles go on from it.
+        for rest in [Gear::Neutral, Gear::Forward(5)] {
+            let (mut s, mut l) = (Sequential::default(), LeverStart::default());
             s.adopt(Gear::Forward(3));
+            let h = l.update(rest);
             assert_eq!(s.update(false, false, h, 5, 20.0), Gear::Forward(3));
             assert_eq!(tap(&mut s, true, h, 20.0), Gear::Forward(4));
+            // Moving the lever sets the gear.
+            let h = l.update(Gear::Forward(2));
+            assert_eq!(s.update(false, false, h, 5, 20.0), Gear::Forward(2));
         }
-        // The lever in a gear wins, and so does moving it later.
-        let mut s = Sequential::default();
-        s.adopt(Gear::Forward(3));
-        let fifth = Some(Gear::Forward(5));
-        assert_eq!(s.update(false, false, fifth, 5, 20.0), Gear::Forward(5));
-        assert_eq!(s.update(false, false, n, 5, 20.0), Gear::Neutral);
+    }
+
+    #[test]
+    fn the_lever_is_ignored_in_a_new_car_until_it_moves() {
+        let mut l = LeverStart::default();
+        // Entering a car with the lever resting in 3rd: ignored (neutral).
+        assert_eq!(l.update(Gear::Forward(3)), None);
+        assert_eq!(l.update(Gear::Forward(3)), None);
+        // Moved to 2nd: 2nd, and from then on the lever counts, 3rd included.
+        assert_eq!(l.update(Gear::Forward(2)), Some(Gear::Forward(2)));
+        assert_eq!(l.update(Gear::Forward(3)), Some(Gear::Forward(3)));
+        // The next car: ignored again where it rests, also when that's neutral.
+        l.reset();
+        assert_eq!(l.update(Gear::Forward(3)), None);
+        l.reset();
+        assert_eq!(l.update(Gear::Neutral), None);
+        assert_eq!(l.update(Gear::Forward(1)), Some(Gear::Forward(1)));
     }
 
     #[test]
