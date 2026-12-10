@@ -91,7 +91,7 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("airTime", 0x134),
     ("uBC", 0xBC),
     ("uF0", 0xF0),
-    ("uF8", 0xF8),
+    ("groundSpeedAcross?", 0xF8),
     ("u12C", 0x12C),
     ("u130", 0x130),
     ("u164", 0x164),
@@ -109,6 +109,10 @@ const SPRING_COMPRESSION_FIELD: usize = 8;
 const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
 const LOAD_FIELD: usize = 2;
+/// Indices of the ground speed along the wheel (`groundSpeed?`, `+0xF4`) and across it
+/// (`groundSpeedAcross?`, `+0xF8`) in `WHEEL_FIELDS`.
+const GROUND_ALONG_FIELD: usize = 5;
+const GROUND_ACROSS_FIELD: usize = 15;
 
 /// Highest wheel contact a plausible motorcycle read may have: motorcycles can read slightly
 /// above 1. Cars stay within 0..1.
@@ -116,18 +120,20 @@ const BIKE_CONTACT_MAX: f32 = 1.5;
 
 /// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
-/// can't check the layout alone), each load finite and not negative, the loads summing to at
-/// most `1.1` m·g, and with any wheel touching at least `0.05` m·g. Rejects other layouts
-/// (a stale pointer) whose small floats would otherwise read as wheels on the ground. A
-/// motorcycle passes: its wheels 2 and 3 read all zeros.
+/// can't check the layout alone), each load finite and between 0 and m·g, and with any wheel
+/// touching the loads summing to at least `0.05` m·g. Downforce takes the sum over m·g at
+/// speed, but one wheel stays well under it. Rejects other layouts (a stale pointer) whose
+/// small floats would otherwise read as wheels on the ground. A motorcycle passes: its
+/// wheels 2 and 3 read all zeros.
 fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> bool {
     let weight = mass * 9.81;
     let total: f32 = load.iter().sum();
     let contact_max = if two_wheels { BIKE_CONTACT_MAX } else { 1.0 };
     mass > 0.0
         && contact.iter().all(|c| (0.0..=contact_max).contains(c))
-        && load.iter().all(|l| l.is_finite() && *l >= 0.0)
-        && total <= 1.1 * weight
+        && load
+            .iter()
+            .all(|l| l.is_finite() && (0.0..=weight).contains(l))
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
 }
 
@@ -370,6 +376,8 @@ pub fn update(vehicle: usize, bike: bool) {
             let spring_compression = [0, 1, 2, 3].map(|w| wheel(w, SPRING_COMPRESSION_FIELD));
             let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
             let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
+            let ground_speed =
+                [0, 1, 2, 3].map(|w| [wheel(w, GROUND_ALONG_FIELD), wheel(w, GROUND_ACROSS_FIELD)]);
             let mass = f32_at(data + DATA_TOTAL_MASS);
             let positions = [0, 1, 2, 3].map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE));
             // A failed read is NaN, never zero, so it can't pass for a motorcycle. The class
@@ -416,6 +424,8 @@ pub fn update(vehicle: usize, bike: bool) {
                     steer_deg,
                     contact: contact.map(|c| c > 0.0),
                     damper_force,
+                    ground_speed,
+                    load,
                     spring_compression: spring_compression
                         .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
                     suspension_travel: setups.map(|(_, travel)| travel),
@@ -480,8 +490,8 @@ pub fn surface_name(w: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        DAMPER_FORCE_FIELD, LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances,
-        plausible,
+        DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
+        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
     };
     use dryverpunk_core::car::Chassis;
 
@@ -491,6 +501,8 @@ mod tests {
             steer_deg,
             contact,
             damper_force: [0.0; 4],
+            ground_speed: [[0.0; 2]; 4],
+            load: [0.0; 4],
             spring_compression: [0.0; 4],
             suspension_travel: [0.0; 4],
             tire_radius: [0.0; 4],
@@ -542,6 +554,12 @@ mod tests {
     }
 
     #[test]
+    fn ground_speed_field_indices() {
+        assert_eq!(WHEEL_FIELDS[GROUND_ALONG_FIELD].1, 0xF4);
+        assert_eq!(WHEEL_FIELDS[GROUND_ACROSS_FIELD].1, 0xF8);
+    }
+
+    #[test]
     fn load_field_index() {
         assert_eq!(WHEEL_FIELDS[LOAD_FIELD].0, "load");
         assert_eq!(
@@ -562,8 +580,15 @@ mod tests {
         assert!(plausible([0.0; 4], [0.0; 4], 1930.0, false));
         // Another layout: tiny floats as contact and load.
         assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0, false));
-        // Loads far over the car's weight, negative or NaN.
-        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0, false));
+        // Downforce at speed: the sum over the car's weight (1.4 m·g), each wheel under it.
+        assert!(plausible([1.0; 4], [6_600.0; 4], 1930.0, false));
+        // One wheel over the car's weight, negative or NaN.
+        assert!(!plausible(
+            [1.0; 4],
+            [20_000.0, 4_700.0, 4_700.0, 4_700.0],
+            1930.0,
+            false
+        ));
         assert!(!plausible(
             [1.0; 4],
             [-5.0, 4_700.0, 4_700.0, 4_700.0],

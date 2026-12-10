@@ -50,6 +50,26 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
    - wheelspin (reverse, floor it) and a hard stop that would lock the wheels: look for unnamed floats that move
 3. Try a second car: the anchors should hold.
 
+## Wheel load range
+
+How far the wheel loads go over the car's weight sets the load limit in `plausible()` (`plugin/src/game/wheel_phys.rs`), the check that the wheel blocks are this layout. The FFB doesn't use the loads themselves.
+
+**Driving** (11 recordings from 2026-12-02 to 12-05, 21,210 rows, 6 cars of 1,100–1,930 kg, up to 144 km/h): the four loads sum to 1.00 m·g on five of the cars at every speed. On the sixth (1,875 kg) downforce raises the sum from about 50 km/h: over 1.1 m·g in 12% of rows at 50–80 km/h, 30% at 80–120 and all of them at 120–160, reaching **1.40 m·g** and staying flat there from 120 km/h, which hints at a cap on downforce. No recording had a landing.
+
+| Speed (km/h) | Rows | Median | 99th percentile | Max | Over 1.1 m·g |
+| --- | --- | --- | --- | --- | --- |
+| 0–20 | 13,211 | 1.00 | 1.00 | 1.15 | 0% |
+| 20–50 | 1,861 | 1.00 | 1.05 | 1.19 | 1% |
+| 50–80 | 2,265 | 1.00 | 1.16 | 1.24 | 12% |
+| 80–120 | 3,114 | 1.00 | 1.31 | 1.31 | 30% |
+| 120–160 | 759 | 1.37 | 1.40 | 1.40 | 100% |
+
+**Drops** (2026-12-06, `telemetry-20261206-222007.csv`, 1,800 kg car, 153 s): the car was teleported straight up from CET (`GetTeleportationFacility():Teleport`, 3 m per press, stacked) and dropped onto flat ground 16 times, 0.35–12 s in the air, landing at up to 45 m/s. **Landings don't raise `load`**: the sum stays at most 1.00 m·g across the file. Each wheel's `load` is its share of the static weight while its `contact` is 1 (here fronts about 5,440 N, rears 3,390 N) and 0 in the air; when wheels lift, the others don't take their share. On the hardest landing the car went from −45.3 to +8.6 m/s in one 20 ms frame: the loads read 1.00 m·g, then 0.62 as the rears lifted, then 0 as it bounced. The impact shows only in `dampedSpringForce` (28,000 N on each front there, up to 81,758 N, 4.6 m·g on one wheel, after a 3.5 s fall) and `springCompression` (0.185).
+
+**One wheel:** across all 28,601 rows (driving and drops), no wheel carried more than **0.395 m·g** (the 1,875 kg car at speed, sum 1.28).
+
+So `load` goes over m·g only through downforce. A limit of 2 m·g on the sum, or 1 m·g on each wheel, keeps every read seen; `plausible()` uses the per-wheel range (0 to m·g each), which needs no tuning for downforce.
+
 # Result
 
 **Pass** (2026-11-26). The fork's layout holds on 2.5 with corrections: the wheeled physics' parameters sit 0x40 later, and the per-wheel runtime blocks (road-wheel angle, contact, suspension, damper force, spin) were placed and confirmed on three cars. The FFB uses them since 2026-11-26. Current offsets are in [Memory layout](../internals/memory-layout.md). Still open: a per-car tire friction or grip limit (below). The run history follows.
@@ -84,7 +104,7 @@ The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brak
 - Loads sum to m·g exactly when stopped (9,418 N); contact, steering order and Ackermann (62.4/34.1° at 45° lock) hold; time in the air matched both jumps (0.75 and 0.52 s for 0.70 and 0.48 s).
 - **No braking slip on this car either:** slip within ±0.1 under full braking on all four wheels, wheels turning with the ground (the third car differs).
 - Brake torque differs per car (about 2,000 × pedal front and 2,300 rear here, against 7,000 all round on car 1), so the first car did have stronger brakes, but neither locks.
-- Load moves forward under braking but stays within about 1.2–1.6× static, even on landings; the landing impact shows in the damper force (up to 25,000).
+- Load moves forward under braking. Landings don't raise it: each wheel reads its static share while touching ([wheel load range](#wheel-load-range)), and the landing impact shows in the damper force (up to 25,000).
 - Tire size: radius 0.21–0.25 m from rotation; the `+0x178` pair scales with it.
 
 **Third car** (2026-11-26, `telemetry-20261126-130038.csv`, the Delamain on a fresh character, 1,930 kg, 46 s of braking and rough surfaces):
@@ -111,7 +131,7 @@ Now used by `src/ffb/` through `car::Chassis`, falling back to the old estimates
 
 The overlay's aligning line showed `chassis engine (axles front/rear m)` or `estimated` (removed 2026-11-26; a blank `phys yaw rate left+` in the CSV means the estimates were used). The CSV adds `phys yaw rate left+`, `phys front axle m` and `phys rear axle m`.
 
-**Next: tire friction.** The fork's `vehicle::Wheel` struct (tire radius, friction coefficient, grip, slip multipliers, braking torque, spring rates) would give a per-car grip limit, but isn't located on 2.5. The CET mod now reads the car's wheel presets from TweakDB (front and back, from `vehWheelDimensionsSetup` and the drive model's `wheelSetup`; listed under Drive model) and poke set 5 searches memory for them with `findset`. The flat names follow the fork's field names; any that don't exist in TweakDB are skipped, and the Drive model section shows which resolved.
+**Next: tire friction.** The fork's `vehicle::Wheel` struct (tire radius, friction coefficient, grip, slip multipliers, braking torque, spring rates) would give a per-car grip limit, but isn't located on 2.5. A per-car limit now comes another way: the steering goes light at each car's own front slip angle, read from the wheel block ([08.1 version 4](08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires)). The CET mod now reads the car's wheel presets from TweakDB (front and back, from `vehWheelDimensionsSetup` and the drive model's `wheelSetup`; listed under Drive model) and poke set 5 searches memory for them with `findset`. The flat names follow the fork's field names; any that don't exist in TweakDB are skipped, and the Drive model section shows which resolved.
 
 **Wheel setup found** (2026-11-26, poke set 5 on the Delamain): the engine's copy of the car's TweakDB wheel presets is inside the wheeled physics, four `vehicle::Wheel` structs at `+0x110 + i·0x130` (the fork's size), fronts first. Dimensions and rolling resistance sit at the fork's offsets. The rest were named from the TweakDB values (the Archer Hella's `wheel-presets` file gives the flat names, the Delamain's struct dump the offsets): the two values after rolling resistance are the friction multipliers (the fork calls them dampers), the wheel mass is at `+0x94`, tire grip 1.805 at `+0x98`, and spring and swaybar stiffness are stored × 1,635. `+0x8C`/`+0x90` differ front to rear and aren't TweakDB values: the next lead for a grip limit. Table in [Memory layout](../internals/memory-layout.md#wheel-setup).
 

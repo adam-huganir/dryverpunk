@@ -213,6 +213,12 @@ settings! {
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
+    Advanced ffb_tire_peak_deg: Float { 1.0, 30.0 } = 12.0,
+        "ffb.tire_peak_deg", "Force feedback tuning", "Grip from the tires: light from, degrees",
+        "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.";
+    Advanced ffb_tire_fade_deg: Float { 1.0, 45.0 } = 22.0,
+        "ffb.tire_fade_deg", "Force feedback tuning", "Grip from the tires: lightest at, degrees",
+        "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.";
     Advanced ffb_centering: Float { 0.0, 2.0 } = 1.0,
         "ffb.centering", "Force feedback tuning", "High-speed centering (0 = off)",
         "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.";
@@ -232,12 +238,30 @@ settings! {
     Advanced steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering & gearbox tuning", "Steering curve (1 = linear)",
         "Applies scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
+    Advanced steer_linear_lock: Bool = true,
+        "steer.linear_lock", "Steering & gearbox tuning", "Full steering lock at speed",
+        "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).";
     Advanced clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";
     Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Steering & gearbox tuning", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    Advanced rev_match: Bool = true,
+        "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
+        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+    Advanced rev_match_ms: Int { 0, 500 } = 150,
+        "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
+        "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
+    Advanced over_rev_guard: Bool = false,
+        "gearbox.over_rev_guard", "Steering & gearbox tuning", "Refuse gears that would over-rev",
+        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.";
+    Advanced free_rev: Bool = false,
+        "gearbox.free_rev", "Steering & gearbox tuning", "Free revving with the clutch in",
+        "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
+    Advanced clutch_to_shift: Bool = false,
+        "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
+        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",

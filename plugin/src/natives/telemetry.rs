@@ -32,8 +32,6 @@ enum FfbValue {
     /// Degrees per second.
     YawRate,
     GripUse,
-    /// g.
-    GripLimit,
     /// Degrees.
     RearSlip,
     RearSlide,
@@ -88,7 +86,6 @@ pub fn set_ffb_values(out: &ffb::Output) {
     F::Aligning.set(out.aligning);
     F::YawRate.set(out.yaw_rate);
     F::GripUse.set(out.grip_use);
-    F::GripLimit.set(out.grip_limit);
     F::RearSlip.set(out.rear_slip);
     F::RearSlide.set(out.oversteer);
     F::Vibration.set(out.vibration);

@@ -10,7 +10,7 @@ use super::types::Cue;
 
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
 /// frequency; the rear rumble's strength and frequency.
-const FRONT_VIB_START: f32 = 0.85;
+pub(super) const FRONT_VIB_START: f32 = 0.85;
 const FRONT_VIB: f32 = 0.15;
 pub(super) const FRONT_VIB_HZ: f32 = 40.0;
 pub(super) const REAR_VIB: f32 = 0.25;
