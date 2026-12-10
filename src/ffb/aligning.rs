@@ -1,10 +1,13 @@
 //! Aligning torque and slip (`docs/tasks/08-ffb/08.1-aligning-torque.md`): lateral
-//! acceleration times the brush model's trail at the grip in use, so the wheel goes light near
-//! the limit; and the slip angles that drive the slip cues.
+//! acceleration times a weight from the front tires' own slip angle (the engine's wheel data;
+//! settings `ffb.tire_peak_deg` and `ffb.tire_fade_deg`), full up to the peak angle, then
+//! falling to [`TIRE_GRIP_FLOOR`] at the fade angle, so the wheel goes light as the tires
+//! slide; and the slip angles that drive the slip cues. Without wheel data the weight is full.
 
 use std::f32::consts::PI;
 
 use super::by_speed;
+use super::vibration::FRONT_VIB_START;
 use crate::car::{Chassis, Motion};
 
 /// Lateral acceleration (m/s^2) for full aligning torque (1 g).
@@ -13,17 +16,11 @@ const LAT_ACCEL_FULL: f32 = 9.81;
 /// have been read (`Chassis::axles`).
 const FRONT_AXLE: f32 = 1.4;
 const REAR_AXLE: f32 = 1.4;
-/// Grip limit, lateral acceleration in m/s^2, the same for every car (how it was chosen:
-/// `docs/tasks/08-ffb/08.1-aligning-torque.md`).
-const GRIP_LIMIT: f32 = 1.2 * LAT_ACCEL_FULL;
 /// Rear slide: rear slip angle where it starts and reaches full (normal corners stay under
 /// 2-3 deg, slides reach 8-40 deg).
 const OVERSTEER_START_DEG: f32 = 4.0;
 const OVERSTEER_FULL_DEG: f32 = 15.0;
-/// Share of the torque from mechanical trail (follows the lateral force, stays in a slide).
-/// Small, so the drop at the grip limit is large.
-const MECH_TRAIL: f32 = 0.1;
-/// Aligning torque at 1 g with full trail, as a requested force (before the master gain).
+/// Aligning torque at 1 g with the tires gripping, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
 /// Steering weight by car mass (setting `ffb.mass_weight`, the exponent): the steering
 /// effects scale by (mass / `REFERENCE_MASS`)^exponent, within `MASS_WEIGHT_LIMITS`. The
@@ -35,24 +32,58 @@ const MASS_WEIGHT_LIMITS: (f32, f32) = (0.7, 1.4);
 const ALIGN_SPEEDS: (f32, f32) = (2.0, 6.0);
 /// Yaw-rate smoothing time constant, s (the heading difference per tick is noisy).
 const YAW_TAU: f32 = 0.05;
+/// Speed along a tire (m/s) under which its slip angle isn't used: it means little near a stop.
+const TIRE_SLIP_MIN_SPEED: f32 = 2.0;
+/// Share of the steering weight left when the front tires slide fully (grip from the tires).
+pub(super) const TIRE_GRIP_FLOOR: f32 = 0.3;
+/// How fast a change in the tires' grip reaches the steering weight, s.
+const TIRE_GRIP_TAU: f32 = 0.1;
 
-/// The grip limit as reported, g.
-pub(super) const GRIP_LIMIT_G: f32 = GRIP_LIMIT / LAT_ACCEL_FULL;
-
-/// Brush-model pneumatic trail, as a fraction of its zero-slip value, when the tire makes
-/// `grip_use` (0..1) of its peak force. Inverts F/F_max = 3x - 3x^2 + x^3 = 1 - (1-x)^3 to
-/// x = 1 - (1 - grip_use)^(1/3), then trail = (1-x)^3 / (1 - x + x^2/3).
-fn trail(grip_use: f32) -> f32 {
-    let x = 1.0 - (1.0 - grip_use.clamp(0.0, 1.0)).cbrt();
-    (1.0 - x).powi(3) / (1.0 - x + x * x / 3.0)
+/// The front tires' slip angle, rad: the size of each front tire's ground speed across over
+/// the speed along it, at its contact patch, weighted by its load. `None` when no front tire
+/// on the ground rolls faster than [`TIRE_SLIP_MIN_SPEED`].
+pub fn front_tire_slip(ch: &Chassis) -> Option<f32> {
+    let (mut sum, mut weight) = (0.0, 0.0);
+    for &w in ch.front_wheels() {
+        let [along, across] = ch.ground_speed[w];
+        if ch.contact[w]
+            && along.is_finite()
+            && across.is_finite()
+            && along.abs() > TIRE_SLIP_MIN_SPEED
+        {
+            let load = if ch.load[w].is_finite() {
+                ch.load[w].max(1.0)
+            } else {
+                1.0
+            };
+            sum += across.atan2(along.abs()).abs() * load;
+            weight += load;
+        }
+    }
+    (weight > 0.0).then(|| sum / weight)
 }
 
-/// Steering torque for lateral acceleration `lat_accel` (m/s^2, right positive) with the car
-/// using `grip_use` of its grip: lateral force (clamped at 1 g) times trail, mechanical share
-/// constant. Pushes the wheel against the turn (positive = right), ±1 at 1 g.
-pub fn aligning_torque(lat_accel: f32, grip_use: f32) -> f32 {
-    let force = (lat_accel / LAT_ACCEL_FULL).clamp(-1.0, 1.0);
-    -force * ((1.0 - MECH_TRAIL) * trail(grip_use) + MECH_TRAIL)
+/// Steering weight left (1 = full, down to [`TIRE_GRIP_FLOOR`]) at front tire slip angle
+/// `slip_deg`: full up to `peak_deg`, where the tires grip hardest, then falling in a straight
+/// line to the floor at `fade_deg` (Hardwired's grip window).
+pub fn tire_grip(slip_deg: f32, peak_deg: f32, fade_deg: f32) -> f32 {
+    let slip = slip_deg.abs();
+    if slip <= peak_deg {
+        return 1.0;
+    }
+    let span = (fade_deg - peak_deg).max(0.5);
+    (1.0 - (1.0 - TIRE_GRIP_FLOOR) * (slip - peak_deg) / span).max(TIRE_GRIP_FLOOR)
+}
+
+/// Grip in use (0..1) shown for front tire slip angle `slip_deg`, for the front buzz: it
+/// reaches the buzz's start ([`FRONT_VIB_START`]) at 80% of `peak_deg` and 1 at twice the peak.
+pub fn grip_use_from_slip(slip_deg: f32, peak_deg: f32) -> f32 {
+    let x = slip_deg.abs() / peak_deg;
+    if x <= 0.8 {
+        FRONT_VIB_START * x / 0.8
+    } else {
+        (FRONT_VIB_START + (1.0 - FRONT_VIB_START) * (x - 0.8) / 1.2).min(1.0)
+    }
 }
 
 /// How much the rear is sliding, from rear slip angle `rear_slip` (rad, positive when the rear
@@ -117,6 +148,50 @@ impl YawRate {
     }
 }
 
+/// What the front tires' grip gives the steering this frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct TireGrip {
+    /// Steering weight left, [`TIRE_GRIP_FLOOR`]..1 ([`tire_grip`], smoothed).
+    pub weight: f32,
+    /// Grip in use for the front buzz, 0..1 ([`grip_use_from_slip`]); 0 without a reading.
+    pub grip_use: f32,
+}
+
+/// The steering weight from the tires' grip ([`tire_grip`]), eased over [`TIRE_GRIP_TAU`] so
+/// it doesn't step.
+pub(super) struct TireWeight(f32);
+
+impl Default for TireWeight {
+    fn default() -> Self {
+        TireWeight(1.0)
+    }
+}
+
+impl TireWeight {
+    /// From the front tires' slip angle (`tire_slip`, rad, [`front_tire_slip`]) and the grip
+    /// window (degrees: peak, fade). Without a reading (no wheel data, or no front tire rolling
+    /// on the ground) the weight eases back to full and no grip is in use.
+    pub(super) fn update(
+        &mut self,
+        tire_slip: Option<f32>,
+        (peak, fade): (f32, f32),
+        dt: f32,
+    ) -> TireGrip {
+        let (target, grip_use) = match tire_slip {
+            Some(slip) => {
+                let deg = slip.to_degrees();
+                (tire_grip(deg, peak, fade), grip_use_from_slip(deg, peak))
+            }
+            None => (1.0, 0.0),
+        };
+        self.0 += (target - self.0) * (dt / TIRE_GRIP_TAU).min(1.0);
+        TireGrip {
+            weight: self.0,
+            grip_use,
+        }
+    }
+}
+
 /// The car's cornering this frame.
 pub(super) struct Cornering {
     /// Front slip angle, rad (`None` without motion or a road-wheel angle).
@@ -132,7 +207,8 @@ pub(super) struct Cornering {
 
 /// Slip angles, grip in use and aligning torque from the car's motion and `yaw_rate`
 /// (rad/s, right positive). Forward only; no aligning torque with the front wheels off the
-/// ground (`front_off`).
+/// ground (`front_off`). The torque is the lateral force (clamped at 1 g) at the front tires'
+/// weight (`tire`, from [`TireWeight::update`]).
 pub(super) fn cornering(
     motion: Option<Motion>,
     road_wheel: Option<f32>,
@@ -140,6 +216,7 @@ pub(super) fn cornering(
     axles: Option<(f32, f32)>,
     front_off: bool,
     mass_weight: f32,
+    tire: TireGrip,
 ) -> Cornering {
     let (front_axle, rear_axle) = axles.unwrap_or((FRONT_AXLE, REAR_AXLE));
     // Front slip angle: where the front tires point minus where the front axle goes.
@@ -161,12 +238,12 @@ pub(super) fn cornering(
     if let Some(m) = motion.filter(|m| m.v_x > 0.5) {
         let lat_accel = m.v_x * yaw_rate;
         let rear = (m.v_y - rear_axle * yaw_rate).atan2(m.v_x);
-        out.grip_use = (lat_accel.abs() / GRIP_LIMIT).min(1.0);
+        out.grip_use = tire.grip_use;
         let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
         // Nothing to align against with the front wheels off the ground.
         if !front_off {
-            out.aligning =
-                ALIGN_GAIN * aligning_torque(lat_accel, out.grip_use) * fade_in * mass_weight;
+            let torque = -(lat_accel / LAT_ACCEL_FULL).clamp(-1.0, 1.0) * tire.weight;
+            out.aligning = ALIGN_GAIN * torque * fade_in * mass_weight;
         }
         out.oversteer = rear_slide(rear) * fade_in;
         out.rear_slip = rear.to_degrees();
@@ -177,6 +254,123 @@ pub(super) fn cornering(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::car::test_chassis;
+
+    #[test]
+    fn front_tire_slip_from_ground_speeds() {
+        let mut ch = test_chassis([0.0; 2], true);
+        // 20 m/s along, 2 m/s across: atan(0.1) = 5.71 deg, on both fronts.
+        ch.ground_speed = [[20.0, 2.0], [20.0, 2.0], [20.0, 0.0], [20.0, 0.0]];
+        let slip = front_tire_slip(&ch).unwrap();
+        assert!((slip.to_degrees() - 5.71).abs() < 0.01);
+        // Weighted by load: the loaded tire counts more.
+        ch.ground_speed[1] = [20.0, 0.0];
+        ch.load = [6000.0, 2000.0, 3700.0, 3700.0];
+        let slip = front_tire_slip(&ch).unwrap();
+        assert!((slip.to_degrees() - 5.71 * 0.75).abs() < 0.05);
+        // Size only, whichever way across reads.
+        ch.ground_speed[0] = [20.0, -2.0];
+        assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71 * 0.75).abs() < 0.05);
+        // Reversing: the size of along is used.
+        ch.ground_speed[0] = [-20.0, 2.0];
+        assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71 * 0.75).abs() < 0.05);
+        // Opposite signs on the two fronts (mirrored frames) don't cancel.
+        ch.ground_speed[0] = [20.0, 2.0];
+        ch.ground_speed[1] = [20.0, -2.0];
+        ch.load = [3700.0, 3700.0, 3700.0, 3700.0];
+        assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71).abs() < 0.01);
+    }
+
+    #[test]
+    fn front_tire_slip_needs_a_rolling_front_tire_on_the_ground() {
+        let mut ch = test_chassis([0.0; 2], true);
+        ch.ground_speed = [[1.5, 1.0], [1.5, 1.0], [20.0, 5.0], [20.0, 5.0]];
+        assert_eq!(front_tire_slip(&ch), None);
+        ch.ground_speed[0] = [20.0, 1.0];
+        ch.contact = [false, true, true, true];
+        assert_eq!(front_tire_slip(&ch), None);
+        ch.ground_speed[0] = [f32::NAN, 1.0];
+        ch.contact[0] = true;
+        assert_eq!(front_tire_slip(&ch), None);
+    }
+
+    #[test]
+    fn tire_grip_is_full_to_the_peak_then_falls_to_the_floor() {
+        assert_eq!(tire_grip(0.0, 12.0, 22.0), 1.0);
+        assert_eq!(tire_grip(12.0, 12.0, 22.0), 1.0);
+        assert!((tire_grip(17.0, 12.0, 22.0) - 0.65).abs() < 1e-5);
+        assert!((tire_grip(22.0, 12.0, 22.0) - TIRE_GRIP_FLOOR).abs() < 1e-5);
+        assert_eq!(tire_grip(40.0, 12.0, 22.0), TIRE_GRIP_FLOOR);
+        assert_eq!(tire_grip(-17.0, 12.0, 22.0), tire_grip(17.0, 12.0, 22.0));
+        // The buzz's grip in use: its start at 80% of the peak, full at twice the peak.
+        assert!((grip_use_from_slip(9.6, 12.0) - 0.85).abs() < 1e-5);
+        assert_eq!(grip_use_from_slip(24.0, 12.0), 1.0);
+    }
+
+    #[test]
+    fn tire_weight_eases_both_ways() {
+        let mut w = TireWeight::default();
+        let slip = Some(22f32.to_radians());
+        let first = w.update(slip, (12.0, 22.0), 0.016);
+        assert!(first.weight < 1.0 && first.weight > 0.8, "{first:?}");
+        assert_eq!(first.grip_use, grip_use_from_slip(22.0, 12.0));
+        for _ in 0..100 {
+            w.update(slip, (12.0, 22.0), 0.016);
+        }
+        assert!((w.update(slip, (12.0, 22.0), 0.016).weight - TIRE_GRIP_FLOOR).abs() < 1e-3);
+        // The reading goes away (no wheel data): no grip in use at once, and the weight eases
+        // back to full instead of stepping.
+        let lost = w.update(None, (12.0, 22.0), 0.016);
+        assert_eq!(lost.grip_use, 0.0);
+        assert!(
+            lost.weight > TIRE_GRIP_FLOOR && lost.weight < 0.5,
+            "{lost:?}"
+        );
+        for _ in 0..100 {
+            w.update(None, (12.0, 22.0), 0.016);
+        }
+        assert!((w.update(None, (12.0, 22.0), 0.016).weight - 1.0).abs() < 1e-3);
+    }
+
+    fn moving(v_x: f32) -> Motion {
+        Motion {
+            v_x,
+            v_y: 0.0,
+            heading: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            world_velocity: [0.0; 3],
+            forward: [1.0, 0.0],
+            axes: Motion::flat_axes([1.0, 0.0]),
+            in_air: false,
+            wheel_slip: 0.0,
+            collision_force: [0.0; 3],
+        }
+    }
+
+    #[test]
+    fn cornering_scales_the_lateral_force_by_the_tires_weight() {
+        // 20 m/s with a 0.3 rad/s yaw rate: 6 m/s^2.
+        let lat = |weight, grip_use| {
+            cornering(
+                Some(moving(20.0)),
+                Some(0.0),
+                0.3,
+                None,
+                false,
+                1.0,
+                TireGrip { weight, grip_use },
+            )
+        };
+        // Gripping, or no reading: the full lateral force, against the turn.
+        let gripping = lat(1.0, 0.0);
+        assert!((gripping.aligning + ALIGN_GAIN * 6.0 / LAT_ACCEL_FULL).abs() < 1e-5);
+        assert_eq!(gripping.grip_use, 0.0);
+        // Sliding: the weight scales it, at the same lateral acceleration.
+        let sliding = lat(TIRE_GRIP_FLOOR, 1.0);
+        assert_eq!(sliding.grip_use, 1.0);
+        assert!((sliding.aligning / gripping.aligning - TIRE_GRIP_FLOOR).abs() < 1e-5);
+    }
 
     #[test]
     fn mass_weight_scales_and_clamps() {

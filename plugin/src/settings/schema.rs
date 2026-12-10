@@ -213,6 +213,12 @@ settings! {
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
+    Advanced ffb_tire_peak_deg: Float { 1.0, 30.0 } = 12.0,
+        "ffb.tire_peak_deg", "Force feedback tuning", "Grip from the tires: light from, degrees",
+        "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.";
+    Advanced ffb_tire_fade_deg: Float { 1.0, 45.0 } = 22.0,
+        "ffb.tire_fade_deg", "Force feedback tuning", "Grip from the tires: lightest at, degrees",
+        "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.";
     Advanced ffb_centering: Float { 0.0, 2.0 } = 1.0,
         "ffb.centering", "Force feedback tuning", "High-speed centering (0 = off)",
         "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.";
@@ -232,6 +238,9 @@ settings! {
     Advanced steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering & gearbox tuning", "Steering curve (1 = linear)",
         "Applies scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
+    Advanced steer_linear_lock: Bool = true,
+        "steer.linear_lock", "Steering & gearbox tuning", "Full steering lock at speed",
+        "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).";
     Advanced clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";
