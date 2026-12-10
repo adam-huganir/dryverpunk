@@ -234,7 +234,7 @@ settings! {
         "Applies scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
     Advanced steer_linear_lock: Bool = true,
         "steer.linear_lock", "Steering & gearbox tuning", "Full steering lock at speed",
-        "On (the default), the car's wheels keep their full steering lock at every speed: the game's speed curve that cuts the lock as speed rises is cancelled by raising the car's maxWheelTurnDeg. Off, the game's own taper applies and Dryverpunk leaves maxWheelTurnDeg alone. Turn it off if the game crashes a few seconds into hard acceleration.";
+        "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).";
     Advanced clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";

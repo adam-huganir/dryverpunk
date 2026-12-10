@@ -445,7 +445,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Full steering lock at speed")
-    @runtimeProperty("ModSettings.description", "On (the default), the car's wheels keep their full steering lock at every speed: the game's speed curve that cuts the lock as speed rises is cancelled by raising the car's maxWheelTurnDeg. Off, the game's own taper applies and Dryverpunk leaves maxWheelTurnDeg alone. Turn it off if the game crashes a few seconds into hard acceleration.")
+    @runtimeProperty("ModSettings.description", "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).")
     public let steer_linear_lock: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

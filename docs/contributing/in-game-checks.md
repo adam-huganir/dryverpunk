@@ -64,7 +64,7 @@ From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `s
 
 # Full steering lock switch
 
-From the `steer.linear_lock` setting (2026-12-06; on by default). Unit tests only cover the settings page.
+From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is for was seen on 2026-12-06). Unit tests only cover the settings page.
 
 - [ ] **Off leaves the car alone.** With `steer.linear_lock` off, drive past 100 km/h: the plugin log has no `linear steering speed-taper compensation active` line, and the car's steering lock shrinks with speed as without Dryverpunk. Turn it on again while driving: the line appears and the lock is full again.
 - [ ] **Crash check.** On a PC that shows the `Cyberpunk2077.exe+0x2FB6A8` crash: several drives with the setting off, accelerating hard as in the crashed sessions. No crash with it off and the crash back with it on points at the patch.

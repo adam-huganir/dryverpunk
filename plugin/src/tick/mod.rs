@@ -547,10 +547,14 @@ impl Probe {
             && t.mode != InputMode::Off;
         t.vr.road_curve_suppressed = self.vr.set_suppress_road_curve(env, want_suppress_vr_curve);
         game::wheel_phys::update(t.vehicle, t.bike);
-        // Whether or not the wheel is injected (`general.enabled`): startup_tweaks.lua puts every car on the linear turn branch,
-        // whose speed taper (`c0(speed)`) only this patch removes. Not while
-        // autodrive steers (its inputs are tuned for the tapered lock), and not while VR
-        // Port's own road curve is live (it writes maxWheelTurnDeg too).
+        // While Dryverpunk is on (`general.enabled`), in any input mode, and `steer.linear_lock`
+        // is on: startup_tweaks.lua puts every car on the linear turn branch, whose speed
+        // taper (`c0(speed)`) only this patch removes. Not while autodrive steers (its inputs
+        // are tuned for the tapered lock), and not while VR Port's own road curve is live (it
+        // writes maxWheelTurnDeg too).
+        // With `steer.linear_lock` off and the wheel active in VR, VR Port's curve is still
+        // suppressed above, so the game's own tapered steering applies. Not supported: the
+        // setting's description says off is not compatible with the VR mod.
         let vr_curve_live = t.vr.stereo_active && !t.vr.road_curve_suppressed;
         game::steer_taper::update(
             t.vehicle,

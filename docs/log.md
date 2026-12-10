@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-10
+
+- **Update** `steer.linear_lock` after review ([Settings](using/settings.md)): the Mod Settings description is in plain words (no `maxWheelTurnDeg` or "taper") and says off is not compatible with the VR mod: with the switch off and the wheel active in VR, VR Port's steering curve is still suppressed, so the game's own tapered steering applies. The comments on `steer_taper::update` and its call in `tick/mod.rs`, and the [task 4](tasks/04-xinput-steering-linearity.md) page, now list the switch among the patch's conditions.
+
 ## 2026-12-08
 
 - **Update** Version `0.5.4-alpha.0` ([Development](contributing/development.md#versions)), a patch bump for the `steer.linear_lock` switch (`0.5.3-alpha.0` is held by the wheel-load PR). Bumped in the usual places, with a dated `CHANGELOG.md` section and a `nexus/file-descriptions.yaml` entry.
