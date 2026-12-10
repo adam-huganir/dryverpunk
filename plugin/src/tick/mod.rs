@@ -743,7 +743,7 @@ impl Probe {
         let (settings, map) = (&t.settings, &t.map);
         if self.paddles_for != (t.vehicle, t.manual, t.paddle_shift) {
             self.paddles_for = (t.vehicle, t.manual, t.paddle_shift);
-            self.paddles = gearbox::Sequential::default();
+            self.paddles.restart();
             self.high_gears = gearbox::HighGears::default();
             self.high_last = gearbox::SettledGear::default();
             self.lever_start.reset();

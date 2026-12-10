@@ -31,6 +31,10 @@ const REV_SEAT: Duration = Duration::from_millis(300);
 /// speed is written first: the game takes the gear at the last speed written while the gear
 /// was out (idle after a free rev off the throttle), and follows writes only while it is out.
 const REV_PRESEAT: Duration = Duration::from_millis(80);
+/// The same wait when the engine is under the gear's speed (a downshift off the throttle):
+/// longer, because a gear that goes in with the engine at idle drags the driven wheels (rear
+/// slip −0.7 to −1.8 in a G29 test, 2026-12-10) where one a little over only spins them briefly.
+const REV_PRESEAT_UP: Duration = Duration::from_millis(250);
 
 /// What rev matching needs (setting `gearbox.rev_match`).
 pub struct Revs<'a> {
@@ -250,9 +254,14 @@ impl Gearbox {
             (Some(r), Some(m)) if d.engaged >= 1 && self.last_engaged == Some(-1) => {
                 let now = Instant::now();
                 let since = *self.seat_since.get_or_insert(now);
-                let off = rev_error(r.rpm, m, r.range).abs() > REV_MATCH_MARGIN;
-                if (off || !r.rpm.is_finite()) && now.saturating_duration_since(since) < REV_PRESEAT
-                {
+                let error = rev_error(r.rpm, m, r.range);
+                let wait = if error < 0.0 {
+                    REV_PRESEAT_UP
+                } else {
+                    REV_PRESEAT
+                };
+                let off = error.abs() > REV_MATCH_MARGIN || !r.rpm.is_finite();
+                if off && now.saturating_duration_since(since) < wait {
                     self.preseat = true;
                     d.engaged = -1;
                 }
@@ -328,11 +337,16 @@ impl Gearbox {
         }
         let since_engaged = self.engaged_at.map(|t| now.saturating_duration_since(t));
         let seating = d.engaged >= 1 && since_engaged.is_some_and(|t| t < REV_SEAT);
+        // With a gear selected and out (the clutch in, or waiting above) and the engine under
+        // the speed that gear needs: raised to it, as a blip before the clutch comes out does,
+        // so the gear doesn't go in at idle and drag the driven wheels.
+        let raise =
+            |m: &f32| d.engaged == -1 && rev_error(revs.rpm, *m, revs.range) < -REV_MATCH_MARGIN;
         // Free-revving: the driver's engine speed. As a gear goes in and just after: the
         // speed that gear needs.
         if let Some(rpm) = self
             .free_rpm
-            .or(matched.filter(|_| seating || self.preseat))
+            .or(matched.filter(|m| seating || self.preseat || raise(m)))
         {
             // Only over a value that reads like an engine speed (another build otherwise).
             let mut b = [0u8; 4];
@@ -343,9 +357,13 @@ impl Gearbox {
         let settling = since_engaged.is_some_and(|t| t < revs.settle);
         // Between H-shifter gears without the clutch: lifted, so the engine doesn't rev up in
         // neutral.
-        let lift = self
-            .lift
-            .update(d.selected, input.clutch_in, input.speed, now);
+        let lift = self.lift.update(
+            d.selected,
+            input.clutch_in,
+            input.throttle,
+            input.speed,
+            now,
+        );
         // Free-revving, the throttle is the driver's (a blip before the clutch comes out).
         let over = (d.engaged == -1 || settling)
             && matched.is_some_and(|m| rev_error(revs.rpm, m, revs.range) > REV_MATCH_MARGIN);
@@ -378,6 +396,9 @@ impl Gearbox {
         }
         if input.strict_clutch {
             status += "  strict";
+        }
+        if self.preseat {
+            status += "  waiting for the engine speed";
         }
         if self.cut_throttle {
             status += "  rev match";

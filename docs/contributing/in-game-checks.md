@@ -82,9 +82,12 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 - [ ] **Menus.** With the manual gearbox on, the paddles change menu tabs, and the gear is the same after closing the menu. In slow motion (a dodge or Sandevistan while driving, if one can be had), the paddles still shift.
 - [ ] **Toggle while driving.** Manual gearbox on at speed in 3rd: 3rd stays, and the next upshift is 4th. With the H-shifter resting in 5th (H-shifter only, or both): 3rd still stays until the lever moves.
 - [ ] **H-shifter on entering a car.** Leave the lever in 3rd, get out and into another car: the gear is neutral until the lever moves; then 2nd on the lever gives 2nd.
+- [ ] **Hard braking in gear.** Brake fully from speed in a high gear without the clutch: the gear stays in (engine braking, revs follow the road speed) until about 4 m/s or the gear's stall speed, then the automatic clutch takes it out. On a motorcycle: no flicker between the gear and neutral.
+- [ ] **Downshift off the throttle.** With the clutch, and without it: 3 → 2 at about 80 km/h with the throttle released. The revs rise to the new gear's speed before it goes in, and the driven wheels don't lock (no chirp, no sudden slowing).
+- [ ] **Paddle after the scanner.** Close the scanner with a paddle: no gear change.
 - [ ] **H-shifter upshift without the clutch, throttle held.** The revs don't climb while the lever is between gears (the throttle is lifted for at most 0.5 s), and the rear wheels don't spin up as the next gear goes in. Left in neutral for longer, the throttle revs the engine again.
 - [ ] **Free rev with the clutch pedal** (`gearbox.free_rev` on; it is off by default). Roll at speed, press the clutch with a gear selected, blip the throttle: the revs follow the throttle, and the gear goes back in smoothly. In neutral the game revs the engine itself, with or without the setting.
-- [ ] **Blip with the clutch while the lift is in.** Downshift with the clutch pedal and a throttle blip: the blip isn't cut (the lift only acts without the clutch pedal).
+- [ ] **Blip on a downshift.** Downshift with a throttle blip, once with the clutch pedal and once without (throttle off, lever out, blip, lever in): the blip isn't cut either way.
 - [ ] **Clutch at a low bite point.** With `gearbox.clutch_bite` at 0.05, the clutch pedal still counts as released when the foot comes off.
 - [ ] **Motorcycle.** With **Shift with** on the H-shifter, a motorcycle still shifts with the paddles, and the lever does nothing on it.
 - [ ] **Another car.** After 6th in one car, get into a 7-speed car and move the lever to "1" at speed: 1st (or refused), never 7th, until 6th has been in on this car.
