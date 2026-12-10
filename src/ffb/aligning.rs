@@ -39,7 +39,7 @@ pub(super) const TIRE_GRIP_FLOOR: f32 = 0.3;
 /// How fast a change in the tires' grip reaches the steering weight, s.
 const TIRE_GRIP_TAU: f32 = 0.1;
 
-/// The front tires' slip angle, rad (size only): the ground speed across each front tire over
+/// The front tires' slip angle, rad: the size of each front tire's ground speed across over
 /// the speed along it, at its contact patch, weighted by its load. `None` when no front tire
 /// on the ground rolls faster than [`TIRE_SLIP_MIN_SPEED`].
 pub fn front_tire_slip(ch: &Chassis) -> Option<f32> {
@@ -56,11 +56,11 @@ pub fn front_tire_slip(ch: &Chassis) -> Option<f32> {
             } else {
                 1.0
             };
-            sum += across.atan2(along.abs()) * load;
+            sum += across.atan2(along.abs()).abs() * load;
             weight += load;
         }
     }
-    (weight > 0.0).then(|| (sum / weight).abs())
+    (weight > 0.0).then(|| sum / weight)
 }
 
 /// Steering weight left (1 = full, down to [`TIRE_GRIP_FLOOR`]) at front tire slip angle
@@ -274,6 +274,11 @@ mod tests {
         // Reversing: the size of along is used.
         ch.ground_speed[0] = [-20.0, 2.0];
         assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71 * 0.75).abs() < 0.05);
+        // Opposite signs on the two fronts (mirrored frames) don't cancel.
+        ch.ground_speed[0] = [20.0, 2.0];
+        ch.ground_speed[1] = [20.0, -2.0];
+        ch.load = [3700.0, 3700.0, 3700.0, 3700.0];
+        assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71).abs() < 0.01);
     }
 
     #[test]
