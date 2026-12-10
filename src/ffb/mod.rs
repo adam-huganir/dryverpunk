@@ -28,13 +28,13 @@ mod vibration;
 
 use std::time::Instant;
 
-pub use aligning::{aligning_torque, mass_weight, rear_slide};
+pub use aligning::{mass_weight, rear_slide};
 pub use road::{SURFACE_UNKNOWN, surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Target};
 
-use aligning::{GRIP_LIMIT_G, YawRate};
+use aligning::{TireWeight, YawRate};
 use impact::Impacts;
 use road::Road;
 use vibration::{Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
@@ -56,6 +56,7 @@ pub struct Ffb {
     impacts: Impacts,
     road: Road,
     shift: ShiftKick,
+    tire_weight: TireWeight,
 }
 
 impl Default for Ffb {
@@ -72,6 +73,7 @@ impl Ffb {
             impacts: Impacts::default(),
             road: Road::default(),
             shift: ShiftKick::default(),
+            tire_weight: TireWeight::default(),
         }
     }
 
@@ -106,6 +108,8 @@ impl Ffb {
         let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
         let road = bumps.max(surface) * noise;
 
+        let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
+        let tire = self.tire_weight.update(tire_slip, c.tire_window, dt);
         let corner = aligning::cornering(
             c.motion,
             c.road_wheel,
@@ -113,6 +117,7 @@ impl Ffb {
             c.chassis.and_then(|ch| ch.axles),
             front_off,
             c.mass_weight,
+            tire,
         );
         let aligning = if on(Category::Aligning) {
             corner.aligning
@@ -199,7 +204,6 @@ impl Ffb {
             slip_angle: corner.slip_angle.map_or(f32::NAN, f32::to_degrees),
             aligning,
             grip_use: corner.grip_use,
-            grip_limit: GRIP_LIMIT_G,
             rear_slip: corner.rear_slip,
             oversteer: corner.oversteer * level(Category::RearRumble),
             road: road * level(Category::Road),
@@ -293,6 +297,7 @@ mod tests {
             centering: 1.0,
             centering_damper: 1.0,
             mass_weight: 1.0,
+            tire_window: (12.0, 22.0),
         }
     }
 

@@ -104,7 +104,7 @@ The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brak
 - Loads sum to m·g exactly when stopped (9,418 N); contact, steering order and Ackermann (62.4/34.1° at 45° lock) hold; time in the air matched both jumps (0.75 and 0.52 s for 0.70 and 0.48 s).
 - **No braking slip on this car either:** slip within ±0.1 under full braking on all four wheels, wheels turning with the ground (the third car differs).
 - Brake torque differs per car (about 2,000 × pedal front and 2,300 rear here, against 7,000 all round on car 1), so the first car did have stronger brakes, but neither locks.
-- Load moves forward under braking but stays within about 1.2–1.6× static, even on landings; the landing impact shows in the damper force (up to 25,000).
+- Load moves forward under braking. Landings don't raise it: each wheel reads its static share while touching ([wheel load range](#wheel-load-range)), and the landing impact shows in the damper force (up to 25,000).
 - Tire size: radius 0.21–0.25 m from rotation; the `+0x178` pair scales with it.
 
 **Third car** (2026-11-26, `telemetry-20261126-130038.csv`, the Delamain on a fresh character, 1,930 kg, 46 s of braking and rough surfaces):

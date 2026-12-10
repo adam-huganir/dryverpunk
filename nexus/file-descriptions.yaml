@@ -8,9 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.5.3-alpha.0": >-
-  Fixes the tire and road force feedback dropping out at speed on cars with a lot of
-  downforce. New setting Full steering lock at speed (Dryverpunk: Advanced), on by default:
-  try off if the game crashes a few seconds into hard acceleration.
+  Steering weight follows the front tires' own slip angle, so each car goes light at its own
+  limit, and tire and road force feedback no longer drop out at speed. New setting Full
+  steering lock at speed: try off if the game crashes under hard acceleration.
 
 "0.5.2-alpha.0": >-
   The CET overlay's Dryverpunk window now shows only the basics in plain words: the wheel,

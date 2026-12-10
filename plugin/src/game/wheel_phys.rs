@@ -91,7 +91,7 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("airTime", 0x134),
     ("uBC", 0xBC),
     ("uF0", 0xF0),
-    ("uF8", 0xF8),
+    ("groundSpeedAcross?", 0xF8),
     ("u12C", 0x12C),
     ("u130", 0x130),
     ("u164", 0x164),
@@ -109,6 +109,10 @@ const SPRING_COMPRESSION_FIELD: usize = 8;
 const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
 const LOAD_FIELD: usize = 2;
+/// Indices of the ground speed along the wheel (`groundSpeed?`, `+0xF4`) and across it
+/// (`groundSpeedAcross?`, `+0xF8`) in `WHEEL_FIELDS`.
+const GROUND_ALONG_FIELD: usize = 5;
+const GROUND_ACROSS_FIELD: usize = 15;
 
 /// Highest wheel contact a plausible motorcycle read may have: motorcycles can read slightly
 /// above 1. Cars stay within 0..1.
@@ -372,6 +376,8 @@ pub fn update(vehicle: usize, bike: bool) {
             let spring_compression = [0, 1, 2, 3].map(|w| wheel(w, SPRING_COMPRESSION_FIELD));
             let damper_force = [0, 1, 2, 3].map(|w| wheel(w, DAMPER_FORCE_FIELD));
             let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
+            let ground_speed =
+                [0, 1, 2, 3].map(|w| [wheel(w, GROUND_ALONG_FIELD), wheel(w, GROUND_ACROSS_FIELD)]);
             let mass = f32_at(data + DATA_TOTAL_MASS);
             let positions = [0, 1, 2, 3].map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE));
             // A failed read is NaN, never zero, so it can't pass for a motorcycle. The class
@@ -418,6 +424,8 @@ pub fn update(vehicle: usize, bike: bool) {
                     steer_deg,
                     contact: contact.map(|c| c > 0.0),
                     damper_force,
+                    ground_speed,
+                    load,
                     spring_compression: spring_compression
                         .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
                     suspension_travel: setups.map(|(_, travel)| travel),
@@ -482,8 +490,8 @@ pub fn surface_name(w: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        DAMPER_FORCE_FIELD, LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances,
-        plausible,
+        DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
+        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
     };
     use dryverpunk_core::car::Chassis;
 
@@ -493,6 +501,8 @@ mod tests {
             steer_deg,
             contact,
             damper_force: [0.0; 4],
+            ground_speed: [[0.0; 2]; 4],
+            load: [0.0; 4],
             spring_compression: [0.0; 4],
             suspension_travel: [0.0; 4],
             tire_radius: [0.0; 4],
@@ -541,6 +551,12 @@ mod tests {
             [0.0, 0.9, 0.0],
         ];
         assert!(axle_distances(&short_car, false, [0.6, 0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn ground_speed_field_indices() {
+        assert_eq!(WHEEL_FIELDS[GROUND_ALONG_FIELD].1, 0xF4);
+        assert_eq!(WHEEL_FIELDS[GROUND_ACROSS_FIELD].1, 0xF8);
     }
 
     #[test]

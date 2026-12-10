@@ -381,6 +381,28 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.displayName", "Grip from the tires: light from, degrees")
+    @runtimeProperty("ModSettings.description", "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.")
+    @runtimeProperty("ModSettings.min", "1")
+    @runtimeProperty("ModSettings.max", "30")
+    @runtimeProperty("ModSettings.step", "0.1")
+    public let ffb_tire_peak_deg: Float = 12.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback tuning")
+    @runtimeProperty("ModSettings.category.order", "0")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.displayName", "Grip from the tires: lightest at, degrees")
+    @runtimeProperty("ModSettings.description", "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.")
+    @runtimeProperty("ModSettings.min", "1")
+    @runtimeProperty("ModSettings.max", "45")
+    @runtimeProperty("ModSettings.step", "0.1")
+    public let ffb_tire_fade_deg: Float = 22.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback tuning")
+    @runtimeProperty("ModSettings.category.order", "0")
+    @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "High-speed centering (0 = off)")
     @runtimeProperty("ModSettings.description", "A pull back to center from the wheel's position above 10 m/s (full by 20 m/s); 1 = the designed level.")
     @runtimeProperty("ModSettings.min", "0")
@@ -391,7 +413,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
-    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "High-speed damper (0 = off)")
     @runtimeProperty("ModSettings.description", "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.")
     @runtimeProperty("ModSettings.min", "0")
@@ -402,7 +424,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
-    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Engine buzz strength (0 = off)")
     @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.")
     @runtimeProperty("ModSettings.min", "0")
@@ -413,7 +435,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
-    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Gear shift kick (0 = off)")
     @runtimeProperty("ModSettings.description", "A short pulse on each gear change while moving; 1 = the designed level.")
     @runtimeProperty("ModSettings.min", "0")
@@ -424,7 +446,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
-    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "Wheel update rate")
     @runtimeProperty("ModSettings.description", "Updates per second: how often the plugin reads the wheel and sends it the force, apart from the game's frame rate. 500 is the default; 250 for slower machines (still several times the frame rate). The plugin log shows how busy the wheel thread is.")
     public let ffb_device_rate: DryverpunkFfbDeviceRate = DryverpunkFfbDeviceRate.normal_500;
@@ -948,6 +970,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         let text = "";
         text = text + "ffb.min_force=" + ToString(this.ffb_min_force) + "\n";
         text = text + "ffb.mass_weight=" + ToString(this.ffb_mass_weight) + "\n";
+        text = text + "ffb.tire_peak_deg=" + ToString(this.ffb_tire_peak_deg) + "\n";
+        text = text + "ffb.tire_fade_deg=" + ToString(this.ffb_tire_fade_deg) + "\n";
         text = text + "ffb.centering=" + ToString(this.ffb_centering) + "\n";
         text = text + "ffb.centering_damper=" + ToString(this.ffb_centering_damper) + "\n";
         text = text + "ffb.engine_buzz=" + ToString(this.ffb_engine_buzz) + "\n";
