@@ -72,8 +72,9 @@ const STOP_STALL_THROTTLE: f32 = 0.05;
 pub struct Inputs<'a> {
     /// H-shifter position, `None` without a wheel reading.
     pub shifter: Option<Gear>,
-    /// Pedals 0..1 (NaN if not seen yet, which never counts as pressed).
-    pub clutch: f32,
+    /// The clutch pedal counts as pressed ([`ClutchPedal`]).
+    pub clutch_in: bool,
+    /// Brake pedal 0..1 (NaN if not seen yet, which never counts as pressed).
     pub brake: f32,
     /// Throttle pedal 0..1 (NaN if not seen yet): with strict clutch it keeps the engine
     /// running while braking.
@@ -89,22 +90,23 @@ pub struct Inputs<'a> {
     pub min_speeds: &'a [f32],
     /// Strict clutch (setting `gearbox.strict_clutch`): no clutch assists, see the module doc.
     pub strict_clutch: bool,
-    /// Clutch pedal travel that counts as pressed (setting `gearbox.clutch_bite`).
-    pub clutch_bite: f32,
     /// Share of a gear's minimum speed under which it stalls without strict clutch (setting
     /// `gearbox.stall_share`): some room to pull away or lug in a high gear. Between this and
     /// the full minimum the game's minimum-speed hold still pushes the car up.
     pub stall_share: f32,
-    /// A paddle shift just happened ([`Sequential::dip`]) and the dip setting is over 0: the
-    /// gear is out for a moment, like the clutch.
-    pub shift_dip: bool,
-    /// The selected gear isn't engaged yet and would over-rev the engine at this speed
-    /// ([`over_revs`], setting `gearbox.over_rev_guard`): it stays out, like a gear that
-    /// won't go in.
-    pub over_rev: bool,
-    /// The H-shifter moved into this gear without the clutch pedal (setting
-    /// `gearbox.clutch_to_shift`): it stays out until the clutch is pressed.
-    pub no_clutch: bool,
+    /// The selected gear isn't engaged yet and stays out, like a gear that won't go in.
+    pub refused: Option<Refused>,
+}
+
+/// Why a selected gear stays out ([`Inputs::refused`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// It would over-rev the engine at this speed ([`refuses_over_rev`], setting
+    /// `gearbox.over_rev_guard`).
+    OverRev,
+    /// The H-shifter moved into it without the clutch pedal ([`ClutchToShift`], setting
+    /// `gearbox.clutch_to_shift`).
+    NoClutch,
 }
 
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
@@ -121,7 +123,6 @@ pub struct Sequential {
     down_held: bool,
     /// The H-shifter position last tick, to follow its changes.
     last_h: Option<Gear>,
-    shifted_at: Option<Instant>,
     /// The gear was taken over from the game ([`Sequential::adopt`]): the lever resting in
     /// neutral doesn't replace it on the first reading.
     adopted: bool,
@@ -134,7 +135,6 @@ impl Default for Sequential {
             up_held: false,
             down_held: false,
             last_h: None,
-            shifted_at: None,
             adopted: false,
         }
     }
@@ -158,7 +158,6 @@ impl Sequential {
         h: Option<Gear>,
         forward: i32,
         speed: f32,
-        now: Instant,
     ) -> Gear {
         let keeps_adopted = self.adopted && self.last_h.is_none() && h == Some(Gear::Neutral);
         if let Some(h) = h
@@ -168,7 +167,6 @@ impl Sequential {
             self.gear = h;
         }
         self.last_h = h;
-        let before = self.gear;
         if up && !self.up_held {
             self.gear = next_up(self.gear, forward, speed);
         }
@@ -176,9 +174,6 @@ impl Sequential {
             self.gear = next_down(self.gear, speed);
         }
         (self.up_held, self.down_held) = (up, down);
-        if self.gear != before {
-            self.shifted_at = Some(now);
-        }
         self.gear
     }
 
@@ -193,13 +188,6 @@ impl Sequential {
         (self.up_held, self.down_held) = (up, down);
         self.gear
     }
-
-    /// A paddle shift happened within `length` (setting `gearbox.paddle_dip_ms`; zero: never,
-    /// the paddles go from gear to gear).
-    pub fn dip(&self, now: Instant, length: Duration) -> bool {
-        self.shifted_at
-            .is_some_and(|t| now.saturating_duration_since(t) < length)
-    }
 }
 
 /// The engine speed (RPM) forward gear `gear` turns at `speed` (m/s): the gear's top speed
@@ -213,17 +201,23 @@ pub fn matched_rpm(
     max_rpms: &[f32],
     (idle, max): (f32, f32),
 ) -> Option<f32> {
+    let top = top_speed(gear, max_speeds)?;
     let i = usize::try_from(gear - 1).ok()?;
-    let top = max_speeds
-        .get(i)
-        .copied()
-        .filter(|v| v.is_finite() && *v > 1.0)?;
     let top_rpm = max_rpms
         .get(i)
         .copied()
         .filter(|r| r.is_finite() && *r > idle)
         .unwrap_or(max);
     Some((speed.abs() / top * top_rpm).clamp(idle, max))
+}
+
+/// Forward gear `gear`'s top speed (TweakDB `maxSpeed`, m/s) from `max_speeds` (1st first);
+/// `None` for reverse, neutral, or a gear whose top speed isn't known.
+pub fn top_speed(gear: i32, max_speeds: &[f32]) -> Option<f32> {
+    max_speeds
+        .get(usize::try_from(gear - 1).ok()?)
+        .copied()
+        .filter(|v| v.is_finite() && *v > 1.0)
 }
 
 /// A gear isn't taken above this many times its top speed ([`over_revs`]); a downshift not
@@ -241,22 +235,234 @@ pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32, downsh
     if gear < 1 || gear >= forward {
         return false;
     }
-    usize::try_from(gear - 1)
-        .ok()
-        .and_then(|i| max_speeds.get(i).copied())
-        .filter(|v| v.is_finite() && *v > 1.0)
-        .is_some_and(|top| speed.abs() > limit * top)
+    top_speed(gear, max_speeds).is_some_and(|top| speed.abs() > limit * top)
 }
 
-/// Share of the engine's range the engine may turn over the matched speed before
-/// [`revs_over`] counts it.
-const REV_MATCH_MARGIN: f32 = 0.05;
+/// A paddle downshift from `current` waits: the gear below would over-rev at this speed
+/// (setting `gearbox.over_rev_guard`).
+pub fn downshift_waits(current: Gear, speed: f32, max_speeds: &[f32], forward: i32) -> bool {
+    matches!(current, Gear::Forward(n)
+        if over_revs(i32::from(n) - 1, speed, max_speeds, forward, true))
+}
 
-/// The engine turns faster than the gear about to engage needs ([`matched_rpm`]): engaging
-/// now would spin the driven wheels up to the engine instead of pulling the engine down, so
-/// the throttle is cut meanwhile (`game/transmission.rs`). NaN (unknown) is never over.
-pub fn revs_over(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> bool {
-    rpm > matched + REV_MATCH_MARGIN * (max - idle)
+/// The gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and would
+/// over-rev, so it stays out; one already in is kept. A gear below `last_forward` (the last
+/// forward gear engaged) is a downshift.
+pub fn refuses_over_rev(
+    shifter: Option<Gear>,
+    written: Option<i32>,
+    last_forward: i32,
+    speed: f32,
+    max_speeds: &[f32],
+    forward: i32,
+) -> bool {
+    match shifter {
+        Some(Gear::Forward(n)) => {
+            let gear = i32::from(n).min(forward);
+            written != Some(gear)
+                && over_revs(gear, speed, max_speeds, forward, gear < last_forward)
+        }
+        _ => false,
+    }
+}
+
+/// Share of the engine's range within which the engine counts as at a gear's matched speed
+/// ([`rev_error`]).
+pub const REV_MATCH_MARGIN: f32 = 0.05;
+
+/// How far the engine (`rpm`) is from the speed a gear needs ([`matched_rpm`]), as a share of
+/// the engine's range: positive when it turns faster. More than [`REV_MATCH_MARGIN`] over,
+/// engaging would spin the driven wheels up to the engine instead of pulling the engine down,
+/// so the throttle is cut meanwhile (`game/transmission.rs`). NaN when the engine speed is
+/// unknown, which compares as neither over nor under.
+pub fn rev_error(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> f32 {
+    (rpm - matched) / (max - idle)
+}
+
+/// Rev matching only above this speed (m/s): a launch from a stop is the driver's.
+pub const REV_MATCH_SPEED: f32 = 3.0;
+
+/// The throttle lift between H-shifter gears (setting `gearbox.rev_match`): from the moment
+/// the lever leaves a forward gear without the clutch pedal until the next gear is selected,
+/// the throttle is cut, so the engine doesn't rev up in neutral and spin the driven wheels as
+/// the next gear goes in. At most [`SHIFT_LIFT`]: past that the driver is sitting in neutral
+/// and gets the throttle back. Only above [`REV_MATCH_SPEED`].
+#[derive(Default)]
+pub struct ShiftLift {
+    /// The gear selected last tick (`None` in neutral, or before the first tick).
+    last: Option<i32>,
+    left_at: Option<Instant>,
+}
+
+/// The longest throttle lift between gears.
+pub const SHIFT_LIFT: Duration = Duration::from_millis(500);
+
+impl ShiftLift {
+    /// `selected`: the gear the shifter selects this tick (0 reverse, 1.., `None` neutral).
+    /// Returns whether the throttle is cut.
+    pub fn update(
+        &mut self,
+        selected: Option<i32>,
+        clutch_in: bool,
+        speed: f32,
+        now: Instant,
+    ) -> bool {
+        let left_forward = selected.is_none() && self.last.is_some_and(|g| g >= 1);
+        self.last = selected;
+        if selected.is_some() || clutch_in || speed.abs() < REV_MATCH_SPEED {
+            self.left_at = None;
+        } else if left_forward {
+            self.left_at = Some(now);
+        }
+        self.left_at
+            .is_some_and(|t| now.saturating_duration_since(t) < SHIFT_LIFT)
+    }
+}
+
+/// The clutch pedal as pressed or not: in at the bite point (setting `gearbox.clutch_bite`),
+/// out [`CLUTCH_SLACK`] below it, so a foot resting at the bite point doesn't flip the gear in
+/// and out.
+#[derive(Default)]
+pub struct ClutchPedal {
+    down: bool,
+}
+
+/// How far under the bite point the clutch pedal counts as released; half the bite point if
+/// that is less, so a very low bite point can still be released.
+const CLUTCH_SLACK: f32 = 0.08;
+
+impl ClutchPedal {
+    /// `pedal`: the clutch pedal 0..1 (NaN if not seen yet, which is released).
+    pub fn update(&mut self, pedal: f32, bite: f32) -> bool {
+        if pedal >= bite {
+            self.down = true;
+        } else if pedal.is_nan() || pedal < bite - CLUTCH_SLACK.min(bite / 2.0) {
+            self.down = false;
+        }
+        self.down
+    }
+}
+
+/// The H-shifter's position once it has held: a gear counts after [`LEVER_SETTLE`] (a gate
+/// brushed on the way isn't a gear), neutral at once, so a quick shift always passes through
+/// neutral.
+#[derive(Default)]
+pub struct Lever {
+    raw: Option<(Gear, Instant)>,
+    held: Option<Gear>,
+}
+
+const LEVER_SETTLE: Duration = Duration::from_millis(40);
+
+impl Lever {
+    pub fn update(&mut self, raw: Gear, now: Instant) -> Gear {
+        if self.raw.is_none_or(|(g, _)| g != raw) {
+            self.raw = Some((raw, now));
+        }
+        let settled = self
+            .raw
+            .is_some_and(|(_, since)| now.saturating_duration_since(since) >= LEVER_SETTLE);
+        if settled || raw == Gear::Neutral || self.held.is_none() {
+            self.held = Some(raw);
+        }
+        self.held.unwrap_or(raw)
+    }
+}
+
+/// Clutch to shift (setting `gearbox.clutch_to_shift`): a gear the H-shifter moves into
+/// without the clutch pedal stays out until the clutch is pressed. A press up to
+/// [`CLUTCH_BEFORE`] before the lever arrives counts (a quick dip); a press after it lets the
+/// gear in, and within [`CLUTCH_AFTER`] without the refused-gear buzz (foot and hand
+/// together). Neutral or a paddle ends it too.
+#[derive(Default)]
+pub struct ClutchToShift {
+    lever: Option<Gear>,
+    blocked: bool,
+    /// When the clutch pedal was last pressed.
+    clutch_at: Option<Instant>,
+    /// When the refused-gear buzz starts if the gear is still blocked, and until when it plays.
+    grind_at: Option<Instant>,
+    grind_until: Option<Instant>,
+}
+
+const CLUTCH_BEFORE: Duration = Duration::from_millis(400);
+const CLUTCH_AFTER: Duration = Duration::from_millis(200);
+const GRIND: Duration = Duration::from_millis(350);
+
+impl ClutchToShift {
+    /// Another car: the lever's position there isn't a move here.
+    pub fn reset(&mut self) {
+        self.lever = None;
+        self.blocked = false;
+        self.grind_at = None;
+    }
+
+    /// `lever`: the H-shifter's position; `on`: the setting applies (and the H-shifter
+    /// shifts); `paddle`: a shifting paddle is held; `manual`: the manual gearbox is on.
+    /// Returns whether the lever's gear is blocked.
+    pub fn update(
+        &mut self,
+        lever: Gear,
+        clutch_in: bool,
+        on: bool,
+        paddle: bool,
+        manual: bool,
+        now: Instant,
+    ) -> bool {
+        if clutch_in {
+            self.clutch_at = Some(now);
+        }
+        let moved = self.lever.is_some_and(|l| l != lever);
+        self.lever = Some(lever);
+        if !on || clutch_in || lever == Gear::Neutral || paddle {
+            self.blocked = false;
+            self.grind_at = None;
+        } else if moved
+            && manual
+            && self
+                .clutch_at
+                .is_none_or(|t| now.saturating_duration_since(t) > CLUTCH_BEFORE)
+        {
+            self.blocked = true;
+            self.grind_at = Some(now + CLUTCH_AFTER);
+        }
+        if self.blocked && self.grind_at.is_some_and(|at| now >= at) {
+            self.grind_at = None;
+            self.grind_until = Some(now + GRIND);
+        }
+        self.blocked
+    }
+
+    /// The refused-gear buzz plays.
+    pub fn grinding(&self, now: Instant) -> bool {
+        self.grind_until.is_some_and(|t| now < t)
+    }
+}
+
+/// The last forward gear that stayed engaged for [`HIGH_GEAR_SETTLE`] (0 until one has): the
+/// "last gear" for [`HighGears`], so a gear brushed or refused on the way through the gate
+/// doesn't count.
+#[derive(Default)]
+pub struct SettledGear {
+    gear: i32,
+    since: Option<Instant>,
+    settled: i32,
+}
+
+impl SettledGear {
+    /// `engaged`: the last forward gear engaged (0 none yet).
+    pub fn update(&mut self, engaged: i32, now: Instant) -> i32 {
+        if engaged != self.gear || self.since.is_none() {
+            self.gear = engaged;
+            self.since = Some(now);
+        } else if self
+            .since
+            .is_some_and(|t| now.saturating_duration_since(t) >= HIGH_GEAR_SETTLE)
+        {
+            self.settled = engaged;
+        }
+        self.settled
+    }
 }
 
 /// H-shifter positions on a car with more than six forward gears
@@ -269,25 +475,6 @@ pub fn revs_over(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> bool {
 pub struct HighGears {
     last_h: Option<Gear>,
     gear: Option<Gear>,
-    /// The last decision on a car that has the higher gear, until [`HighGears::take_choice`]
-    /// (for the log).
-    choice: Option<HighChoice>,
-}
-
-/// One [`HighGears`] decision: lever position `pos` stood for gear `pos + 6` if all four
-/// conditions held.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HighChoice {
-    pub pos: i32,
-    pub last: i32,
-    pub speed: f32,
-    /// The last gear was next to the high gear.
-    pub adjacent: bool,
-    /// The high gear fits the speed.
-    pub fits_high: bool,
-    /// The lever's own gear fits the speed (then it wins).
-    pub fits_low: bool,
-    pub high: bool,
 }
 
 /// How long a gear must stay engaged to count as the last gear for [`HighGears`]: a gear
@@ -319,8 +506,7 @@ impl GearSpeeds<'_> {
 
 impl HighGears {
     /// The gear for H-shifter position `h` this tick; `forward`: the car's forward gears;
-    /// `last`: the gearbox's last real gear (kept through neutral and set by the paddles too;
-    /// see [`decide`]).
+    /// `last`: the last forward gear that stayed engaged ([`SettledGear`]).
     pub fn update(
         &mut self,
         h: Gear,
@@ -334,19 +520,12 @@ impl HighGears {
             self.gear = Some(match h {
                 Gear::Forward(p) => {
                     let high = i32::from(p) + 6;
-                    if high <= forward {
-                        let c = HighChoice {
-                            pos: i32::from(p),
-                            last,
-                            speed,
-                            adjacent: (last - high).abs() == 1,
-                            fits_high: speeds.fits(high, speed),
-                            fits_low: speeds.fits(i32::from(p), speed),
-                            high: false,
-                        };
-                        let high = c.adjacent && c.fits_high && !c.fits_low;
-                        self.choice = Some(HighChoice { high, ..c });
-                        if high { Gear::Forward(p + 6) } else { h }
+                    if high <= forward
+                        && (last - high).abs() == 1
+                        && speeds.fits(high, speed)
+                        && !speeds.fits(i32::from(p), speed)
+                    {
+                        Gear::Forward(p + 6)
                     } else {
                         h
                     }
@@ -356,16 +535,11 @@ impl HighGears {
         }
         self.gear.unwrap_or(h)
     }
-
-    /// The decision made since the last call, if any (for the log).
-    pub fn take_choice(&mut self) -> Option<HighChoice> {
-        self.choice.take()
-    }
 }
 
-/// The engine's speed with the drive disconnected (clutch pedal in, or neutral, while
-/// rolling): the game keeps it tied to the wheels through the target gear, so the plugin
-/// writes this instead (setting `gearbox.free_rev`). It follows the throttle between idle
+/// The engine's speed with a gear selected and the clutch pedal in, while rolling: the game
+/// keeps it tied to the wheels through the target gear, so the plugin writes this instead
+/// (setting `gearbox.free_rev`). Not in neutral, where the game revs the engine itself. It follows the throttle between idle
 /// and the limiter, rising faster than it falls.
 #[derive(Default)]
 pub struct FreeRev {
@@ -556,8 +730,8 @@ pub struct Decision {
 }
 
 /// Decide the gears for `shifter` on a car with `forward` gears. `last_gear` is the last real
-/// gear selected (0 reverse, 1..), kept through neutral: updated to the selection, and kept in
-/// this car's range. `was_holding`: the car was held last tick.
+/// gear selected (0 reverse, 1..), kept through neutral and updated to the selection (the
+/// caller starts it again for each car). `was_holding`: the car was held last tick.
 pub fn decide(
     shifter: Gear,
     forward: i32,
@@ -571,18 +745,16 @@ pub fn decide(
         Gear::Forward(n) => Some(i32::from(n).min(forward)),
     };
     // A refused gear isn't the last gear: the target stays on the gear before it.
-    let refused = input.over_rev || input.no_clutch;
+    let refused = input.refused.is_some();
     if let Some(g) = selected.filter(|_| !refused) {
         *last_gear = g;
     }
-    // In neutral the last gear may be from a car with more gears: keep it in this car's range.
-    *last_gear = (*last_gear).min(forward);
     // Without strict clutch the handbrake near a stop disengages too, so it wins over
     // 1st; with strict clutch it stalls instead (module doc).
     let braking = input.brake > CLUTCH_STOP_BRAKE || input.handbrake;
     let auto_clutch =
         !input.strict_clutch && clutch_assist(input.brake, input.handbrake, input.speed);
-    let clutch_in = input.clutch > input.clutch_bite || auto_clutch || input.shift_dip;
+    let clutch_in = input.clutch_in || auto_clutch;
     // Strict clutch: stopping in gear without the clutch stalls (module doc).
     let stopped_in_gear = input.strict_clutch
         && stop_stalls(
@@ -656,65 +828,58 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{Sequential, matched_rpm, over_revs, revs_over};
+    use super::{REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error};
     use crate::input::Gear;
-    use std::time::{Duration, Instant};
 
     /// Press and release one paddle; returns the gear after the press.
-    fn tap(s: &mut Sequential, up: bool, h: Option<Gear>, speed: f32, now: Instant) -> Gear {
-        let gear = s.update(up, !up, h, 5, speed, now);
-        s.update(false, false, h, 5, speed, now);
+    fn tap(s: &mut Sequential, up: bool, h: Option<Gear>, speed: f32) -> Gear {
+        let gear = s.update(up, !up, h, 5, speed);
+        s.update(false, false, h, 5, speed);
         gear
     }
 
     #[test]
     fn paddles_step_through_the_gears() {
-        let now = Instant::now();
         let mut s = Sequential::default();
-        assert_eq!(tap(&mut s, true, None, 0.0, now), Gear::Forward(1));
-        assert_eq!(tap(&mut s, true, None, 5.0, now), Gear::Forward(2));
+        assert_eq!(tap(&mut s, true, None, 0.0), Gear::Forward(1));
+        assert_eq!(tap(&mut s, true, None, 5.0), Gear::Forward(2));
         // Held: one shift per press, not per tick.
-        assert_eq!(s.update(true, false, None, 5, 5.0, now), Gear::Forward(3));
-        assert_eq!(s.update(true, false, None, 5, 5.0, now), Gear::Forward(3));
-        s.update(false, false, None, 5, 5.0, now);
+        assert_eq!(s.update(true, false, None, 5, 5.0), Gear::Forward(3));
+        assert_eq!(s.update(true, false, None, 5, 5.0), Gear::Forward(3));
+        s.update(false, false, None, 5, 5.0);
         for _ in 0..5 {
-            tap(&mut s, true, None, 20.0, now);
+            tap(&mut s, true, None, 20.0);
         }
         // The top gear stays.
-        assert_eq!(s.update(false, false, None, 5, 20.0, now), Gear::Forward(5));
+        assert_eq!(s.update(false, false, None, 5, 20.0), Gear::Forward(5));
         for _ in 0..4 {
-            tap(&mut s, false, None, 5.0, now);
+            tap(&mut s, false, None, 5.0);
         }
-        assert_eq!(tap(&mut s, false, None, 5.0, now), Gear::Neutral);
+        assert_eq!(tap(&mut s, false, None, 5.0), Gear::Neutral);
     }
 
     #[test]
     fn reverse_only_near_a_stop() {
-        let now = Instant::now();
         let mut s = Sequential::default();
-        assert_eq!(tap(&mut s, false, None, 3.0, now), Gear::Neutral);
-        assert_eq!(tap(&mut s, false, None, 0.2, now), Gear::Reverse);
+        assert_eq!(tap(&mut s, false, None, 3.0), Gear::Neutral);
+        assert_eq!(tap(&mut s, false, None, 0.2), Gear::Reverse);
         // Down from R does nothing; up to N only near a stop.
-        assert_eq!(tap(&mut s, false, None, 0.0, now), Gear::Reverse);
-        assert_eq!(tap(&mut s, true, None, -2.0, now), Gear::Reverse);
-        assert_eq!(tap(&mut s, true, None, -0.5, now), Gear::Neutral);
+        assert_eq!(tap(&mut s, false, None, 0.0), Gear::Reverse);
+        assert_eq!(tap(&mut s, true, None, -2.0), Gear::Reverse);
+        assert_eq!(tap(&mut s, true, None, -0.5), Gear::Neutral);
     }
 
     #[test]
     fn the_h_shifter_sets_the_gear_when_it_moves() {
-        let now = Instant::now();
         let mut s = Sequential::default();
         let third = Some(Gear::Forward(3));
-        assert_eq!(
-            s.update(false, false, third, 5, 10.0, now),
-            Gear::Forward(3)
-        );
+        assert_eq!(s.update(false, false, third, 5, 10.0), Gear::Forward(3));
         // A paddle goes on from the H-shifter's gear, though the lever still sits in 3rd.
-        assert_eq!(tap(&mut s, true, third, 10.0, now), Gear::Forward(4));
+        assert_eq!(tap(&mut s, true, third, 10.0), Gear::Forward(4));
         // Moving the lever to neutral is a change: neutral.
         let n = Some(Gear::Neutral);
-        assert_eq!(s.update(false, false, n, 5, 10.0, now), Gear::Neutral);
-        assert_eq!(tap(&mut s, true, n, 10.0, now), Gear::Forward(1));
+        assert_eq!(s.update(false, false, n, 5, 10.0), Gear::Neutral);
+        assert_eq!(tap(&mut s, true, n, 10.0), Gear::Forward(1));
     }
 
     #[test]
@@ -738,56 +903,33 @@ mod paddle_tests {
 
     #[test]
     fn held_paddles_dont_shift_after_a_menu() {
-        let now = Instant::now();
         let mut s = Sequential::default();
         s.adopt(Gear::Forward(3));
         // In the menu the paddles are only noted; still held on leaving, no shift.
         assert_eq!(s.hold(true, false), Gear::Forward(3));
-        assert_eq!(s.update(true, false, None, 5, 20.0, now), Gear::Forward(3));
+        assert_eq!(s.update(true, false, None, 5, 20.0), Gear::Forward(3));
         assert_eq!(s.gear(), Gear::Forward(3));
         // Released and pressed again: a shift.
-        s.update(false, false, None, 5, 20.0, now);
-        assert_eq!(s.update(true, false, None, 5, 20.0, now), Gear::Forward(4));
-    }
-
-    #[test]
-    fn a_paddle_shift_dips_the_clutch_briefly() {
-        let now = Instant::now();
-        let mut s = Sequential::default();
-        let dip = Duration::from_millis(150);
-        assert!(!s.dip(now, dip));
-        tap(&mut s, true, None, 0.0, now);
-        assert!(s.dip(now + Duration::from_millis(50), dip));
-        assert!(!s.dip(now + dip, dip));
-        // No dip set: gear to gear.
-        assert!(!s.dip(now, Duration::ZERO));
-        // An H-shifter move isn't a paddle shift.
-        let mut h = Sequential::default();
-        h.update(false, false, Some(Gear::Forward(2)), 5, 0.0, now);
-        assert!(!h.dip(now, dip));
+        s.update(false, false, None, 5, 20.0);
+        assert_eq!(s.update(true, false, None, 5, 20.0), Gear::Forward(4));
     }
 
     #[test]
     fn the_games_gear_is_kept_when_the_manual_gearbox_comes_on() {
-        let now = Instant::now();
         let n = Some(Gear::Neutral);
         // Paddles only, and with the lever resting in neutral: 3rd stays, the paddles go on.
         for h in [None, n] {
             let mut s = Sequential::default();
             s.adopt(Gear::Forward(3));
-            assert_eq!(s.update(false, false, h, 5, 20.0, now), Gear::Forward(3));
-            assert!(!s.dip(now, Duration::from_millis(150)));
-            assert_eq!(tap(&mut s, true, h, 20.0, now), Gear::Forward(4));
+            assert_eq!(s.update(false, false, h, 5, 20.0), Gear::Forward(3));
+            assert_eq!(tap(&mut s, true, h, 20.0), Gear::Forward(4));
         }
         // The lever in a gear wins, and so does moving it later.
         let mut s = Sequential::default();
         s.adopt(Gear::Forward(3));
         let fifth = Some(Gear::Forward(5));
-        assert_eq!(
-            s.update(false, false, fifth, 5, 20.0, now),
-            Gear::Forward(5)
-        );
-        assert_eq!(s.update(false, false, n, 5, 20.0, now), Gear::Neutral);
+        assert_eq!(s.update(false, false, fifth, 5, 20.0), Gear::Forward(5));
+        assert_eq!(s.update(false, false, n, 5, 20.0), Gear::Neutral);
     }
 
     #[test]
@@ -809,9 +951,11 @@ mod paddle_tests {
         assert_eq!(matched_rpm(4, 5.0, &TOP, &RPM, range), None);
         assert_eq!(matched_rpm(2, 5.0, &[15.0, f32::NAN], &RPM, range), None);
         // Over by more than 5% of the range (400 here).
-        assert!(revs_over(8500.0, 4000.0, range));
-        assert!(!revs_over(4300.0, 4000.0, range));
-        assert!(!revs_over(f32::NAN, 4000.0, range));
+        assert!(rev_error(8500.0, 4000.0, range) > REV_MATCH_MARGIN);
+        assert!(rev_error(4300.0, 4000.0, range) < REV_MATCH_MARGIN);
+        assert!(rev_error(3500.0, 4000.0, range) < -REV_MATCH_MARGIN);
+        // Unknown is NaN: neither over nor under in a comparison.
+        assert!(rev_error(f32::NAN, 4000.0, range).is_nan());
     }
 }
 
@@ -942,35 +1086,6 @@ mod high_gear_tests {
     }
 
     #[test]
-    fn the_high_gear_decision_is_kept_for_the_log() {
-        let mut h = HighGears::default();
-        let speeds = GearSpeeds {
-            min: &[],
-            max: &[10.0],
-            stall_share: 0.5,
-        };
-        assert_eq!(
-            h.update(Gear::Forward(1), 7, 6, 30.0, &speeds),
-            Gear::Forward(7)
-        );
-        let c = h.take_choice().unwrap();
-        assert!(c.high && c.adjacent && c.fits_high && !c.fits_low);
-        assert_eq!((c.pos, c.last), (1, 6));
-        assert_eq!(h.take_choice(), None);
-        // After 4th the same move is 1st.
-        let mut h = HighGears::default();
-        assert_eq!(
-            h.update(Gear::Forward(1), 7, 4, 30.0, &speeds),
-            Gear::Forward(1)
-        );
-        assert!(!h.take_choice().unwrap().adjacent);
-        // Six gears: nothing to decide.
-        let mut h = HighGears::default();
-        h.update(Gear::Forward(1), 6, 6, 30.0, &speeds);
-        assert_eq!(h.take_choice(), None);
-    }
-
-    #[test]
     fn no_skipping_into_the_high_gears() {
         // 5th to "1" is 1st, not 7th; 6th to "2" is 2nd, not 8th.
         let mut h = HighGears::default();
@@ -1030,5 +1145,145 @@ mod high_gear_tests {
         // From 7th but slow: 1st fits, so 1st.
         assert_eq!(shift(&mut h, Gear::Forward(1), 7, 5.0), Gear::Forward(1));
         assert_eq!(shift(&mut h, Gear::Reverse, 1, 0.0), Gear::Reverse);
+    }
+}
+
+#[cfg(test)]
+mod shifter_tests {
+    use super::{
+        ClutchPedal, ClutchToShift, HIGH_GEAR_SETTLE, Lever, SHIFT_LIFT, SettledGear, ShiftLift,
+        downshift_waits, refuses_over_rev,
+    };
+    use crate::input::Gear;
+    use std::time::{Duration, Instant};
+
+    const MS: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn the_clutch_pedal_is_in_at_the_bite_point_and_out_a_little_below() {
+        let mut c = ClutchPedal::default();
+        assert!(!c.update(0.49, 0.5));
+        assert!(c.update(0.5, 0.5));
+        // Hovering just under the bite point keeps it in.
+        assert!(c.update(0.45, 0.5));
+        assert!(!c.update(0.41, 0.5));
+        // Not seen yet: released.
+        assert!(c.update(0.9, 0.5));
+        assert!(!c.update(f32::NAN, 0.5));
+        // A very low bite point can still be released: out under half of it.
+        assert!(c.update(0.05, 0.05));
+        assert!(c.update(0.03, 0.05));
+        assert!(!c.update(0.02, 0.05));
+    }
+
+    #[test]
+    fn the_lever_takes_a_gear_once_it_holds_and_neutral_at_once() {
+        let t = Instant::now();
+        let mut l = Lever::default();
+        // The first reading is taken as it is.
+        assert_eq!(l.update(Gear::Forward(2), t), Gear::Forward(2));
+        // Out of the gate: neutral at once.
+        assert_eq!(l.update(Gear::Neutral, t + 10 * MS), Gear::Neutral);
+        // A gear waits until it has held.
+        assert_eq!(l.update(Gear::Forward(3), t + 20 * MS), Gear::Neutral);
+        assert_eq!(l.update(Gear::Forward(3), t + 50 * MS), Gear::Neutral);
+        assert_eq!(l.update(Gear::Forward(3), t + 60 * MS), Gear::Forward(3));
+        // A gate brushed for a moment isn't a gear, and leaving it is neutral again.
+        assert_eq!(l.update(Gear::Neutral, t + 70 * MS), Gear::Neutral);
+        assert_eq!(l.update(Gear::Forward(4), t + 80 * MS), Gear::Neutral);
+        assert_eq!(l.update(Gear::Neutral, t + 90 * MS), Gear::Neutral);
+    }
+
+    #[test]
+    fn a_gear_without_the_clutch_is_blocked_until_the_clutch_or_neutral() {
+        let t = Instant::now();
+        let (n, third) = (Gear::Neutral, Gear::Forward(3));
+        let mut c = ClutchToShift::default();
+        assert!(!c.update(n, false, true, false, true, t));
+        // Into 3rd without the clutch: blocked; the buzz starts after 200 ms.
+        assert!(c.update(third, false, true, false, true, t + 10 * MS));
+        assert!(!c.grinding(t + 100 * MS));
+        assert!(c.update(third, false, true, false, true, t + 220 * MS));
+        assert!(c.grinding(t + 300 * MS) && !c.grinding(t + 600 * MS));
+        // The clutch lets it in, and it stays in after the pedal comes out.
+        assert!(!c.update(third, true, true, false, true, t + 700 * MS));
+        assert!(!c.update(third, false, true, false, true, t + 800 * MS));
+        // A quick dip before the lever arrives counts.
+        assert!(!c.update(n, false, true, false, true, t + 900 * MS));
+        assert!(!c.update(Gear::Forward(4), false, true, false, true, t + 1000 * MS));
+        // Later than that it doesn't; neutral, a paddle or the setting off end the block.
+        assert!(!c.update(n, false, true, false, true, t + 2000 * MS));
+        assert!(c.update(third, false, true, false, true, t + 2010 * MS));
+        assert!(!c.update(third, false, true, true, true, t + 2020 * MS));
+        assert!(!c.update(n, false, true, false, true, t + 2030 * MS));
+        assert!(c.update(third, false, true, false, true, t + 3000 * MS));
+        assert!(!c.update(third, false, false, false, true, t + 3010 * MS));
+        // Another car: the lever resting in a gear there isn't a move.
+        c.reset();
+        assert!(!c.update(third, false, true, false, true, t + 5000 * MS));
+    }
+
+    #[test]
+    fn only_a_gear_that_stayed_in_is_the_last_gear() {
+        let t = Instant::now();
+        let mut g = SettledGear::default();
+        assert_eq!(g.update(0, t), 0);
+        // 6th engages: not the last gear until it has stayed in.
+        assert_eq!(g.update(6, t + 10 * MS), 0);
+        assert_eq!(g.update(6, t + 10 * MS + HIGH_GEAR_SETTLE), 6);
+        // 4th brushed on the way: 6th stays the last gear.
+        let later = t + Duration::from_secs(2);
+        assert_eq!(g.update(4, later), 6);
+        assert_eq!(g.update(4, later + 100 * MS), 6);
+        assert_eq!(g.update(4, later + HIGH_GEAR_SETTLE), 4);
+    }
+
+    #[test]
+    fn the_throttle_lifts_between_gears_without_the_clutch() {
+        let t = Instant::now();
+        let mut l = ShiftLift::default();
+        assert!(!l.update(Some(2), false, 20.0, t));
+        // The lever leaves 2nd: lifted until 3rd is selected.
+        assert!(l.update(None, false, 20.0, t + 10 * MS));
+        assert!(l.update(None, false, 20.0, t + 200 * MS));
+        assert!(!l.update(Some(3), false, 20.0, t + 300 * MS));
+        // Sitting in neutral: the throttle comes back after the longest lift.
+        assert!(l.update(None, false, 20.0, t + 400 * MS));
+        assert!(!l.update(None, false, 20.0, t + 400 * MS + SHIFT_LIFT));
+        // With the clutch pedal the throttle is the driver's; near a stop too; and leaving
+        // reverse isn't a shift between forward gears.
+        assert!(!l.update(Some(3), false, 20.0, t + 2000 * MS));
+        assert!(!l.update(None, true, 20.0, t + 2010 * MS));
+        assert!(!l.update(None, false, 20.0, t + 2020 * MS));
+        assert!(!l.update(Some(1), false, 1.0, t + 3000 * MS));
+        assert!(!l.update(None, false, 1.0, t + 3010 * MS));
+        assert!(!l.update(Some(0), false, 5.0, t + 4000 * MS));
+        assert!(!l.update(None, false, 5.0, t + 4010 * MS));
+    }
+
+    #[test]
+    fn over_rev_checks_for_the_paddles_and_the_lever() {
+        let max = [12.0, 22.0, 33.0, 45.0];
+        // 3rd at 25 m/s: 2nd (top 22) would land on the limiter, so the downshift waits.
+        assert!(downshift_waits(Gear::Forward(3), 25.0, &max, 4));
+        assert!(!downshift_waits(Gear::Forward(3), 20.0, &max, 4));
+        assert!(!downshift_waits(Gear::Neutral, 25.0, &max, 4));
+        // The lever into 1st at 24 m/s is refused; a gear already in is kept.
+        let first = Some(Gear::Forward(1));
+        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &max, 4));
+        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &max, 4));
+        // 2nd at 25 m/s: refused as a downshift from 3rd, taken on the way up from 1st.
+        let second = Some(Gear::Forward(2));
+        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &max, 4));
+        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &max, 4));
+        assert!(!refuses_over_rev(
+            Some(Gear::Neutral),
+            Some(-1),
+            3,
+            80.0,
+            &max,
+            4
+        ));
+        assert!(!refuses_over_rev(None, None, 3, 80.0, &max, 4));
     }
 }

@@ -486,16 +486,16 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Refuse gears that would over-rev")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear.")
-    public let over_rev_guard: Bool = true;
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.")
+    public let over_rev_guard: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Free revving with the clutch in")
-    @runtimeProperty("ModSettings.description", "Manual gearbox, with rev matching on: while rolling with the clutch pedal in or in neutral, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.")
-    public let free_rev: Bool = true;
+    @runtimeProperty("ModSettings.description", "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.")
+    public let free_rev: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
@@ -504,25 +504,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
     @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.")
     public let clutch_to_shift: Bool = false;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
-    @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "8")
-    @runtimeProperty("ModSettings.displayName", "H-shifter on motorcycles")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: off, a motorcycle shifts with the paddles only (R, N, 1, 2, ... as with Shift with: paddles), whatever Shift with says, and the H-shifter does nothing on it. On, a motorcycle uses Shift with like a car.")
-    public let bike_shifter: Bool = false;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
-    @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "9")
-    @runtimeProperty("ModSettings.displayName", "Paddle shift gap (ms)")
-    @runtimeProperty("ModSettings.description", "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.")
-    @runtimeProperty("ModSettings.min", "0")
-    @runtimeProperty("ModSettings.max", "300")
-    @runtimeProperty("ModSettings.step", "1")
-    public let paddle_dip_ms: Int32 = 0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
@@ -1015,8 +996,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.over_rev_guard=" + ToString(this.over_rev_guard) + "\n";
         text = text + "gearbox.free_rev=" + ToString(this.free_rev) + "\n";
         text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
-        text = text + "gearbox.bike_shifter=" + ToString(this.bike_shifter) + "\n";
-        text = text + "gearbox.paddle_dip_ms=" + ToString(this.paddle_dip_ms) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
         text = text + "ffb.fx.impact=" + ToString(this.fx_impact) + "\n";

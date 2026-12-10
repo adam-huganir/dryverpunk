@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-10
+
+- **Update** Manual gearbox after review ([task 9](tasks/09-manual-gearbox.md#paddle-shifting), [Settings](using/settings.md)). Behaviour: `gearbox.paddle_dip_ms` is removed (paddles never pass through neutral); `gearbox.over_rev_guard` and `gearbox.free_rev` default to off, and free rev only acts with a gear selected and the clutch pedal in, not in neutral; the throttle lifts between H-shifter gears without the clutch for at most 0.5 s (`ShiftLift`); neutral on the lever counts at once; the clutch pedal can be released at any bite point; the last gears start again in each car, and the high gears use only a gear that stayed in; `gearbox.bike_shifter` is removed and motorcycles shift with the paddles only. Code: the gearbox state that sat in `tick/mod.rs` moved into `src/gearbox.rs` as `ClutchPedal`, `Lever`, `ClutchToShift`, `SettledGear`, `downshift_waits` and `refuses_over_rev`, each unit tested; `Inputs` carries `clutch_in` and one `refused` reason; one `REV_MATCH_MARGIN` and `rev_error`, one `top_speed` lookup, the matched engine speed computed once per tick; the unused log state (`HighChoice`, `clutch_seen`, `block_cleared`, `cut_settling`) is gone. Not changed, pending an answer in the PR: the paddles as bumpers in slowed time, and the lever's position on entering a car. Unit tested; none of it driven in game yet.
+
 ## 2026-12-08
 
 - **Update** Version `0.5.6-alpha.0` ([Development](contributing/development.md#versions)), a patch bump for the manual gearbox fixes and settings. `0.5.3` to `0.5.5` are held by the wheel-load, steering-lock and tire-grip PRs. Bumped in the usual places, with a dated `CHANGELOG.md` section and a `nexus/file-descriptions.yaml` entry.

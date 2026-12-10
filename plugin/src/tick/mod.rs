@@ -113,29 +113,14 @@ struct Probe {
     paddles: gearbox::Sequential,
     /// The H-shifter's positions past six forward gears.
     high_gears: gearbox::HighGears,
-    /// The last forward gear engaged, when it changed, and the last one that stayed in for
-    /// `gearbox::HIGH_GEAR_SETTLE` (the "last gear" for `high_gears`).
-    high_last: (i32, Instant, i32),
-    /// The H-shifter's last position, and whether the gear it moved into waits for the
-    /// clutch pedal (setting `gearbox.clutch_to_shift`).
-    h_lever: Option<dryverpunk_core::input::Gear>,
-    clutch_block: bool,
-    /// The car the lever state belongs to, when the clutch pedal was last past its bite point,
-    /// and when the refused-gear buzz starts if the gear is still blocked.
-    block_vehicle: usize,
-    clutch_at: Option<Instant>,
-    /// The clutch pedal counts as pressed (in at the bite point, out a little below it, so
-    /// a foot resting at the bite point doesn't flip the gear in and out).
-    clutch_down: bool,
-    /// The H-shifter's position as read and since when, and the last one that held for
-    /// `LEVER_SETTLE` (a gate brushed on the way isn't a gear).
-    lever_raw: Option<(Gear, Instant)>,
-    lever_held: Option<Gear>,
-    grind_at: Option<Instant>,
-    /// The gear-refused buzz plays until then.
-    grind_until: Option<Instant>,
-    /// The last `high_gears` decision, for the log.
-    pub high_choice: Option<gearbox::HighChoice>,
+    /// The last forward gear that stayed engaged (the "last gear" for `high_gears`).
+    high_last: gearbox::SettledGear,
+    /// The H-shifter's settled position, the clutch pedal as pressed or not, and clutch to
+    /// shift (setting `gearbox.clutch_to_shift`), with the car its lever state belongs to.
+    h_lever: gearbox::Lever,
+    clutch_pedal: gearbox::ClutchPedal,
+    clutch_shift: gearbox::ClutchToShift,
+    clutch_shift_for: usize,
     /// The car and paddle-shift state the paddles' gear belongs to; when either changes the
     /// paddles start again from neutral, so a new car (or paddle shifting turned back on)
     /// doesn't get the last car's gear written while stopped.
@@ -250,8 +235,8 @@ struct Tick {
     manual: bool,
     /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
     paddle_shift: bool,
-    /// `gearbox.shift_mode` for this vehicle: 0 shifter, 1 paddles, 2 both. Paddles only on a
-    /// motorcycle unless `gearbox.bike_shifter` is on.
+    /// `gearbox.shift_mode` for this vehicle: 0 shifter, 1 paddles, 2 both. Always paddles on
+    /// a motorcycle (a sequential gearbox).
     shift_mode: i32,
     /// A menu, photo mode or slowed time (`pause_signals`): the paddles are the pad's bumpers
     /// there, not gears.
@@ -279,17 +264,11 @@ impl Probe {
             pedals: input::pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
-            high_last: (0, Instant::now(), 0),
-            h_lever: None,
-            clutch_block: false,
-            block_vehicle: 0,
-            clutch_at: None,
-            clutch_down: false,
-            lever_raw: None,
-            lever_held: None,
-            grind_at: None,
-            grind_until: None,
-            high_choice: None,
+            high_last: gearbox::SettledGear::default(),
+            h_lever: gearbox::Lever::default(),
+            clutch_pedal: gearbox::ClutchPedal::default(),
+            clutch_shift: gearbox::ClutchToShift::default(),
+            clutch_shift_for: 0,
             paddles_for: (0, false),
             toggles_held: (false, false),
             memscan: game::memscan::Memscan::default(),
@@ -411,11 +390,7 @@ impl Probe {
         );
 
         let manual = car::manual_gearbox();
-        let shift_mode = if bike && !settings.bike_shifter {
-            1
-        } else {
-            settings.shift_mode
-        };
+        let shift_mode = if bike { 1 } else { settings.shift_mode };
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
             paddle_shift: manual && shift_mode != 0,
@@ -666,8 +641,7 @@ impl Probe {
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
-            stall_shudder: self.gearbox.shudder
-                || self.grind_until.is_some_and(|t| Instant::now() < t),
+            stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
@@ -753,7 +727,7 @@ impl Probe {
             self.paddles_for = (t.vehicle, t.paddle_shift);
             self.paddles = gearbox::Sequential::default();
             self.high_gears = gearbox::HighGears::default();
-            self.high_last = (0, Instant::now(), 0);
+            self.high_last = gearbox::SettledGear::default();
             // Switched on while driving: go on from the game's gear, not from neutral.
             if t.paddle_shift
                 && t.speed > ADOPT_GEAR_SPEED
@@ -767,91 +741,32 @@ impl Probe {
         let gear_count = car::gear_count();
         let forward = if gear_count > 0 { gear_count } else { 6 };
         let now = Instant::now();
-        // The last gear for the high gears: one that really engaged and stayed in, so a gear
-        // brushed or refused on the way through the gate doesn't count.
-        let engaged_forward = self.gearbox.last_forward;
-        if engaged_forward != self.high_last.0 {
-            self.high_last.0 = engaged_forward;
-            self.high_last.1 = now;
-        } else if now.saturating_duration_since(self.high_last.1) >= gearbox::HIGH_GEAR_SETTLE {
-            self.high_last.2 = engaged_forward;
+        let high_last = self.high_last.update(self.gearbox.last_forward, now);
+        if t.vehicle != 0 && t.vehicle != self.clutch_shift_for {
+            self.clutch_shift_for = t.vehicle;
+            self.clutch_shift.reset();
         }
-        let high_last = if self.high_last.2 >= 1 {
-            self.high_last.2
-        } else {
-            self.gearbox.last_gear()
+        let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
+        let held = |b: Option<usize>| {
+            t.input
+                .as_ref()
+                .is_some_and(|s| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h))
         };
-        // Clutch to shift: the lever moved into a gear without the clutch pedal. A press from
-        // `CLUTCH_BEFORE` before the lever arrives counts (a quick dip); a press after it lets
-        // the gear in, and within `CLUTCH_AFTER` without the buzz (foot and hand together).
-        // Neutral or a paddle ends it too. A menu (no car for a while) doesn't.
-        const CLUTCH_BEFORE: Duration = Duration::from_millis(400);
-        const CLUTCH_AFTER: Duration = Duration::from_millis(200);
-        if t.vehicle != 0 && t.vehicle != self.block_vehicle {
-            self.block_vehicle = t.vehicle;
-            self.h_lever = None;
-            self.clutch_block = false;
-            self.grind_at = None;
-        }
-        const CLUTCH_SLACK: f32 = 0.08;
-        const LEVER_SETTLE: Duration = Duration::from_millis(40);
-        let clutch_raw = pedal(2);
-        if clutch_raw >= settings.clutch_bite {
-            self.clutch_down = true;
-        } else if clutch_raw.is_nan() || clutch_raw < settings.clutch_bite - CLUTCH_SLACK {
-            self.clutch_down = false;
-        }
-        let clutch_pedal = self.clutch_down;
-        let lever = t.input.as_ref().map(|s| {
-            let raw = map.gear(s);
-            if self.lever_raw.is_none_or(|(g, _)| g != raw) {
-                self.lever_raw = Some((raw, now));
-            }
-            let settled = self
-                .lever_raw
-                .is_some_and(|(_, since)| now.saturating_duration_since(since) >= LEVER_SETTLE);
-            if settled || self.lever_held.is_none() {
-                self.lever_held = Some(raw);
-            }
-            self.lever_held.unwrap_or(raw)
+        let (up, down) = (held(map.upshift_button), held(map.downshift_button));
+        let lever = t
+            .input
+            .as_ref()
+            .map(|s| self.h_lever.update(map.gear(s), now));
+        let no_clutch = lever.is_some_and(|lever| {
+            self.clutch_shift.update(
+                lever,
+                clutch_in,
+                settings.clutch_to_shift && t.shift_mode != 1,
+                t.paddle_shift && (up || down),
+                t.manual,
+                now,
+            )
         });
-        if clutch_pedal {
-            self.clutch_at = Some(now);
-        }
-        let clutch_ago = self.clutch_at.map(|t| now.saturating_duration_since(t));
-        self.gearbox.clutch_seen = (pedal(2), clutch_ago);
-        if let (Some(s), Some(lever)) = (t.input.as_ref(), lever) {
-            let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
-            let paddle = t.paddle_shift && (held(map.upshift_button) || held(map.downshift_button));
-            let moved = self.h_lever.is_some_and(|l| l != lever);
-            self.h_lever = Some(lever);
-            let in_gear = !matches!(lever, dryverpunk_core::input::Gear::Neutral);
-            let cleared = if !settings.clutch_to_shift || t.shift_mode == 1 {
-                Some("the setting")
-            } else if clutch_pedal {
-                Some("the clutch")
-            } else if !in_gear {
-                Some("neutral")
-            } else if paddle {
-                Some("a paddle")
-            } else {
-                None
-            };
-            if let Some(by) = cleared {
-                if self.clutch_block {
-                    self.gearbox.block_cleared = by;
-                }
-                self.clutch_block = false;
-                self.grind_at = None;
-            } else if moved && t.manual && clutch_ago.is_none_or(|ago| ago > CLUTCH_BEFORE) {
-                self.clutch_block = true;
-                self.grind_at = Some(now + CLUTCH_AFTER);
-            }
-            if self.clutch_block && self.grind_at.is_some_and(|at| now >= at) {
-                self.grind_at = None;
-                self.grind_until = Some(now + Duration::from_millis(350));
-            }
-        }
         let max_rpms: Vec<f32> = (1..=forward)
             .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
             .collect();
@@ -871,68 +786,53 @@ impl Probe {
                 settings.stall_share
             },
         };
-        let shifter = t.input.as_ref().map(|s| {
+        let shifter = lever.map(|lever| {
             // Past six forward gears, a lever position can stand for the gear six higher
             // (gearbox::HighGears).
             let mut h_gear = || {
-                self.high_gears.update(
-                    lever.unwrap_or_else(|| map.gear(s)),
-                    forward,
-                    high_last,
-                    t.speed,
-                    &speeds,
-                )
+                self.high_gears
+                    .update(lever, forward, high_last, t.speed, &speeds)
             };
             if !t.paddle_shift {
                 return h_gear();
             }
-            let held = |b: Option<usize>| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h);
-            let (up, down) = (held(map.upshift_button), held(map.downshift_button));
             if t.paused {
                 return self.paddles.hold(up, down);
             }
             // A downshift that would over-rev waits until the car is slow enough for it.
             let down = down
                 && !(settings.over_rev_guard
-                    && matches!(self.paddles.gear(), dryverpunk_core::input::Gear::Forward(n)
-                        if gearbox::over_revs(i32::from(n) - 1, t.speed, &max_speeds, forward, true)));
+                    && gearbox::downshift_waits(
+                        self.paddles.gear(),
+                        t.speed,
+                        &max_speeds,
+                        forward,
+                    ));
             let h = (t.shift_mode == 2).then(&mut h_gear);
-            self.paddles.update(
-                up, down, // "both": the H-shifter's moves set the gear too.
-                h, forward, t.speed, now,
-            )
+            // "both": the H-shifter's moves set the gear too.
+            self.paddles.update(up, down, h, forward, t.speed)
         });
-        // A gear that isn't in yet and would over-rev stays out (one already in is kept).
-        let over_rev = settings.over_rev_guard
-            && match shifter {
-                Some(dryverpunk_core::input::Gear::Forward(n)) => {
-                    let gear = i32::from(n).min(forward);
-                    self.gear_written != Some(gear)
-                        && gearbox::over_revs(
-                            gear,
-                            t.speed,
-                            &max_speeds,
-                            forward,
-                            gear < self.gearbox.last_forward,
-                        )
-                }
-                _ => false,
-            };
-        if let Some(c) = self.high_gears.take_choice() {
-            self.high_choice = Some(c);
-        }
+        let refused = if settings.over_rev_guard
+            && gearbox::refuses_over_rev(
+                shifter,
+                self.gear_written,
+                self.gearbox.last_forward,
+                t.speed,
+                &max_speeds,
+                forward,
+            ) {
+            Some(gearbox::Refused::OverRev)
+        } else if no_clutch {
+            Some(gearbox::Refused::NoClutch)
+        } else {
+            None
+        };
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
             t.vehicle,
             &gearbox::Inputs {
                 shifter,
-                shift_dip: t.paddle_shift
-                    && self.paddles.dip(
-                        now,
-                        Duration::from_millis(u64::try_from(settings.paddle_dip_ms).unwrap_or(0)),
-                    ),
-                // Pressed or not (`clutch_down`); the gearbox only compares it with the bite.
-                clutch: if clutch_pedal { 1.0 } else { 0.0 },
+                clutch_in,
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,
@@ -940,10 +840,8 @@ impl Probe {
                 forward_gears: (gear_count > 0).then_some(gear_count),
                 min_speeds: &min_speeds,
                 strict_clutch: settings.strict_clutch,
-                clutch_bite: settings.clutch_bite,
                 stall_share: settings.stall_share,
-                over_rev,
-                no_clutch: self.clutch_block,
+                refused,
             },
             settings
                 .rev_match

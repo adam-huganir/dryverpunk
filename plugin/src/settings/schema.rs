@@ -244,21 +244,15 @@ settings! {
     Advanced rev_match_ms: Int { 0, 500 } = 150,
         "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
         "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
-    Advanced over_rev_guard: Bool = true,
+    Advanced over_rev_guard: Bool = false,
         "gearbox.over_rev_guard", "Steering & gearbox tuning", "Refuse gears that would over-rev",
-        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear.";
-    Advanced free_rev: Bool = true,
+        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.";
+    Advanced free_rev: Bool = false,
         "gearbox.free_rev", "Steering & gearbox tuning", "Free revving with the clutch in",
-        "Manual gearbox, with rev matching on: while rolling with the clutch pedal in or in neutral, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
+        "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
         "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
-    Advanced bike_shifter: Bool = false,
-        "gearbox.bike_shifter", "Steering & gearbox tuning", "H-shifter on motorcycles",
-        "Manual gearbox: off, a motorcycle shifts with the paddles only (R, N, 1, 2, ... as with Shift with: paddles), whatever Shift with says, and the H-shifter does nothing on it. On, a motorcycle uses Shift with like a car.";
-    Advanced paddle_dip_ms: Int { 0, 300 } = 0,
-        "gearbox.paddle_dip_ms", "Steering & gearbox tuning", "Paddle shift gap (ms)",
-        "How long a paddle shift holds the gear out, in milliseconds. 0: straight from gear to gear, like the game's automatic. With the throttle held the engine revs up in the gap.";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
