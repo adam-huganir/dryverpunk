@@ -55,7 +55,7 @@ In progress (2026-11-25). Built in `src/ffb/` and `src/directinput/wheel.rs`; pe
 
 | # | State |
 | --- | --- |
-| 08.1 Aligning torque | Pass: lateral acceleration × brush trail at the grip in use; lightens at the limit |
+| 08.1 Aligning torque | Pass: lateral acceleration × brush trail at the grip in use; lightens at the limit. The grip in use comes from the front tires' slip angle ([version 4](08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires), 2026-12-10, not yet checked in game) |
 | 08.2 Centering | Pass: device spring by speed, handing over to aligning torque at speed |
 | 08.3 Damping and friction | Pass: device damper and friction by speed; no inertia effect |
 | 08.4 Soft lock | Partial: the wall works but can be overpowered at the G923's strength |

@@ -15,7 +15,7 @@ The wheel's force is built in two stages ([Update rate](#update-rate)). Each gam
 
 | Effect | How it's played | Details |
 | --- | --- | --- |
-| Aligning torque | Constant force, from the measured lateral acceleration and the grip in use | [08.1](../../tasks/08-ffb/08.1-aligning-torque.md) |
+| Aligning torque | Constant force, from the measured lateral acceleration and the grip in use (from the front tires' own slip angle) | [08.1](../../tasks/08-ffb/08.1-aligning-torque.md) |
 | Centering, damping, friction | The device's own spring, damper and friction effects, by speed | [08.2](../../tasks/08-ffb/08.2-centering.md), [08.3](../../tasks/08-ffb/08.3-damping-friction.md) |
 | Soft lock | A wall at the car's full lock, at the device rate | [08.4](../../tasks/08-ffb/08.4-soft-lock.md) |
 | Road, slip, engine, gear shifts | Sine vibrations | [08.5](../../tasks/08-ffb/08.5-road-suspension.md), [08.7](../../tasks/08-ffb/08.7-slip-effects.md), [08.8](../../tasks/08-ffb/08.8-engine-drivetrain.md) |
@@ -23,7 +23,7 @@ The wheel's force is built in two stages ([Update rate](#update-rate)). Each gam
 
 Most strengths are settings (`ffb.*`, [Settings](../../using/settings.md)); the rest are constants in `src/ffb/`.
 
-The sections from Inputs to Tuning parameters are the original plan (2026-11-24). The build changed it: the slip-angle estimate followed the commanded wheel angle instead of grip, so aligning torque uses lateral acceleration, and centering and damping became device effects instead of terms in the constant force. Output shaping, Update rate and Autodrive describe the current code.
+The sections from Inputs to Tuning parameters are the original plan (2026-11-24). The build changed it: the slip-angle estimate followed the commanded wheel angle instead of grip, so aligning torque uses lateral acceleration, with the grip in use from the front tires' slip angle read from memory ([08.1 version 4](../../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires)), and centering and damping became device effects instead of terms in the constant force. Output shaping, Update rate and Autodrive describe the current code.
 
 # Inputs
 
