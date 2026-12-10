@@ -1390,8 +1390,10 @@ impl Probe {
             if self.gearbox.stalled {
                 values.throttle = 0.0;
             }
-            // Rev matching: cut, then back over a moment.
-            values.throttle *= self.gearbox.throttle_scale;
+            // Rev matching: cut, then back over a moment; and the blip that brings the engine
+            // up to a gear's speed while the gear is out.
+            values.throttle =
+                (values.throttle * self.gearbox.throttle_scale).max(self.gearbox.blip);
             if self.gearbox.active {
                 (values.throttle, values.brake) = gearbox::route_pedals(
                     values.throttle,
