@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
     Decision, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, STOPPED_SPEED,
-    ShiftLift, blip_throttle, decide, matched_rpm, rev_error, stall_speed,
+    ShiftLift, blip_throttle, decide, engine_off_the_gears_speed, matched_rpm, rev_error,
+    stall_speed,
 };
 
 use super::mem::{looks_like_pointer, read, write};
@@ -34,8 +35,9 @@ const REV_PRESEAT: Duration = Duration::from_millis(80);
 /// The same wait when the engine is under the gear's speed (a downshift off the throttle),
 /// while the throttle blip brings it up (`Gearbox::blip`): longer, because a gear that goes in
 /// with the engine at idle drags the driven wheels (rear slip −0.7 to −1.8 in a G29 test,
-/// 2026-12-10) where one a little over only spins them briefly.
-const REV_PRESEAT_UP: Duration = Duration::from_millis(400);
+/// 2026-12-10) where one a little over only spins them briefly. From idle the blip takes about
+/// 0.4 s; a 350 ms wait wasn't noticed at the wheel.
+const REV_PRESEAT_UP: Duration = Duration::from_millis(600);
 /// With a gear selected and the clutch in, the throttle is cut while the engine is over the
 /// gear's speed for this long at most: an upshift takes less, and past it the driver is
 /// holding the clutch down and the engine is theirs to rev.
@@ -283,7 +285,7 @@ impl Gearbox {
                 } else {
                     REV_PRESEAT
                 };
-                let off = error.abs() > REV_MATCH_MARGIN || !r.rpm.is_finite();
+                let off = engine_off_the_gears_speed(error);
                 if off && now.saturating_duration_since(since) < wait {
                     self.preseat = true;
                     d.engaged = -1;
@@ -394,9 +396,11 @@ impl Gearbox {
         let over = (out_for.is_some_and(|t| t < CLUTCH_CUT) || settling)
             && error.is_some_and(|e| e > REV_MATCH_MARGIN);
         self.cut_throttle = self.free_rpm.is_none() && (over || lift);
-        // The engine under the gear's speed with the gear out: a throttle blip brings it up,
-        // so the gear doesn't go in at idle and drag the driven wheels.
-        if out && self.free_rpm.is_none() && !d.holding {
+        // A gear coming in with the engine under its speed (`preseat`): a throttle blip brings
+        // it up, so the gear doesn't go in at idle and drag the driven wheels. Not while the
+        // clutch is held or the automatic clutch is open: the engine idles there, as a real
+        // one does, and a gear that is refused gets none.
+        if self.preseat && self.free_rpm.is_none() {
             self.blip = error.map_or(0.0, blip_throttle);
         }
     }

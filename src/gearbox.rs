@@ -12,10 +12,10 @@
 //! this is enabled): otherwise its shift attempts fight the writes and surge the car.
 //!
 //! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch
-//! while braking hard, or braking near a stop or under the gear's stall speed (each gear holds
-//! a minimum speed, so a stop needs the clutch in). Opened by a hard brake it stays open until
-//! the brake is released, so a pedal hovering at the threshold doesn't flip the gear in and
-//! out. The game's own automatic also goes to neutral under hard braking: with a gear in, the
+//! while braking hard off the throttle, or braking near a stop or under the gear's stall speed
+//! (each gear holds a minimum speed, so a stop needs the clutch in). Opened by a hard brake it
+//! stays open until the brake is released, so a pedal hovering at the threshold doesn't flip
+//! the gear in and out. With the throttle held too (left-foot braking) the gear stays in. The game's own automatic also goes to neutral under hard braking: with a gear in, the
 //! engine falls to idle and locks the driven wheels. Strict clutch turns the automatic clutch
 //! off (below).
 //!
@@ -733,20 +733,23 @@ fn holds(was_holding: bool, engaged: i32, braking: bool, speed: f32) -> bool {
 }
 
 /// The automatic clutch (module doc), without strict clutch. Braking hard (over
-/// `CLUTCH_HARD_BRAKE`) opens it at any speed and sets `latched`: it then stays open until the
-/// brake is back under `CLUTCH_STOP_BRAKE`. Braking or the handbrake also opens it under
+/// `CLUTCH_HARD_BRAKE`) with the `throttle` released (under `LIFT_THROTTLE`) opens it at any
+/// speed and sets `latched`: it then stays open until the brake is back under
+/// `CLUTCH_STOP_BRAKE`. With the throttle held the gear stays in, as it does in a car: the
+/// brake is not a clutch. Braking or the handbrake also opens it under
 /// `CLUTCH_STOP_SPEED`, or under the selected gear's stall speed `stall` if that is more (so
 /// braking to a stop in a high gear doesn't stall first).
 fn clutch_assist(
     latched: &mut bool,
     brake: f32,
+    throttle: f32,
     handbrake: bool,
     speed: f32,
     stall: Option<f32>,
 ) -> bool {
     // NaN (pedal not seen yet) counts as released.
     if brake > CLUTCH_HARD_BRAKE {
-        *latched = true;
+        *latched |= throttle.is_nan() || throttle <= LIFT_THROTTLE;
     } else if brake.is_nan() || brake <= CLUTCH_STOP_BRAKE {
         *latched = false;
     }
@@ -756,21 +759,34 @@ fn clutch_assist(
     *latched || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < under)
 }
 
-/// The throttle (0..1) that brings the engine up to a gear's speed while the gear is out:
+/// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes in:
 /// `error` is [`rev_error`], negative when the engine is under. Full throttle from
-/// `BLIP_FULL` under, less nearer, none within [`REV_MATCH_MARGIN`] (or when the engine speed
-/// is unknown). The game follows the throttle with the gear out (it revs to the limiter in
-/// about 0.5 s) but not an engine speed written while it is out (G29 test, 2026-12-10).
+/// `BLIP_FULL` under, tapering to none at [`ENGAGE_UNDER`] under (or when the engine speed
+/// is unknown). It ends that far under because the engine keeps rising 15 to 20 points after
+/// the throttle closes: a blip that ran up to the gear's speed put the gear in 10 to 25
+/// points over, which pushed the car forward with the pedals at 0 (G29 test, 2026-12-11).
+/// The game follows the throttle with the gear out (it revs to the limiter in about 0.5 s)
+/// but not an engine speed written while it is out (G29 test, 2026-12-10).
 pub fn blip_throttle(error: f32) -> f32 {
-    if error < -REV_MATCH_MARGIN {
-        (-error / BLIP_FULL).clamp(0.0, 1.0)
+    if error < -ENGAGE_UNDER {
+        ((-error - ENGAGE_UNDER) / (BLIP_FULL - ENGAGE_UNDER)).clamp(0.0, 1.0)
     } else {
         0.0
     }
 }
 
 /// Share of the engine's range under the gear's speed from which the blip is full throttle.
-const BLIP_FULL: f32 = 0.15;
+const BLIP_FULL: f32 = 0.30;
+/// A gear coming in goes in once the engine is no more than this share of its range under
+/// the gear's speed: a little under gives a moment of engine braking, over gives a push.
+pub const ENGAGE_UNDER: f32 = 0.12;
+
+/// A gear coming in waits for the engine (`game/transmission.rs`, `REV_PRESEAT`): `error`
+/// ([`rev_error`]) is more than [`REV_MATCH_MARGIN`] over the gear's speed, more than
+/// [`ENGAGE_UNDER`] under it, or unknown.
+pub fn engine_off_the_gears_speed(error: f32) -> bool {
+    !(-ENGAGE_UNDER..=REV_MATCH_MARGIN).contains(&error)
+}
 
 /// Strict clutch's stop stall (module doc): gear `selected` in and the clutch out, braking
 /// (or the handbrake) with no throttle, under the gear's full minimum speed, at least
@@ -866,6 +882,7 @@ pub fn decide(
     let assist = clutch_assist(
         brake_clutch,
         input.brake,
+        input.throttle,
         input.handbrake,
         input.speed,
         stall,
@@ -1109,7 +1126,7 @@ mod pedal_tests {
     #[test]
     fn clutch_assists_fire_on_brake_and_handbrake() {
         let assist = |brake, handbrake, speed, stall| {
-            clutch_assist(&mut false, brake, handbrake, speed, stall)
+            clutch_assist(&mut false, brake, 0.0, handbrake, speed, stall)
         };
         // Hard braking anywhere.
         assert!(assist(0.7, false, 30.0, None));
@@ -1128,7 +1145,7 @@ mod pedal_tests {
     #[test]
     fn a_hard_brake_keeps_the_clutch_open_until_the_brake_is_released() {
         let mut latched = false;
-        let mut assist = |brake| clutch_assist(&mut latched, brake, false, 30.0, None);
+        let mut assist = |brake| clutch_assist(&mut latched, brake, 0.0, false, 30.0, None);
         assert!(!assist(0.5));
         assert!(assist(0.7));
         // Easing off across the threshold and back doesn't flip the gear in and out.
@@ -1144,14 +1161,34 @@ mod pedal_tests {
 
     #[test]
     fn the_blip_is_full_far_under_and_none_at_the_gears_speed() {
-        use super::blip_throttle;
+        use super::{blip_throttle, engine_off_the_gears_speed};
         assert_eq!(blip_throttle(-0.5), 1.0);
-        assert_eq!(blip_throttle(-0.15), 1.0);
-        assert!((blip_throttle(-0.09) - 0.6).abs() < 1e-4);
-        // Within the margin, over, or unknown: none.
+        assert_eq!(blip_throttle(-0.30), 1.0);
+        assert!((blip_throttle(-0.21) - 0.5).abs() < 1e-4);
+        // It ends short of the gear's speed (the engine carries on rising); over or unknown: none.
+        assert_eq!(blip_throttle(-0.12), 0.0);
         assert_eq!(blip_throttle(-0.04), 0.0);
         assert_eq!(blip_throttle(0.3), 0.0);
         assert_eq!(blip_throttle(f32::NAN), 0.0);
+        // The gear goes in a little under its speed, not far under, over, or unknown.
+        assert!(!engine_off_the_gears_speed(-0.10));
+        assert!(!engine_off_the_gears_speed(0.04));
+        assert!(engine_off_the_gears_speed(-0.2));
+        assert!(engine_off_the_gears_speed(0.1));
+        assert!(engine_off_the_gears_speed(f32::NAN));
+    }
+
+    #[test]
+    fn a_hard_brake_with_the_throttle_held_keeps_the_gear() {
+        let mut latched = false;
+        // Left-foot braking, or the brake pressed during a shift: not a clutch.
+        assert!(!clutch_assist(&mut latched, 0.8, 0.5, false, 30.0, None));
+        // Off the throttle it opens, and stays open if the throttle comes back on the brake.
+        assert!(clutch_assist(&mut latched, 0.8, 0.0, false, 30.0, None));
+        assert!(clutch_assist(&mut latched, 0.8, 0.5, false, 30.0, None));
+        assert!(!clutch_assist(&mut latched, 0.0, 0.5, false, 30.0, None));
+        // Near a stop the brake opens it whatever the throttle.
+        assert!(clutch_assist(&mut latched, 0.3, 0.5, false, 2.0, None));
     }
 
     #[test]
