@@ -103,8 +103,8 @@ struct Probe {
     /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
     keys_held: [bool; 3],
     ffb: ffb::Ffb,
-    /// The game's handbrake is held through the pad (the wheel's button or the lever), while
-    /// focused and driving.
+    /// The game's handbrake is held through the pad (the wheel's button, the lever or the
+    /// H-shifter's handbrake gate), while focused and driving.
     handbrake: bool,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
@@ -241,7 +241,7 @@ struct Tick {
     /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
     paddle_shift: bool,
     /// `gearbox.shift_mode` for this vehicle: 0 shifter, 1 paddles, 2 both. Always paddles on
-    /// a motorcycle (a sequential gearbox).
+    /// a motorcycle (a sequential gearbox) and with the H-shifter as a handbrake.
     shift_mode: i32,
     /// A menu, photo mode, slowed time or a VR menu (`pause_signals`): the FFB gate closes.
     paused: bool,
@@ -399,7 +399,12 @@ impl Probe {
         );
 
         let manual = car::manual_gearbox();
-        let shift_mode = if bike { 1 } else { settings.shift_mode };
+        // The H-shifter as a handbrake chooses no gears, so only the paddles shift.
+        let shift_mode = if bike || settings.shifter_handbrake {
+            1
+        } else {
+            settings.shift_mode
+        };
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
             paddle_shift: manual && shift_mode != 0,
@@ -703,13 +708,20 @@ impl Probe {
         (out, conditions)
     }
 
-    /// The wheel's buttons and D-pad, and the external handbrake lever, as pad buttons
-    /// (`input/pad_buttons.rs`), while focused. The paddles shift gears with the manual gearbox
+    /// The wheel's buttons and D-pad, the external handbrake lever and the H-shifter's handbrake
+    /// gate, as pad buttons (`input/pad_buttons.rs`), while focused. The H-shifter's gate
+    /// counts only while driving and out of menus, where A isn't the handbrake. The paddles shift gears with the manual gearbox
     /// (unless it's set to the H-shifter only), and are the bumpers otherwise and in menus. With the pad
     /// buttons off, only the handbrake still goes through. Returns the pad buttons.
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
+        let shifter = settings.shifter_handbrake
+            && !t.menu
+            && game::player_vehicle::driving()
+            && t.input.as_ref().is_some_and(|s| {
+                input::pad_buttons::shifter_pulls(map.gear(s), settings.shifter_handbrake_gate)
+            });
         let pad = match &t.input {
             Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
                 state,
@@ -724,7 +736,7 @@ impl Probe {
                     bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu))
                         .then_some((map.upshift_button, map.downshift_button)),
                 },
-                lever,
+                lever || shifter,
             ),
             _ => 0,
         };

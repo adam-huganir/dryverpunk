@@ -137,6 +137,13 @@ settings! {
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
+    Main shifter_handbrake: Bool = false,
+        "handbrake.h_shifter", "Transmission", "H-shifter as handbrake",
+        "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (3rd by default) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.";
+    Main [shifter_handbrake] shifter_handbrake_gate: Choice { "first", "second", "third", "fourth", "fifth", "sixth", "reverse" } = 2,
+        "handbrake.h_shifter_gate", "Transmission", "Handbrake gate",
+        "The H-shifter gate that pulls the handbrake.";
+
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
         "In-game panel while driving, in the bottom right of the screen left of the weapon panel: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.";

@@ -7,6 +7,10 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.5.4-alpha.0": >-
+  New setting: H-shifter as handbrake. A gate of the H-shifter (3rd by default) pulls the
+  handbrake and the others release it; the paddles shift gears.
+
 "0.5.3-alpha.0": >-
   Steering weight follows the front tires' slip angle, and tire and road force feedback no
   longer drop out at speed. Smoother manual gearbox: no paddle shift gap, rev matching,

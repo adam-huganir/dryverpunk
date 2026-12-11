@@ -13,6 +13,16 @@ enum DryverpunkShiftMode {
     both = 2,
 }
 
+enum DryverpunkShifterHandbrakeGate {
+    first = 0,
+    second = 1,
+    third = 2,
+    fourth = 3,
+    fifth = 4,
+    sixth = 5,
+    reverse = 6,
+}
+
 enum DryverpunkTelemetryProtocol {
     forza_dash = 0,
     forza_horizon = 1,
@@ -97,6 +107,23 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.displayName", "Strict clutch")
     @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.")
     public let strict_clutch: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.displayName", "H-shifter as handbrake")
+    @runtimeProperty("ModSettings.description", "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (3rd by default) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.")
+    public let shifter_handbrake: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.dependency", "shifter_handbrake")
+    @runtimeProperty("ModSettings.displayName", "Handbrake gate")
+    @runtimeProperty("ModSettings.description", "The H-shifter gate that pulls the handbrake.")
+    public let shifter_handbrake_gate: DryverpunkShifterHandbrakeGate = DryverpunkShifterHandbrakeGate.third;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
@@ -328,6 +355,8 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
         text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
         text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
+        text = text + "handbrake.h_shifter=" + ToString(this.shifter_handbrake) + "\n";
+        text = text + "handbrake.h_shifter_gate=" + ToString(EnumInt(this.shifter_handbrake_gate)) + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";

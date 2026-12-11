@@ -2,6 +2,10 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.5.4-alpha.0 — H-shifter as a handbrake (2026-12-10)
+
+- **New setting:** **H-shifter as handbrake** (Mod Settings, Dryverpunk, Transmission), off by default. With it on, putting the H-shifter in 3rd pulls the handbrake and neutral or any other gate releases it, like a handbrake lever; **Handbrake gate** picks another gate, reverse included. The H-shifter then chooses no gears: with the manual gearbox on, the paddles shift, whatever **Shift with** says. It works only while driving and out of menus. Unit tested; not yet driven in game.
+
 ## v0.5.3-alpha.0 — Wheel data at speed, grip from the tires, a steering lock switch and a smoother manual gearbox (2026-12-10)
 
 - **Fixed:** the tire model, grip and road bumps lost their wheel data at speed on cars with a lot of downforce, and fell back to their no-data paths. The read was rejected when the four wheel loads summed to more than 1.1 times the car's weight, which downforce passes from about 65 km/h on some cars. It now checks each wheel's load on its own instead, which accepts every reading recorded so far (up to 144 km/h, and landings from up to 45 m/s). Unit tested; not yet driven in game.

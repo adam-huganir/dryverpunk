@@ -19,7 +19,7 @@ body:
     attributes:
       label: Dryverpunk version
       description: Shown in the Dryverpunk window while the CET overlay is open.
-      placeholder: 0.5.3-alpha.0
+      placeholder: 0.5.4-alpha.0
     validations:
       required: true
   - type: input

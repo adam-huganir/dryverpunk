@@ -102,3 +102,11 @@ From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is
 
 - [ ] **Off leaves the car alone.** With `steer.linear_lock` off, drive past 100 km/h: the plugin log has no `linear steering speed-taper compensation active` line, and the car's steering lock shrinks with speed as without Dryverpunk. Turn it on again while driving: the line appears and the lock is full again.
 - [ ] **Crash check.** On a PC that shows the `Cyberpunk2077.exe+0x2FB6A8` crash: several drives with the setting off, accelerating hard as in the crashed sessions. No crash with it off and the crash back with it on points at the patch.
+
+# H-shifter as a handbrake
+
+From `feat/h-shifter-handbrake` ([#56](https://github.com/adam-huganir/dryverpunk/issues/56), 2026-12-10). Unit tested (`pad_buttons::shifter_pulls`). See [Settings](../using/settings.md) and [Input mappings](../using/input-mappings.md).
+
+- [ ] **Pull and release.** Turn on **H-shifter as handbrake**. Driving, the lever in 3rd holds the handbrake (the car slides or holds on a slope, the HUD shows it), neutral and every other gate release it. Set **Handbrake gate** to reverse: R pulls it, 3rd doesn't.
+- [ ] **Gears.** With the manual gearbox on and **Shift with** on H-shifter or both, the lever chooses no gears and the paddles shift. The CET Dryverpunk window says `Gearbox: manual (paddles)` and `Handbrake: on the H-shifter`. With the manual gearbox off, the game's automatic drives.
+- [ ] **On foot and in menus.** Leave the lever in 3rd, get out: V doesn't jump or keep A held. Open the pause menu or the map while driving with the lever in 3rd: nothing is selected by itself. Get into a car with the lever in 3rd: the handbrake is on until the lever leaves 3rd.

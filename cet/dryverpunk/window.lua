@@ -98,10 +98,13 @@ local function buildSummary()
         local how = ({ ["0"] = "H-shifter", ["1"] = "paddles", ["2"] = "H-shifter and paddles" })[Plugin.setting(
             "gearbox.shift_mode"
         ) or ""]
+        -- The H-shifter as a handbrake chooses no gears: the plugin shifts with the paddles.
+        if onOff("handbrake.h_shifter") then how = "paddles" end
         table.insert(lines, "Gearbox: manual" .. (how and (" (" .. how .. ")") or ""))
     else
         table.insert(lines, "Gearbox: automatic")
     end
+    if onOff("handbrake.h_shifter") then table.insert(lines, "Handbrake: on the H-shifter") end
     return lines
 end
 

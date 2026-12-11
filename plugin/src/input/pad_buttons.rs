@@ -4,11 +4,11 @@
 //!
 //! - the profile's pass-through buttons (A, B, X, Y, ... on the G923) as themselves;
 //! - the D-pad (POV hat) as the pad's D-pad;
-//! - the handbrake button, and an external handbrake lever (`handbrake.rs`), as A, the game's
-//!   pad handbrake;
+//! - the handbrake button, an external handbrake lever (`handbrake.rs`) and the H-shifter's
+//!   handbrake gate ([`shifter_pulls`]), as A, the game's pad handbrake;
 //! - the paddles as RB/LB, unless they shift gears (`dryverpunk_core::gearbox::Sequential`).
 
-use dryverpunk_core::input::State;
+use dryverpunk_core::input::{Gear, State};
 use dryverpunk_core::pad;
 
 /// Which wheel buttons go where.
@@ -22,7 +22,19 @@ pub struct PadMap<'a> {
     pub bumpers: Option<(Option<usize>, Option<usize>)>,
 }
 
-/// The pad buttons the wheel holds this tick; `lever` is the external handbrake.
+/// Whether the H-shifter as a handbrake (`handbrake.h_shifter`) is pulled: the lever is in
+/// `gate`, the `handbrake.h_shifter_gate` choice (0..=5 for 1st to 6th, 6 for reverse).
+/// Neutral and every other gate release it.
+pub fn shifter_pulls(gear: Gear, gate: i32) -> bool {
+    match gear {
+        Gear::Forward(n) => i32::from(n) == gate + 1,
+        Gear::Reverse => gate == 6,
+        Gear::Neutral => false,
+    }
+}
+
+/// The pad buttons the wheel holds this tick; `lever` is the external handbrake or the
+/// H-shifter's handbrake gate.
 pub fn from_wheel(state: &State, map: &PadMap, lever: bool) -> u16 {
     let held = |b: Option<usize>| b.and_then(|b| state.buttons.get(b)).is_some_and(|&h| h);
     let mut bits = if map.dpad { pad::dpad_bits(state) } else { 0 };
@@ -89,6 +101,21 @@ mod tests {
         };
         assert_eq!(from_wheel(&held(&[4]), &map, false), pad::RIGHT_SHOULDER);
         assert_eq!(from_wheel(&held(&[5]), &map, false), pad::LEFT_SHOULDER);
+    }
+
+    #[test]
+    fn handbrake_gate_pulls_and_other_gates_release() {
+        // The default gate, 3rd.
+        assert!(shifter_pulls(Gear::Forward(3), 2));
+        assert!(!shifter_pulls(Gear::Neutral, 2));
+        assert!(!shifter_pulls(Gear::Reverse, 2));
+        for n in [1, 2, 4, 5, 6] {
+            assert!(!shifter_pulls(Gear::Forward(n), 2), "gear {n}");
+        }
+        assert!(shifter_pulls(Gear::Forward(1), 0));
+        assert!(shifter_pulls(Gear::Forward(6), 5));
+        assert!(shifter_pulls(Gear::Reverse, 6));
+        assert!(!shifter_pulls(Gear::Forward(6), 6));
     }
 
     #[test]
