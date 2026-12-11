@@ -418,6 +418,30 @@ mod tests {
     }
 
     #[test]
+    fn playing_a_new_target_takes_its_cue_at_the_same_fade() {
+        let mut rig = Rig::faded_in();
+        let at = |rpm| Conditions {
+            rpm_fraction: Some(rpm),
+            ..engine_conditions(2)
+        };
+        // The device stage's result for one frame: the engine buzz.
+        let (_, engine) = rig.ffb.effects(0.0, &at(0.5));
+        let mut shaped = rig.shaper.shape(&engine, None, true, true, engine.at);
+        assert_eq!(shaped.cue, Cue::Engine);
+        // The next frame's target: the rev limiter.
+        let (_, limiter) = rig.ffb.effects(0.0, &at(1.0));
+        assert_eq!(limiter.cue, Cue::Limiter);
+        shaped.play(&limiter);
+        assert_eq!(shaped.cue, Cue::Limiter);
+        assert_eq!(shaped.vibration, limiter.vibration * shaped.fade);
+        assert_eq!(shaped.vibration_hz, limiter.vibration_hz);
+        // Closed, nothing plays.
+        let mut closed = Shaped::closed(Gate::Unfocused);
+        closed.play(&limiter);
+        assert_eq!((closed.vibration, closed.cue), (0.0, Cue::None));
+    }
+
+    #[test]
     fn rev_limiter_shudders_at_the_top_of_the_range() {
         let mut rig = Rig::new();
         let at = |rpm, stalled| Conditions {

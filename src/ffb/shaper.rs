@@ -106,6 +106,19 @@ pub struct Shaped {
 }
 
 impl Shaped {
+    /// Set the vibration from `t`: its cue at this result's fade, so none while the gate is
+    /// closed (fade 0).
+    pub fn play(&mut self, t: &Target) {
+        self.vibration = t.vibration * self.fade;
+        self.vibration_hz = t.vibration_hz;
+        self.cue = if self.vibration > 0.0 {
+            t.cue
+        } else {
+            Cue::None
+        };
+        self.waveform = t.cue.waveform();
+    }
+
     /// Zero everything, with `gate` saying why.
     pub fn closed(gate: Gate) -> Self {
         Shaped {
@@ -200,11 +213,12 @@ impl Shaper {
             // Closed: zero at once (no slew down), and restart the fade-in.
             self.opened_at = None;
             self.shaped = 0.0;
-            return Shaped {
-                vibration_hz: t.vibration_hz,
+            let mut closed = Shaped {
                 rim_speed,
                 ..Shaped::closed(gate)
             };
+            closed.play(t);
+            return closed;
         }
         let opened = *self.opened_at.get_or_insert(now);
         let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
@@ -247,8 +261,7 @@ impl Shaper {
         let force = (lifted * t.gain * fade + lock + impact).clamp(-1.0, 1.0);
         // The same sum with nothing clamped: the lift is continuous past ±1.
         let unclipped = shape(total + cut, t.min_force) * t.gain * fade + lock + impact;
-        let vibration = t.vibration * fade;
-        Shaped {
+        let mut shaped = Shaped {
             force,
             gate,
             fade,
@@ -260,14 +273,13 @@ impl Shaper {
             rim_speed,
             align_fade,
             impact,
-            vibration,
-            vibration_hz: t.vibration_hz,
-            cue: if vibration > 0.0 { t.cue } else { Cue::None },
-            waveform: t.cue.waveform(),
             spring: t.spring * fade,
             damper: t.damper * fade,
             friction: t.friction * fade,
-        }
+            ..Shaped::closed(gate)
+        };
+        shaped.play(t);
+        shaped
     }
 }
 

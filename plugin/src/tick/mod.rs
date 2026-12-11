@@ -727,7 +727,12 @@ impl Probe {
             ffb_on: settings.ffb_on,
         });
         if let Some(shaped) = &self.device.shaped {
-            out.apply(shaped);
+            // The device thread's latest result was shaped from the last frame's target. Its
+            // vibration is this frame's target at the same fade, as the device thread will play
+            // it within a tick, so the played cue lines up with this frame's cue levels.
+            let mut shaped = *shaped;
+            shaped.play(&target);
+            out.apply(&shaped);
         }
         telemetry::set_ffb_values(&out);
         (out, conditions, target)
