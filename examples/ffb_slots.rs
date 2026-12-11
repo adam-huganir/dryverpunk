@@ -23,9 +23,10 @@
 //! direction on periodic effects, so −1 there doesn't mirror them. The magnitude is a share of
 //! full scale, at most 1, and without one the item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
 //! then stops for `--gap-ms` (default 1000). With `--period` each plays a single period (the
-//! effect's own duration, one cycle at its frequency) in place of `--step-ms`; it is stopped
-//! only `--allowance-ms` (default 100) after that period, since the wheel starts it a little
-//! late and stopping it on time cut short periods (11 Hz and up) before they played.
+//! effect's own duration, one cycle at its frequency) in place of `--step-ms`, and with
+//! `--period=0.5` (or `--period 0.5`) that share of a period (half: the first swing only); it
+//! is stopped only `--allowance-ms` (default 100) after that, since the wheel starts it a
+//! little late and stopping it on time cut short periods (11 Hz and up) before they played.
 
 mod common;
 
@@ -190,6 +191,23 @@ fn steps(
     Ok(())
 }
 
+/// `--period`: how many periods each `--seq` item plays, from `--period=N` or `--period N`,
+/// else 1; `None` without the option (or with a count that isn't above 0).
+fn period_count() -> Option<f32> {
+    let args: Vec<String> = std::env::args().collect();
+    let i = args
+        .iter()
+        .position(|a| a == "--period" || a.starts_with("--period="))?;
+    let value = match args[i].strip_prefix("--period=") {
+        Some(v) => Some(v.to_string()),
+        None => args.get(i + 1).filter(|v| !v.starts_with("--")).cloned(),
+    };
+    match value {
+        Some(v) => v.parse::<f32>().ok().filter(|n| *n > 0.0),
+        None => Some(1.0),
+    }
+}
+
 /// The periodic effect named `shape`.
 fn shape_guid(shape: &str) -> Option<GUID> {
     Some(match shape {
@@ -227,8 +245,8 @@ fn parse_item(item: &str) -> Option<(&str, Option<f32>, f32)> {
 }
 
 /// Add the effects in `seq` (comma-separated [`parse_item`]s) one per `step`, then hold. With
-/// `one_period` (the allowance) each plays a single period, and the next comes that period plus
-/// the allowance later, in place of `step`.
+/// `periods` (how many periods, and the allowance) each plays that many periods, and the next
+/// comes that long plus the allowance later, in place of `step`.
 fn sequence(
     wheel: &Wheel,
     seq: &str,
@@ -236,7 +254,7 @@ fn sequence(
     step: Duration,
     hold: Duration,
     solo_gap: Option<Duration>,
-    one_period: Option<Duration>,
+    periods: Option<(f32, Duration)>,
 ) -> Result<()> {
     let device = wheel.device();
     let mut items: Vec<(String, GUID, f32, f32, u32)> = Vec::new();
@@ -266,10 +284,9 @@ fn sequence(
     for (name, guid, m, hz, phase) in &items {
         let magnitude_di = (m * DI_FFNOMINALMAX as f32) as u32;
         let period_us = (1_000_000.0 / hz) as u32;
-        let duration_us = if one_period.is_some() {
-            period_us
-        } else {
-            INFINITE
+        let duration_us = match periods {
+            Some((n, _)) => (period_us as f32 * n).max(1.0) as u32,
+            None => INFINITE,
         };
         let effect = create_periodic(device, guid, magnitude_di, period_us, duration_us, *phase)?;
         unsafe {
@@ -286,8 +303,8 @@ fn sequence(
             start.elapsed().as_secs_f32(),
             names.join(" + ")
         );
-        let step = match one_period {
-            Some(allowance) => Duration::from_micros(u64::from(period_us)) + allowance,
+        let step = match periods {
+            Some((_, allowance)) => Duration::from_micros(u64::from(duration_us)) + allowance,
             None => step,
         };
         let until = Instant::now() + step;
@@ -347,14 +364,13 @@ fn main() -> Result<()> {
         let solo = std::env::args().any(|a| a == "--solo").then(|| {
             Duration::from_millis(arg("--gap-ms").and_then(|v| v.parse().ok()).unwrap_or(1000))
         });
-        let one_period = std::env::args().any(|a| a == "--period").then(|| {
-            Duration::from_millis(
-                arg("--allowance-ms")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(100),
-            )
-        });
-        return sequence(&wheel, &seq, magnitude, step, hold, solo, one_period);
+        let allowance = Duration::from_millis(
+            arg("--allowance-ms")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(100),
+        );
+        let periods = period_count().map(|n| (n, allowance));
+        return sequence(&wheel, &seq, magnitude, step, hold, solo, periods);
     }
     if let Some(count) = arg("--steps").and_then(|v| v.parse::<usize>().ok()) {
         let magnitude = arg("--magnitude")
