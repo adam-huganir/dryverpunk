@@ -214,9 +214,12 @@ pub struct GearBands<'a> {
 /// (`maxSpeed`, `maxEngineRPM`, else the engine's maximum), carried on past both ends. Each
 /// gear so has its own slope and offset: on the Type-66 Avenger 2nd coasts at 37% of the
 /// engine's range at its minimum speed, and 3rd would read 0% well above a standstill (G29,
-/// 2026-12-11). Without the gear's low end the line runs from a standstill at 0 RPM, which
-/// read 14 points low for that 2nd at 45 km/h. Within `idle..max`. `None` for reverse,
-/// neutral, or a gear whose top speed isn't known.
+/// 2026-12-11). A gear whose band starts at a standstill (1st), or whose low end isn't known,
+/// runs from 0 RPM at a standstill to its top instead: the Avenger's 1st follows that line
+/// within a point, where its `minEngineRPM` at 0 m/s read 25 to 42 points high below
+/// 30 km/h and the blip pushed the car. That through-zero line read 14 points low for its
+/// 2nd at 45 km/h. Within `idle..max`. `None` for reverse, neutral, or a gear whose top
+/// speed isn't known.
 pub fn matched_rpm(
     gear: i32,
     speed: f32,
@@ -229,7 +232,7 @@ pub fn matched_rpm(
     let top_rpm = known(bands.max_rpms).filter(|r| *r > idle).unwrap_or(max);
     let (low, low_rpm) = known(bands.min_speeds)
         .zip(known(bands.min_rpms))
-        .filter(|(low, low_rpm)| (0.0..top).contains(low) && (0.0..top_rpm).contains(low_rpm))
+        .filter(|(low, low_rpm)| *low > 0.0 && *low < top && (0.0..top_rpm).contains(low_rpm))
         .unwrap_or((0.0, 0.0));
     let rpm = low_rpm + (speed.abs() - low) / (top - low) * (top_rpm - low_rpm);
     Some(rpm.clamp(idle, max))
@@ -787,10 +790,13 @@ fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
     error + rate * lead
 }
 
-/// The throttle (0 or 1) that brings the engine up toward a gear's speed as the gear comes
+/// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes
 /// in. Full while the engine, with its run-on over `BLIP_LEAD`, would still end more than
 /// `BLIP_UNDER` under the gear's speed; and, nearer than that but still more than
-/// [`ENGAGE_UNDER`] under, until the engine is rising (`RISING`): a gear let in on an engine
+/// [`ENGAGE_UNDER`] under, a nudge until the engine is rising (`RISING`), sized from
+/// `NUDGE_MIN` at `ENGAGE_UNDER` to full at `BLIP_UNDER`: at full throttle an engine 12 to
+/// 15 under ran on 13 points and ended 6 to 9 over with the gear in, a small forward bump
+/// after every brake release. A gear let in on an engine
 /// sitting flat drags the driven wheels even a few points short (11 under: slip −0.35; 30 to
 /// 48 under at idle: −0.55 to −1.64), where one let in 20 to 30 under on a rising engine is
 /// smooth (−0.06 to +0.07; G29, 2026-12-11). None over the gear's speed or when the engine
@@ -801,8 +807,18 @@ fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
 pub fn blip_throttle(error: f32, rate: f32) -> f32 {
     let far = coasted(error, rate, BLIP_LEAD) < -BLIP_UNDER;
     let flat = error < -ENGAGE_UNDER && (rate.is_nan() || rate < RISING);
-    if far || flat { 1.0 } else { 0.0 }
+    if far {
+        1.0
+    } else if flat {
+        let share = (-error - ENGAGE_UNDER) / (BLIP_UNDER - ENGAGE_UNDER);
+        (NUDGE_MIN + share * (1.0 - NUDGE_MIN)).clamp(NUDGE_MIN, 1.0)
+    } else {
+        0.0
+    }
 }
+
+/// The least throttle that gets a flat engine rising.
+const NUDGE_MIN: f32 = 0.3;
 
 /// The blip ends where the engine's run-on will leave it this share of its range under the
 /// gear's speed.
@@ -1202,8 +1218,8 @@ mod paddle_tests {
         assert_eq!(matched_rpm(2, 6.0, &banded, range), Some(2000.0));
         assert_eq!(matched_rpm(2, 0.0, &banded, range), Some(1000.0));
         assert_eq!(matched_rpm(2, 40.0, &banded, range), Some(9000.0));
-        // 1st from a standstill at idle: 1000 to 8000 over 15 m/s.
-        assert_eq!(matched_rpm(1, 7.5, &banded, range), Some(4500.0));
+        // 1st's band starts at a standstill: from 0 RPM there, whatever its low engine speed.
+        assert_eq!(matched_rpm(1, 7.5, &banded, range), Some(4000.0));
         // A low end that isn't below the top is ignored.
         let bad = GearBands {
             min_speeds: &[0.0, 30.0],
@@ -1264,7 +1280,10 @@ mod pedal_tests {
         use super::{blip_throttle, engine_off_the_gears_speed};
         // Engine flat: full until it is within 10% under, none from there, over, or unknown.
         assert_eq!(blip_throttle(-0.6, 0.0), 1.0);
-        assert_eq!(blip_throttle(-0.15, 0.0), 1.0);
+        assert_eq!(blip_throttle(-0.25, 0.0), 1.0);
+        // Near and flat: a nudge, smaller the nearer.
+        assert!((blip_throttle(-0.15, 0.0) - 0.65).abs() < 1e-4);
+        assert!((blip_throttle(-0.11, 0.0) - 0.37).abs() < 1e-4);
         assert_eq!(blip_throttle(-0.09, 0.0), 0.0);
         // Rising and near: the run-on does the rest.
         assert_eq!(blip_throttle(-0.15, 1.0), 0.0);

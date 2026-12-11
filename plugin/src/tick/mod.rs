@@ -120,6 +120,8 @@ struct Probe {
     h_lever: gearbox::Lever,
     clutch_pedal: gearbox::ClutchPedal,
     clutch_shift: gearbox::ClutchToShift,
+    /// A stamp of the gear table last written to the log.
+    gear_table_logged: u64,
     clutch_shift_for: usize,
     /// The car, manual gearbox and paddle-shift state the gearbox start belongs to; when any
     /// changes the paddles start again from neutral (or the game's gear while driving), and
@@ -275,6 +277,7 @@ impl Probe {
             h_lever: gearbox::Lever::default(),
             clutch_pedal: gearbox::ClutchPedal::default(),
             clutch_shift: gearbox::ClutchToShift::default(),
+            gear_table_logged: 0,
             clutch_shift_for: 0,
             paddles_for: (0, false, false),
             lever_start: gearbox::LeverStart::default(),
@@ -798,6 +801,31 @@ impl Probe {
         let max_speeds = car::GEAR_MAX_SPEEDS
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        // Once per gear table: what the gearbox works from, for reports.
+        let table = [
+            &min_speeds[..],
+            &max_speeds[..],
+            &min_rpms[..],
+            &max_rpms[..],
+        ];
+        let stamp = table
+            .iter()
+            .flat_map(|values| values.iter())
+            .fold(table[1].len() as u64, |stamp, value| {
+                stamp.rotate_left(5) ^ u64::from(value.to_bits())
+            });
+        if stamp != self.gear_table_logged && !max_speeds.is_empty() {
+            self.gear_table_logged = stamp;
+            let (idle, max) = car::rpm_range();
+            info!(
+                Dryverpunk::env(),
+                "gear table: min speed {:?} m/s, max speed {:?} m/s, min rpm {:?}, max rpm {:?}; engine {idle:.0} to {max:.0} rpm",
+                table[0],
+                table[1],
+                table[2],
+                table[3]
+            );
+        }
         let speeds = gearbox::GearSpeeds {
             min: &min_speeds,
             max: &max_speeds,
