@@ -861,16 +861,6 @@ impl Probe {
             .input
             .as_ref()
             .map(|s| self.h_lever.update(map.gear(s), now));
-        let no_clutch = lever.is_some_and(|lever| {
-            self.clutch_shift.update(
-                lever,
-                clutch_in,
-                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
-                t.paddle_shift && (up || down),
-                t.manual,
-                now,
-            )
-        });
         let max_rpms: Vec<f32> = (1..=forward)
             .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
             .collect();
@@ -881,6 +871,25 @@ impl Probe {
         let max_speeds = car::GEAR_MAX_SPEEDS
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let no_clutch = lever.is_some_and(|lever| {
+            let revs_fit = gearbox::revs_fit(
+                lever,
+                t.refs.map_or(f32::NAN, |(_, rpm)| rpm),
+                t.speed,
+                &max_speeds,
+                &max_rpms,
+                car::rpm_range(),
+            );
+            self.clutch_shift.update(
+                lever,
+                clutch_in,
+                revs_fit,
+                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
+                t.paddle_shift && (up || down),
+                t.manual,
+                now,
+            )
+        });
         let speeds = gearbox::GearSpeeds {
             min: &min_speeds,
             max: &max_speeds,

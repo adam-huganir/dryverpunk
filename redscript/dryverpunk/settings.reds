@@ -95,7 +95,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "gearbox_manual")
     @runtimeProperty("ModSettings.displayName", "Strict clutch")
-    @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls, so does moving the H-shifter into a gear without it, and a gear stalls below its full minimum speed instead of the stall share of it. A stalled engine starts again with the clutch in or neutral and the start button.")
+    @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls, so does moving the H-shifter into a gear without it (unless the engine is within 5% of the speed that gear needs), and a gear stalls below its full minimum speed instead of the stall share of it. A stalled engine starts again with the clutch in or neutral and the start button.")
     public let strict_clutch: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -551,7 +551,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).")
     public let clutch_to_shift: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

@@ -56,7 +56,7 @@
 //! brakes, so a hill start on the handbrake works. Moving the H-shifter into a gear without
 //! the clutch ([`ClutchToShift`], which runs with strict clutch whatever
 //! `gearbox.clutch_to_shift` says) stalls too, where clutch to shift alone only keeps the gear
-//! out; the paddles never need the clutch. Like every stall it stays off until restarted.
+//! out; a gear whose revs fit ([`revs_fit`]) goes in, and the paddles never need the clutch. Like every stall it stays off until restarted.
 //!
 
 use std::time::{Duration, Instant};
@@ -297,6 +297,31 @@ pub fn rev_error(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> f32 {
 /// Rev matching only above this speed (m/s): a launch from a stop is the driver's.
 pub const REV_MATCH_SPEED: f32 = 3.0;
 
+/// A gear's revs fit ([`revs_fit`]) with the engine within this share of the speed it needs.
+const REVS_FIT_SHARE: f32 = 0.05;
+
+/// The engine (`rpm`, NaN if unknown) turns within [`REVS_FIT_SHARE`] of the speed forward
+/// gear `lever` needs at `speed` ([`matched_rpm`]), so it can go in without the clutch
+/// ([`ClutchToShift`]). Never for neutral, reverse, a gear whose speeds aren't known, under
+/// [`REV_MATCH_SPEED`], or where the gear would pull the engine under idle.
+pub fn revs_fit(
+    lever: Gear,
+    rpm: f32,
+    speed: f32,
+    max_speeds: &[f32],
+    max_rpms: &[f32],
+    range: (f32, f32),
+) -> bool {
+    let Gear::Forward(n) = lever else {
+        return false;
+    };
+    if speed.abs() < REV_MATCH_SPEED || !rpm.is_finite() {
+        return false;
+    }
+    matched_rpm(i32::from(n), speed, max_speeds, max_rpms, range)
+        .is_some_and(|m| m > range.0 && (rpm - m).abs() <= REVS_FIT_SHARE * m)
+}
+
 /// The throttle lift between H-shifter gears (setting `gearbox.rev_match`): from the moment
 /// the lever leaves a forward gear without the clutch pedal until the next gear is selected,
 /// the throttle is cut, so the engine doesn't rev up in neutral and spin the driven wheels as
@@ -415,7 +440,8 @@ impl LeverStart {
 /// without the clutch pedal stays out until the clutch is pressed. A press up to
 /// [`CLUTCH_BEFORE`] before the lever arrives counts (a quick dip); a press after it lets the
 /// gear in, and within [`CLUTCH_AFTER`] without the refused-gear buzz (foot and hand
-/// together). Neutral or a paddle ends it too.
+/// together). Neutral or a paddle ends it too. A gear whose revs fit as the lever arrives
+/// ([`revs_fit`]) goes in without the clutch, as a careful clutchless shift does.
 #[derive(Default)]
 pub struct ClutchToShift {
     lever: Option<Gear>,
@@ -439,13 +465,16 @@ impl ClutchToShift {
         self.grind_at = None;
     }
 
-    /// `lever`: the H-shifter's position; `on`: the setting applies (and the H-shifter
+    /// `lever`: the H-shifter's position; `revs_fit`: the engine turns at the speed the
+    /// lever's gear needs ([`revs_fit`]); `on`: the setting applies (and the H-shifter
     /// shifts); `paddle`: a shifting paddle is held; `manual`: the manual gearbox is on.
     /// Returns whether the lever's gear is blocked.
+    #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
         lever: Gear,
         clutch_in: bool,
+        revs_fit: bool,
         on: bool,
         paddle: bool,
         manual: bool,
@@ -461,6 +490,7 @@ impl ClutchToShift {
             self.grind_at = None;
         } else if moved
             && manual
+            && !revs_fit
             && self
                 .clutch_at
                 .is_none_or(|t| now.saturating_duration_since(t) > CLUTCH_BEFORE)
@@ -1630,7 +1660,7 @@ mod high_gear_tests {
 mod shifter_tests {
     use super::{
         ClutchPedal, ClutchToShift, HIGH_GEAR_SETTLE, Lever, SHIFT_LIFT, SettledGear, ShiftLift,
-        downshift_waits, refuses_over_rev,
+        downshift_waits, refuses_over_rev, revs_fit,
     };
     use crate::input::Gear;
     use std::time::{Duration, Instant};
@@ -1673,32 +1703,59 @@ mod shifter_tests {
     }
 
     #[test]
+    fn revs_fit_within_a_few_percent_of_the_gears_speed() {
+        let (max, rpms, range) = ([12.0, 22.0, 30.0, 40.0], [f32::NAN; 4], (800.0, 7000.0));
+        let fit = |gear, rpm, speed| revs_fit(gear, rpm, speed, &max, &rpms, range);
+        // 3rd at 15 m/s needs 3500 RPM.
+        assert!(fit(Gear::Forward(3), 3600.0, 15.0));
+        assert!(fit(Gear::Forward(3), 3350.0, 15.0));
+        assert!(!fit(Gear::Forward(3), 4000.0, 15.0));
+        assert!(!fit(Gear::Forward(3), f32::NAN, 15.0));
+        // Never neutral or reverse, nor under the rev-match speed or below idle.
+        assert!(!fit(Gear::Neutral, 3500.0, 15.0));
+        assert!(!fit(Gear::Reverse, 800.0, 2.0));
+        assert!(!fit(Gear::Forward(1), 800.0, 2.0));
+        assert!(!fit(Gear::Forward(4), 800.0, 4.0));
+    }
+
+    #[test]
     fn a_gear_without_the_clutch_is_blocked_until_the_clutch_or_neutral() {
         let t = Instant::now();
         let (n, third) = (Gear::Neutral, Gear::Forward(3));
         let mut c = ClutchToShift::default();
-        assert!(!c.update(n, false, true, false, true, t));
+        assert!(!c.update(n, false, false, true, false, true, t));
         // Into 3rd without the clutch: blocked; the buzz starts after 200 ms.
-        assert!(c.update(third, false, true, false, true, t + 10 * MS));
+        assert!(c.update(third, false, false, true, false, true, t + 10 * MS));
         assert!(!c.grinding(t + 100 * MS));
-        assert!(c.update(third, false, true, false, true, t + 220 * MS));
+        assert!(c.update(third, false, false, true, false, true, t + 220 * MS));
         assert!(c.grinding(t + 300 * MS) && !c.grinding(t + 600 * MS));
         // The clutch lets it in, and it stays in after the pedal comes out.
-        assert!(!c.update(third, true, true, false, true, t + 700 * MS));
-        assert!(!c.update(third, false, true, false, true, t + 800 * MS));
+        assert!(!c.update(third, true, false, true, false, true, t + 700 * MS));
+        assert!(!c.update(third, false, false, true, false, true, t + 800 * MS));
         // A quick dip before the lever arrives counts.
-        assert!(!c.update(n, false, true, false, true, t + 900 * MS));
-        assert!(!c.update(Gear::Forward(4), false, true, false, true, t + 1000 * MS));
+        assert!(!c.update(n, false, false, true, false, true, t + 900 * MS));
+        assert!(!c.update(
+            Gear::Forward(4),
+            false,
+            false,
+            true,
+            false,
+            true,
+            t + 1000 * MS
+        ));
         // Later than that it doesn't; neutral, a paddle or the setting off end the block.
-        assert!(!c.update(n, false, true, false, true, t + 2000 * MS));
-        assert!(c.update(third, false, true, false, true, t + 2010 * MS));
-        assert!(!c.update(third, false, true, true, true, t + 2020 * MS));
-        assert!(!c.update(n, false, true, false, true, t + 2030 * MS));
-        assert!(c.update(third, false, true, false, true, t + 3000 * MS));
-        assert!(!c.update(third, false, false, false, true, t + 3010 * MS));
+        assert!(!c.update(n, false, false, true, false, true, t + 2000 * MS));
+        assert!(c.update(third, false, false, true, false, true, t + 2010 * MS));
+        assert!(!c.update(third, false, false, true, true, true, t + 2020 * MS));
+        assert!(!c.update(n, false, false, true, false, true, t + 2030 * MS));
+        assert!(c.update(third, false, false, true, false, true, t + 3000 * MS));
+        assert!(!c.update(third, false, false, false, false, true, t + 3010 * MS));
+        // Revs that fit let the gear in without the clutch.
+        assert!(!c.update(n, false, false, true, false, true, t + 4000 * MS));
+        assert!(!c.update(third, false, true, true, false, true, t + 4010 * MS));
         // Another car: the lever resting in a gear there isn't a move.
         c.reset();
-        assert!(!c.update(third, false, true, false, true, t + 5000 * MS));
+        assert!(!c.update(third, false, false, true, false, true, t + 5000 * MS));
     }
 
     #[test]

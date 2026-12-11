@@ -2,7 +2,7 @@
 
 ## 2026-12-11
 
-- **Update** Strict clutch: moving the H-shifter into a gear without the clutch stalls ([09](tasks/09-manual-gearbox.md#real-stall), owner's request; `StallCause::NoClutch`). The clutch-to-shift check runs with strict clutch whatever `gearbox.clutch_to_shift` says, its grind gives way to the stall shudder, and the status no longer shows the refusal while stalled. [Settings](using/settings.md) descriptions updated; unit tested; listed on [In-game checks](contributing/in-game-checks.md).
+- **Update** Strict clutch: moving the H-shifter into a gear without the clutch stalls ([09](tasks/09-manual-gearbox.md#real-stall), owner's request; `StallCause::NoClutch`). The clutch-to-shift check runs with strict clutch whatever `gearbox.clutch_to_shift` says, its grind gives way to the stall shudder, and the status no longer shows the refusal while stalled. Exception (owner): a forward gear whose revs fit within 5% of its matched speed goes in without the clutch, also for plain clutch to shift (`revs_fit`). [Settings](using/settings.md) descriptions updated; unit tested; listed on [In-game checks](contributing/in-game-checks.md).
 
 - **Update** [In-game checks](contributing/in-game-checks.md): the throttle start in the gear for the speed (strict clutch off) and the 1.5 s throttle start delay passed in game (owner) and are off the list.
 
