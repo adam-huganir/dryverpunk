@@ -199,25 +199,40 @@ impl Sequential {
     }
 }
 
-/// The engine speed (RPM) forward gear `gear` turns at `speed` (m/s): the gear's top speed
-/// (TweakDB `maxSpeed`) is taken as its top engine speed (`maxEngineRPM`, else the engine's
-/// maximum), and the engine speed as proportional to the road speed below that. Within
-/// `idle..max`. `None` for reverse, neutral, or a gear whose top speed isn't known.
+/// A forward gear's speed and engine-speed band from the car's TweakDB gear table, 1st first
+/// in each slice: `minSpeed`/`maxSpeed` (m/s) and `minEngineRPM`/`maxEngineRPM`.
+#[derive(Clone, Copy, Default)]
+pub struct GearBands<'a> {
+    pub min_speeds: &'a [f32],
+    pub max_speeds: &'a [f32],
+    pub min_rpms: &'a [f32],
+    pub max_rpms: &'a [f32],
+}
+
+/// The engine speed (RPM) forward gear `gear` turns at `speed` (m/s), from the car's own gear
+/// table: a straight line from the gear's low end (`minSpeed`, `minEngineRPM`) to its top
+/// (`maxSpeed`, `maxEngineRPM`, else the engine's maximum), carried on past both ends. Each
+/// gear so has its own slope and offset: on the Type-66 Avenger 2nd coasts at 37% of the
+/// engine's range at its minimum speed, and 3rd would read 0% well above a standstill (G29,
+/// 2026-12-11). Without the gear's low end the line runs from a standstill at 0 RPM, which
+/// read 14 points low for that 2nd at 45 km/h. Within `idle..max`. `None` for reverse,
+/// neutral, or a gear whose top speed isn't known.
 pub fn matched_rpm(
     gear: i32,
     speed: f32,
-    max_speeds: &[f32],
-    max_rpms: &[f32],
+    bands: &GearBands,
     (idle, max): (f32, f32),
 ) -> Option<f32> {
-    let top = top_speed(gear, max_speeds)?;
+    let top = top_speed(gear, bands.max_speeds)?;
     let i = usize::try_from(gear - 1).ok()?;
-    let top_rpm = max_rpms
-        .get(i)
-        .copied()
-        .filter(|r| r.is_finite() && *r > idle)
-        .unwrap_or(max);
-    Some((speed.abs() / top * top_rpm).clamp(idle, max))
+    let known = |values: &[f32]| values.get(i).copied().filter(|v| v.is_finite());
+    let top_rpm = known(bands.max_rpms).filter(|r| *r > idle).unwrap_or(max);
+    let (low, low_rpm) = known(bands.min_speeds)
+        .zip(known(bands.min_rpms))
+        .filter(|(low, low_rpm)| (0.0..top).contains(low) && (0.0..top_rpm).contains(low_rpm))
+        .unwrap_or((0.0, 0.0));
+    let rpm = low_rpm + (speed.abs() - low) / (top - low) * (top_rpm - low_rpm);
+    Some(rpm.clamp(idle, max))
 }
 
 /// Forward gear `gear`'s top speed (TweakDB `maxSpeed`, m/s) from `max_speeds` (1st first);
@@ -772,28 +787,28 @@ fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
     error + rate * lead
 }
 
-/// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes in.
-/// While the engine, with its run-on over `BLIP_LEAD`, would still end more than
-/// [`ENGAGE_UNDER`] under the gear's speed: full from `BLIP_FULL` further under, less nearer
-/// (at least `BLIP_MIN`), so a small shortfall gets a small blip. None from there, over, or
-/// when the engine speed is unknown. A blip that ran until the engine read the gear's speed
-/// put the gear in with the engine still climbing, 10 to 25 points over a moment later,
-/// which pushed the car forward with the pedals at 0 (two G29 tests, 2026-12-11). The game
-/// follows the throttle with the gear out but not an engine speed written while it is out
-/// (2026-12-10).
+/// The throttle (0 or 1) that brings the engine up toward a gear's speed as the gear comes
+/// in. Full while the engine, with its run-on over `BLIP_LEAD`, would still end more than
+/// `BLIP_UNDER` under the gear's speed; and, nearer than that but still more than
+/// [`ENGAGE_UNDER`] under, until the engine is rising (`RISING`): a gear let in on an engine
+/// sitting flat drags the driven wheels even a few points short (11 under: slip −0.35; 30 to
+/// 48 under at idle: −0.55 to −1.64), where one let in 20 to 30 under on a rising engine is
+/// smooth (−0.06 to +0.07; G29, 2026-12-11). None over the gear's speed or when the engine
+/// speed is unknown. A blip that ran until the engine read the gear's speed put the gear in
+/// 10 to 25 points over a moment later, which pushed the car forward with the pedals at 0; a
+/// part-throttle blip rose too slowly to get there in time. The game follows the throttle
+/// with the gear out but not an engine speed written while it is out (2026-12-10).
 pub fn blip_throttle(error: f32, rate: f32) -> f32 {
-    let short = -coasted(error, rate, BLIP_LEAD) - ENGAGE_UNDER;
-    if short > 0.0 {
-        (short / BLIP_FULL).clamp(BLIP_MIN, 1.0)
-    } else {
-        0.0
-    }
+    let far = coasted(error, rate, BLIP_LEAD) < -BLIP_UNDER;
+    let flat = error < -ENGAGE_UNDER && (rate.is_nan() || rate < RISING);
+    if far || flat { 1.0 } else { 0.0 }
 }
 
-/// The blip is full throttle from this share of the engine's range past [`ENGAGE_UNDER`], and
-/// never less than `BLIP_MIN` while it runs.
-const BLIP_FULL: f32 = 0.30;
-const BLIP_MIN: f32 = 0.3;
+/// The blip ends where the engine's run-on will leave it this share of its range under the
+/// gear's speed.
+const BLIP_UNDER: f32 = 0.20;
+/// The engine counts as rising from this many ranges per second.
+const RISING: f32 = 0.5;
 
 /// Seconds of the engine's run-on counted when ending the blip, and when letting the gear in
 /// (about half of it happens after the gear is in).
@@ -803,13 +818,16 @@ const ENGAGE_LEAD: f32 = 0.05;
 const RATE_MAX: f32 = 5.0;
 /// A gear coming in is aimed to meet the engine this share of its range under the gear's
 /// speed: a little under gives a light tug of engine braking, as a clutch let out without a
-/// blip does; over gives a push. At 0.10 gears that needed 32% and 42% from idle still ended
-/// 10 points over (the run-on is about the same number of points whatever the gear needs).
-pub const ENGAGE_UNDER: f32 = 0.20;
+/// blip does; over gives a push. The blip itself ends further under (`BLIP_UNDER`): ended at
+/// 0.10, gears that needed 32% and 42% from idle finished 10 points over (the run-on is about
+/// the same number of points whatever the gear needs). Nearer than this the gear goes
+/// straight in.
+pub const ENGAGE_UNDER: f32 = 0.10;
 
 /// How long (ms) a gear coming in waits for the blip at most, by how far under the gear's
 /// speed the engine was when it started (`shortfall`, a share of the engine's range):
 /// `BLIP_WAIT_MS.0` up to `BLIP_NEAR` under, growing to `.1` at `BLIP_FAR`. After 120 ms a
+/// gear 30 to 36 points short went in with a 3 to 4 m/s² tug, and a
 /// gear 60 points short went in with a 6 m/s² tug and rear slip −0.35, close to locking; a
 /// wait of 170 to 300 ms at the clutch was felt. The gear goes in sooner once the engine is
 /// near enough ([`engine_off_the_gears_speed`]). There is always a blip when the engine is
@@ -828,8 +846,8 @@ pub fn blip_wait_ms(shortfall: f32) -> u64 {
     ms
 }
 
-const BLIP_NEAR: f32 = 0.40;
-const BLIP_FAR: f32 = 0.70;
+const BLIP_NEAR: f32 = 0.20;
+const BLIP_FAR: f32 = 0.60;
 const BLIP_WAIT_MS: (f32, f32) = (120.0, 250.0);
 
 /// A gear coming in waits for the engine (`game/transmission.rs`, `REV_PRESEAT`): `error`
@@ -1014,7 +1032,9 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{LeverStart, REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error};
+    use super::{
+        GearBands, LeverStart, REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error,
+    };
     use crate::input::Gear;
 
     /// Press and release one paddle; returns the gear after the press.
@@ -1150,18 +1170,46 @@ mod paddle_tests {
         const RPM: [f32; 3] = [8000.0, 8000.0, f32::NAN];
         let range = (1000.0, 9000.0);
         // 2nd at half its top speed: half its top engine speed.
-        assert_eq!(matched_rpm(2, 15.0, &TOP, &RPM, range), Some(4000.0));
+        fn bands(max_speeds: &[f32]) -> GearBands<'_> {
+            GearBands {
+                max_speeds,
+                max_rpms: &RPM,
+                ..GearBands::default()
+            }
+        }
+        assert_eq!(matched_rpm(2, 15.0, &bands(&TOP), range), Some(4000.0));
         // Backward counts the same; under idle is idle; over the top is the engine's maximum.
-        assert_eq!(matched_rpm(2, -15.0, &TOP, &RPM, range), Some(4000.0));
-        assert_eq!(matched_rpm(2, 1.0, &TOP, &RPM, range), Some(1000.0));
-        assert_eq!(matched_rpm(1, 30.0, &TOP, &RPM, range), Some(9000.0));
+        assert_eq!(matched_rpm(2, -15.0, &bands(&TOP), range), Some(4000.0));
+        assert_eq!(matched_rpm(2, 1.0, &bands(&TOP), range), Some(1000.0));
+        assert_eq!(matched_rpm(1, 30.0, &bands(&TOP), range), Some(9000.0));
         // No top engine speed for the gear: the engine's maximum.
-        assert_eq!(matched_rpm(3, 22.5, &TOP, &RPM, range), Some(4500.0));
+        assert_eq!(matched_rpm(3, 22.5, &bands(&TOP), range), Some(4500.0));
         // Reverse, neutral and unknown gears have none.
-        assert_eq!(matched_rpm(0, 5.0, &TOP, &RPM, range), None);
-        assert_eq!(matched_rpm(-1, 5.0, &TOP, &RPM, range), None);
-        assert_eq!(matched_rpm(4, 5.0, &TOP, &RPM, range), None);
-        assert_eq!(matched_rpm(2, 5.0, &[15.0, f32::NAN], &RPM, range), None);
+        assert_eq!(matched_rpm(0, 5.0, &bands(&TOP), range), None);
+        assert_eq!(matched_rpm(-1, 5.0, &bands(&TOP), range), None);
+        assert_eq!(matched_rpm(4, 5.0, &bands(&TOP), range), None);
+        assert_eq!(matched_rpm(2, 5.0, &bands(&[15.0, f32::NAN]), range), None);
+        // With the gear's low end: a line from (10 m/s, 3000) to (30 m/s, 8000), carried on
+        // past both ends and kept within the engine's range.
+        let banded = GearBands {
+            min_speeds: &[0.0, 10.0],
+            max_speeds: &TOP,
+            min_rpms: &[1000.0, 3000.0],
+            max_rpms: &RPM,
+        };
+        assert_eq!(matched_rpm(2, 10.0, &banded, range), Some(3000.0));
+        assert_eq!(matched_rpm(2, 20.0, &banded, range), Some(5500.0));
+        assert_eq!(matched_rpm(2, 6.0, &banded, range), Some(2000.0));
+        assert_eq!(matched_rpm(2, 0.0, &banded, range), Some(1000.0));
+        assert_eq!(matched_rpm(2, 40.0, &banded, range), Some(9000.0));
+        // 1st from a standstill at idle: 1000 to 8000 over 15 m/s.
+        assert_eq!(matched_rpm(1, 7.5, &banded, range), Some(4500.0));
+        // A low end that isn't below the top is ignored.
+        let bad = GearBands {
+            min_speeds: &[0.0, 30.0],
+            ..banded
+        };
+        assert_eq!(matched_rpm(2, 15.0, &bad, range), Some(4000.0));
         // Over by more than 5% of the range (400 here).
         assert!(rev_error(8500.0, 4000.0, range) > REV_MATCH_MARGIN);
         assert!(rev_error(4300.0, 4000.0, range) < REV_MATCH_MARGIN);
@@ -1214,12 +1262,12 @@ mod pedal_tests {
     #[test]
     fn the_blip_ends_early_enough_for_the_engines_run_on() {
         use super::{blip_throttle, engine_off_the_gears_speed};
-        // Engine steady: full from 50% under, less nearer (never under 0.3), none from 20%
-        // under, over, or unknown.
+        // Engine flat: full until it is within 10% under, none from there, over, or unknown.
         assert_eq!(blip_throttle(-0.6, 0.0), 1.0);
-        assert!((blip_throttle(-0.35, 0.0) - 0.5).abs() < 1e-4);
-        assert!((blip_throttle(-0.21, 0.0) - 0.3).abs() < 1e-4);
-        assert_eq!(blip_throttle(-0.19, 0.0), 0.0);
+        assert_eq!(blip_throttle(-0.15, 0.0), 1.0);
+        assert_eq!(blip_throttle(-0.09, 0.0), 0.0);
+        // Rising and near: the run-on does the rest.
+        assert_eq!(blip_throttle(-0.15, 1.0), 0.0);
         assert_eq!(blip_throttle(0.3, 0.0), 0.0);
         assert_eq!(blip_throttle(f32::NAN, 0.0), 0.0);
         // Climbing at 2.5 ranges a second it will gain 25 points: the blip ends 45 under.
@@ -1229,15 +1277,14 @@ mod pedal_tests {
         assert_eq!(blip_throttle(-0.6, -3.0), 1.0);
         assert_eq!(blip_throttle(-0.6, f32::NAN), 1.0);
         // The gear goes in a little under its speed, and earlier while the engine climbs.
-        assert!(!engine_off_the_gears_speed(-0.18, 0.0));
+        assert!(!engine_off_the_gears_speed(-0.08, 0.0));
         assert!(!engine_off_the_gears_speed(0.04, 0.0));
-        assert!(engine_off_the_gears_speed(-0.3, 0.0));
-        assert!(!engine_off_the_gears_speed(-0.3, 2.5));
-        assert!(engine_off_the_gears_speed(-0.4, 2.5));
-        // At most 120 ms up to 40 points short, 250 ms from 70 short.
-        assert_eq!(super::blip_wait_ms(0.25), 120);
-        assert_eq!(super::blip_wait_ms(0.41), 124);
-        assert_eq!(super::blip_wait_ms(0.55), 185);
+        assert!(engine_off_the_gears_speed(-0.2, 0.0));
+        assert!(!engine_off_the_gears_speed(-0.2, 2.5));
+        assert!(engine_off_the_gears_speed(-0.3, 2.5));
+        // At most 120 ms up to 20 points short, 250 ms from 60 short.
+        assert_eq!(super::blip_wait_ms(0.15), 120);
+        assert_eq!(super::blip_wait_ms(0.40), 185);
         assert_eq!(super::blip_wait_ms(0.9), 250);
         assert_eq!(super::blip_wait_ms(f32::NAN), 0);
         // Over the gear's speed, or unknown: it waits (briefly) either way.

@@ -791,6 +791,7 @@ impl Probe {
             .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
             .collect();
         // Borrowed (no copy each tick) and released right after the gearbox update.
+        let min_rpms = car::GEAR_MIN_RPMS.lock().unwrap_or_else(|e| e.into_inner());
         let min_speeds = car::GEAR_MIN_SPEEDS
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -871,8 +872,12 @@ impl Probe {
                 .rev_match
                 .then(|| game::transmission::Revs {
                     rpm: t.refs.map_or(f32::NAN, |(_, rpm)| rpm),
-                    max_speeds: &max_speeds,
-                    max_rpms: &max_rpms,
+                    bands: gearbox::GearBands {
+                        min_speeds: &min_speeds,
+                        max_speeds: &max_speeds,
+                        min_rpms: &min_rpms,
+                        max_rpms: &max_rpms,
+                    },
                     range: car::rpm_range(),
                     settle: Duration::from_millis(
                         u64::try_from(settings.rev_match_ms).unwrap_or(0),

@@ -9,9 +9,9 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
-    Decision, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, STOPPED_SPEED,
-    ShiftLift, blip_throttle, blip_wait_ms, decide, engine_off_the_gears_speed, matched_rpm,
-    rev_error, stall_speed,
+    Decision, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
+    STOPPED_SPEED, ShiftLift, blip_throttle, blip_wait_ms, decide, engine_off_the_gears_speed,
+    matched_rpm, rev_error, stall_speed,
 };
 
 use super::mem::{looks_like_pointer, read, write};
@@ -41,9 +41,8 @@ const CLUTCH_CUT: Duration = Duration::from_millis(600);
 pub struct Revs<'a> {
     /// The engine speed now, RPM (NaN if unknown).
     pub rpm: f32,
-    /// Each forward gear's top speed (m/s) and top engine speed (RPM), 1st first.
-    pub max_speeds: &'a [f32],
-    pub max_rpms: &'a [f32],
+    /// Each forward gear's speed and engine-speed band, 1st first.
+    pub bands: GearBands<'a>,
     /// The engine's `(idle, max)` RPM.
     pub range: (f32, f32),
     /// After a gear engages the throttle stays cut for at most this long while the engine is
@@ -279,7 +278,7 @@ impl Gearbox {
         let matched = revs.and_then(|r| {
             d.selected
                 .filter(|g| *g >= 1 && input.speed >= REV_MATCH_SPEED && !d.stalled)
-                .and_then(|g| matched_rpm(g, input.speed, r.max_speeds, r.max_rpms, r.range))
+                .and_then(|g| matched_rpm(g, input.speed, &r.bands, r.range))
         });
         self.track_rpm(revs);
         // A gear coming in from neutral or the clutch: its engine speed first (`REV_PRESEAT`).

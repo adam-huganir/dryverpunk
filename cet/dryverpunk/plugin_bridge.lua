@@ -166,6 +166,10 @@ end
 function Plugin.setGearMaxSpeeds(text)
     return try(function() return Game.Dryverpunk_SetGearMaxSpeeds(text) end)
 end
+function Plugin.setGearMinRpms(text)
+    return try(function() return Game.Dryverpunk_SetGearMinRpms(text) end)
+end
+
 function Plugin.setGearMaxRpms(text)
     return try(function() return Game.Dryverpunk_SetGearMaxRpms(text) end)
 end
