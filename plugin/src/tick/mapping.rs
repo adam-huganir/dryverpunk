@@ -37,6 +37,8 @@ pub struct Mapping {
     pub downshift_button: Option<usize>,
     pub ffb_toggle_button: Option<usize>,
     pub gearbox_toggle_button: Option<usize>,
+    /// Starts the engine after a stall (manual gearbox).
+    pub engine_start_button: Option<usize>,
     /// Wheel buttons passed to the pad as they are (the profile's).
     pub pad_buttons: &'static [(usize, u16)],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
@@ -98,6 +100,7 @@ impl Mapping {
             downshift_button: pick(s.downshift_button, p.downshift_button),
             ffb_toggle_button: pick(s.ffb_toggle_button, p.ffb_toggle_button),
             gearbox_toggle_button: pick(s.gearbox_toggle_button, p.gearbox_toggle_button),
+            engine_start_button: pick(s.engine_start_button, p.engine_start_button),
             pad_buttons: p.pad_buttons,
             steer_range: (s.steer_range_deg / rotation_deg).clamp(0.05, 1.0),
         }
@@ -117,7 +120,7 @@ impl Mapping {
         let axis = |a: usize| profile::AXIS_NAMES[a];
         let button = |b: Option<usize>| b.map_or("none".to_string(), |b| b.to_string());
         format!(
-            "profile {}{}\n{:.0}° lock to lock; axes: steering {}, {}throttle {}, brake {}, clutch {}; pedals released at {}{}; force sign {:+}; buttons: shifter reverse {}, 1st gear {}, handbrake {}, paddles {}/{}",
+            "profile {}{}\n{:.0}° lock to lock; axes: steering {}, {}throttle {}, brake {}, clutch {}; pedals released at {}{}; force sign {:+}; buttons: shifter reverse {}, 1st gear {}, handbrake {}, paddles {}/{}, engine start {}",
             self.profile,
             if self.verified { "" } else { " (unverified)" },
             self.rotation_deg,
@@ -144,6 +147,7 @@ impl Mapping {
             button(self.handbrake_button),
             button(self.upshift_button),
             button(self.downshift_button),
+            button(self.engine_start_button),
         )
     }
 }

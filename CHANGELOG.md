@@ -2,6 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.7.0-alpha.0 — A real stall for the manual gearbox (2026-12-11)
+
+- **Breaking, manual gearbox:** a stall now keeps the engine off until you start it again. Before, it ended as soon as the gear came out, so shifting down or pressing the clutch was enough. Now press the clutch (or go to neutral) and turn the G923's dial one click clockwise. The starter turns for a moment and the engine runs again. While stalled the throttle does nothing, and the game's own engine is turned off too. Not yet tried in game.
+- **New settings:** **Engine start button** (Dryverpunk: Advanced, Custom wheel overrides; the G923's dial clockwise by default) and **Start the engine** (Dryverpunk, Keys; unbound). On a wheel with no start button and no key set, pressing the throttle past half starts the engine.
+- **Manual gearbox:** a gear the car rolls against now stalls the engine (1st while rolling backward, or R while rolling forward, over 1 m/s), instead of the car being pulled the other way.
+- **Force feedback:** the stall shudder plays for half a second as the engine stalls, then again while the starter turns, instead of for as long as the stall lasted.
+
 ## v0.6.0-alpha.0 — H-shifter handbrake gate and debug recordings in one file (2026-12-11)
 
 - **New setting:** **H-shifter handbrake gate** (Mod Settings, Dryverpunk, Transmission), unset by default: use the H-shifter as a handbrake lever. Click the row, move the lever into the gate you want, and Apply. That gate pulls the handbrake, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Tried in game.

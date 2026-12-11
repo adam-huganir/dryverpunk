@@ -267,6 +267,7 @@ end
 -- and the gearbox need is read, and nothing is recorded.
 function Telemetry.update(dt, debug)
     local vehicle = mountedVehicle()
+    state.vehicle = vehicle
     if vehicle == nil then
         state.pushedVehicle = nil
         state.inVehicle = false
@@ -309,6 +310,8 @@ end
 -- Used by the export telemetry window (export_telemetry.lua).
 function Telemetry.value(name) return state.values[name] end
 function Telemetry.inVehicle() return state.inVehicle end
+-- The player's mounted vehicle this tick, or nil.
+function Telemetry.vehicle() return state.vehicle end
 function Telemetry.vehicleName() return state.name end
 
 -- The current car's idle and max RPM, and its gear table (vehicle_data.lua).

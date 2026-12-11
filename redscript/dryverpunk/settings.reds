@@ -195,6 +195,14 @@ public class DryverpunkSettings extends ScriptableService {
     public let key_gearbox_toggle: EInputKey = EInputKey.IK_None;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Keys")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.displayName", "Start the engine")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral, like the wheel's start button (the G923's dial turned clockwise). With neither bound, pressing the throttle starts it. Unbound by default.")
+    public let key_engine_start: EInputKey = EInputKey.IK_None;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "VR")
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "0")
@@ -348,6 +356,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "input.game_rumble=" + ToString(this.game_rumble) + "\n";
         text = text + "keys.ffb_kill=" + ToString(EnumInt(this.key_ffb_kill)) + "\n";
         text = text + "keys.gearbox_toggle=" + ToString(EnumInt(this.key_gearbox_toggle)) + "\n";
+        text = text + "keys.engine_start=" + ToString(EnumInt(this.key_engine_start)) + "\n";
         text = text + "vr.enabled=" + ToString(this.vr_enabled) + "\n";
         text = text + "vr.match_cabin_lock=" + ToString(this.vr_match_cabin_lock) + "\n";
         text = text + "vr.hide_hud=" + ToString(this.vr_hide_hud) + "\n";
@@ -846,6 +855,17 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     public let gearbox_toggle_button: Int32 = 0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Custom wheel overrides")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "17")
+    @runtimeProperty("ModSettings.displayName", "Engine start button (0 = profile)")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral. The G923's dial turned clockwise. On this page every number is 1 higher than in the plugin log.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "128")
+    @runtimeProperty("ModSettings.step", "1")
+    public let engine_start_button: Int32 = 0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Separate pedals")
     @runtimeProperty("ModSettings.category.order", "4")
     @runtimeProperty("ModSettings.order", "0")
@@ -1081,6 +1101,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
         text = text + "wheel.ffb_toggle_button=" + ToString(this.ffb_toggle_button - 1) + "\n";
         text = text + "wheel.gearbox_toggle_button=" + ToString(this.gearbox_toggle_button - 1) + "\n";
+        text = text + "wheel.engine_start_button=" + ToString(this.engine_start_button - 1) + "\n";
         text = text + "pedals.enabled=" + ToString(this.pedals_enabled) + "\n";
         text = text + "pedals.vid=" + ToString(this.pedals_vid) + "\n";
         text = text + "pedals.pid=" + ToString(this.pedals_pid) + "\n";

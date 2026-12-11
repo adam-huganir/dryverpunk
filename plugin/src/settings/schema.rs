@@ -173,6 +173,9 @@ settings! {
     Main key_gearbox_toggle: Key = 0,
         "keys.gearbox_toggle", "Keys", "Manual gearbox on/off",
         "Each press turns the manual gearbox (Transmission group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.";
+    Main key_engine_start: Key = 0,
+        "keys.engine_start", "Keys", "Start the engine",
+        "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral, like the wheel's start button (the G923's dial turned clockwise). With neither bound, pressing the throttle starts it. Unbound by default.";
 
     Main vr_enabled: Bool = true,
         "vr.enabled", "VR", "CyberpunkVR Port compatibility",
@@ -367,6 +370,9 @@ settings! {
     Advanced gearbox_toggle_button: Int { -1, 127 } = -1,
         "wheel.gearbox_toggle_button", "Custom wheel overrides", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Transmission group on the Dryverpunk page) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
+    Advanced engine_start_button: Int { -1, 127 } = -1,
+        "wheel.engine_start_button", "Custom wheel overrides", "Engine start button (-1 = profile)",
+        "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral. The G923's dial turned clockwise.";
 
     Advanced pedals_enabled: Bool = false,
         "pedals.enabled", "Separate pedals", "Pedals on their own device",

@@ -15,12 +15,15 @@
 //! while braking hard or braking near a stop (each gear holds a minimum speed, so a stop needs
 //! the clutch in). Strict clutch turns the automatic clutch off (below).
 //!
-//! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
-//! so a high gear would launch the car from a stop. Instead, in 2nd or higher with the clutch
-//! out below that gear's stall speed (the stall share of its minimum speed, half by default;
-//! the full minimum with strict clutch) the engine stalls: the gear is disengaged (no push),
-//! the throttle gives nothing and the FFB plays a low shudder. Shifting down to a
-//! gear the speed allows (1st always does), or the clutch, ends it. Nothing is latched.
+//! Stall ([`Engine`]): the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever
+//! the throttle, so a high gear would launch the car from a stop. Instead the engine stalls
+//! ([`StallCause`]) in 2nd or higher with the clutch out below that gear's stall speed (the
+//! stall share of its minimum speed, half by default; the full minimum with strict clutch),
+//! and in any gear with the clutch out while the car rolls the other way over
+//! `WRONG_WAY_SPEED` (1st rolling backward, R rolling forward). A stalled engine stays off:
+//! no gear is engaged (no push), the throttle gives nothing, and the FFB plays a shudder for
+//! `STALL_SHUDDER`. It starts again only with the clutch in or no gear selected and the start
+//! input, after the starter turns for `CRANK` (the shudder plays meanwhile).
 //!
 //! Pedals ([`route_pedals`]): the game's inputs mean different things by direction:
 //! while it counts the car as reversing, decelerate drives backward and accelerate brakes. So
@@ -48,10 +51,8 @@
 //! stalls under that gear's stall speed (its full minimum speed, at least
 //! `STOP_STALL_FLOOR`), in any gear (1st and R too); a gear also stalls below its full
 //! minimum speed (else the stall share). The throttle keeps the engine running against the
-//! brakes, so a hill start on the handbrake works. Once stopped, a stop stall is silent (the
-//! engine is off; the shudder only plays while the car slows), so waiting at a light in gear
-//! doesn't buzz. Every stall is mild: nothing latches and there's no restart, so the clutch,
-//! neutral, the throttle or letting go of the brake ends it at once.
+//! brakes, so a hill start on the handbrake works. Like every stall it stays off until
+//! restarted.
 //!
 
 use std::time::{Duration, Instant};
@@ -67,6 +68,8 @@ const CLUTCH_STOP_SPEED: f32 = 4.0;
 const STOP_STALL_FLOOR: f32 = 1.0;
 /// Strict clutch: throttle over this keeps the engine running while braking (hill start).
 const STOP_STALL_THROTTLE: f32 = 0.05;
+/// A gear stalls with the clutch out while the car rolls against it faster than this (m/s).
+const WRONG_WAY_SPEED: f32 = 1.0;
 
 /// What the gearbox needs each tick.
 pub struct Inputs<'a> {
@@ -756,9 +759,10 @@ pub struct Decision {
     pub clutch_in: bool,
     /// The automatic clutch is in (without strict clutch).
     pub auto_clutch: bool,
+    /// The engine is off: stalled this tick or before ([`Engine`]).
     pub stalled: bool,
-    /// The stall is strict clutch's stop stall.
-    pub stopped_in_gear: bool,
+    /// What stalls the engine this tick, if anything does ([`Engine::update`] latches it).
+    pub stall: Option<StallCause>,
     /// The car is held at a standstill (target −1).
     pub holding: bool,
 }
@@ -766,11 +770,13 @@ pub struct Decision {
 /// Decide the gears for `shifter` on a car with `forward` gears. `last_gear` is the last real
 /// gear selected (0 reverse, 1..), kept through neutral and updated to the selection (the
 /// caller starts it again for each car). `was_holding`: the car was held last tick.
+/// `engine_off`: the engine stalled earlier and hasn't started again ([`Engine::off`]).
 pub fn decide(
     shifter: Gear,
     forward: i32,
     last_gear: &mut i32,
     was_holding: bool,
+    engine_off: bool,
     input: &Inputs,
 ) -> Decision {
     let selected = match shifter {
@@ -790,7 +796,9 @@ pub fn decide(
         !input.strict_clutch && clutch_assist(input.brake, input.handbrake, input.speed);
     let clutch_in = input.clutch_in || auto_clutch;
     // Strict clutch: stopping in gear without the clutch stalls (module doc).
-    let stopped_in_gear = input.strict_clutch
+    let stall = if wrong_way(selected, clutch_in, input.speed) {
+        Some(StallCause::WrongWay)
+    } else if input.strict_clutch
         && stop_stalls(
             selected,
             clutch_in,
@@ -798,15 +806,21 @@ pub fn decide(
             input.throttle,
             input.speed,
             input.min_speeds,
-        );
-    let stalled = stopped_in_gear
-        || stalls(
-            selected,
-            clutch_in,
-            input.speed,
-            input.min_speeds,
-            input.stall_share(),
-        );
+        )
+    {
+        Some(StallCause::Stop)
+    } else if stalls(
+        selected,
+        clutch_in,
+        input.speed,
+        input.min_speeds,
+        input.stall_share(),
+    ) {
+        Some(StallCause::Lug)
+    } else {
+        None
+    };
+    let stalled = engine_off || stall.is_some();
     let engaged = if selected.is_some() && !clutch_in && !stalled && !refused {
         *last_gear
     } else {
@@ -820,8 +834,256 @@ pub fn decide(
         clutch_in,
         auto_clutch,
         stalled,
-        stopped_in_gear,
+        stall,
         holding,
+    }
+}
+
+/// A gear in with the clutch out while the car rolls the other way faster than
+/// `WRONG_WAY_SPEED`: 1st and up rolling backward, R rolling forward.
+fn wrong_way(selected: Option<i32>, clutch_in: bool, speed: f32) -> bool {
+    !clutch_in
+        && match selected {
+            Some(0) => speed > WRONG_WAY_SPEED,
+            Some(_) => speed < -WRONG_WAY_SPEED,
+            None => false,
+        }
+}
+
+/// What stalled the engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StallCause {
+    /// 2nd or higher under its stall speed ([`stall_speed`]).
+    Lug,
+    /// Strict clutch: braking to a stop in gear without the clutch.
+    Stop,
+    /// The gear against the direction the car rolls ([`WRONG_WAY_SPEED`]).
+    WrongWay,
+}
+
+/// The stall shudder plays this long after the engine stalls.
+pub const STALL_SHUDDER: Duration = Duration::from_millis(500);
+/// The starter turns this long before the engine runs.
+pub const CRANK: Duration = Duration::from_millis(600);
+
+/// The engine as the manual gearbox models it (module doc): running, or off after a stall
+/// until it is started again. Start a new one for each car.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Engine {
+    off: Option<Off>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Off {
+    cause: StallCause,
+    at: Instant,
+    /// The starter has turned since then.
+    cranking: Option<Instant>,
+}
+
+impl Engine {
+    /// The engine is off (stalled and not started again).
+    pub fn off(&self) -> bool {
+        self.off.is_some()
+    }
+
+    /// What stalled it, while off.
+    pub fn cause(&self) -> Option<StallCause> {
+        self.off.map(|o| o.cause)
+    }
+
+    /// The starter is turning.
+    pub fn cranking(&self) -> bool {
+        self.off.is_some_and(|o| o.cranking.is_some())
+    }
+
+    /// One tick. `stall`: what stalls the engine this tick ([`Decision::stall`]); `free`: the
+    /// clutch is in or no gear is selected, so the starter may turn; `start`: the start input
+    /// this tick. Running, a stall turns it off. Off, the start input with `free` turns the
+    /// starter, and the engine runs once it has turned for `CRANK` with `free` throughout;
+    /// losing `free` stops the starter.
+    pub fn update(&mut self, stall: Option<StallCause>, free: bool, start: bool, now: Instant) {
+        let Some(off) = &mut self.off else {
+            self.off = stall.map(|cause| Off {
+                cause,
+                at: now,
+                cranking: None,
+            });
+            return;
+        };
+        if !free {
+            off.cranking = None;
+        } else if let Some(t) = off.cranking {
+            if now.saturating_duration_since(t) >= CRANK {
+                self.off = None;
+            }
+        } else if start {
+            off.cranking = Some(now);
+        }
+    }
+
+    /// The FFB plays the stall shudder: for `STALL_SHUDDER` after the stall, and while the
+    /// starter turns.
+    pub fn shudder(&self, now: Instant) -> bool {
+        self.off.is_some_and(|o| {
+            o.cranking.is_some() || now.saturating_duration_since(o.at) < STALL_SHUDDER
+        })
+    }
+}
+
+#[cfg(test)]
+mod engine_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{CRANK, Engine, Inputs, STALL_SHUDDER, StallCause, decide};
+    use crate::input::Gear;
+
+    const MIN: [f32; 3] = [1.4, 7.8, 12.0];
+
+    fn inputs(clutch_in: bool, speed: f32, strict: bool) -> Inputs<'static> {
+        Inputs {
+            shifter: None,
+            clutch_in,
+            brake: 0.0,
+            throttle: 0.0,
+            handbrake: false,
+            speed,
+            forward_gears: Some(3),
+            min_speeds: &MIN,
+            strict_clutch: strict,
+            stall_share: 0.5,
+            refused: None,
+        }
+    }
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_stall_stays_off_through_the_clutch_neutral_and_a_lower_gear() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Lug), false, false, t0);
+        assert!(e.off());
+        assert_eq!(e.cause(), Some(StallCause::Lug));
+        // No stall any more (clutch in, neutral, 1st): still off without the start input.
+        e.update(None, true, false, t0 + ms(100));
+        e.update(None, false, false, t0 + ms(2000));
+        assert!(e.off());
+    }
+
+    #[test]
+    fn it_starts_after_cranking_with_the_clutch_in_or_neutral() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Stop), false, false, t0);
+        // The start input in gear with the clutch out does nothing.
+        e.update(None, false, true, t0 + ms(100));
+        assert!(!e.cranking());
+        e.update(None, true, true, t0 + ms(200));
+        assert!(e.cranking());
+        e.update(None, true, false, t0 + ms(200) + CRANK - ms(1));
+        assert!(e.off());
+        e.update(None, true, false, t0 + ms(200) + CRANK);
+        assert!(!e.off());
+    }
+
+    #[test]
+    fn letting_the_clutch_out_stops_the_starter() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Lug), false, false, t0);
+        e.update(None, true, true, t0 + ms(100));
+        e.update(None, false, false, t0 + ms(300));
+        assert!(!e.cranking());
+        // Back in: the start input has to come again.
+        e.update(None, true, false, t0 + ms(100) + CRANK * 2);
+        assert!(e.off() && !e.cranking());
+    }
+
+    #[test]
+    fn the_shudder_plays_after_the_stall_and_while_cranking() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        assert!(!e.shudder(t0));
+        e.update(Some(StallCause::Lug), false, false, t0);
+        assert!(e.shudder(t0 + STALL_SHUDDER - ms(1)));
+        assert!(!e.shudder(t0 + STALL_SHUDDER));
+        e.update(None, true, true, t0 + ms(1000));
+        assert!(e.shudder(t0 + ms(1100)));
+    }
+
+    #[test]
+    fn an_engine_off_engages_no_gear() {
+        let mut last = 1;
+        let d = decide(
+            Gear::Forward(1),
+            3,
+            &mut last,
+            false,
+            true,
+            &inputs(false, 5.0, false),
+        );
+        assert!(d.stalled);
+        assert_eq!(d.stall, None);
+        assert_eq!(d.engaged, -1);
+        let d = decide(
+            Gear::Forward(1),
+            3,
+            &mut last,
+            false,
+            false,
+            &inputs(false, 5.0, false),
+        );
+        assert!(!d.stalled);
+        assert_eq!(d.engaged, 1);
+    }
+
+    #[test]
+    fn a_gear_against_the_rolling_direction_stalls() {
+        let mut last = 1;
+        let back = inputs(false, -1.5, false);
+        let d = decide(Gear::Forward(1), 3, &mut last, false, false, &back);
+        assert_eq!(d.stall, Some(StallCause::WrongWay));
+        assert_eq!(d.engaged, -1);
+        let d = decide(
+            Gear::Reverse,
+            3,
+            &mut last,
+            false,
+            false,
+            &inputs(false, 1.5, false),
+        );
+        assert_eq!(d.stall, Some(StallCause::WrongWay));
+        // Creeping back on a hill start, the clutch in, or R going backward: no stall.
+        for (gear, input) in [
+            (Gear::Forward(1), inputs(false, -0.5, false)),
+            (Gear::Forward(1), inputs(true, -3.0, false)),
+            (Gear::Reverse, inputs(false, -3.0, false)),
+        ] {
+            assert_eq!(decide(gear, 3, &mut last, false, false, &input).stall, None);
+        }
+    }
+
+    #[test]
+    fn lug_and_stop_stalls_name_their_cause() {
+        let mut last = 1;
+        let d = decide(
+            Gear::Forward(3),
+            3,
+            &mut last,
+            false,
+            false,
+            &inputs(false, 2.0, false),
+        );
+        assert_eq!(d.stall, Some(StallCause::Lug));
+        let stop = Inputs {
+            brake: 0.5,
+            ..inputs(false, 0.5, true)
+        };
+        let d = decide(Gear::Forward(1), 3, &mut last, false, false, &stop);
+        assert_eq!(d.stall, Some(StallCause::Stop));
     }
 }
 

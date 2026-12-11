@@ -89,6 +89,19 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 - [ ] **Motorcycle.** With **Shift with** on the H-shifter, a motorcycle still shifts with the paddles, and the lever does nothing on it.
 - [ ] **Another car.** After 6th in one car, get into a 7-speed car and move the lever to "1" at speed: 1st (or refused), never 7th, until 6th has been in on this car.
 
+# Manual gearbox: real stall
+
+From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested.
+
+- [ ] **Lug stall latches.** Pull away in 3rd without the clutch: the rim shudders for about half a second, then goes quiet; the status reads `STALLED (too slow for the gear): clutch in or neutral, then start`. Shifting to 1st doesn't restart it, and the throttle does nothing.
+- [ ] **Start with the dial.** Clutch in (or neutral), turn the G923's dial one click clockwise: the shudder plays for about 0.6 s, then the engine runs and 1st pulls away. A single quick click is enough.
+- [ ] **Start needs the clutch.** In gear with the clutch out, the dial does nothing. Letting the clutch out while it cranks stops the starter.
+- [ ] **The game's engine.** While stalled, the game's engine is off (sound, RPM, dash) and the car rolls freely; once started, the throttle drives again. Switching the manual gearbox off while stalled turns the engine back on. If `TurnEngineOn` fails, the CET window shows the error.
+- [ ] **Wrong way.** Roll backward down a slope over 1 m/s, select 1st and let the clutch out: the engine stalls, and the car isn't pulled forward. R rolling forward does the same.
+- [ ] **Strict clutch stop.** With `gearbox.strict_clutch`, brake to a stop in gear without the clutch: it stalls, the brake holds the car, and it stays stalled after letting go of the brake.
+- [ ] **Alt-tab and cars.** Alt-tab while stalled: still stalled on return. Get out and back in, or into another car: the engine runs.
+- [ ] **Throttle start** (a wheel whose profile has no start button, such as a G29, with `keys.engine_start` unbound). With the clutch in, the throttle past half starts the engine.
+
 # Grip from the tires
 
 From [08.1 version 4](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires) (2026-12-05). Unit tested.

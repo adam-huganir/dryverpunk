@@ -40,7 +40,8 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 10 Xbox | RB | Radio (`VehicleInsideWheel_Button`), and driver-combat shoot | Pocket radio is D-pad left on foot; RB elsewhere is next tab |
 | 18 + | — | Toggles force feedback (the plugin's [kill switch](../design/ffb/safety.md), like its key, Pause by default; `wheel.ffb_toggle_button`) | same |
 | 19 − | — | Toggles the manual gearbox (`gearbox.manual`; `wheel.gearbox_toggle_button`). The [Mod Settings page](settings.md) doesn't follow it: the next change on the page sends the page's value again | same |
-| 20 / 21 dial turns | — | Unassigned | |
+| 20 dial clockwise | — | Starts the engine after a manual-gearbox stall, with the clutch in or in neutral (`wheel.engine_start_button`, [task 9](../tasks/09-manual-gearbox.md#real-stall)) | same |
+| 21 dial counter-clockwise | — | Unassigned | |
 | 22 accept (dial press) | A | Handbrake (also the `wheel.handbrake_button` setting) | as A |
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |
 | 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox ([task 9](../tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
@@ -52,8 +53,8 @@ The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputCo
 # Not mapped yet
 
 - **Radio:** the in-car radio is RB, which the paddles take over with the manual gearbox, so the Xbox button is RB too (2026-11-30). Windows Game Bar may also open on the Xbox button; turn its controller shortcut off if it does.
-- **Other mod controls** (FFB strength, recenter): only the dial turns are left free. More would need a shift layer (hold one button to give the others a second action).
-- **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click, so a poll per game frame can miss one; mapping them needs buffered input or a latch between polls.
+- **Other mod controls** (FFB strength, recenter): only the dial's counter-clockwise turn is left free. More would need a shift layer (hold one button to give the others a second action).
+- **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click, so a poll per game frame can miss one. The device thread counts each button's presses at its own rate (`device::Snapshot::presses`, 2026-12-11), so a binding read from those counts (the engine start) catches every click.
 - **Keyboard-only actions:** quick save (F5) has no pad binding outside the pause menu.
 - **Bike lean** is on the left stick's Y axis, which the wheel doesn't drive.
 - **Aiming and the map cursor** need a stick or the mouse.

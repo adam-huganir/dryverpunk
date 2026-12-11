@@ -8,6 +8,7 @@
 -- would be our own block, and the automatic would stay blocked. The switch is the plugin
 -- setting gearbox.manual (the Mod Settings page): each tick this follows it, and only tells the
 -- plugin's gearbox to run (Dryverpunk_SetManualGearbox) once the block is set.
+-- A stall turns the game's engine off (TurnEngineOn) until the plugin's gearbox starts it again.
 
 local Plugin = require("plugin_bridge")
 
@@ -23,6 +24,7 @@ local state = {
     wanted = false,
     tries = 0,
     nextTry = 0, -- following the gearbox.manual setting
+    engineOff = false, -- this script turned the car's engine off
 }
 
 -- Turning the box on retries a block that can't be set (early in loading) once a second,
@@ -74,6 +76,20 @@ function Gearbox.follow()
     end
 end
 
+-- The game's engine follows the plugin's stall (its HUD value `stalled`, the engine off until
+-- started again): off while stalled, on again once started, and on again if the manual gearbox
+-- is turned off while stalled. A car left while stalled is left to the game, which starts the
+-- engine of a car the player gets into.
+local function followEngine(vehicle)
+    local stalled = Plugin.hud(Plugin.HUD.stalled)
+    local off = state.enabled and vehicle ~= nil and type(stalled) == "number" and stalled > 0.5
+    if off == state.engineOff then return end
+    state.engineOff = off
+    if vehicle == nil then return end
+    local ok, err = pcall(function() vehicle:TurnEngineOn(not off) end)
+    if not ok then state.message = "could not turn the engine " .. (off and "off" or "on") .. ": " .. tostring(err) end
+end
+
 -- Each tick (game thread), with telemetry: the current car's forward gear count, the gears'
 -- minimum and maximum speeds (stalls, and the H-shifter's gears past 6th) and their max engine
 -- RPMs (the rev lights' shift points) for the plugin.
@@ -100,9 +116,10 @@ function Gearbox.update(Telemetry)
     Plugin.setGearMinSpeeds(state.minSpeeds)
     Plugin.setGearMaxSpeeds(state.maxSpeeds)
     Plugin.setGearMaxRpms(state.maxRpms)
+    followEngine(Telemetry.vehicle())
 end
 
--- An error setting the game option, or nil.
+-- An error setting the game option or turning the engine off or on, or nil.
 function Gearbox.message() return state.message end
 
 function Gearbox.shutdown()

@@ -9,8 +9,8 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
-    Decision, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, STOPPED_SPEED,
-    ShiftLift, decide, matched_rpm, rev_error, stall_speed,
+    Decision, Engine, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, ShiftLift,
+    StallCause, decide, matched_rpm, rev_error,
 };
 use dryverpunk_core::input::Gear;
 
@@ -60,9 +60,12 @@ pub struct Gearbox {
     /// (the clutch in or a stall engage neutral); `None` when the gearbox isn't reading the
     /// shifter. For the HUD.
     pub selected_gear: Option<i32>,
-    /// Stalled this tick: no throttle, no engine FFB.
+    /// The engine, off after a stall until started again (`gearbox::Engine`); kept while
+    /// nothing is written (alt-tab), started again by [`Gearbox::reset_engine`].
+    engine: Engine,
+    /// Stalled (the engine is off) this tick: no throttle, no engine FFB.
     pub stalled: bool,
-    /// Stalled and the FFB plays the stall shudder: not for a stop stall once stopped.
+    /// The FFB plays the stall shudder: as the engine stalls and while the starter turns.
     pub shudder: bool,
     /// Reverse selected and written this tick: the throttle drives with decelerate.
     pub reverse: bool,
@@ -122,6 +125,7 @@ impl Default for Gearbox {
             last_gear: 1,
             status: "off".into(),
             selected_gear: None,
+            engine: Engine::default(),
             stalled: false,
             shudder: false,
             reverse: false,
@@ -156,6 +160,16 @@ fn read_i32(addr: usize) -> Option<i32> {
 }
 
 impl Gearbox {
+    /// A running engine: for another car, or the manual gearbox switched on or off.
+    pub fn reset_engine(&mut self) {
+        self.engine = Engine::default();
+    }
+
+    /// The engine is off after a stall, whether or not the gearbox wrote this tick.
+    pub fn engine_off(&self) -> bool {
+        self.engine.off()
+    }
+
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
     ///
@@ -170,15 +184,18 @@ impl Gearbox {
     /// for `Revs::settle` after it engaged, the throttle is cut as long as the engine is
     /// over that speed, and comes back over `REV_MATCH_RAMP`. Without it the game takes the gear at the engine's speed (the
     /// limiter, after a shift at full throttle) and spins the driven wheels up to it.
+    ///
+    /// `start`: the engine start input this tick (`gearbox::Engine::update`).
     pub fn update(
         &mut self,
         enabled: bool,
         vehicle: usize,
+        start: bool,
         input: &Inputs,
         revs: Option<&Revs>,
     ) -> Option<i32> {
         let held_at = self.held_at.take();
-        let written = self.write_gear(enabled, vehicle, input, revs);
+        let written = self.write_gear(enabled, vehicle, start, input, revs);
         if written.is_none() {
             self.last_engaged = None;
             self.engaged_at = None;
@@ -205,6 +222,7 @@ impl Gearbox {
         &mut self,
         enabled: bool,
         vehicle: usize,
+        start: bool,
         input: &Inputs,
         revs: Option<&Revs>,
     ) -> Option<i32> {
@@ -265,7 +283,14 @@ impl Gearbox {
             return None;
         }
 
-        let mut d = decide(shifter, forward, &mut self.last_gear, was_holding, input);
+        let mut d = decide(
+            shifter,
+            forward,
+            &mut self.last_gear,
+            was_holding,
+            self.engine.off(),
+            input,
+        );
         // The gear that is in, or goes in when the clutch comes out, and the engine speed it
         // needs at this road speed.
         let matched = revs.and_then(|r| {
@@ -301,9 +326,13 @@ impl Gearbox {
             .iter()
             .all(|&(field, value)| write(base + field, &value.to_le_bytes()));
         // Only what was written takes effect (no throttle cut, shudder or hold otherwise).
+        if ok {
+            let now = Instant::now();
+            let free = d.clutch_in || d.selected.is_none();
+            self.engine.update(d.stall, free, start, now);
+            self.shudder = self.engine.shudder(now);
+        }
         self.stalled = ok && d.stalled;
-        // A stop stall goes quiet once stopped (module doc).
-        self.shudder = self.stalled && !(d.stopped_in_gear && input.speed.abs() < STOPPED_SPEED);
         self.holding = ok && d.holding;
         if self.holding {
             self.held_at = Some(base);
@@ -422,12 +451,20 @@ impl Gearbox {
             Some(Refused::OverRev) => status += "  too fast for this gear (not engaged)",
             None => {}
         }
-        if self.stalled && d.stopped_in_gear {
-            status += "  STALLED (clutch in to stop)";
-        } else if self.stalled {
-            let stall = stall_speed(self.last_gear, input.min_speeds, input.stall_share())
-                .unwrap_or(f32::NAN);
-            status += &format!("  STALLED (needs {stall:.1} m/s; shift down)");
+        if self.stalled {
+            status += match self.engine.cause() {
+                Some(StallCause::Lug) => "  STALLED (too slow for the gear)",
+                Some(StallCause::Stop) => "  STALLED (stopped without the clutch)",
+                Some(StallCause::WrongWay) => "  STALLED (rolling against the gear)",
+                None => "  STALLED",
+            };
+            status += if self.engine.cranking() {
+                ", starting"
+            } else if self.engine.off() {
+                ": clutch in or neutral, then start"
+            } else {
+                ""
+            };
         }
         status
     }
