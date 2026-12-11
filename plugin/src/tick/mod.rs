@@ -108,6 +108,8 @@ struct Probe {
     handbrake: bool,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
+    /// The H-shifter as a handbrake, and learning its gate (`input/shifter_handbrake.rs`).
+    shifter_handbrake: input::shifter_handbrake::ShifterHandbrake,
     pedals: input::pedals::Pedals,
     /// The paddles' sequential gear.
     paddles: gearbox::Sequential,
@@ -268,6 +270,7 @@ impl Probe {
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
+            shifter_handbrake: input::shifter_handbrake::ShifterHandbrake::default(),
             pedals: input::pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
@@ -716,12 +719,14 @@ impl Probe {
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
-        let shifter = settings.shifter_handbrake
-            && !t.menu
-            && game::player_vehicle::driving()
-            && t.input.as_ref().is_some_and(|s| {
-                input::pad_buttons::shifter_pulls(map.gear(s), settings.shifter_handbrake_gate)
-            });
+        let (in_gate, learned) =
+            self.shifter_handbrake
+                .update(t.input.as_ref(), settings, map.shifter);
+        if let Some(button) = learned {
+            settings::learn_handbrake_gate(env, button);
+        }
+        let shifter =
+            settings.shifter_handbrake && in_gate && !t.menu && game::player_vehicle::driving();
         let pad = match &t.input {
             Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
                 state,
@@ -1475,11 +1480,19 @@ impl Probe {
             InputMode::Direct => format!(": {}", game::input_hook::status()),
         };
         text += &format!(
-            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  |  pedals {}",
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}{}  |  pedals {}",
             t.mode.name(),
             pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
             self.lever.text(settings),
+            if settings.shifter_handbrake {
+                format!(
+                    "  H-shifter gate {}",
+                    input::shifter_handbrake::text(settings, t.map.shifter)
+                )
+            } else {
+                String::new()
+            },
             self.pedals.text(settings),
         );
         text += &format!("\nxinput {}", input::xinput::status());

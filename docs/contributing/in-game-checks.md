@@ -105,8 +105,9 @@ From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is
 
 # H-shifter as a handbrake
 
-From `feat/h-shifter-handbrake` ([#56](https://github.com/adam-huganir/dryverpunk/issues/56), 2026-12-10). Unit tested (`pad_buttons::shifter_pulls`). See [Settings](../using/settings.md) and [Input mappings](../using/input-mappings.md).
+From `feat/h-shifter-handbrake` ([#56](https://github.com/adam-huganir/dryverpunk/issues/56), 2026-12-10). Unit tested (`input/shifter_handbrake.rs`) and `task reds`. See [Settings](../using/settings.md) and [Input mappings](../using/input-mappings.md).
 
-- [ ] **Pull and release.** Turn on **H-shifter as handbrake**. Driving, the lever in 3rd holds the handbrake (the car slides or holds on a slope, the HUD shows it), neutral and every other gate release it. Set **Handbrake gate** to reverse: R pulls it, 3rd doesn't.
+- [ ] **Pull and release.** Turn on **H-shifter as handbrake**. Driving, the lever in 4th holds the handbrake (the car slides or holds on a slope, the HUD shows it), neutral and every other gate release it.
+- [ ] **Learn the gate.** On the Mod Settings page, turn on **Learn handbrake gate** and put the lever in R: the switch turns itself off and **Handbrake gate button** shows R's button plus 1 (12 on the G923), maybe only after leaving and reopening the page. R now pulls the handbrake and 4th doesn't; restart the game: still R. Try it from the pause menu and from the main menu (the plugin may not tick there; the log says `H-shifter handbrake gate learned`). Set the button back to 0: 4th again.
 - [ ] **Gears.** With the manual gearbox on and **Shift with** on H-shifter or both, the lever chooses no gears and the paddles shift. The CET Dryverpunk window says `Gearbox: manual (paddles)` and `Handbrake: on the H-shifter`. With the manual gearbox off, the game's automatic drives.
-- [ ] **On foot and in menus.** Leave the lever in 3rd, get out: V doesn't jump or keep A held. Open the pause menu or the map while driving with the lever in 3rd: nothing is selected by itself. Get into a car with the lever in 3rd: the handbrake is on until the lever leaves 3rd.
+- [ ] **On foot and in menus.** Leave the lever in 4th, get out: V doesn't jump or keep A held. Open the pause menu or the map while driving with the lever in 4th: nothing is selected by itself. Get into a car with the lever in 4th: the handbrake is on until the lever leaves 4th.

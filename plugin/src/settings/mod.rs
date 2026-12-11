@@ -17,6 +17,8 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::RwLock;
 
 use dryverpunk_core::telemetry_export::{self, Protocol, forza};
+use red4ext_rs::log::{info, warn};
+use red4ext_rs::{SdkEnv, call};
 
 pub use schema::{SCHEMA, Settings};
 
@@ -127,6 +129,38 @@ pub fn apply(text: &str) -> String {
     let errors = apply_to(&mut settings, text);
     *lock = Some(settings);
     errors
+}
+
+/// The H-shifter's handbrake gate was learned (`input/shifter_handbrake.rs`): set it and turn
+/// learning off here at once, then have the Mod Settings page save both
+/// (`redscript/dryverpunk/handbrake_gate.reds`), which sends them back once saved.
+pub fn learn_handbrake_gate(env: &SdkEnv, button: usize) {
+    let errors = apply(&format!(
+        "handbrake.h_shifter_gate={button}\nhandbrake.h_shifter_learn=0"
+    ));
+    if !errors.is_empty() {
+        warn!(env, "handbrake gate: {errors}");
+    }
+    let saved = i32::try_from(button)
+        .map_err(|e| e.to_string())
+        .and_then(|b| {
+            call!("DryverpunkSettings_SaveHandbrakeGate;Int32" (b) -> bool)
+                .map_err(|e| e.to_string())
+        });
+    match saved {
+        Ok(true) => info!(
+            env,
+            "H-shifter handbrake gate learned: button {button}, saved"
+        ),
+        Ok(false) => warn!(
+            env,
+            "H-shifter handbrake gate learned: button {button}, not saved (Mod Settings missing, or its page has no gate setting): it lasts until the game closes"
+        ),
+        Err(e) => warn!(
+            env,
+            "H-shifter handbrake gate learned: button {button}, not saved ({e}): it lasts until the game closes"
+        ),
+    }
 }
 
 /// One setting's current value as text (`1`/`0` for a bool, a choice's index), by key, for

@@ -139,10 +139,14 @@ settings! {
 
     Main shifter_handbrake: Bool = false,
         "handbrake.h_shifter", "Transmission", "H-shifter as handbrake",
-        "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (3rd by default) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.";
-    Main [shifter_handbrake] shifter_handbrake_gate: Choice { "first", "second", "third", "fourth", "fifth", "sixth", "reverse" } = 2,
-        "handbrake.h_shifter_gate", "Transmission", "Handbrake gate",
-        "The H-shifter gate that pulls the handbrake.";
+        "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (4th unless you learn another below) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.";
+
+    Main [shifter_handbrake] shifter_handbrake_learn: Bool = false,
+        "handbrake.h_shifter_learn", "Transmission", "Learn handbrake gate",
+        "Turn on, then move the H-shifter into the gate you want as the handbrake: that gate is saved below and this switches off again. Until then the H-shifter doesn't pull the handbrake.";
+    Main [shifter_handbrake] shifter_handbrake_gate: Int { -1, 127 } = -1,
+        "handbrake.h_shifter_gate", "Transmission", "Handbrake gate button (-1 = 4th gear)",
+        "The wheel button of the H-shifter gate that pulls the handbrake, as the plugin log numbers them; set by Learn handbrake gate.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",

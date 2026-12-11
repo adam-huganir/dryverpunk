@@ -305,6 +305,22 @@ fn reds() -> String {
 mod tests {
     use super::*;
 
+    /// `redscript/dryverpunk/handbrake_gate.reds` writes the learned gate 1 higher.
+    #[test]
+    fn the_handbrake_gate_is_shown_one_higher() {
+        let def = SCHEMA
+            .iter()
+            .find(|d| d.key == "handbrake.h_shifter_gate")
+            .expect("gate setting");
+        assert_eq!(int_offset(def), 1);
+        assert_eq!(def.field, "shifter_handbrake_gate");
+        let learn = SCHEMA
+            .iter()
+            .find(|d| d.key == "handbrake.h_shifter_learn")
+            .expect("learn setting");
+        assert_eq!(learn.field, "shifter_handbrake_learn");
+    }
+
     /// `redscript/dryverpunk/settings.reds` matches `reds()`. With `DRYVERPUNK_WRITE_REDS`
     /// set (`task settings:reds`) it's rewritten first.
     #[test]

@@ -13,16 +13,6 @@ enum DryverpunkShiftMode {
     both = 2,
 }
 
-enum DryverpunkShifterHandbrakeGate {
-    first = 0,
-    second = 1,
-    third = 2,
-    fourth = 3,
-    fifth = 4,
-    sixth = 5,
-    reverse = 6,
-}
-
 enum DryverpunkTelemetryProtocol {
     forza_dash = 0,
     forza_horizon = 1,
@@ -113,7 +103,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "H-shifter as handbrake")
-    @runtimeProperty("ModSettings.description", "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (3rd by default) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.")
+    @runtimeProperty("ModSettings.description", "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (4th unless you learn another below) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.")
     public let shifter_handbrake: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -121,9 +111,21 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.dependency", "shifter_handbrake")
-    @runtimeProperty("ModSettings.displayName", "Handbrake gate")
-    @runtimeProperty("ModSettings.description", "The H-shifter gate that pulls the handbrake.")
-    public let shifter_handbrake_gate: DryverpunkShifterHandbrakeGate = DryverpunkShifterHandbrakeGate.third;
+    @runtimeProperty("ModSettings.displayName", "Learn handbrake gate")
+    @runtimeProperty("ModSettings.description", "Turn on, then move the H-shifter into the gate you want as the handbrake: that gate is saved below and this switches off again. Until then the H-shifter doesn't pull the handbrake.")
+    public let shifter_handbrake_learn: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.dependency", "shifter_handbrake")
+    @runtimeProperty("ModSettings.displayName", "Handbrake gate button (0 = 4th gear)")
+    @runtimeProperty("ModSettings.description", "The wheel button of the H-shifter gate that pulls the handbrake, as the plugin log numbers them; set by Learn handbrake gate. On this page every number is 1 higher than in the plugin log.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "128")
+    @runtimeProperty("ModSettings.step", "1")
+    public let shifter_handbrake_gate: Int32 = 0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
@@ -356,7 +358,8 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
         text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
         text = text + "handbrake.h_shifter=" + ToString(this.shifter_handbrake) + "\n";
-        text = text + "handbrake.h_shifter_gate=" + ToString(EnumInt(this.shifter_handbrake_gate)) + "\n";
+        text = text + "handbrake.h_shifter_learn=" + ToString(this.shifter_handbrake_learn) + "\n";
+        text = text + "handbrake.h_shifter_gate=" + ToString(this.shifter_handbrake_gate - 1) + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";
