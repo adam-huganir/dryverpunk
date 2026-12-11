@@ -888,7 +888,8 @@ fn wrong_way(selected: Option<i32>, clutch_in: bool, speed: f32) -> bool {
         }
 }
 
-/// What stalled the engine.
+/// What stalled the engine. "Lug" is the car term for an engine turning too slowly for its
+/// gear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StallCause {
     /// 2nd or higher under its stall speed ([`stall_speed`]).
@@ -899,6 +900,50 @@ pub enum StallCause {
     WrongWay,
     /// Strict clutch: the H-shifter moved into a gear without the clutch ([`Refused::NoClutch`]).
     NoClutch,
+}
+
+impl StallCause {
+    /// Names for recordings and the log, by [`StallCause::code`]: 0 is none.
+    pub const NAMES: [&'static str; 5] = ["none", "lug", "stop", "wrong_way", "no_clutch"];
+
+    /// The recording's number for `cause` (0 none).
+    pub fn code(cause: Option<StallCause>) -> u8 {
+        match cause {
+            None => 0,
+            Some(StallCause::Lug) => 1,
+            Some(StallCause::Stop) => 2,
+            Some(StallCause::WrongWay) => 3,
+            Some(StallCause::NoClutch) => 4,
+        }
+    }
+
+    /// The name, as in [`StallCause::NAMES`].
+    pub fn name(self) -> &'static str {
+        Self::NAMES[usize::from(Self::code(Some(self)))]
+    }
+}
+
+/// The engine's state ([`Engine::state`]), by number for recordings ([`EngineState::NAMES`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum EngineState {
+    #[default]
+    Running = 0,
+    /// The stall shudder plays; the clutch or neutral can still save it.
+    Stalling = 1,
+    /// Stalled, waiting for a start.
+    Off = 2,
+    /// The starter turns.
+    Cranking = 3,
+}
+
+impl EngineState {
+    /// Each state's name, by number.
+    pub const NAMES: [&'static str; 4] = ["running", "stalling", "off", "cranking"];
+
+    /// The name, as in [`EngineState::NAMES`].
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
 }
 
 /// The stall shudder plays this long after the engine stalls.
@@ -977,6 +1022,16 @@ impl Engine {
         self.off.is_some_and(|o| !o.dead)
     }
 
+    /// Running, stalling, off or cranking.
+    pub fn state(&self) -> EngineState {
+        match self.off {
+            None => EngineState::Running,
+            Some(o) if !o.dead => EngineState::Stalling,
+            Some(o) if o.cranking.is_some() => EngineState::Cranking,
+            Some(_) => EngineState::Off,
+        }
+    }
+
     /// What stalls or stalled it, while stalling or off.
     pub fn cause(&self) -> Option<StallCause> {
         self.off.map(|o| o.cause)
@@ -1051,8 +1106,8 @@ mod engine_tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        AUTO_START_DELAY, CRANK, Engine, GearSpeeds, Inputs, Refused, STALL_SHUDDER, StallCause,
-        auto_start, decide, gear_for_speed,
+        AUTO_START_DELAY, CRANK, Engine, EngineState, GearSpeeds, Inputs, Refused, STALL_SHUDDER,
+        StallCause, auto_start, decide, gear_for_speed,
     };
     use crate::input::Gear;
 
@@ -1093,8 +1148,10 @@ mod engine_tests {
         let t0 = Instant::now();
         let mut e = Engine::default();
         assert!(!e.shudder());
+        assert_eq!(e.state(), EngineState::Running);
         e.update(Some(StallCause::Lug), false, false, false, t0);
         assert!(e.stalling() && e.shudder() && !e.off());
+        assert_eq!(e.state(), EngineState::Stalling);
         assert_eq!(e.cause(), Some(StallCause::Lug));
         e.update(None, false, false, false, t0 + STALL_SHUDDER - ms(1));
         assert!(e.stalling());
@@ -1130,8 +1187,10 @@ mod engine_tests {
         // The start input in gear with the clutch out does nothing.
         e.update(None, false, true, false, t + ms(100));
         assert!(!e.cranking());
+        assert_eq!(e.state(), EngineState::Off);
         e.update(None, true, true, false, t + ms(200));
         assert!(e.cranking() && !e.shudder());
+        assert_eq!(e.state(), EngineState::Cranking);
         e.update(None, true, false, false, t + ms(200) + CRANK - ms(1));
         assert!(e.off());
         e.update(None, true, false, false, t + ms(200) + CRANK);

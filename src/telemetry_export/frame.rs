@@ -7,7 +7,7 @@
 
 use crate::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 use crate::ffb::{Cue, CueLevels, Gate, Waveform};
-use crate::gearbox::Refused;
+use crate::gearbox::{EngineState, Refused, StallCause};
 
 use super::Sample;
 
@@ -148,6 +148,11 @@ crate::drvp_stream! {
         gearbox_holding: bool = Ty::Bool, "";
         /// The stall shudder plays.
         gearbox_shudder: bool = Ty::Bool, "";
+        /// The engine as the manual gearbox models it: running, stalling (the shudder, the
+        /// clutch can still save it), off or cranking.
+        gearbox_engine: u8 = enumeration(&EngineState::NAMES), "";
+        /// What stalled it ("lug": too slow for the gear), while it isn't running.
+        gearbox_stall_cause: u8 = enumeration(&StallCause::NAMES), "";
         /// Why the selected gear stays out.
         gearbox_refused: u8 = enumeration(&Refused::NAMES), "";
         /// Rev matching cuts the throttle; the share of throttle passed.

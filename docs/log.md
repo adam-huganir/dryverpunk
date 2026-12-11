@@ -2,6 +2,8 @@
 
 ## 2026-12-11
 
+- **Update** Stalls in recordings and the log ([09](tasks/09-manual-gearbox.md#real-stall), owner's request): `.drvp` frame channels `gearbox_engine` (`gearbox::EngineState`) and `gearbox_stall_cause` (`StallCause::NAMES`), and a plugin log line at each engine state change (`Tick::log_engine`). New channels only, so the format stays `.drvp` v3.
+
 - **Update** A stall now runs for the shudder's 1 s before the engine is off ([09](tasks/09-manual-gearbox.md#real-stall), owner's request): meanwhile the clutch in or neutral saves it (`Engine::stalling`), no gear is engaged, and the game's engine stays on until it is off. Status `STALLING (...)`. Unit tested; listed on [In-game checks](contributing/in-game-checks.md).
 
 - **Update** Strict clutch: moving the H-shifter into a gear without the clutch stalls ([09](tasks/09-manual-gearbox.md#real-stall), owner's request; `StallCause::NoClutch`). The clutch-to-shift check runs with strict clutch whatever `gearbox.clutch_to_shift` says, its grind gives way to the stall shudder, and the status no longer shows the refusal while stalled. Exception (owner): a forward gear whose revs fit within 5% of its matched speed goes in without the clutch, also for plain clutch to shift (`revs_fit`). [Settings](using/settings.md) descriptions updated; unit tested; listed on [In-game checks](contributing/in-game-checks.md).

@@ -152,6 +152,8 @@ struct Probe {
     gearbox: game::transmission::Gearbox,
     /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
     gear_written: Option<i32>,
+    /// The engine's state last tick, to log its changes.
+    engine_state: gearbox::EngineState,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
     /// The pause signals last logged (time system, photo mode, menu, slowed, VR menu): logged
@@ -306,6 +308,7 @@ impl Probe {
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
             gear_written: None,
+            engine_state: gearbox::EngineState::Running,
             pedal_seen: [false; 3],
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
@@ -998,6 +1001,32 @@ impl Probe {
                 })
                 .as_ref(),
         );
+        self.log_engine();
+    }
+
+    /// Log the engine's state changes (stalling, saved, off, cranking, started).
+    fn log_engine(&mut self) {
+        use gearbox::EngineState::{Cranking, Off, Running, Stalling};
+        let (was, now) = (self.engine_state, self.gearbox.engine_state());
+        if was == now {
+            return;
+        }
+        self.engine_state = now;
+        let cause = self.gearbox.stall_cause().map_or("none", |c| c.name());
+        let env = Dryverpunk::env();
+        match (was, now) {
+            (Running, Stalling) => info!(env, "engine stalling ({cause})"),
+            (Stalling, Running) => info!(env, "engine saved by the clutch or neutral"),
+            (Stalling, Off) => info!(env, "engine off ({cause})"),
+            (Off, Cranking) => info!(env, "engine cranking"),
+            (Cranking, Off) => info!(env, "starter stopped, engine still off ({cause})"),
+            (Cranking, Running) if self.gearbox.auto_started => {
+                info!(env, "engine started (throttle)")
+            }
+            (Cranking, Running) => info!(env, "engine started (start input)"),
+            (_, Running) => info!(env, "engine running again (gearbox reset)"),
+            (was, now) => info!(env, "engine {} -> {}", was.name(), now.name()),
+        }
     }
 
     /// The HUD widgets (hud.reds).
@@ -1359,6 +1388,8 @@ impl Probe {
             gearbox_auto_clutch: self.gearbox.decision.is_some_and(|d| d.auto_clutch),
             gearbox_holding: self.gearbox.holding,
             gearbox_shudder: self.gearbox.shudder,
+            gearbox_engine: self.gearbox.engine_state() as u8,
+            gearbox_stall_cause: gearbox::StallCause::code(self.gearbox.stall_cause()),
             gearbox_refused: gearbox::Refused::code(self.gearbox.refused),
             gearbox_cut_throttle: self.gearbox.cut_throttle,
             gearbox_throttle_scale: self.gearbox.throttle_scale,

@@ -9,8 +9,8 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
-    Decision, Engine, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, ShiftLift,
-    StallCause, auto_start, decide, matched_rpm, rev_error,
+    Decision, Engine, EngineState, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
+    ShiftLift, StallCause, auto_start, decide, matched_rpm, rev_error,
 };
 use dryverpunk_core::input::Gear;
 
@@ -170,6 +170,15 @@ impl Gearbox {
     /// A running engine: for another car, or the manual gearbox switched on or off.
     pub fn reset_engine(&mut self) {
         self.engine = Engine::default();
+    }
+
+    /// The engine's state and what stalled it, whether or not the gearbox wrote this tick.
+    pub fn engine_state(&self) -> EngineState {
+        self.engine.state()
+    }
+
+    pub fn stall_cause(&self) -> Option<StallCause> {
+        self.engine.cause()
     }
 
     /// The engine is off after a stall, whether or not the gearbox wrote this tick.
