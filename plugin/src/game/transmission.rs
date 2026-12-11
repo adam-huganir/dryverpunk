@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
     Decision, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, STOPPED_SPEED,
-    ShiftLift, blip_throttle, decide, engine_off_the_gears_speed, matched_rpm, rev_error,
-    stall_speed,
+    ShiftLift, blip_throttle, blip_wait_ms, decide, engine_off_the_gears_speed, matched_rpm,
+    rev_error, stall_speed,
 };
 
 use super::mem::{looks_like_pointer, read, write};
@@ -32,12 +32,6 @@ const REV_SEAT: Duration = Duration::from_millis(300);
 /// speed is written first: the game takes the gear at the last speed written while the gear
 /// was out (idle after a free rev off the throttle), and follows writes only while it is out.
 const REV_PRESEAT: Duration = Duration::from_millis(80);
-/// The same wait when the engine is under the gear's speed (a downshift off the throttle, the
-/// clutch let out at idle), while the throttle blip brings it up (`Gearbox::blip`). Short: a
-/// wait of 170 to 300 ms between the clutch coming up and the gear biting was felt and heard
-/// (G29, 2026-12-11), and the driver chose a quick bite with a light tug over a full match.
-/// What the blip hasn't made up by then is engine braking.
-const REV_PRESEAT_UP: Duration = Duration::from_millis(120);
 /// With a gear selected and the clutch in, the throttle is cut while the engine is over the
 /// gear's speed for this long at most: an upshift takes less, and past it the driver is
 /// holding the clutch down and the engine is theirs to rev.
@@ -120,6 +114,9 @@ pub struct Gearbox {
     /// Since when a gear has waited for its engine speed (`REV_PRESEAT`), and whether it
     /// waits this tick.
     seat_since: Option<Instant>,
+    /// How long the gear coming in waits for the blip (`gearbox::blip_wait_ms`), set when it
+    /// starts coming in with the engine under its speed; zero for no blip.
+    blip_wait: Duration,
     preseat: bool,
 }
 
@@ -153,6 +150,7 @@ impl Default for Gearbox {
             free_at: None,
             free_rpm: None,
             seat_since: None,
+            blip_wait: Duration::ZERO,
             preseat: false,
         }
     }
@@ -285,10 +283,16 @@ impl Gearbox {
         match (revs, matched) {
             (Some(r), Some(m)) if d.engaged >= 1 && self.last_engaged == Some(-1) => {
                 let now = Instant::now();
-                let since = *self.seat_since.get_or_insert(now);
                 let error = rev_error(r.rpm, m, r.range);
+                if self.seat_since.is_none() {
+                    self.blip_wait = Duration::from_millis(blip_wait_ms(-error));
+                }
+                let since = *self.seat_since.get_or_insert(now);
+                // Under the gear's speed: as long as the blip gets (none when it isn't far
+                // under: the gear's own tug is light). What the blip hasn't made up by the
+                // end is engine braking.
                 let wait = if error < 0.0 {
-                    REV_PRESEAT_UP
+                    self.blip_wait
                 } else {
                     REV_PRESEAT
                 };
