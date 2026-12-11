@@ -152,8 +152,10 @@ struct Probe {
     vr: vr::VrBridge,
     /// Outbound UDP telemetry stream (Forza Data Out).
     exporter: telemetry_export::Exporter,
-    /// Per-drive `.drvp` recording (`debug.telemetry_dump`).
+    /// Per-drive `.drvp` recording (`debug.telemetry_dump`, or the record key).
     recorder: recording::Recording,
+    /// The record key started a recording of this drive.
+    manual_record: bool,
     /// Settle gate for capturing the game's input in `.drvp` dumps.
     input_gate: InputGate,
     /// Dryverpunk hotkeys that acted since the last dump capture (`game_action` bits).
@@ -295,6 +297,7 @@ impl Probe {
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
             recorder: recording::Recording::default(),
+            manual_record: false,
             input_gate: InputGate::default(),
             hotkey_presses: 0,
             actions_latch: 0,
@@ -457,9 +460,9 @@ impl Probe {
     }
 
     /// The Keys group, on each press. Keys need the game's own window in front, even in VR, so
-    /// keys typed in another app never reach Dryverpunk. Record counts presses for the CET mod,
-    /// which toggles the CSV and sets the memory scan to match (debug tools only); the FFB key
-    /// is the kill switch. Returns whether the gearbox key was pressed: it's handled with the
+    /// keys typed in another app never reach Dryverpunk. Record starts or stops a `.drvp`
+    /// recording of this drive, with the memory scan (debug tools only); the FFB key is the
+    /// kill switch. Returns whether the gearbox key was pressed: it's handled with the
     /// wheel's toggle button ([`Probe::toggles`]).
     fn keys(&mut self, settings: &Settings, window_focused: bool) -> bool {
         let key = |code: i32| window_focused && code > 0 && window::down(VIRTUAL_KEY(code as u16));
@@ -484,7 +487,7 @@ impl Probe {
             }
         }
         if pressed[0] {
-            status::count_record_press();
+            natives::recording::request_record_toggle();
         }
         if pressed[1] {
             device::toggle_kill();
@@ -585,7 +588,7 @@ impl Probe {
         (menu || slowed, menu)
     }
 
-    /// The car's physics from memory (`game/wheel_phys.rs`): the CSV values and the chassis
+    /// The car's physics from memory (`game/wheel_phys.rs`): the recorded values and the chassis
     /// state the FFB uses this tick, and the linear branch's `c0(speed)` taper cancellation.
     /// First, whether VR Port's road curve is held off.
     fn car_physics(&mut self, env: &SdkEnv, t: &mut Tick) {
@@ -622,7 +625,7 @@ impl Probe {
 
     /// The frame's FFB: the conditions, the effects (the device thread gates and shapes them
     /// and sends them to the wheel at its own rate, device.rs), and the output with the device
-    /// thread's latest result for the CSV.
+    /// thread's latest result.
     fn ffb(&mut self, t: &Tick, paused: bool) -> (ffb::Output, ffb::Conditions) {
         let (settings, map) = (&t.settings, &t.map);
         let chassis = game::wheel_phys::chassis();
@@ -1023,7 +1026,17 @@ impl Probe {
             Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => Some(cfg),
             _ => None,
         };
-        let dump_on = t.settings.debug && t.settings.debug_telemetry_dump;
+        // The record key (or the CET window's button) starts and stops a recording of this
+        // drive with the debug tools on, whatever `debug.telemetry_dump` says; the memory scan
+        // follows it.
+        if natives::recording::take_record_toggle() && t.settings.debug {
+            self.manual_record = !self.manual_record;
+            telemetry::memscan_set(self.manual_record);
+        }
+        if self.manual_record && (t.vehicle == 0 || !t.settings.debug) {
+            self.manual_record = false;
+        }
+        let dump_on = t.settings.debug && (t.settings.debug_telemetry_dump || self.manual_record);
         if udp_config.is_none() {
             self.exporter.reset();
         }
@@ -1256,6 +1269,18 @@ impl Probe {
             ext_handbrake_active: self.lever.is_on(),
             ffb_gate: ffb_out.gate as u8,
             shifter_gear,
+            manual_gearbox: Hud::Manual.get() > 0.5,
+            handbrake_held: Hud::Handbrake.get() > 0.5,
+            paddles: [
+                Hud::UpshiftPaddle.get() > 0.5,
+                Hud::DownshiftPaddle.get() > 0.5,
+            ],
+            autodrive: Hud::Autodrive.get(),
+            rotation_deg: Hud::RotationDeg.get(),
+            steer_range_deg: Hud::SteerRangeDeg.get(),
+            full_lock_deg: Hud::FullLockDeg.get(),
+            follow_deg: Hud::FollowDeg.get(),
+            handbrake_lever: Hud::Lever.get(),
             ffb_fade: ffb_out.fade,
             ffb_force: ffb_out.force,
             ffb_requested: ffb_out.requested,
@@ -1496,7 +1521,7 @@ impl Probe {
             Some((i, _)) => format!("{} ({:04X}:{:04X}, {})", i.name, i.vid, i.pid, map.profile),
             None => "no wheel".into(),
         };
-        // Short: the per-effect values are in the CSV, the wheel, pedals and car values in the
+        // Short: the per-effect values are in `.drvp` recordings, the wheel, pedals and car values in the
         // export telemetry window, and the raw axes and buttons in the log.
         let mut text = format!(
             "{device}\n{:.0} frames/s, device {:.0}/s ({:.0}% busy)  focused {focused}{}",

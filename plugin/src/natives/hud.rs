@@ -44,7 +44,7 @@ pub enum Hud {
     Scale,
     /// Riding a motorcycle (0/1).
     Bike,
-    // Not shown on the HUD; read by the CET mod for the telemetry CSV.
+    // Not shown on the HUD.
     /// The game's handbrake is held through the pad, from the wheel's button or the lever (0/1).
     Handbrake,
     /// The external handbrake lever, 0 (released) .. 1 (pulled); NaN in button mode or without one.
@@ -79,6 +79,10 @@ impl Hud {
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value);
+    }
+
+    pub fn get(self) -> f32 {
+        HUD_VALUES[self as usize].load()
     }
 }
 

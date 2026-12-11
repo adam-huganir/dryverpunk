@@ -1,6 +1,6 @@
 //! Triage file: things found in game that need a decision, such as a surface material the
 //! road texture has no value for. Each is written once per session (by kind and name) to
-//! `triage.txt` in the CET mod's folder, next to the telemetry CSVs, appended across
+//! `triage.txt` in the CET mod's folder, next to the `.drvp` recordings, appended across
 //! sessions. Lines: `<unix time>  <kind> <name>  <message>`. Only with the debug tools on
 //! (`debug.enabled`).
 //!

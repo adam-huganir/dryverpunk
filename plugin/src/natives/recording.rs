@@ -1,0 +1,136 @@
+//! The `.drvp` recording's natives: the CET window's record button, and the `cet` stream,
+//! which the CET mod fills with what only it reads (the vehicle blackboard, script getters,
+//! motion it derives). The CET mod checks [`recording_id`] each update; when it changes to a
+//! new file it declares its columns ([`log_schema`]), then sends a row per update
+//! ([`log_row`]).
+//!
+//! Columns and values are separated by `\x1f`; a column is its name, then optionally `\x1e`
+//! and its unit. A name starting with `$` is text; every other column is a number (empty or
+//! unparsable is NaN).
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use dryverpunk_core::drvp::{Handle, Schema, Sink, Ty};
+use red4ext_rs::types::RedString;
+
+const SEP: char = '\x1f';
+const UNIT_SEP: char = '\x1e';
+
+static RECORD_TOGGLE: AtomicBool = AtomicBool::new(false);
+
+/// Ask the game-frame tick to start or stop a recording of this drive.
+pub fn request_record_toggle() {
+    RECORD_TOGGLE.store(true, Ordering::Relaxed);
+}
+
+/// Whether a start or stop was asked for since the last call.
+pub fn take_record_toggle() -> bool {
+    RECORD_TOGGLE.swap(false, Ordering::Relaxed)
+}
+
+/// `Dryverpunk_RecordToggle()`: start or stop a recording of this drive (debug tools on), as
+/// the record key does.
+pub fn record_toggle() {
+    request_record_toggle();
+}
+
+struct Open {
+    id: u32,
+    sink: Sink,
+    /// The `cet` stream, once declared, and which of its columns are text.
+    cet: Option<(Handle, Vec<bool>)>,
+}
+
+static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+
+fn open() -> std::sync::MutexGuard<'static, Option<Open>> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The open file (its id and sink), or `None`; set by the tick when a file opens or closes.
+pub fn set_open(file: Option<(u32, &Sink)>) {
+    *open() = file.map(|(id, sink)| Open {
+        id,
+        sink: sink.clone(),
+        cet: None,
+    });
+}
+
+/// `Dryverpunk_RecordingId() -> Int32`: a number for the open recording, new with each file;
+/// 0 while none is open.
+pub fn recording_id() -> i32 {
+    open()
+        .as_ref()
+        .map_or(0, |o| i32::try_from(o.id).unwrap_or(i32::MAX))
+}
+
+/// The `cet` stream's schema from the CET mod's column list.
+fn cet_schema(columns: &str) -> (Schema, Vec<bool>) {
+    let mut schema = Schema::rows(
+        "cet",
+        "What the CET mod reads: the vehicle blackboard, script getters and derived motion",
+    );
+    let mut text = Vec::new();
+    for column in columns.split(SEP).filter(|c| !c.is_empty()) {
+        let (name, unit) = column.split_once(UNIT_SEP).unwrap_or((column, ""));
+        let (name, is_text) = match name.strip_prefix('$') {
+            Some(name) => (name, true),
+            None => (name, false),
+        };
+        schema.add(name, if is_text { Ty::Str } else { Ty::F32 }, unit, "");
+        text.push(is_text);
+    }
+    (schema, text)
+}
+
+/// `Dryverpunk_LogSchema(columns: String) -> Bool`: declare the `cet` stream's columns for the
+/// open file. False when no file is open or this file already has them.
+pub fn log_schema(columns: RedString) -> bool {
+    let mut guard = open();
+    let Some(o) = guard.as_mut() else {
+        return false;
+    };
+    if o.cet.is_some() {
+        return false;
+    }
+    let (schema, text) = cet_schema(&columns.to_string());
+    o.cet = Some((o.sink.register(&schema), text));
+    true
+}
+
+/// `Dryverpunk_LogRow(values: String)`: one row of the `cet` stream; missing values are NaN
+/// (or empty text), extra ones are dropped.
+pub fn log_row(values: RedString) {
+    let guard = open();
+    let Some((o, (handle, text))) = guard.as_ref().and_then(|o| Some((o, o.cet.as_ref()?))) else {
+        return;
+    };
+    let values = values.to_string();
+    let mut fields = values.split(SEP);
+    o.sink.row(handle, |w| {
+        for &is_text in text {
+            let v = fields.next().unwrap_or("");
+            if is_text {
+                w.str(v);
+            } else {
+                w.f32(v.trim().parse().unwrap_or(f32::NAN));
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cet_columns_parse_names_units_and_text() {
+        let (s, text) = cet_schema("dt\x1ems\x1f$surface\x1fbb RPMValue\x1f");
+        let names: Vec<_> = s.channels.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["dt", "surface", "bb RPMValue"]);
+        assert_eq!(s.channels[0].unit, "ms");
+        assert_eq!(s.channels[1].ty, Ty::Str);
+        assert_eq!(text, [false, true, false]);
+    }
+}

@@ -129,6 +129,24 @@ crate::drvp_stream! {
         gear: i8 = Ty::I8, "";
         /// Raw H-shifter: -2 none, -1 neutral, 0 reverse, 1..6 forward.
         shifter_gear: i8 = Ty::I8, "";
+        /// The manual gearbox is on.
+        manual_gearbox: bool = Ty::Bool, "";
+        /// The game's handbrake is held through the pad (the wheel's button or the lever).
+        handbrake_held: bool = Ty::Bool, "";
+        /// The upshift and downshift paddles are held, whatever they do.
+        paddles: [bool; 2] = Ty::Bool, "", ["up", "down"];
+        /// The game's autodrive is on (NaN while the HUD script isn't reporting).
+        autodrive: f32 = q8(0.0, UNIT), "";
+        /// The wheel's rotation, lock to lock.
+        rotation_deg: f32 = Ty::F32, "deg";
+        /// Rim degrees lock to lock that give the car's full lock (`steer.range_deg`).
+        steer_range_deg: f32 = Ty::F32, "deg";
+        /// The car's full lock.
+        full_lock_deg: f32 = Ty::F32, "deg";
+        /// While the rim follows the tires: the angle it is turned to (NaN otherwise).
+        follow_deg: f32 = Ty::F32, "deg";
+        /// The external handbrake lever, raw (NaN in button mode or without one).
+        handbrake_lever: f32 = q16(0.0, UNIT), "";
         /// Signed forward speed.
         speed: f32 = Ty::F32, "m/s";
         rpm: f32 = Ty::F32, "rpm";

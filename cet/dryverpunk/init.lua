@@ -4,7 +4,7 @@
 --
 -- Each tick: the manual gearbox follows its setting (gearbox.lua), the vehicle is read
 -- (telemetry.lua, vehicle_data.lua), the export channels are built (export_telemetry.lua), the
--- gear table goes to the plugin, the record key is polled and the hub menu flag is passed on.
+-- gear table goes to the plugin, and the hub menu flag is passed on.
 -- Every call to the plugin goes through plugin_bridge.lua.
 --
 -- The settings are on the Dryverpunk page of Mod Settings in the game menu
@@ -28,20 +28,6 @@ local Window = require("window")
 local overlayOpen = false
 local telemetryError = nil
 local debug = false -- debug.enabled, read each tick in onUpdate
-
--- The record key (the CSV and the memory scan together; keys.record, F6 by default) is read
--- by the plugin, because CET hotkeys can't have default keys. Don't also bind a CET hotkey
--- to it: both would fire on each press. The last count seen is nil until the first read, so
--- presses made before this mod loaded don't fire.
-local seenRecordPresses = nil
-
-local function pollRecordKey()
-    local record = Plugin.recordPresses()
-    if type(record) ~= "number" then return end
-    -- The plugin only counts the record key with the debug tools on.
-    if seenRecordPresses and record > seenRecordPresses and debug then Telemetry.toggleRecording() end
-    seenRecordPresses = record
-end
 
 registerForEvent("onOverlayOpen", function() overlayOpen = true end)
 registerForEvent("onOverlayClose", function() overlayOpen = false end)
@@ -69,7 +55,6 @@ registerForEvent("onUpdate", function(deltaTime)
         Plugin.setGearCount(0)
     end
     if not followed then telemetryError = "gearbox: " .. tostring(followErr) end
-    pcall(pollRecordKey)
     -- CET overlay state for the plugin's privacy gates (keyboard capture stays off while open).
     Plugin.setOverlayOpen(overlayOpen)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
@@ -84,7 +69,4 @@ registerForEvent("onDraw", function()
     if overlayOpen then Window.draw(debug, telemetryError) end
 end)
 
-registerForEvent("onShutdown", function()
-    Gearbox.shutdown()
-    Telemetry.shutdown()
-end)
+registerForEvent("onShutdown", function() Gearbox.shutdown() end)

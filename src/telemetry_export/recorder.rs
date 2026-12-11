@@ -87,6 +87,11 @@ impl Recorder {
         self.last_error.as_deref()
     }
 
+    /// A number for the open file, new with each file; `None` while none is open.
+    pub fn file_id(&self) -> Option<u32> {
+        matches!(self.state, State::Open(_)).then_some(self.file_seq)
+    }
+
     /// The open file's sink, for other streams and events.
     pub fn sink(&self) -> Option<&Sink> {
         match &self.state {

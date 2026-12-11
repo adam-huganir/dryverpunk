@@ -409,11 +409,11 @@ settings! {
 
     Advanced debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (the Record key below, F6 by default: a .drvp recording of the drive and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
-        "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).";
+        "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
     Advanced [debug] key_record: Key = 0x75,
         "keys.record", "Debug", "Record (debug tools)",
-        "Starts or stops recording: the telemetry CSV and the memory scan together. Only with Debug tools on above. Default F6.";
+        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.";
 }

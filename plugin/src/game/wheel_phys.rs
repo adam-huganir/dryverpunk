@@ -1,5 +1,5 @@
 //! Car physics readout: the game's per-wheel runtime data and the rigid body, read from memory
-//! each tick for the FFB and the CET CSV (docs/tasks/10-wheel-physics.md).
+//! each tick for the FFB and `.drvp` recordings (the `phys` stream) (docs/tasks/10-wheel-physics.md).
 //!
 //! Game 2.5 layout, based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert,
 //! MIT); offsets and how each was checked are in docs/internals/memory-layout.md:
@@ -320,7 +320,7 @@ pub(super) fn located(vehicle: usize) -> (usize, usize) {
     (data - PHYSICS_BEFORE_DATA, data)
 }
 
-/// The value names, in `value` index order.
+/// The value names, in `VALUES` order.
 fn field_names() -> Vec<String> {
     let mut out: Vec<String> = CAR_FIELDS.iter().map(|n| (*n).to_owned()).collect();
     out.extend(PHYS_FIELDS.iter().map(|(n, _)| (*n).to_owned()));
@@ -328,15 +328,6 @@ fn field_names() -> Vec<String> {
         out.extend(WHEEL_FIELDS.iter().map(|(n, _)| format!("w{w} {n}")));
     }
     out
-}
-
-/// The column names, comma-separated, each prefixed "phys ", in `value` index order.
-pub fn names() -> String {
-    field_names()
-        .iter()
-        .map(|n| format!("phys {n}"))
-        .collect::<Vec<_>>()
-        .join(",")
 }
 
 /// The `phys` stream of a `.drvp` recording: every value read here, then each wheel's
@@ -368,10 +359,6 @@ pub fn write(w: &mut drvp::FieldWriter<'_>) {
     for i in 0..4 {
         w.str(&surface_name(i));
     }
-}
-
-pub fn value(index: usize) -> f32 {
-    VALUES.get(index).map_or(f32::NAN, AtomicF32::load)
 }
 
 /// Read everything for `vehicle` (0 = not driving: all NaN); `bike` is the class check
@@ -518,7 +505,7 @@ fn surface(block: usize) -> (String, u64) {
     (name, hash)
 }
 
-/// Wheel `w`'s surface name ("" if unknown), for the CSV.
+/// Wheel `w`'s surface name ("" if unknown), for recordings.
 pub fn surface_name(w: usize) -> String {
     SURFACES
         .lock()

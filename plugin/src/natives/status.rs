@@ -40,21 +40,6 @@ pub fn steer() -> f32 {
     STEER.load()
 }
 
-/// Record key presses (`keys.record`, with the game focused, debug tools on) since load. The CET
-/// mod polls this counter and, when it grows, toggles CSV recording and sets the memory scan to
-/// match (`Dryverpunk_MemscanSet`). CET can't give its own hotkeys default keys, so the plugin
-/// reads the key instead.
-static RECORD_PRESSES: AtomicI32 = AtomicI32::new(0);
-
-pub fn count_record_press() {
-    RECORD_PRESSES.fetch_add(1, Ordering::Relaxed);
-}
-
-/// `Dryverpunk_RecordPresses() -> Int32`: record key presses so far.
-pub fn record_presses() -> i32 {
-    RECORD_PRESSES.load(Ordering::Relaxed)
-}
-
 /// Pedals as 0 (released) .. 1 (pressed): throttle, brake, clutch. NaN without a wheel. Read
 /// by the CET export telemetry window.
 static PEDALS: [AtomicF32; 3] = [const { AtomicF32::nan() }; 3];

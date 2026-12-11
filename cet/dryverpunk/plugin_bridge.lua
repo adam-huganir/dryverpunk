@@ -108,9 +108,21 @@ end
 function Plugin.inputMode()
     return try(function() return Game.Dryverpunk_InputMode() end)
 end
--- How many times the record key was pressed since the plugin loaded.
-function Plugin.recordPresses()
-    return try(function() return Game.Dryverpunk_RecordPresses() end)
+-- `.drvp` recordings (plugin/src/natives/recording.rs): start or stop one of this drive (as the
+-- record key does), the open file's number (0 none), and the `cet` stream's columns and rows
+-- (fields separated by "\31"; a column is its name, then optionally "\30" and its unit; a name
+-- starting with "$" is text).
+function Plugin.recordToggle()
+    return try(function() return Game.Dryverpunk_RecordToggle() end)
+end
+function Plugin.recordingId()
+    return try(function() return Game.Dryverpunk_RecordingId() end)
+end
+function Plugin.logSchema(columns)
+    return try(function() return Game.Dryverpunk_LogSchema(columns) end)
+end
+function Plugin.logRow(values)
+    return try(function() return Game.Dryverpunk_LogRow(values) end)
 end
 
 -- What the plugin reads.
@@ -128,17 +140,6 @@ end
 -- One value by its Plugin.FFB index.
 function Plugin.ffb(i)
     return try(function() return Game.Dryverpunk_Ffb(i) end)
-end
--- The car physics read from memory: the column names (comma-separated), a value by index, and
--- the surface under wheel `w` (0..3).
-function Plugin.physNames()
-    return try(function() return Game.Dryverpunk_PhysNames() end)
-end
-function Plugin.phys(i)
-    return try(function() return Game.Dryverpunk_Phys(i) end)
-end
-function Plugin.physSurface(w)
-    return try(function() return Game.Dryverpunk_PhysSurface(w) end)
 end
 
 -- What the plugin needs from the game's scripts.

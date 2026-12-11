@@ -1,27 +1,25 @@
 -- Dryverpunk telemetry collector (docs/tasks/05-vehicle-telemetry.md).
 --
--- Reads what vehicle state is available every tick, for the CSV (csv_recorder.lua) and the
--- export telemetry window (export_telemetry.lua):
+-- Reads what vehicle state is available every tick, for the `cet` stream of the plugin's
+-- `.drvp` recordings and the export telemetry window (export_telemetry.lua):
 --   * direct values: vehicle blackboard (speed, RPM, gear), script getters, flags
 --   * derived values: forward/lateral velocity, body slip, yaw rate, g-forces and the
 --     per-tick velocity change, from GetLinearVelocity and GetWorldForward
---   * the plugin's view: its gearbox, steering, pedals, force feedback and the car physics it
---     reads from memory ("phys ..." columns)
+-- What the plugin itself knows (its gearbox, steering, pedals, force feedback, the car physics
+-- it reads from memory) it records in its own streams.
 -- Passes the plugin the car's full lock and the blackboard gear and RPM (memory scan
 -- references); the car's TweakDB data is read by vehicle_data.lua.
 -- With the debug tools off (the plugin setting debug.enabled) only what the plugin and the
--- gearbox need is read: the blackboard gear and RPM, the full lock and the gear table. No CSV,
--- wheel preset files or method dump.
+-- gearbox need is read: the blackboard gear and RPM, the full lock and the gear table. No
+-- recording, wheel preset files or method dump.
 
 local Util = require("util")
 local Plugin = require("plugin_bridge")
 local VehicleData = require("vehicle_data")
 local ReflectionDump = require("reflection_dump")
-local CsvRecorder = require("csv_recorder")
 local MemscanUi = require("memscan_ui")
 
 local try, nameOf = Util.try, Util.nameOf
-local HUD, FFB = Plugin.HUD, Plugin.FFB
 
 local Telemetry = {}
 
@@ -59,8 +57,9 @@ local state = {
     prev = nil,
     blackboard = nil, -- discovered VehicleDef entries { name, kind }
     showBlackboard = false,
-    physNames = nil,
-    time = 0,
+    -- The `.drvp` file the `cet` stream goes to (its plugin number, 0 none) and its columns.
+    file = 0,
+    columns = nil,
     message = nil,
 }
 
@@ -203,93 +202,7 @@ local function readMotion(vehicle, dt)
     end
 end
 
--- The plugin's view: the wheel, its gearbox, steering, handbrake and paddles, and the force
--- feedback after the safety gate and output shaping (`src/ffb/`).
-local function readPlugin()
-    -- The physical wheel (normalized -1..1, right positive) and its own pedals, 0..1 (the game's
-    -- applied throttle and brake are the props above).
-    put("wheel steer", Plugin.steer())
-    put("pedal throttle", Plugin.pedal(0))
-    put("pedal brake", Plugin.pedal(1))
-    put("pedal clutch", Plugin.pedal(2))
-    local hud = Plugin.hud
-    put("plugin gear", hud(HUD.gear)) -- the manual gearbox's gear, else the game's: -1 N, 0 R
-    put("manual gearbox", hud(HUD.manual))
-    put("stalled", hud(HUD.stalled))
-    put("rim deg", hud(HUD.rim_deg), "deg")
-    put("wheel rotation deg", hud(HUD.rotation_deg), "deg")
-    put("steer range deg", hud(HUD.steer_range_deg), "deg")
-    put("plugin road wheel deg", hud(HUD.road_wheel_deg), "deg")
-    put("plugin full lock deg", hud(HUD.full_lock_deg), "deg")
-    put("bike", hud(HUD.bike))
-    put("autodrive", hud(HUD.autodrive)) -- the game's autodrive is on (the rim then follows the tires)
-    put("flat tire mask", hud(HUD.flat_tires)) -- bit 0 front left, 1 front right, 2 rear right, 3 rear left
-    put("follow rim deg", hud(HUD.follow_deg), "deg") -- the rim angle the servo turns to; empty when not following
-    put("handbrake held", hud(HUD.handbrake))
-    put("handbrake lever", hud(HUD.lever))
-    put("paddle up", hud(HUD.upshift_paddle))
-    put("paddle down", hud(HUD.downshift_paddle))
-    put("game rumble left", hud(HUD.rumble_left))
-    put("game rumble right", hud(HUD.rumble_right))
-    -- Gate: 0 open, 1 no wheel, 2 unfocused, 3 not driving, 4 watchdog, 5 killed, 6 menu /
-    -- slowed / photo mode.
-    local ffb = Plugin.ffb
-    put("ffb requested", ffb(FFB.requested))
-    put("ffb out", ffb(FFB.output))
-    put("ffb gate", ffb(FFB.gate))
-    put("ffb fade", ffb(FFB.fade))
-    put("ffb clipped", ffb(FFB.clipped))
-    put("ffb soft lock", ffb(FFB.soft_lock))
-    put("ffb spring", ffb(FFB.spring))
-    put("ffb damper", ffb(FFB.damper))
-    put("ffb friction", ffb(FFB.friction))
-    put("ffb slip angle", ffb(FFB.slip_angle), "deg")
-    put("ffb aligning", ffb(FFB.aligning))
-    put("ffb yaw rate", ffb(FFB.yaw_rate), "deg/s")
-    put("ffb grip use", ffb(FFB.grip_use))
-    put("ffb rear slip", ffb(FFB.rear_slip), "deg")
-    put("ffb rear slide", ffb(FFB.rear_slide))
-    put("ffb vibration", ffb(FFB.vibration))
-    put("ffb vibration hz", ffb(FFB.vibration_hz), "Hz")
-    put("ffb impact", ffb(FFB.impact))
-    put("ffb thump", ffb(FFB.thump))
-    put("ffb in air", ffb(FFB.in_air))
-    put("ffb wheel slip", ffb(FFB.wheel_slip))
-    put("ffb wheelspin", ffb(FFB.wheelspin))
-    put("ffb road", ffb(FFB.road))
-    put("ffb surface", ffb(FFB.surface))
-    put("ffb engine", ffb(FFB.engine_buzz))
-    put("ffb shift", ffb(FFB.shift_kick))
-    put("ffb limiter", ffb(FFB.rev_limiter))
-    -- The vibration cue playing (ffb::Cue): 0 none, 1 front buzz, 2 rear rumble, 3 wheelspin,
-    -- 4 thump, 5 stall, 6 limiter, 7 road, 8 shift, 9 engine.
-    put("ffb cue", ffb(FFB.cue))
-    put("ffb centering", ffb(FFB.centering))
-    put("ffb speed damper", ffb(FFB.speed_damper))
-    put("rim speed", ffb(FFB.rim_speed))
-
-    -- The car's physics read from memory by the plugin (game/wheel_phys.rs): the drive model's
-    -- maxWheelTurnDeg (should equal "max wheel turn deg"), the rigid body, and each wheel's
-    -- runtime data. Column names come from the plugin, once.
-    if state.physNames == nil then
-        local names = Plugin.physNames()
-        if type(names) == "string" and names ~= "" then
-            state.physNames = {}
-            for name in string.gmatch(names, "[^,]+") do
-                table.insert(state.physNames, name)
-            end
-        end
-    end
-    for i, name in ipairs(state.physNames or {}) do
-        put(name, Plugin.phys(i - 1))
-    end
-    -- The surface under each wheel (its physics material name; text in the CSV).
-    for w = 0, 3 do
-        put("phys w" .. w .. " surface", Plugin.physSurface(w) or "")
-    end
-end
-
--- Every blackboard entry, for the CSV's "all blackboard entries" option.
+-- Every blackboard entry, for the "all blackboard entries" option.
 local function readAllBlackboard(bb, defs)
     if not state.blackboard then
         state.blackboard, state.message = ReflectionDump.blackboardEntries()
@@ -301,16 +214,58 @@ local function readAllBlackboard(bb, defs)
     end
 end
 
+-- Field and unit separators of the plugin's `cet` stream (plugin/src/natives/recording.rs).
+local SEP, UNIT_SEP = "\31", "\30"
+
+-- Send this tick's values to the plugin's open `.drvp` file, if one is open. A new file gets
+-- the columns read so far (numbers, flags and text); fields first seen later wait for the next
+-- file.
+local function sendRow()
+    local file = Plugin.recordingId() or 0
+    if file == 0 then
+        state.file, state.columns = 0, nil
+        return
+    end
+    if file ~= state.file then
+        state.file, state.columns = file, {}
+        local declared = {}
+        for _, name in ipairs(state.order) do
+            local v = state.values[name]
+            local kind = type(v)
+            if kind == "number" or kind == "boolean" or kind == "string" then
+                table.insert(state.columns, name)
+                local column = (kind == "string" and "$" or "") .. name:gsub("[\30\31]", " ")
+                local unit = state.units[name] or ""
+                table.insert(declared, unit ~= "" and (column .. UNIT_SEP .. unit) or column)
+            end
+        end
+        if not Plugin.logSchema(table.concat(declared, SEP)) then state.columns = {} end
+    end
+    if #state.columns == 0 then return end
+    local row = {}
+    for i, name in ipairs(state.columns) do
+        local v = state.values[name]
+        if type(v) == "boolean" then v = v and 1 or 0 end
+        if type(v) == "number" then
+            -- NaN (an unreadable value) is sent empty.
+            row[i] = v == v and string.format("%.9g", v) or ""
+        elseif type(v) == "string" then
+            row[i] = (v:gsub("[\30\31]", " "))
+        else
+            row[i] = ""
+        end
+    end
+    Plugin.logRow(table.concat(row, SEP))
+end
+
 local function mountedVehicle()
     local player = Game.GetPlayer()
     return player and try(function() return Game.GetMountedVehicle(player) end)
 end
 
 -- `debug`: the debug tools are on (the plugin setting debug.enabled); off, only what the plugin
--- and the gearbox need is read, and a CSV being recorded is closed.
+-- and the gearbox need is read, and nothing is recorded.
 function Telemetry.update(dt, debug)
-    if CsvRecorder.recording() and not debug then state.message = CsvRecorder.stop() end
-    state.time = state.time + dt
     local vehicle = mountedVehicle()
     if vehicle == nil then
         state.pushedVehicle = nil
@@ -336,7 +291,7 @@ function Telemetry.update(dt, debug)
         state.pushedVehicle = infoKey
     end
     -- Steering values are set at CET onInit (startup_tweaks.lua).
-    -- The CSV keeps numbers only, so the car is identified by its full lock.
+    -- Numbers identify the car in recordings too: its full lock.
     local maxWheelTurnDeg = VehicleData.maxWheelTurnDeg()
     put("max wheel turn deg", maxWheelTurnDeg, "deg")
     -- The plugin needs the car's full lock to turn the wheel into a road-wheel angle
@@ -346,9 +301,8 @@ function Telemetry.update(dt, debug)
 
     readVehicle(vehicle)
     readMotion(vehicle, dt)
-    readPlugin()
     if state.showBlackboard and bb then readAllBlackboard(bb, defs) end
-    if CsvRecorder.recording() then CsvRecorder.write(state.values, state.time) end
+    sendRow()
 end
 
 -- Latest value of a field (nil if never read), and whether the player is in a vehicle.
@@ -360,25 +314,6 @@ function Telemetry.vehicleName() return state.name end
 -- The current car's idle and max RPM, and its gear table (vehicle_data.lua).
 Telemetry.rpmRange = VehicleData.rpmRange
 Telemetry.gears = VehicleData.gears
-
--- Start or stop CSV recording (Record CSV button, the record key).
-function Telemetry.toggleCsv()
-    if CsvRecorder.recording() then
-        state.message = CsvRecorder.stop()
-    elseif state.inVehicle then
-        state.message = CsvRecorder.start(state.order, state.values, state.time)
-    else
-        state.message = "get in a vehicle to record"
-    end
-end
-
--- Start or stop the CSV and the plugin's memory scan together (the record key, F6 by default,
--- or the record button): the scan is set to match the CSV, so a start that failed on one side
--- is evened out next press.
-function Telemetry.toggleRecording()
-    Telemetry.toggleCsv()
-    Plugin.memscanSet(CsvRecorder.recording())
-end
 
 -- Write vehicle-methods.txt (Dump vehicle methods button).
 function Telemetry.dump()
@@ -392,21 +327,19 @@ end
 
 -- Controls for the Dryverpunk debug window (window.lua draws the window around them).
 -- No value table: the dashboard values are in the export telemetry window, and everything
--- else is in the CSV.
+-- else is in `.drvp` recordings.
 function Telemetry.drawControls()
-    local recording = CsvRecorder.recording()
-    if ImGui.Button(recording and "Stop recording (record key)" or "Record CSV + memory scan (record key)") then
-        Telemetry.toggleRecording()
+    local recording = (Plugin.recordingId() or 0) ~= 0
+    if ImGui.Button(recording and "Stop recording (record key)" or "Record .drvp + memory scan (record key)") then
+        Plugin.recordToggle()
     end
     ImGui.SameLine()
     if ImGui.Button("Dump vehicle methods") then Telemetry.dump() end
     -- Follows the general.enabled setting (Mod Settings).
     ImGui.Text("Input: " .. (INPUT_MODE_NAMES[Plugin.inputMode()] or "?"))
     ImGui.SameLine()
-    state.showBlackboard = ImGui.Checkbox("CSV: all blackboard entries", state.showBlackboard)
-    if CsvRecorder.recording() then
-        ImGui.Text(string.format("recording %s: %d rows", CsvRecorder.path(), CsvRecorder.rows()))
-    end
+    -- Takes effect from the next recording: a file's columns are fixed when it opens.
+    state.showBlackboard = ImGui.Checkbox("Record all blackboard entries", state.showBlackboard)
     MemscanUi.draw(VehicleData.wheelFindLines(), state.inVehicle)
     if state.message then ImGui.Text(state.message) end
     if not state.inVehicle then return end
@@ -416,10 +349,6 @@ function Telemetry.drawControls()
             ImGui.Text(line)
         end
     end
-end
-
-function Telemetry.shutdown()
-    if CsvRecorder.recording() then state.message = CsvRecorder.stop() end
 end
 
 return Telemetry

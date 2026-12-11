@@ -11,13 +11,15 @@
 //! - passes the wheel's buttons and D-pad, and an external handbrake lever (`input/`), to the
 //!   game as Xbox pad buttons (`input/pad_buttons.rs`, through `input/xinput.rs`);
 //! - records memory scans and holds or watches test values (`game/memscan.rs`);
-//! - reads the car's per-wheel physics from memory for the FFB and the CSV
+//! - reads the car's per-wheel physics from memory for the FFB and `.drvp` recordings
 //!   (`game/wheel_phys.rs`);
+//! - records `.drvp` debug recordings: the frame, physics, device-tick and CET streams
+//!   (`tick/recording.rs`, `dryverpunk_core::drvp`);
 //! - publishes a status text and values for the CET mod through global native functions
 //!   (`Dryverpunk_*`).
 //!
-//! Keys (with the game focused; set in the Keys group, `keys.*`): recording, the CSV and the
-//! memory scan together (counted here, toggled by CET; F6 by default), the FFB kill switch
+//! Keys (with the game focused; set in the Keys group, `keys.*`): recording, a `.drvp` of this
+//! drive and the memory scan together (debug tools; F6 by default), the FFB kill switch
 //! (Pause) and the manual gearbox toggle (unbound). Debug builds also read the numpad for the VR
 //! dash HUD mount editor (`vr_mounts::editor`). Every effect is released when `Running`
 //! exits or the plugin unloads.
