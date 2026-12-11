@@ -7,6 +7,7 @@
 //
 // The row is Mod Settings' text row: the game's SettingsSelectorController with a
 // ModStngsTextRowController attached, which starts typing on a click that isn't handled yet. The
+// input still takes the keyboard, so listening and writing a bind take it away again. The
 // game's script compiler only takes the game's own classes in @wrapMethod and @addMethod, so this
 // hooks SettingsSelectorController, which sets up first: its click handler runs before the typing
 // one and marks the click handled.
@@ -57,9 +58,26 @@ public func Setup(entry: ref<ConfigVar>, isPreGame: Bool) -> Void {
     if IsDefined(box) {
         box.RegisterToCallback(n"OnRelease", this, n"OnDryverpunkBindRelease");
     }
+    // The label too: the row's root isn't interactive on a text row, so a click there went nowhere.
+    this.GetRootWidget().SetInteractive(true);
     this.RegisterToCallback(n"OnRelease", this, n"OnDryverpunkBindRelease");
     this.RegisterToCallback(n"OnHoverOver", this, n"OnDryverpunkBindHoverOver");
     this.RegisterToCallback(n"OnHoverOut", this, n"OnDryverpunkBindHoverOut");
+}
+
+// End any typing into the row and take the keyboard from its input, so a key pressed to bind
+// isn't also typed into the text.
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+public func DryverpunkStopTyping() -> Void {
+    let typing = this.GetRootWidget().GetControllerByType(n"ModStngsTextRowController") as ModStngsTextRowController;
+    if IsDefined(typing) && typing.IsEditing() {
+        typing.EndEdit(false);
+    }
+    let input = this.DryverpunkBindWidget(n"layout/container/text_input") as inkTextInput;
+    if IsDefined(input) {
+        input.RequestUnfocus();
+    }
 }
 
 // Show the prompt in place of the text while listening, or the text again.
@@ -84,6 +102,7 @@ protected cb func OnDryverpunkBindRelease(e: ref<inkPointerEvent>) -> Bool {
         return false;
     }
     e.Handle();
+    this.DryverpunkStopTyping();
     let holder = DryverpunkHandbrakeBindRow.Get();
     if !IsDefined(holder) {
         return false;
@@ -132,6 +151,7 @@ public func DryverpunkSetBind(text: String) -> Void {
     if IsDefined(configVar) {
         configVar.SetValue(text);
     }
+    this.DryverpunkStopTyping();
     this.DryverpunkShowListening(false);
     // Mod Settings' Refresh wrap puts the setting's text in the row's input.
     this.Refresh();
