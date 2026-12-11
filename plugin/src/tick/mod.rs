@@ -4,6 +4,7 @@
 //! the values of one [`Tick`].
 
 mod mapping;
+mod recording;
 
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -151,8 +152,8 @@ struct Probe {
     vr: vr::VrBridge,
     /// Outbound UDP telemetry stream (Forza Data Out).
     exporter: telemetry_export::Exporter,
-    /// Per-drive binary telemetry file recorder (`debug.telemetry_dump`).
-    recorder: telemetry_export::Recorder,
+    /// Per-drive `.drvp` recording (`debug.telemetry_dump`).
+    recorder: recording::Recording,
     /// Settle gate for capturing the game's input in `.drvp` dumps.
     input_gate: InputGate,
     /// Dryverpunk hotkeys that acted since the last dump capture (`game_action` bits).
@@ -293,7 +294,7 @@ impl Probe {
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
-            recorder: telemetry_export::Recorder::new(),
+            recorder: recording::Recording::default(),
             input_gate: InputGate::default(),
             hotkey_presses: 0,
             actions_latch: 0,
@@ -707,7 +708,6 @@ impl Probe {
             force_sign: map.force_sign,
             steer_axis: map.steer_axis,
             rate: settings.ffb_device_rate,
-            debug: settings.debug,
             vr_focused: t.vr_focused,
             ffb_on: settings.ffb_on,
         });
@@ -1258,6 +1258,13 @@ impl Probe {
             shifter_gear,
             ffb_fade: ffb_out.fade,
             ffb_force: ffb_out.force,
+            ffb_requested: ffb_out.requested,
+            ffb_slip_angle: ffb_out.slip_angle,
+            ffb_grip_use: ffb_out.grip_use,
+            ffb_rear_slip: ffb_out.rear_slip,
+            ffb_oversteer: ffb_out.oversteer,
+            ffb_surface: ffb_out.surface,
+            ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
             ffb_impact: ffb_out.impact,
             ffb_soft_lock: ffb_out.soft_lock,

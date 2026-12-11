@@ -178,6 +178,20 @@ crate::drvp_stream! {
         ffb_vibration: f32 = q16(0.0, UNIT), "";
         /// Final shaped wheel force.
         ffb_force: f32 = qs16(UNIT), "";
+        /// Total requested force before shaping and clipping (aligning plus extra).
+        ffb_requested: f32 = Ty::F32, "";
+        /// Front slip angle estimate (NaN when not computed).
+        ffb_slip_angle: f32 = Ty::F32, "deg";
+        /// Front grip in use against the grip window's peak.
+        ffb_grip_use: f32 = q16(0.0, UNIT), "";
+        /// Rear slip angle (NaN when not computed).
+        ffb_rear_slip: f32 = Ty::F32, "deg";
+        /// Rear slide, signed toward counter-steer (drives the rear rumble).
+        ffb_oversteer: f32 = qs16(UNIT), "";
+        /// The surface texture floor part of the road cue.
+        ffb_surface: f32 = q16(0.0, UNIT), "";
+        /// Rim speed the high-speed damper worked from, right positive.
+        ffb_rim_speed: f32 = Ty::F32, "deg/s";
         ffb_aligning: f32 = qs16(UNIT), "";
         /// Impact jolt.
         ffb_impact: f32 = qs16(UNIT), "";
@@ -310,7 +324,8 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), n, "duplicate channel names");
-        assert!(s.row_len() <= 256, "{} bytes", s.row_len());
+        // Rows are compressed on disk; this only catches a runaway channel.
+        assert!(s.row_len() <= 512, "{} bytes", s.row_len());
     }
 
     #[test]

@@ -657,6 +657,25 @@ def format_markdown(rec: Recording, sample_rows: int = 10, all_mods: bool = Fals
         for effect, info in s["ffb_effects"].items():
             lines.append(f"| `{effect}` | {info['active_frames']} | {info['peak']:+.4f} |")
 
+    device = rec.streams.get("device")
+    if device is not None and len(device.t_us) > 1:
+        d = device.columns
+        span = (device.t_us[-1] - device.t_us[0]) / 1e6
+        ages = _finite(d.get("frame_age_ms", []))
+        lines += [
+            "",
+            "## Device Ticks",
+            f"- **Ticks:** {len(device.t_us)} over {span:.2f} s (~{(len(device.t_us) - 1) / span:.0f}/s)"
+            if span > 0
+            else f"- **Ticks:** {len(device.t_us)}",
+            (
+                f"- **Peak force:** {_peak(d.get('force', [])):+.3f} | **Clipped:** "
+                f"{sum(1 for v in d.get('clipped', []) if v)} ticks | **Max rim speed:** "
+                f"{abs(_peak(d.get('rim_speed', []))):.0f} deg/s | **Oldest frame target:** "
+                f"{max(ages) if ages else 0:.1f} ms"
+            ),
+        ]
+
     events = sorted(
         ((e["t_us"], sname, e) for sname, st in rec.streams.items() if st.kind == "events" for e in st.events),
         key=lambda x: x[0],

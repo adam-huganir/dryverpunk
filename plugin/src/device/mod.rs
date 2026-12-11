@@ -7,13 +7,13 @@
 //! publishes them here ([`publish`]) and takes the wheel's latest state from here
 //! ([`snapshot`]) for steering, pedals, buttons and the overlay.
 //!
-//! With the debug tools on, the thread keeps a trace of its ticks (`trace.rs`).
+//! While a `.drvp` recording is open, the thread records each tick to it (`record.rs`).
 //!
 //! Only this thread touches the DirectInput device: it opens it (with the game's window, for
 //! exclusive access) and drops it when stopped, which stops every effect. If the game loop
 //! stops or hangs, the frame target goes stale and the gate closes within `ffb::WATCHDOG`.
 
-mod trace;
+pub mod record;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,7 +34,6 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
 use crate::rev_lights;
-use trace::Trace;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
 const RATES: [u32; 3] = [250, 500, 1000];
@@ -55,8 +54,6 @@ pub struct Frame {
     pub steer_axis: usize,
     /// The `ffb.device_rate` choice.
     pub rate: i32,
-    /// The debug tools are on (`debug.enabled`): keep and save the device trace.
-    pub debug: bool,
     /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
     /// stays open even if the desktop mirror window loses focus.
     pub vr_focused: bool,
@@ -181,7 +178,6 @@ fn run(window: HWND) {
     let (mut busy_time, mut write_max, mut busy, mut write_max_ms) =
         (Duration::ZERO, Duration::ZERO, 0.0, 0.0);
     let mut hz = DEFAULT_RATE;
-    let mut trace = Trace::new();
     let mut next = Instant::now();
 
     while RUN.load(Ordering::SeqCst) {
@@ -257,9 +253,8 @@ fn run(window: HWND) {
                     .and_then(|s: &State| s.axes.get(f.steer_axis))
                     .map(|&v| v as f32 / AXIS_MAX as f32);
                 shaped = shaper.shape(&f.target, position, true, focused, now);
-                trace.record(now, f, position, &shaped, focused, hz);
+                record::record(now, f, position, &shaped, focused);
             }
-            trace.save_if_due(now);
             let mut send = || -> windows::core::Result<()> {
                 w.set_force(shaped.force)?;
                 w.set_condition(Condition::Spring, shaped.spring)?;

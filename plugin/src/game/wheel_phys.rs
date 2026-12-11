@@ -21,6 +21,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use dryverpunk_core::car::Chassis;
+use dryverpunk_core::drvp;
 use red4ext_rs::PluginOps;
 use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::CName;
@@ -319,14 +320,54 @@ pub(super) fn located(vehicle: usize) -> (usize, usize) {
     (data - PHYSICS_BEFORE_DATA, data)
 }
 
+/// The value names, in `value` index order.
+fn field_names() -> Vec<String> {
+    let mut out: Vec<String> = CAR_FIELDS.iter().map(|n| (*n).to_owned()).collect();
+    out.extend(PHYS_FIELDS.iter().map(|(n, _)| (*n).to_owned()));
+    for w in 0..4 {
+        out.extend(WHEEL_FIELDS.iter().map(|(n, _)| format!("w{w} {n}")));
+    }
+    out
+}
+
 /// The column names, comma-separated, each prefixed "phys ", in `value` index order.
 pub fn names() -> String {
-    let mut out: Vec<String> = CAR_FIELDS.iter().map(|n| format!("phys {n}")).collect();
-    out.extend(PHYS_FIELDS.iter().map(|(n, _)| format!("phys {n}")));
-    for w in 0..4 {
-        out.extend(WHEEL_FIELDS.iter().map(|(n, _)| format!("phys w{w} {n}")));
+    field_names()
+        .iter()
+        .map(|n| format!("phys {n}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The `phys` stream of a `.drvp` recording: every value read here, then each wheel's
+/// surface (chassis wheel order: `w0`..`w3`).
+pub fn schema() -> drvp::Schema {
+    let mut s = drvp::Schema::rows(
+        "phys",
+        "The car physics read from memory (docs/tasks/10-wheel-physics.md); field names ending in ? or starting with u are unconfirmed",
+    );
+    for name in field_names() {
+        s.add(&name, drvp::Ty::F32, "", "");
     }
-    out.join(",")
+    for w in 0..4 {
+        s.add(
+            &format!("w{w} surface"),
+            drvp::Ty::Str,
+            "",
+            "Physics material name",
+        );
+    }
+    s
+}
+
+/// Write one `phys` row: the values [`update`] read last.
+pub fn write(w: &mut drvp::FieldWriter<'_>) {
+    for v in &VALUES {
+        w.f32(v.load());
+    }
+    for i in 0..4 {
+        w.str(&surface_name(i));
+    }
 }
 
 pub fn value(index: usize) -> f32 {
@@ -490,10 +531,21 @@ pub fn surface_name(w: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
-        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
+        COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
+        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible, schema,
     };
     use dryverpunk_core::car::Chassis;
+
+    #[test]
+    fn phys_stream_has_every_value_and_each_surface() {
+        let s = schema();
+        assert_eq!(s.channels.len(), COUNT + 4);
+        assert_eq!(s.channels[COUNT].name, "w0 surface");
+        let mut names: Vec<_> = s.channels.iter().map(|c| c.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), COUNT + 4, "duplicate names");
+    }
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
         Chassis {
