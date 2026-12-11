@@ -149,6 +149,8 @@ tasks:
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.CET_MOD_DIR}}' | Out-Null; Copy-Item -Force 'cet/dryverpunk/*.lua' '{{.CET_MOD_DIR}}/'"
       - pwsh -NoProfile -File scripts/stamp_cet_version.ps1 -Dll 'target/{{.PROFILE}}/dryverpunk_plugin.dll' -CetDir '{{.CET_MOD_DIR}}'
       - pwsh -NoProfile -Command "New-Item -ItemType Directory -Force -Path '{{.REDS_DIR}}' | Out-Null; Copy-Item -Force 'redscript/dryverpunk/*.reds' '{{.REDS_DIR}}/'"
+      # A script removed or renamed in the repo must go from the game too: a stale one can name natives the plugin no longer has.
+      - pwsh -NoProfile -Command 'Get-ChildItem "{{.REDS_DIR}}" -Filter "*.reds" | Where-Object { -not (Test-Path ("redscript/dryverpunk/" + $_.Name)) } | ForEach-Object { Write-Output ("removed stale " + $_.Name); Remove-Item -LiteralPath $_.FullName }'
       - pwsh -NoProfile -File scripts/deploy_settings_defaults.ps1 -RedsDir '{{.REDS_DIR}}' -Profile '{{.PROFILE}}'
       - echo "deployed ({{.PROFILE}}) to {{.PLUGIN_DIR}}, {{.CET_MOD_DIR}} and {{.REDS_DIR}}"
 
