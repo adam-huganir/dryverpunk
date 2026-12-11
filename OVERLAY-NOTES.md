@@ -13,7 +13,9 @@ Mock-up canvas: https://claude.ai/artifact/8ozppueFGqR1srbTJtTTyR (artboards "Ov
 - [ ] Every vibration's frequency, each frame. Today only the playing cue's Hz is recorded, so the overlay carries the
   last seen value forward (road, engine, shift) or assumes one (thump 10 Hz).
 - [ ] Once vibrations mix: each one's level as actually played, after any headroom scaling, and the vibration gain
-  applied. Needed to show vibrations squeezed out by the constant force.
+  applied. Needed to show vibrations squeezed out by the constant force. Until then the Compact artboard's ring guesses:
+  the requested levels add linearly and are scaled down together to fit `1 − |ffb out|`. Swap the guess for the real
+  column, and check that the plugin's mixing works that way at all.
 - [ ] A sync marker for lining the overlay up with video (a key press or a flash the recorder writes as a row flag).
 - [ ] Optionally the delivered force at the device rate (250–1000/s): the CSV is per game frame, so slew-limit
   smoothing and soft-lock hits between frames don't show.
