@@ -703,6 +703,7 @@ impl Probe {
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
+            crank: self.gearbox.crank,
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.

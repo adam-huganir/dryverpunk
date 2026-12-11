@@ -864,9 +864,9 @@ pub enum StallCause {
 }
 
 /// The stall shudder plays this long after the engine stalls.
-pub const STALL_SHUDDER: Duration = Duration::from_millis(500);
-/// The starter turns this long before the engine runs.
-pub const CRANK: Duration = Duration::from_millis(600);
+pub const STALL_SHUDDER: Duration = Duration::from_millis(1000);
+/// The starter turns this long before the engine runs (the FFB plays the crank meanwhile).
+pub const CRANK: Duration = Duration::from_millis(500);
 
 /// The engine as the manual gearbox models it (module doc): running, or off after a stall
 /// until it is started again. Start a new one for each car.
@@ -982,11 +982,11 @@ impl Engine {
         None
     }
 
-    /// The FFB plays the stall shudder: for `STALL_SHUDDER` after the stall, and while the
-    /// starter turns.
+    /// The FFB plays the stall shudder: for `STALL_SHUDDER` after the stall, unless the
+    /// starter turns (the crank plays then, [`Engine::cranking`]).
     pub fn shudder(&self, now: Instant) -> bool {
         self.off.is_some_and(|o| {
-            o.cranking.is_some() || now.saturating_duration_since(o.at) < STALL_SHUDDER
+            o.cranking.is_none() && now.saturating_duration_since(o.at) < STALL_SHUDDER
         })
     }
 }
@@ -1066,15 +1066,18 @@ mod engine_tests {
     }
 
     #[test]
-    fn the_shudder_plays_after_the_stall_and_while_cranking() {
+    fn the_shudder_plays_after_the_stall_and_gives_way_to_the_crank() {
         let t0 = Instant::now();
         let mut e = Engine::default();
         assert!(!e.shudder(t0));
         e.update(Some(StallCause::Lug), false, false, false, t0);
         assert!(e.shudder(t0 + STALL_SHUDDER - ms(1)));
         assert!(!e.shudder(t0 + STALL_SHUDDER));
-        e.update(None, true, true, false, t0 + ms(1000));
-        assert!(e.shudder(t0 + ms(1100)));
+        // Started at once: the crank, not the shudder.
+        let mut quick = Engine::default();
+        quick.update(Some(StallCause::Lug), false, false, false, t0);
+        quick.update(None, true, true, false, t0 + ms(100));
+        assert!(quick.cranking() && !quick.shudder(t0 + ms(200)));
     }
 
     #[test]

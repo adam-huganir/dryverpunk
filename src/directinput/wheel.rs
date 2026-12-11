@@ -54,8 +54,9 @@ pub struct Wheel {
     /// Spring, damper, friction (in [`Condition::ALL`] order); `None` if the device refused
     /// to create one. With the coefficient last sent, to skip unchanged updates.
     conditions: [Option<(IDirectInputEffect, i32)>; 3],
-    /// Sine vibration, with the magnitude and period last sent; `None` if not created.
-    vibration: Option<(IDirectInputEffect, (u32, u32))>,
+    /// The vibration's periodic effects, one per [`Waveform`] (by its number), each with the
+    /// magnitude and period last sent; `None` if not created. One plays at a time.
+    vibration: [Option<(IDirectInputEffect, (u32, u32))>; 2],
     // Keeps DirectInput alive as long as the device.
     _di: IDirectInput8W,
 }
@@ -184,7 +185,7 @@ impl Wheel {
             last_magnitude: None,
             reacquires: 0,
             conditions: [None, None, None],
-            vibration: None,
+            vibration: [None, None],
             _di: di,
         };
         wheel.effect = Some(create_effect(
@@ -198,10 +199,12 @@ impl Wheel {
                 .ok()
                 .map(|effect| (effect, 0));
         }
-        let mut sine = periodic_params(0, 50_000);
-        wheel.vibration = create_effect(&wheel.device, &GUID_Sine, &mut sine)
-            .ok()
-            .map(|effect| (effect, (0, 50_000)));
+        for (slot, guid) in wheel.vibration.iter_mut().zip([GUID_Sine, GUID_SawtoothUp]) {
+            let mut periodic = periodic_params(0, 50_000);
+            *slot = create_effect(&wheel.device, &guid, &mut periodic)
+                .ok()
+                .map(|effect| (effect, (0, 50_000)));
+        }
         Ok(wheel)
     }
 
@@ -249,35 +252,43 @@ impl Wheel {
     }
 
     /// Set the vibration: `magnitude` 0..1 of the device maximum (clamped) at `frequency` Hz,
-    /// as a `waveform`. Only sent to the device when it changes.
+    /// as a `waveform`, on that shape's effect; the other shapes' effects go silent. A shape
+    /// the device refused plays on the sine. Only sent to the device when it changes.
     pub fn set_vibration(
         &mut self,
         magnitude: f32,
         frequency: f32,
         waveform: Waveform,
     ) -> Result<()> {
-        // The wheel's one periodic effect is a sine; another shape needs its own effect here.
-        match waveform {
-            Waveform::Sine => {}
-        }
-        let Some((effect, last)) = &mut self.vibration else {
-            return Ok(());
+        let wanted = waveform as usize;
+        let playing = if self.vibration[wanted].is_some() {
+            wanted
+        } else {
+            Waveform::Sine as usize
         };
         let magnitude = (magnitude.clamp(0.0, 1.0) * DI_FFNOMINALMAX as f32) as u32;
         let period = (1_000_000.0 / frequency.clamp(1.0, 500.0)) as u32;
-        // Unchanged, or both zero (the period doesn't matter then).
-        if (magnitude, period) == *last || (magnitude == 0 && last.0 == 0) {
-            return Ok(());
+        for (i, slot) in self.vibration.iter_mut().enumerate() {
+            let Some((effect, last)) = slot else { continue };
+            let (magnitude, period) = if i == playing {
+                (magnitude, period)
+            } else {
+                (0, last.1)
+            };
+            // Unchanged, or both zero (the period doesn't matter then).
+            if (magnitude, period) == *last || (magnitude == 0 && last.0 == 0) {
+                continue;
+            }
+            let mut periodic = periodic_params(magnitude, period);
+            let mut params = DIEFFECT {
+                dwSize: size_of::<DIEFFECT>() as u32,
+                cbTypeSpecificParams: size_of::<DIPERIODIC>() as u32,
+                lpvTypeSpecificParams: &mut periodic as *mut _ as *mut c_void,
+                ..Default::default()
+            };
+            unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS)? };
+            *last = (magnitude, period);
         }
-        let mut sine = periodic_params(magnitude, period);
-        let mut params = DIEFFECT {
-            dwSize: size_of::<DIEFFECT>() as u32,
-            cbTypeSpecificParams: size_of::<DIPERIODIC>() as u32,
-            lpvTypeSpecificParams: &mut sine as *mut _ as *mut c_void,
-            ..Default::default()
-        };
-        unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS)? };
-        *last = (magnitude, period);
         Ok(())
     }
 
@@ -310,7 +321,7 @@ impl Wheel {
                 let _ = effect.Start(1, 0);
                 *last = -1;
             }
-            if let Some((effect, last)) = &mut self.vibration {
+            for (effect, last) in self.vibration.iter_mut().flatten() {
                 let _ = effect.Start(1, 0);
                 *last = (u32::MAX, 0);
             }
@@ -362,7 +373,10 @@ impl Drop for Wheel {
                 .conditions
                 .iter_mut()
                 .filter_map(|c| c.take().map(|(effect, _)| effect));
-            let vibration = self.vibration.take().map(|(effect, _)| effect);
+            let vibration = self
+                .vibration
+                .iter_mut()
+                .filter_map(|v| v.take().map(|(effect, _)| effect));
             for effect in self
                 .effect
                 .take()

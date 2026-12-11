@@ -304,8 +304,8 @@ settings! {
         "ffb.fx.road", "Force feedback effects", "Road texture",
         "On/off, for testing effects one at a time.";
     Advanced fx_stall: Bool = true,
-        "ffb.fx.stall", "Force feedback effects", "Stall shudder",
-        "On/off, for testing effects one at a time.";
+        "ffb.fx.stall", "Force feedback effects", "Stall shudder and starter",
+        "On/off, for testing effects one at a time. Also the starter's crank after a stall.";
     Advanced fx_engine: Bool = true,
         "ffb.fx.engine", "Force feedback effects", "Engine buzz",
         "On/off, for testing effects one at a time.";

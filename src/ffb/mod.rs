@@ -37,7 +37,7 @@ pub use types::{Category, Conditions, Cue, CueLevels, Output, Target, Waveform};
 use aligning::{TireWeight, YawRate};
 use impact::Impacts;
 use road::Road;
-use vibration::{Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
+use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
 
 #[cfg(doc)]
 use crate::car::Chassis;
@@ -145,6 +145,7 @@ impl Ffb {
             },
             shift: shift_raw,
             limiter: vibration::limiter(c.stalled, c.rpm_fraction),
+            crank: if c.crank { CRANK_VIB } else { 0.0 },
         };
         let cue_levels = CueLevels {
             front_buzz: cue_raw.front_buzz * level(Category::FrontBuzz),
@@ -156,6 +157,8 @@ impl Ffb {
             engine: cue_raw.engine * level(Category::Engine),
             shift,
             limiter: cue_raw.limiter * level(Category::Limiter),
+            // The starter is part of the stall's switch.
+            crank: cue_raw.crank * level(Category::Stall),
         };
         let cues = Cues {
             front: cue_levels.front_buzz,
@@ -163,6 +166,7 @@ impl Ffb {
             spin: cue_levels.wheelspin,
             thump: cue_levels.thump,
             stall: cue_levels.stall,
+            crank: cue_levels.crank,
             limiter: cue_levels.limiter,
             road: cue_levels.road,
             shift,
@@ -295,6 +299,7 @@ mod tests {
             surfaces: [String::new(), String::new()],
             stalled: false,
             stall_shudder: false,
+            crank: false,
             gear: Some(gear),
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,

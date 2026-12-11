@@ -65,8 +65,10 @@ pub struct Gearbox {
     engine: Engine,
     /// Stalled (the engine is off) this tick: no throttle, no engine FFB.
     pub stalled: bool,
-    /// The FFB plays the stall shudder: as the engine stalls and while the starter turns.
+    /// The FFB plays the stall shudder as the engine stalls, and the crank while the starter
+    /// turns.
     pub shudder: bool,
+    pub crank: bool,
     /// The throttle started the engine this tick (`gearbox::auto_start`): the caller sets the
     /// gear for the speed (`gearbox::gear_for_speed`).
     pub auto_started: bool,
@@ -131,6 +133,7 @@ impl Default for Gearbox {
             engine: Engine::default(),
             stalled: false,
             shudder: false,
+            crank: false,
             auto_started: false,
             reverse: false,
             active: false,
@@ -236,6 +239,7 @@ impl Gearbox {
         self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
+        self.crank = false;
         self.auto_started = false;
         self.reverse = false;
         self.active = false;
@@ -337,6 +341,7 @@ impl Gearbox {
             let auto = auto_start(input.strict_clutch, input.throttle);
             self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
             self.shudder = self.engine.shudder(now);
+            self.crank = self.engine.cranking();
         }
         self.stalled = ok && d.stalled;
         self.holding = ok && d.holding;

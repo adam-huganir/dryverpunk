@@ -646,8 +646,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "11")
-    @runtimeProperty("ModSettings.displayName", "Stall shudder")
-    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+    @runtimeProperty("ModSettings.displayName", "Stall shudder and starter")
+    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time. Also the starter's crank after a stall.")
     public let fx_stall: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

@@ -3,8 +3,8 @@
 //!
 //!     task probe:slots [-- --max N --magnitude M --hold-ms MS]
 //!
-//! Opens the wheel like the plugin (constant force, spring, damper, friction and one sine:
-//! five effects), lists the effect types the device reports, then keeps adding sine effects
+//! Opens the wheel like the plugin (constant force, spring, damper, friction, a sine and a
+//! sawtooth: six effects), lists the effect types the device reports, then keeps adding sine effects
 //! (`--magnitude`, default 0.005 of full scale each, so the sum stays small) until the
 //! device refuses one or `--max` (default 64) is reached. Each new effect is created,
 //! downloaded and started separately, so the step that fails shows; then every added effect
@@ -352,7 +352,7 @@ fn main() -> Result<()> {
     let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
     let device = wheel.device();
     println!(
-        "opened {} ({:04X}:{:04X}); the plugin's own 5 effects are running; Esc stops",
+        "opened {} ({:04X}:{:04X}); the plugin's own 6 effects are running; Esc stops",
         wheel.info().name,
         wheel.info().vid,
         wheel.info().pid
@@ -429,9 +429,9 @@ fn main() -> Result<()> {
         .map(|_| format!("0x{state:08X}"))
         .unwrap_or_else(|e| hr_name(e.code()));
     println!(
-        "\nadded {added} sines on top of the plugin's 5: {} effects total; \
+        "\nadded {added} sines on top of the plugin's 6: {} effects total; \
          reported playing: {}/{added}{}",
-        added + 5,
+        added + 6,
         added - not_playing.len(),
         if not_playing.is_empty() {
             String::new()

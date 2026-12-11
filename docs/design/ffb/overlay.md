@@ -93,7 +93,7 @@ The `frame` channels the overlay reads:
 | Requested total | `ffb_unclipped`, the final force before its clamps to full scale |
 | Force parts | `ffb_aligning`, `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer`, `ffb_centering`, `ffb_speed_damper`, `ffb_soft_lock`, `ffb_impact` |
 | Wheel conditions | `ffb_spring`, `ffb_damper`, `ffb_friction` |
-| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's name (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`) |
+| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's name (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`, `crank`) |
 | A cue's played strength and frequency | `ffb_played_<cue>` and `ffb_hz_<cue>`; a frequency of zero keeps the cue's last one |
 
 `ffb_counter_steer`, `ffb_pull`, `ffb_heave` and `ffb_torque_steer` come from force parts on other branches; until they're recorded they read as zero. The `device` stream (the force at the device rate) isn't read yet.

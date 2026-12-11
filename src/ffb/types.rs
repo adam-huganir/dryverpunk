@@ -19,11 +19,13 @@ pub enum Cue {
     Road,
     Shift,
     Engine,
+    /// The starter turning a stalled engine (manual gearbox).
+    Crank,
 }
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 10] = [
+    pub const NAMES: [&'static str; 11] = [
         "none",
         "front_buzz",
         "rear_rumble",
@@ -34,6 +36,7 @@ impl Cue {
         "road",
         "shift",
         "engine",
+        "crank",
     ];
 }
 
@@ -44,11 +47,13 @@ impl Cue {
 pub enum Waveform {
     #[default]
     Sine = 0,
+    /// A rising sawtooth (DirectInput `SawtoothUp`): a ramp, then a drop, each period.
+    SawUp = 1,
 }
 
 impl Waveform {
     /// Each shape's name, by number, for recordings.
-    pub const NAMES: [&'static str; 1] = ["sine"];
+    pub const NAMES: [&'static str; 2] = ["sine", "saw_up"];
 }
 
 impl Cue {
@@ -60,11 +65,11 @@ impl Cue {
             | Cue::RearRumble
             | Cue::Wheelspin
             | Cue::Thump
-            | Cue::Stall
             | Cue::Limiter
             | Cue::Road
             | Cue::Shift
             | Cue::Engine => Waveform::Sine,
+            Cue::Stall | Cue::Crank => Waveform::SawUp,
         }
     }
 }
@@ -177,8 +182,11 @@ pub struct Conditions {
     pub surfaces: [String; 2],
     /// The manual gearbox has stalled the engine: no engine buzz or limiter.
     pub stalled: bool,
-    /// Play the stall shudder (not for a stop stall once the car has stopped).
+    /// Play the stall shudder: as the engine stalls, and when the H-shifter refuses a gear
+    /// without the clutch.
     pub stall_shudder: bool,
+    /// The starter is turning a stalled engine: play the crank.
+    pub crank: bool,
     /// The game's gear (-1 neutral, 0 reverse, 1.. forward), if known.
     pub gear: Option<i32>,
     /// RPM as a fraction of idle..max, `None` when unknown or the engine is off.
@@ -223,11 +231,12 @@ pub struct CueLevels {
     pub engine: f32,
     pub shift: f32,
     pub limiter: f32,
+    pub crank: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 9] = [
+    pub const CUES: [Cue; 10] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -237,9 +246,10 @@ impl CueLevels {
         Cue::Engine,
         Cue::Shift,
         Cue::Limiter,
+        Cue::Crank,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 9] = [
+    pub const NAMES: [&'static str; 10] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -249,9 +259,10 @@ impl CueLevels {
         "engine",
         "shift",
         "limiter",
+        "crank",
     ];
 
-    pub fn to_array(&self) -> [f32; 9] {
+    pub fn to_array(&self) -> [f32; 10] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -262,6 +273,7 @@ impl CueLevels {
             self.engine,
             self.shift,
             self.limiter,
+            self.crank,
         ]
     }
 
@@ -279,6 +291,7 @@ impl CueLevels {
             Cue::Road => &mut out.road,
             Cue::Shift => &mut out.shift,
             Cue::Engine => &mut out.engine,
+            Cue::Crank => &mut out.crank,
         };
         *slot = level;
         out

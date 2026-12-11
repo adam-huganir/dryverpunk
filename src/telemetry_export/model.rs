@@ -40,6 +40,7 @@ crate::drvp_stream! {
         surface: [String; 2] = Ty::Str, "", ["fl", "fr"];
         stalled: bool = Ty::Bool, "";
         stall_shudder: bool = Ty::Bool, "";
+        crank: bool = Ty::Bool, "";
         /// The gear the model sees (-1 neutral, 0 reverse; -2 unknown).
         gear: i8 = Ty::I8, "";
         /// RPM as a fraction of idle..max (NaN when unknown).
@@ -144,6 +145,7 @@ impl Model {
             surface: c.surfaces.clone(),
             stalled: c.stalled,
             stall_shudder: c.stall_shudder,
+            crank: c.crank,
             gear: c.gear.map_or(-2, |g| g.clamp(-2, 127) as i8),
             rpm_fraction: opt(c.rpm_fraction),
             engine_buzz: c.engine_buzz,
