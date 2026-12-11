@@ -102,9 +102,3 @@ From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is
 
 - [ ] **Off leaves the car alone.** With `steer.linear_lock` off, drive past 100 km/h: the plugin log has no `linear steering speed-taper compensation active` line, and the car's steering lock shrinks with speed as without Dryverpunk. Turn it on again while driving: the line appears and the lock is full again.
 - [ ] **Crash check.** On a PC that shows the `Cyberpunk2077.exe+0x2FB6A8` crash: several drives with the setting off, accelerating hard as in the crashed sessions. No crash with it off and the crash back with it on points at the patch.
-
-# H-shifter handbrake gate
-
-From `feat/h-shifter-handbrake` ([#56](https://github.com/adam-huganir/dryverpunk/issues/56), 2026-12-10). Unit tested (`input/handbrake_bind.rs`) and `task reds`. An earlier version (an Int row for the H-shifter's gate) passed in game: setting the gate from the row, cancelling with a second click, setting it back and the slider not starting to listen. See [Settings](../using/settings.md) and [Input mappings](../using/input-mappings.md).
-
-- [ ] **On foot and in menus.** Leave the lever in the bound gate, get out: V doesn't jump or keep A held. Open the pause menu or the map while driving with it held: nothing is selected by itself. Get into a car with the lever in the gate: the handbrake is on until the lever leaves it.

@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- **Result** In game (owner, 2026-12-10): with the lever left in the H-shifter handbrake gate, V doesn't jump on foot, nothing is selected by itself in menus, and getting into a car holds the handbrake until the lever leaves the gate. Every in-game check for the H-shifter handbrake gate has passed, so its section is gone from [In-game checks](contributing/in-game-checks.md).
 - **Result** In game (owner, 2026-12-10): the H-shifter handbrake gate row binds from the title screen's Mod Settings too ([In-game checks](contributing/in-game-checks.md)).
 - **Result** In game (owner, 2026-12-10): with the H-shifter handbrake gate on 4th, the lever in 4th holds the handbrake and neutral and the other gates release it; the H-shifter chooses no gears and the paddles shift, and the CET window shows the gate and `paddles` ([In-game checks](contributing/in-game-checks.md)).
 - **Result** In game (owner, 2026-12-10): the H-shifter handbrake gate row's label comes back after the 30 s timeout and the next click listens again; leaving the page while it listens, the gate pulls at once when driving, and a middle click while driving unsets nothing ([In-game checks](contributing/in-game-checks.md)).
