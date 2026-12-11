@@ -772,20 +772,28 @@ fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
     error + rate * lead
 }
 
-/// The throttle (0 or 1) that brings the engine up toward a gear's speed as the gear comes
-/// in: full while the engine, with its run-on over `BLIP_LEAD`, would still end more than
-/// [`ENGAGE_UNDER`] under the gear's speed; none from there, over, or when the engine speed
-/// is unknown. A blip that ran until the engine read the gear's speed put the gear in with
-/// the engine still climbing, 10 to 25 points over a moment later, which pushed the car
-/// forward with the pedals at 0 (two G29 tests, 2026-12-11). The game follows the throttle
-/// with the gear out but not an engine speed written while it is out (2026-12-10).
+/// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes in.
+/// While the engine, with its run-on over `BLIP_LEAD`, would still end more than
+/// [`ENGAGE_UNDER`] under the gear's speed: full from `BLIP_FULL` further under, less nearer
+/// (at least `BLIP_MIN`), so a small shortfall gets a small blip. None from there, over, or
+/// when the engine speed is unknown. A blip that ran until the engine read the gear's speed
+/// put the gear in with the engine still climbing, 10 to 25 points over a moment later,
+/// which pushed the car forward with the pedals at 0 (two G29 tests, 2026-12-11). The game
+/// follows the throttle with the gear out but not an engine speed written while it is out
+/// (2026-12-10).
 pub fn blip_throttle(error: f32, rate: f32) -> f32 {
-    if coasted(error, rate, BLIP_LEAD) < -ENGAGE_UNDER {
-        1.0
+    let short = -coasted(error, rate, BLIP_LEAD) - ENGAGE_UNDER;
+    if short > 0.0 {
+        (short / BLIP_FULL).clamp(BLIP_MIN, 1.0)
     } else {
         0.0
     }
 }
+
+/// The blip is full throttle from this share of the engine's range past [`ENGAGE_UNDER`], and
+/// never less than `BLIP_MIN` while it runs.
+const BLIP_FULL: f32 = 0.30;
+const BLIP_MIN: f32 = 0.3;
 
 /// Seconds of the engine's run-on counted when ending the blip, and when letting the gear in
 /// (about half of it happens after the gear is in).
@@ -799,27 +807,28 @@ const RATE_MAX: f32 = 5.0;
 /// 10 points over (the run-on is about the same number of points whatever the gear needs).
 pub const ENGAGE_UNDER: f32 = 0.20;
 
-/// How long (ms) a gear coming in waits for the blip, by how far under the gear's speed the
-/// engine was when it started (`shortfall`, a share of the engine's range). None up to
-/// `BLIP_FROM`: even a two-frame blip carries the engine 20 to 40 points on, so into a gear
-/// that needs few revs it overshot and pushed the car (3rd at 47 km/h from idle: +19 points,
-/// +1.1 m/s; at 30%, gears needing 32% and 42% still did; G29, 2026-12-11); up to there the
-/// gear's own tug is light (about 2 m/s² at 30 points short).
-/// From there `BLIP_WAIT_MS.0`, growing to `.1` at `BLIP_FAR` under: after 120 ms a gear 60
-/// points short went in with a 6 m/s² tug and rear slip −0.35, close to locking.
+/// How long (ms) a gear coming in waits for the blip at most, by how far under the gear's
+/// speed the engine was when it started (`shortfall`, a share of the engine's range):
+/// `BLIP_WAIT_MS.0` up to `BLIP_NEAR` under, growing to `.1` at `BLIP_FAR`. After 120 ms a
+/// gear 60 points short went in with a 6 m/s² tug and rear slip −0.35, close to locking; a
+/// wait of 170 to 300 ms at the clutch was felt. The gear goes in sooner once the engine is
+/// near enough ([`engine_off_the_gears_speed`]). There is always a blip when the engine is
+/// more than [`ENGAGE_UNDER`] under: a gear let in 30 to 48 points short with the engine at
+/// idle and no throttle locked the driven wheels (slip −0.55 to −1.64; G29, 2026-12-11),
+/// where the same shortfall with the engine rising under a blip gave −0.06.
 pub fn blip_wait_ms(shortfall: f32) -> u64 {
-    if shortfall.is_nan() || shortfall <= BLIP_FROM {
+    if shortfall.is_nan() {
         return 0;
     }
-    let far = ((shortfall - BLIP_FROM) / (BLIP_FAR - BLIP_FROM)).clamp(0.0, 1.0);
+    let far = ((shortfall - BLIP_NEAR) / (BLIP_FAR - BLIP_NEAR)).clamp(0.0, 1.0);
     let (near_ms, far_ms) = BLIP_WAIT_MS;
-    // In 0..=far_ms, so the cast is exact.
+    // In near_ms..=far_ms, so the cast is exact.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let ms = (near_ms + far * (far_ms - near_ms)).round() as u64;
     ms
 }
 
-const BLIP_FROM: f32 = 0.40;
+const BLIP_NEAR: f32 = 0.40;
 const BLIP_FAR: f32 = 0.70;
 const BLIP_WAIT_MS: (f32, f32) = (120.0, 250.0);
 
@@ -1205,26 +1214,28 @@ mod pedal_tests {
     #[test]
     fn the_blip_ends_early_enough_for_the_engines_run_on() {
         use super::{blip_throttle, engine_off_the_gears_speed};
-        // Engine steady: full until 20% under, none from there, over, or unknown.
-        assert_eq!(blip_throttle(-0.5, 0.0), 1.0);
-        assert_eq!(blip_throttle(-0.21, 0.0), 1.0);
+        // Engine steady: full from 50% under, less nearer (never under 0.3), none from 20%
+        // under, over, or unknown.
+        assert_eq!(blip_throttle(-0.6, 0.0), 1.0);
+        assert!((blip_throttle(-0.35, 0.0) - 0.5).abs() < 1e-4);
+        assert!((blip_throttle(-0.21, 0.0) - 0.3).abs() < 1e-4);
         assert_eq!(blip_throttle(-0.19, 0.0), 0.0);
         assert_eq!(blip_throttle(0.3, 0.0), 0.0);
         assert_eq!(blip_throttle(f32::NAN, 0.0), 0.0);
         // Climbing at 2.5 ranges a second it will gain 25 points: the blip ends 45 under.
-        assert_eq!(blip_throttle(-0.50, 2.5), 1.0);
+        assert_eq!(blip_throttle(-0.80, 2.5), 1.0);
         assert_eq!(blip_throttle(-0.40, 2.5), 0.0);
         // A falling engine or a bad rate counts as steady.
-        assert_eq!(blip_throttle(-0.3, -3.0), 1.0);
-        assert_eq!(blip_throttle(-0.3, f32::NAN), 1.0);
+        assert_eq!(blip_throttle(-0.6, -3.0), 1.0);
+        assert_eq!(blip_throttle(-0.6, f32::NAN), 1.0);
         // The gear goes in a little under its speed, and earlier while the engine climbs.
         assert!(!engine_off_the_gears_speed(-0.18, 0.0));
         assert!(!engine_off_the_gears_speed(0.04, 0.0));
         assert!(engine_off_the_gears_speed(-0.3, 0.0));
         assert!(!engine_off_the_gears_speed(-0.3, 2.5));
         assert!(engine_off_the_gears_speed(-0.4, 2.5));
-        // No blip or wait up to 40 points short; 120 ms from there, 250 ms from 70 short.
-        assert_eq!(super::blip_wait_ms(0.35), 0);
+        // At most 120 ms up to 40 points short, 250 ms from 70 short.
+        assert_eq!(super::blip_wait_ms(0.25), 120);
         assert_eq!(super::blip_wait_ms(0.41), 124);
         assert_eq!(super::blip_wait_ms(0.55), 185);
         assert_eq!(super::blip_wait_ms(0.9), 250);

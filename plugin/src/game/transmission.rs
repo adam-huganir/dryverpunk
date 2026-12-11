@@ -117,6 +117,9 @@ pub struct Gearbox {
     /// How long the gear coming in waits for the blip (`gearbox::blip_wait_ms`), set when it
     /// starts coming in with the engine under its speed; zero for no blip.
     blip_wait: Duration,
+    /// The engine speed the gear coming in needs and the engine's, as shares of its range
+    /// (for the status line).
+    seat_rpm: Option<(f32, f32)>,
     preseat: bool,
 }
 
@@ -151,6 +154,7 @@ impl Default for Gearbox {
             free_rpm: None,
             seat_since: None,
             blip_wait: Duration::ZERO,
+            seat_rpm: None,
             preseat: false,
         }
     }
@@ -298,6 +302,8 @@ impl Gearbox {
                 };
                 let off = engine_off_the_gears_speed(error, self.rpm_rate);
                 if off && now.saturating_duration_since(since) < wait {
+                    let span = r.range.1 - r.range.0;
+                    self.seat_rpm = Some(((m - r.range.0) / span, (r.rpm - r.range.0) / span));
                     self.preseat = true;
                     d.engaged = -1;
                 }
@@ -470,6 +476,9 @@ impl Gearbox {
         }
         if self.preseat {
             status += "  waiting for the engine speed";
+            if let Some((needs, has)) = self.seat_rpm {
+                status += &format!(" (needs {:.0}%, at {:.0}%)", needs * 100.0, has * 100.0);
+            }
         }
         if self.blip > 0.0 {
             status += "  blip";
