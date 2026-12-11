@@ -759,33 +759,51 @@ fn clutch_assist(
     *latched || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < under)
 }
 
-/// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes in:
-/// `error` is [`rev_error`], negative when the engine is under. Full throttle from
-/// `BLIP_FULL` under, tapering to none at [`ENGAGE_UNDER`] under (or when the engine speed
-/// is unknown). It ends that far under because the engine keeps rising 15 to 20 points after
-/// the throttle closes: a blip that ran up to the gear's speed put the gear in 10 to 25
-/// points over, which pushed the car forward with the pedals at 0 (G29 test, 2026-12-11).
-/// The game follows the throttle with the gear out (it revs to the limiter in about 0.5 s)
-/// but not an engine speed written while it is out (G29 test, 2026-12-10).
-pub fn blip_throttle(error: f32) -> f32 {
-    if error < -ENGAGE_UNDER {
-        ((-error - ENGAGE_UNDER) / (BLIP_FULL - ENGAGE_UNDER)).clamp(0.0, 1.0)
+/// Where the engine will be `lead` seconds on if the throttle closes now: `error`
+/// ([`rev_error`], negative under the gear's speed) plus what it is still gaining at `rate`
+/// (share of its range per second). The engine keeps rising after the throttle closes: from
+/// idle it was gaining 2 to 3 ranges a second and ran on 20 to 30 points (G29, 2026-12-11).
+fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
+    let rate = if rate.is_finite() {
+        rate.clamp(0.0, RATE_MAX)
+    } else {
+        0.0
+    };
+    error + rate * lead
+}
+
+/// The throttle (0 or 1) that brings the engine up toward a gear's speed as the gear comes
+/// in: full while the engine, with its run-on over `BLIP_LEAD`, would still end more than
+/// [`ENGAGE_UNDER`] under the gear's speed; none from there, over, or when the engine speed
+/// is unknown. A blip that ran until the engine read the gear's speed put the gear in with
+/// the engine still climbing, 10 to 25 points over a moment later, which pushed the car
+/// forward with the pedals at 0 (two G29 tests, 2026-12-11). The game follows the throttle
+/// with the gear out but not an engine speed written while it is out (2026-12-10).
+pub fn blip_throttle(error: f32, rate: f32) -> f32 {
+    if coasted(error, rate, BLIP_LEAD) < -ENGAGE_UNDER {
+        1.0
     } else {
         0.0
     }
 }
 
-/// Share of the engine's range under the gear's speed from which the blip is full throttle.
-const BLIP_FULL: f32 = 0.30;
-/// A gear coming in goes in once the engine is no more than this share of its range under
-/// the gear's speed: a little under gives a moment of engine braking, over gives a push.
-pub const ENGAGE_UNDER: f32 = 0.12;
+/// Seconds of the engine's run-on counted when ending the blip, and when letting the gear in
+/// (about half of it happens after the gear is in).
+const BLIP_LEAD: f32 = 0.10;
+const ENGAGE_LEAD: f32 = 0.05;
+/// The fastest rise of the engine counted (ranges per second); a jump in the reading isn't.
+const RATE_MAX: f32 = 5.0;
+/// A gear coming in is aimed to meet the engine this share of its range under the gear's
+/// speed: a little under gives a light tug of engine braking, as a clutch let out without a
+/// blip does; over gives a push.
+pub const ENGAGE_UNDER: f32 = 0.10;
 
 /// A gear coming in waits for the engine (`game/transmission.rs`, `REV_PRESEAT`): `error`
-/// ([`rev_error`]) is more than [`REV_MATCH_MARGIN`] over the gear's speed, more than
-/// [`ENGAGE_UNDER`] under it, or unknown.
-pub fn engine_off_the_gears_speed(error: f32) -> bool {
-    !(-ENGAGE_UNDER..=REV_MATCH_MARGIN).contains(&error)
+/// ([`rev_error`]) is more than [`REV_MATCH_MARGIN`] over the gear's speed, or the engine with
+/// its run-on over `ENGAGE_LEAD` at `rate` would still be more than [`ENGAGE_UNDER`] under
+/// it, or it is unknown.
+pub fn engine_off_the_gears_speed(error: f32, rate: f32) -> bool {
+    error.is_nan() || error > REV_MATCH_MARGIN || coasted(error, rate, ENGAGE_LEAD) < -ENGAGE_UNDER
 }
 
 /// Strict clutch's stop stall (module doc): gear `selected` in and the clutch out, braking
@@ -1160,22 +1178,29 @@ mod pedal_tests {
     }
 
     #[test]
-    fn the_blip_is_full_far_under_and_none_at_the_gears_speed() {
+    fn the_blip_ends_early_enough_for_the_engines_run_on() {
         use super::{blip_throttle, engine_off_the_gears_speed};
-        assert_eq!(blip_throttle(-0.5), 1.0);
-        assert_eq!(blip_throttle(-0.30), 1.0);
-        assert!((blip_throttle(-0.21) - 0.5).abs() < 1e-4);
-        // It ends short of the gear's speed (the engine carries on rising); over or unknown: none.
-        assert_eq!(blip_throttle(-0.12), 0.0);
-        assert_eq!(blip_throttle(-0.04), 0.0);
-        assert_eq!(blip_throttle(0.3), 0.0);
-        assert_eq!(blip_throttle(f32::NAN), 0.0);
-        // The gear goes in a little under its speed, not far under, over, or unknown.
-        assert!(!engine_off_the_gears_speed(-0.10));
-        assert!(!engine_off_the_gears_speed(0.04));
-        assert!(engine_off_the_gears_speed(-0.2));
-        assert!(engine_off_the_gears_speed(0.1));
-        assert!(engine_off_the_gears_speed(f32::NAN));
+        // Engine steady: full until 10% under, none from there, over, or unknown.
+        assert_eq!(blip_throttle(-0.5, 0.0), 1.0);
+        assert_eq!(blip_throttle(-0.11, 0.0), 1.0);
+        assert_eq!(blip_throttle(-0.09, 0.0), 0.0);
+        assert_eq!(blip_throttle(0.3, 0.0), 0.0);
+        assert_eq!(blip_throttle(f32::NAN, 0.0), 0.0);
+        // Climbing at 2.5 ranges a second it will gain 25 points: the blip ends 35 under.
+        assert_eq!(blip_throttle(-0.40, 2.5), 1.0);
+        assert_eq!(blip_throttle(-0.30, 2.5), 0.0);
+        // A falling engine or a bad rate counts as steady.
+        assert_eq!(blip_throttle(-0.2, -3.0), 1.0);
+        assert_eq!(blip_throttle(-0.2, f32::NAN), 1.0);
+        // The gear goes in a little under its speed, and earlier while the engine climbs.
+        assert!(!engine_off_the_gears_speed(-0.08, 0.0));
+        assert!(!engine_off_the_gears_speed(0.04, 0.0));
+        assert!(engine_off_the_gears_speed(-0.2, 0.0));
+        assert!(!engine_off_the_gears_speed(-0.2, 2.5));
+        assert!(engine_off_the_gears_speed(-0.3, 2.5));
+        // Over the gear's speed, or unknown: it waits (briefly) either way.
+        assert!(engine_off_the_gears_speed(0.1, 0.0));
+        assert!(engine_off_the_gears_speed(f32::NAN, 0.0));
     }
 
     #[test]

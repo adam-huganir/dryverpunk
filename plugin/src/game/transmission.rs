@@ -32,12 +32,12 @@ const REV_SEAT: Duration = Duration::from_millis(300);
 /// speed is written first: the game takes the gear at the last speed written while the gear
 /// was out (idle after a free rev off the throttle), and follows writes only while it is out.
 const REV_PRESEAT: Duration = Duration::from_millis(80);
-/// The same wait when the engine is under the gear's speed (a downshift off the throttle),
-/// while the throttle blip brings it up (`Gearbox::blip`): longer, because a gear that goes in
-/// with the engine at idle drags the driven wheels (rear slip −0.7 to −1.8 in a G29 test,
-/// 2026-12-10) where one a little over only spins them briefly. From idle the blip takes about
-/// 0.4 s; a 350 ms wait wasn't noticed at the wheel.
-const REV_PRESEAT_UP: Duration = Duration::from_millis(600);
+/// The same wait when the engine is under the gear's speed (a downshift off the throttle, the
+/// clutch let out at idle), while the throttle blip brings it up (`Gearbox::blip`). Short: a
+/// wait of 170 to 300 ms between the clutch coming up and the gear biting was felt and heard
+/// (G29, 2026-12-11), and the driver chose a quick bite with a light tug over a full match.
+/// What the blip hasn't made up by then is engine braking.
+const REV_PRESEAT_UP: Duration = Duration::from_millis(120);
 /// With a gear selected and the clutch in, the throttle is cut while the engine is over the
 /// gear's speed for this long at most: an upshift takes less, and past it the driver is
 /// holding the clutch down and the engine is theirs to rev.
@@ -95,6 +95,10 @@ pub struct Gearbox {
     pub blip: f32,
     /// Since when a gear has been selected and out (`CLUTCH_CUT`).
     out_since: Option<Instant>,
+    /// The engine speed last tick and how fast it is rising, as a share of its range per
+    /// second (`gearbox::blip_throttle`).
+    rpm_last: Option<(Instant, f32)>,
+    rpm_rate: f32,
     /// The automatic clutch was opened by a hard brake and stays open until it is released.
     brake_clutch: bool,
     /// Why the selected gear is refused this tick (`Inputs::refused`), if it is.
@@ -137,6 +141,8 @@ impl Default for Gearbox {
             cut_at: None,
             blip: 0.0,
             out_since: None,
+            rpm_last: None,
+            rpm_rate: 0.0,
             brake_clutch: false,
             refused: None,
             lift: ShiftLift::default(),
@@ -273,6 +279,7 @@ impl Gearbox {
                 .filter(|g| *g >= 1 && input.speed >= REV_MATCH_SPEED && !d.stalled)
                 .and_then(|g| matched_rpm(g, input.speed, r.max_speeds, r.max_rpms, r.range))
         });
+        self.track_rpm(revs);
         // A gear coming in from neutral or the clutch: its engine speed first (`REV_PRESEAT`).
         self.preseat = false;
         match (revs, matched) {
@@ -285,7 +292,7 @@ impl Gearbox {
                 } else {
                     REV_PRESEAT
                 };
-                let off = engine_off_the_gears_speed(error);
+                let off = engine_off_the_gears_speed(error, self.rpm_rate);
                 if off && now.saturating_duration_since(since) < wait {
                     self.preseat = true;
                     d.engaged = -1;
@@ -320,6 +327,28 @@ impl Gearbox {
         }
         self.status = self.status_text(&d, ok, input);
         ok.then_some(d.engaged)
+    }
+
+    /// How fast the engine speed is rising, from this tick's reading and the last.
+    fn track_rpm(&mut self, revs: Option<&Revs>) {
+        let now = Instant::now();
+        let Some(r) = revs.filter(|r| r.rpm.is_finite()) else {
+            (self.rpm_last, self.rpm_rate) = (None, 0.0);
+            return;
+        };
+        let span = r.range.1 - r.range.0;
+        self.rpm_rate = match self.rpm_last.replace((now, r.rpm)) {
+            Some((t, last)) if span > 0.0 => {
+                let dt = now.saturating_duration_since(t).as_secs_f32();
+                // A stalled frame or the same instant gives no rate.
+                if (0.001..0.25).contains(&dt) {
+                    (r.rpm - last) / span / dt
+                } else {
+                    0.0
+                }
+            }
+            _ => 0.0,
+        };
     }
 
     /// Rev matching for this tick's written gears ([`Gearbox::update`]). `matched`: the
@@ -401,7 +430,7 @@ impl Gearbox {
         // clutch is held or the automatic clutch is open: the engine idles there, as a real
         // one does, and a gear that is refused gets none.
         if self.preseat && self.free_rpm.is_none() {
-            self.blip = error.map_or(0.0, blip_throttle);
+            self.blip = error.map_or(0.0, |e| blip_throttle(e, self.rpm_rate));
         }
     }
 
