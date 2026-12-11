@@ -197,16 +197,16 @@ settings! {
         "Moves the VR dash HUD from the car's mount, in meters (positive = forward, toward the windshield).";
 
     Main telemetry_enabled: Bool = false,
-        "telemetry.enabled", "Telemetry out", "Enable UDP telemetry",
+        "telemetry.enabled", "Telemetry/Data Out (Forza)", "Enable UDP telemetry",
         "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub) or debug receivers.";
     Main [telemetry_enabled] telemetry_protocol: Choice { "forza_dash", "forza_horizon" } = 0,
-        "telemetry.protocol", "Telemetry out", "UDP telemetry protocol",
+        "telemetry.protocol", "Telemetry/Data Out (Forza)", "UDP telemetry protocol",
         "forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet.";
     Main [telemetry_enabled] telemetry_target: Text { 64 } = "127.0.0.1:5300",
-        "telemetry.target", "Telemetry out", "Target address (IP:port)",
+        "telemetry.target", "Telemetry/Data Out (Forza)", "Target address (IP:port)",
         "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
     Main [telemetry_enabled] telemetry_rate_hz: Int { 10, 120 } = 60,
-        "telemetry.rate_hz", "Telemetry out", "Send rate (Hz)",
+        "telemetry.rate_hz", "Telemetry/Data Out (Forza)", "Send rate (Hz)",
         "Maximum telemetry packets per second (10-120; Forza games send around 60 Hz).";
 
     // ── Page 2: Dryverpunk: Advanced ────────────────────────────────────────────────────────────

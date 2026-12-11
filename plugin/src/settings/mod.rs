@@ -154,7 +154,7 @@ impl Settings {
         self
     }
 
-    /// The UDP telemetry export configuration resolved from the Telemetry out settings.
+    /// The UDP telemetry export configuration resolved from the Telemetry/Data Out (Forza) settings.
     /// Returns `Err` if telemetry is enabled and `telemetry.target` cannot be parsed.
     pub fn telemetry_config(&self) -> Result<telemetry_export::Config, String> {
         let rate_hz = self.telemetry_rate_hz.clamp(10, 120) as u16;

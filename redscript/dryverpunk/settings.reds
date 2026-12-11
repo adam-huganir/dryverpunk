@@ -266,7 +266,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let vr_hud_forward: Float = 0.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Enable UDP telemetry")
@@ -274,7 +274,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_enabled: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -283,7 +283,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_protocol: DryverpunkTelemetryProtocol = DryverpunkTelemetryProtocol.forza_dash;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -293,7 +293,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_target: String = "127.0.0.1:5300";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
