@@ -53,8 +53,10 @@
 //! stalls under that gear's stall speed (its full minimum speed, at least
 //! `STOP_STALL_FLOOR`), in any gear (1st and R too); a gear also stalls below its full
 //! minimum speed (else the stall share). The throttle keeps the engine running against the
-//! brakes, so a hill start on the handbrake works. Like every stall it stays off until
-//! restarted.
+//! brakes, so a hill start on the handbrake works. Moving the H-shifter into a gear without
+//! the clutch ([`ClutchToShift`], which runs with strict clutch whatever
+//! `gearbox.clutch_to_shift` says) stalls too, where clutch to shift alone only keeps the gear
+//! out; the paddles never need the clutch. Like every stall it stays off until restarted.
 //!
 
 use std::time::{Duration, Instant};
@@ -110,7 +112,8 @@ pub enum Refused {
     /// `gearbox.over_rev_guard`).
     OverRev,
     /// The H-shifter moved into it without the clutch pedal ([`ClutchToShift`], setting
-    /// `gearbox.clutch_to_shift`).
+    /// `gearbox.clutch_to_shift`). With strict clutch it stalls the engine as well
+    /// ([`StallCause::NoClutch`]).
     NoClutch,
 }
 
@@ -797,8 +800,10 @@ pub fn decide(
     let auto_clutch =
         !input.strict_clutch && clutch_assist(input.brake, input.handbrake, input.speed);
     let clutch_in = input.clutch_in || auto_clutch;
-    // Strict clutch: stopping in gear without the clutch stalls (module doc).
-    let stall = if wrong_way(selected, clutch_in, input.speed) {
+    // Strict clutch: shifting or stopping in gear without the clutch stalls (module doc).
+    let stall = if input.strict_clutch && input.refused == Some(Refused::NoClutch) {
+        Some(StallCause::NoClutch)
+    } else if wrong_way(selected, clutch_in, input.speed) {
         Some(StallCause::WrongWay)
     } else if input.strict_clutch
         && stop_stalls(
@@ -861,6 +866,8 @@ pub enum StallCause {
     Stop,
     /// The gear against the direction the car rolls ([`WRONG_WAY_SPEED`]).
     WrongWay,
+    /// Strict clutch: the H-shifter moved into a gear without the clutch ([`Refused::NoClutch`]).
+    NoClutch,
 }
 
 /// The stall shudder plays this long after the engine stalls.
@@ -996,8 +1003,8 @@ mod engine_tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        AUTO_START_DELAY, CRANK, Engine, GearSpeeds, Inputs, STALL_SHUDDER, StallCause, auto_start,
-        decide, gear_for_speed,
+        AUTO_START_DELAY, CRANK, Engine, GearSpeeds, Inputs, Refused, STALL_SHUDDER, StallCause,
+        auto_start, decide, gear_for_speed,
     };
     use crate::input::Gear;
 
@@ -1222,6 +1229,29 @@ mod engine_tests {
         };
         let d = decide(Gear::Forward(1), 3, &mut last, false, false, &stop);
         assert_eq!(d.stall, Some(StallCause::Stop));
+    }
+
+    #[test]
+    fn a_shift_without_the_clutch_stalls_only_with_strict_clutch() {
+        let shifted = |strict| Inputs {
+            refused: Some(Refused::NoClutch),
+            ..inputs(false, 15.0, strict)
+        };
+        let mut last = 3;
+        let d = decide(Gear::Forward(4), 6, &mut last, false, false, &shifted(true));
+        assert_eq!(d.stall, Some(StallCause::NoClutch));
+        assert_eq!(d.engaged, -1);
+        // Without strict clutch the gear only stays out, and the engine runs.
+        let mut last = 3;
+        let d = decide(
+            Gear::Forward(4),
+            6,
+            &mut last,
+            false,
+            false,
+            &shifted(false),
+        );
+        assert_eq!((d.stall, d.engaged, d.stalled), (None, -1, false));
     }
 }
 

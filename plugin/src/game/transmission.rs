@@ -457,7 +457,8 @@ impl Gearbox {
         if self.free_rpm.is_some() {
             status += "  free rev";
         }
-        match self.refused {
+        // Stalled, the stall says why no gear is in.
+        match self.refused.filter(|_| !self.stalled) {
             Some(Refused::NoClutch) => status += "  needs the clutch (not engaged)",
             Some(Refused::OverRev) => status += "  too fast for this gear (not engaged)",
             None => {}
@@ -467,6 +468,7 @@ impl Gearbox {
                 Some(StallCause::Lug) => "  STALLED (too slow for the gear)",
                 Some(StallCause::Stop) => "  STALLED (stopped without the clutch)",
                 Some(StallCause::WrongWay) => "  STALLED (rolling against the gear)",
+                Some(StallCause::NoClutch) => "  STALLED (shifted without the clutch)",
                 None => "  STALLED",
             };
             status += if self.engine.cranking() {

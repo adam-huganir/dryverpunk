@@ -702,7 +702,9 @@ impl Probe {
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
-            stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
+            // With strict clutch a shift without it stalls: the stall shudder, not the grind.
+            stall_shudder: self.gearbox.shudder
+                || !settings.strict_clutch && self.clutch_shift.grinding(Instant::now()),
             crank: self.gearbox.crank,
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
@@ -863,7 +865,7 @@ impl Probe {
             self.clutch_shift.update(
                 lever,
                 clutch_in,
-                settings.clutch_to_shift && t.shift_mode != 1,
+                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
                 t.paddle_shift && (up || down),
                 t.manual,
                 now,
