@@ -65,11 +65,10 @@ impl Cue {
             | Cue::RearRumble
             | Cue::Wheelspin
             | Cue::Thump
-            | Cue::Limiter
             | Cue::Road
             | Cue::Shift
             | Cue::Engine => Waveform::Sine,
-            Cue::Stall | Cue::Crank => Waveform::SawUp,
+            Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
         }
     }
 }

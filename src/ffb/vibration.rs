@@ -36,8 +36,8 @@ pub(super) const STALL_VIB: f32 = 0.3;
 const STALL_HZ: f32 = 5.0;
 pub(super) const CRANK_VIB: f32 = 0.2;
 const CRANK_HZ: f32 = 8.0;
-/// Rev limiter: RPM fraction where the shudder starts (steady, like the stall's, at a higher
-/// frequency), its strength and frequency. Just below where cars sit at the limiter.
+/// Rev limiter: RPM fraction where the shudder starts (steady, a sawtooth like the stall's, at a
+/// higher frequency), its strength and frequency. Just below where cars sit at the limiter.
 const LIMITER_START: f32 = 0.93;
 pub(super) const LIMITER_VIB: f32 = 0.2;
 pub(super) const LIMITER_HZ: f32 = 18.0;
