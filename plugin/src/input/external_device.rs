@@ -6,10 +6,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::log::{info, warn};
 use dryverpunk_core::directinput::{DeviceInfo, InputDevice, list_devices};
 use dryverpunk_core::input::State;
 use red4ext_rs::SdkEnv;
-use red4ext_rs::log::{info, warn};
 use windows::Win32::Foundation::HWND;
 
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);

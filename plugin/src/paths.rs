@@ -20,7 +20,7 @@ pub fn game_dir() -> PathBuf {
         .unwrap_or(bin_x64)
 }
 
-/// The CET mod's folder (where the telemetry CSVs and `.drvp` captures go).
+/// The CET mod's folder (where `.drvp` recordings and the triage file go).
 pub fn out_dir() -> PathBuf {
     exe_dir().join("plugins/cyber_engine_tweaks/mods/dryverpunk")
 }

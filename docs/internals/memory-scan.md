@@ -68,7 +68,7 @@ Example: `0xbc8 0x1c4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `max
 # Workflow
 
 1. Plan the drive so the reference changes often and independently of the others. For the gear: the automatic, shifting through several gears, some coasting in each, reverse, neutral at a stop.
-2. Turn on the debug tools (Mod Settings → Dryverpunk → Debug), then press **F6**, drive, press F6 again. F6 records the [telemetry CSV](../tasks/05-vehicle-telemetry.md) and the memory scan together, the CSV being useful context; to scan alone use Dryverpunk debug window → Memory scan → **Start / stop memory scan alone**. (Before 2026-11-29 the scan had its own key, F7.)
+2. Turn on the debug tools (Mod Settings → Dryverpunk → Debug), then press **F6**, drive, press F6 again. F6 records a [`.drvp`](../design/drvp-format.md) of the drive and the memory scan together, the recording being useful context; to scan alone use Dryverpunk debug window → Memory scan → **Start / stop memory scan alone**. (Before 2026-11-29 the scan had its own key, F7.)
 3. `task memscan -- --ref gear`, then confirm the top candidates against a second recording (offsets that survive both are real; pointer layouts can differ per car).
 4. Poke the best candidate while driving and watch whether the car's behavior follows.
 5. Record what was found, the car it was found on, and the drive, in the relevant task page and the log.

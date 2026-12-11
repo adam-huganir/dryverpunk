@@ -305,6 +305,21 @@ fn reds() -> String {
 mod tests {
     use super::*;
 
+    /// `redscript/dryverpunk/handbrake_bind.reds` finds the bind's row by its field name, and
+    /// its default is the plugin's unset text.
+    #[test]
+    fn the_handbrake_bind_row_matches_the_script() {
+        let def = SCHEMA
+            .iter()
+            .find(|d| d.key == "handbrake.bind")
+            .expect("bind setting");
+        assert_eq!(def.field, "handbrake_bind");
+        assert_eq!(
+            Settings::default().handbrake_bind,
+            crate::input::handbrake_bind::UNSET
+        );
+    }
+
     /// `redscript/dryverpunk/settings.reds` matches `reds()`. With `DRYVERPUNK_WRITE_REDS`
     /// set (`task settings:reds`) it's rewritten first.
     #[test]

@@ -7,25 +7,25 @@
 //! publishes them here ([`publish`]) and takes the wheel's latest state from here
 //! ([`snapshot`]) for steering, pedals, buttons and the overlay.
 //!
-//! With the debug tools on, the thread keeps a trace of its ticks (`trace.rs`).
+//! While a `.drvp` recording is open, the thread records each tick to it (`record.rs`).
 //!
 //! Only this thread touches the DirectInput device: it opens it (with the game's window, for
 //! exclusive access) and drops it when stopped, which stops every effect. If the game loop
 //! stops or hangs, the frame target goes stale and the gate closes within `ffb::WATCHDOG`.
 
-mod trace;
+pub mod record;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::log::{error, info, warn};
 use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
-use dryverpunk_core::ffb::{Gate, Shaped, Shaper, Target};
+use dryverpunk_core::ffb::{CueLevels, Gate, Shaped, Shaper, Target};
 use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::{RevLights, WheelProfile};
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{error, info, warn};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
@@ -34,7 +34,6 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
 use crate::rev_lights;
-use trace::Trace;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
 const RATES: [u32; 3] = [250, 500, 1000];
@@ -49,14 +48,17 @@ const STOP_WAIT: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy)]
 pub struct Frame {
     pub target: Target,
+    /// Every vibration cue's level this frame, with and without its switch: only for
+    /// recordings (`record.rs`), which see each game frame here even when the `frame` stream
+    /// skips some.
+    pub cue_levels: CueLevels,
+    pub cue_raw: CueLevels,
     /// The profile's force sign, possibly flipped by a setting.
     pub force_sign: f32,
     /// Index in `State::axes` of the steering axis, for the soft lock.
     pub steer_axis: usize,
     /// The `ffb.device_rate` choice.
     pub rate: i32,
-    /// The debug tools are on (`debug.enabled`): keep and save the device trace.
-    pub debug: bool,
     /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
     /// stays open even if the desktop mirror window loses focus.
     pub vr_focused: bool,
@@ -181,11 +183,12 @@ fn run(window: HWND) {
     let (mut busy_time, mut write_max, mut busy, mut write_max_ms) =
         (Duration::ZERO, Duration::ZERO, 0.0, 0.0);
     let mut hz = DEFAULT_RATE;
-    let mut trace = Trace::new();
     let mut next = Instant::now();
+    let mut last_tick: Option<Instant> = None;
 
     while RUN.load(Ordering::SeqCst) {
         let now = Instant::now();
+        let tick_gap = last_tick.replace(now).map(|t| now - t);
         if wheel.is_none() && last_open.is_none_or(|t| now - t >= RETRY_OPEN_EVERY) {
             last_open = Some(now);
             match Wheel::open(window) {
@@ -240,10 +243,12 @@ fn run(window: HWND) {
                 w.set_force_sign(f.force_sign);
             }
             let before = w.reacquires();
+            let polled_at = Instant::now();
             match w.poll() {
                 Ok(state) => input = Some(state),
                 Err(e) => failure = Some(format!("poll failed: {e}")),
             }
+            let poll_time = polled_at.elapsed();
             if w.reacquires() != before {
                 warn!(
                     env,
@@ -251,27 +256,43 @@ fn run(window: HWND) {
                     w.reacquires()
                 );
             }
-            if let Some(f) = &frame {
-                let position = input
+            let position = frame.as_ref().and_then(|f| {
+                input
                     .as_ref()
                     .and_then(|s: &State| s.axes.get(f.steer_axis))
-                    .map(|&v| v as f32 / AXIS_MAX as f32);
+                    .map(|&v| v as f32 / AXIS_MAX as f32)
+            });
+            if let Some(f) = &frame {
                 shaped = shaper.shape(&f.target, position, true, focused, now);
-                trace.record(now, f, position, &shaped, focused, hz);
             }
-            trace.save_if_due(now);
             let mut send = || -> windows::core::Result<()> {
                 w.set_force(shaped.force)?;
                 w.set_condition(Condition::Spring, shaped.spring)?;
                 w.set_condition(Condition::Damper, shaped.damper)?;
                 w.set_condition(Condition::Friction, shaped.friction)?;
-                w.set_vibration(shaped.vibration, shaped.vibration_hz)
+                w.set_vibration(shaped.vibration, shaped.vibration_hz, shaped.waveform)
             };
             let sent_at = Instant::now();
             if let Err(e) = send() {
                 failure = Some(format!("force feedback failed: {e}"));
             }
-            write_max = write_max.max(sent_at.elapsed());
+            let write_time = sent_at.elapsed();
+            write_max = write_max.max(write_time);
+            if let Some(f) = &frame {
+                record::record(
+                    now,
+                    f,
+                    position,
+                    &shaped,
+                    focused,
+                    record::Timing {
+                        gap: tick_gap,
+                        poll: poll_time,
+                        write: write_time,
+                        failed: failure.is_some(),
+                    },
+                );
+            }
             if w.profile().rev_lights == RevLights::LogitechEscape
                 && let Some(rpm) = leds.due(rev_lights::driver_rpm(), now)
                 && let Err(e) = w.play_leds(rpm, rev_lights::START, rev_lights::FULL)

@@ -7,6 +7,7 @@ pub mod hud;
 #[cfg(test)]
 mod index_tables;
 pub mod input;
+pub mod recording;
 pub mod settings;
 pub mod status;
 pub mod telemetry;
@@ -25,7 +26,25 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_Steer", status::steer)),
         GlobalExport(global!(c"Dryverpunk_Pedal", status::pedal)),
         GlobalExport(global!(c"Dryverpunk_Ffb", telemetry::ffb_value)),
-        GlobalExport(global!(c"Dryverpunk_RecordPresses", status::record_presses)),
+        GlobalExport(global!(
+            c"Dryverpunk_RecordToggle",
+            recording::record_toggle
+        )),
+        GlobalExport(global!(c"Dryverpunk_RecordingId", recording::recording_id)),
+        GlobalExport(global!(c"Dryverpunk_LogSchema", recording::log_schema)),
+        GlobalExport(global!(c"Dryverpunk_LogRow", recording::log_row)),
+        GlobalExport(global!(
+            c"Dryverpunk_LastRecording",
+            recording::last_recording
+        )),
+        GlobalExport(global!(
+            c"Dryverpunk_ShowLastRecording",
+            recording::show_last_recording
+        )),
+        GlobalExport(global!(
+            c"Dryverpunk_MakeBugReport",
+            recording::make_bug_report
+        )),
         GlobalExport(global!(c"Dryverpunk_InputMode", settings::get_input_mode)),
         GlobalExport(global!(c"Dryverpunk_Setting", settings::setting)),
         GlobalExport(global!(
@@ -41,6 +60,15 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_SetInMenu", car::set_in_menu)),
         GlobalExport(global!(c"Dryverpunk_SetOverlayOpen", car::set_overlay_open)),
         GlobalExport(global!(c"Dryverpunk_GameAction", input::game_action)),
+        GlobalExport(global!(
+            c"Dryverpunk_ListenHandbrakeBind",
+            input::listen_handbrake_bind
+        )),
+        GlobalExport(global!(
+            c"Dryverpunk_HoverHandbrakeBind",
+            input::hover_handbrake_bind
+        )),
+        GlobalExport(global!(c"Dryverpunk_ShiftMode", status::shift_mode)),
         GlobalExport(global!(
             c"Dryverpunk_SetMaxWheelTurn",
             car::set_max_wheel_turn
@@ -91,9 +119,6 @@ pub fn exports() -> impl Exportable {
             c"Dryverpunk_MemscanPokeText",
             telemetry::memscan_poke_text
         )),
-        GlobalExport(global!(c"Dryverpunk_PhysNames", telemetry::phys_names)),
-        GlobalExport(global!(c"Dryverpunk_Phys", telemetry::phys_value)),
-        GlobalExport(global!(c"Dryverpunk_PhysSurface", telemetry::phys_surface)),
         GlobalExport(global!(c"Dryverpunk_Hud", hud::hud_value)),
         GlobalExport(global!(c"Dryverpunk_VrActive", vr::vr_active)),
         GlobalExport(global!(c"Dryverpunk_VrDashSpawn", vr::vr_dash_spawn)),

@@ -4,6 +4,7 @@ What Dryverpunk is meant to do and how it's built: scope and roadmap, the plugin
 
 - [Overview](overview.md) - Goal, v1/v2 scope, target setup and the phase roadmap for the Cyberpunk 2077 G923 wheel and FFB plugin.
 - [Architecture](architecture.md) - One RED4ext plugin in the game process that owns the wheel device, input injection, telemetry, the FFB model and the safety gate.
+- [.drvp recording format](drvp-format.md) - The .drvp v3 debug recording, one file per drive with self-describing row and event streams in compressed column blocks, and how to add a channel or a stream.
 - [Risks](risks.md) - Known project risks, their effects and mitigations.
 
 # Sections

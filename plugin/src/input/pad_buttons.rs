@@ -4,8 +4,8 @@
 //!
 //! - the profile's pass-through buttons (A, B, X, Y, ... on the G923) as themselves;
 //! - the D-pad (POV hat) as the pad's D-pad;
-//! - the handbrake button, and an external handbrake lever (`handbrake.rs`), as A, the game's
-//!   pad handbrake;
+//! - the handbrake button, an external handbrake lever (`handbrake.rs`) and the handbrake bind
+//!   (`handbrake_bind.rs`), as A, the game's pad handbrake;
 //! - the paddles as RB/LB, unless they shift gears (`dryverpunk_core::gearbox::Sequential`).
 
 use dryverpunk_core::input::State;
@@ -22,7 +22,8 @@ pub struct PadMap<'a> {
     pub bumpers: Option<(Option<usize>, Option<usize>)>,
 }
 
-/// The pad buttons the wheel holds this tick; `lever` is the external handbrake.
+/// The pad buttons the wheel holds this tick; `lever` is the external handbrake or the
+/// H-shifter's handbrake gate.
 pub fn from_wheel(state: &State, map: &PadMap, lever: bool) -> u16 {
     let held = |b: Option<usize>| b.and_then(|b| state.buttons.get(b)).is_some_and(|&h| h);
     let mut bits = if map.dpad { pad::dpad_bits(state) } else { 0 };

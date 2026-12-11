@@ -1,22 +1,25 @@
 //! External telemetry export over UDP for dashboard and sim-racing apps (Stryder-IT SIM
-//! Dashboard, SimHub), plus the per-drive `.drvp` binary debug dump recorder.
+//! Dashboard, SimHub), plus the per-drive `.drvp` debug recorder.
 //!
-//! Pure Forza UDP protocol encoding ([`forza`]), file-only `.drvp` v2 record encoding
-//! ([`dump_format`]), local acceleration tracking ([`AccelTracker`]), and a non-blocking
-//! rate-limited [`Exporter`] live here in the core crate so unit tests and the standalone
-//! `telemetry_probe` example share the exact same encoders as the game plugin.
+//! Pure Forza UDP protocol encoding ([`forza`]), the `.drvp` `frame` stream ([`frame`]) and
+//! recording metadata ([`metadata`]), local acceleration tracking ([`AccelTracker`]), and a
+//! non-blocking rate-limited [`Exporter`] live here in the core crate so unit tests and the
+//! standalone `telemetry_probe` example share the exact same encoders as the game plugin.
 
-pub mod dump_format;
 pub mod forza;
+pub mod frame;
+pub mod metadata;
+pub mod model;
 mod recorder;
 mod sender;
 
-pub use dump_format::{DumpFrame, RECORD_LEN};
-pub use recorder::{
-    CONTAINER_VERSION, CarMetadata, DeviceSummary, EnvironmentInfo, FILE_MAGIC, FinishedDump,
-    GpuInfo, HardwareInfo, MappingSummary, ModEntry, ModsInventory, Recorder, SystemInfo,
-    VrSummary, XInputSummary,
+pub use frame::Frame;
+pub use metadata::{
+    CarMetadata, DeviceSummary, EnvironmentInfo, GpuInfo, HardwareInfo, MappingSummary, ModEntry,
+    ModsInventory, SystemInfo, VrSummary, XInputSummary,
 };
+pub use model::Model;
+pub use recorder::{FinishedDump, Recorder, SETTLE_WAIT};
 pub use sender::{Config, Exporter, Stats, parse_target};
 
 use std::time::{Duration, Instant};

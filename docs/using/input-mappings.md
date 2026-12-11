@@ -45,6 +45,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |
 | 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox ([task 9](../tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
 | External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | |
+| H-shifter handbrake gate | A | Handbrake, while the H-shifter is in the gate set in `handbrake.bind` ([Settings](settings.md); `input/handbrake_bind.rs`); the H-shifter then chooses no gears | — (only while driving, out of menus) |
 
 The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputContexts.xml` (game 2.5; the installed file's pad entries match the unmodded backup).
 

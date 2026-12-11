@@ -7,11 +7,11 @@
 
 use super::impact::THUMP_HZ;
 use super::tires::{BRAKE_HZ, GRIND_HZ, LOCK_HZ, SPIN_WHEELS_HZ};
-use super::types::Cue;
+use super::types::{Cue, CueLevels};
 
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
 /// frequency; the rear rumble's strength and frequency.
-const FRONT_VIB_START: f32 = 0.85;
+pub(super) const FRONT_VIB_START: f32 = 0.85;
 const FRONT_VIB: f32 = 0.15;
 pub(super) const FRONT_VIB_HZ: f32 = 40.0;
 pub(super) const REAR_VIB: f32 = 0.25;
@@ -98,6 +98,34 @@ pub(super) fn engine_buzz(rpm_fraction: f32, throttle: f32) -> (f32, f32) {
     )
 }
 
+/// Each cue's frequency, Hz; the engine buzz's follows `rpm_fraction` (idle without one), the
+/// wheelspin's is the wheels' own when `spin_from_wheels`, and the road's is `road_hz`.
+pub(super) fn cue_hz(rpm_fraction: Option<f32>, spin_from_wheels: bool, road_hz: f32) -> CueLevels {
+    CueLevels {
+        front_buzz: FRONT_VIB_HZ,
+        rear_rumble: REAR_VIB_HZ,
+        wheelspin: spin_hz(spin_from_wheels),
+        thump: THUMP_HZ,
+        road: road_hz,
+        stall: STALL_HZ,
+        engine: engine_buzz(rpm_fraction.unwrap_or(0.0), 0.0).1,
+        shift: SHIFT_HZ,
+        limiter: LIMITER_HZ,
+        brake: BRAKE_HZ,
+        lockup: LOCK_HZ,
+        grind: GRIND_HZ,
+    }
+}
+
+/// The wheelspin buzz's frequency: the wheels' own spin buzz, or the game's level's.
+fn spin_hz(spin_from_wheels: bool) -> f32 {
+    if spin_from_wheels {
+        SPIN_WHEELS_HZ
+    } else {
+        SPIN_HZ
+    }
+}
+
 /// The cue strengths this frame, each after its switch (and the flat-tire noise).
 pub(super) struct Cues {
     pub front: f32,
@@ -131,11 +159,7 @@ impl Cues {
             || self.brake > 0.0
             || self.lock > 0.0
             || self.grind > 0.0;
-        let spin_hz = if self.spin_from_wheels {
-            SPIN_WHEELS_HZ
-        } else {
-            SPIN_HZ
-        };
+        let spin_hz = spin_hz(self.spin_from_wheels);
         // The rasp along a wall plays at the size of the stronger of it and the wheelspin
         // (a car pushed along a wall spins its wheels).
         let grind = if self.grind > 0.0 {

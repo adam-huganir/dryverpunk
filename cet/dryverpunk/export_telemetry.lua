@@ -51,7 +51,7 @@ function Export.update(Telemetry, debug)
 
     local speed = num(v("|v|"))
     local rpm = num(v("bb RPMValue"))
-    local wheel = num(v("wheel steer"))
+    local wheel = num(Plugin.steer())
 
     -- Drivetrain
     add("speed_kmh", speed and speed * 3.6, "km/h")
@@ -69,9 +69,9 @@ function Export.update(Telemetry, debug)
     add("throttle", num(v("prop acceleration")), "0..1")
     add("brake", num(v("prop deceleration")), "0..1")
     add("handbrake", flag(v("bb IsHandbraking")), "")
-    add("pedal_throttle", num(v("pedal throttle")), "0..1")
-    add("pedal_brake", num(v("pedal brake")), "0..1")
-    add("pedal_clutch", num(v("pedal clutch")), "0..1")
+    add("pedal_throttle", num(Plugin.pedal(0)), "0..1")
+    add("pedal_brake", num(Plugin.pedal(1)), "0..1")
+    add("pedal_clutch", num(Plugin.pedal(2)), "0..1")
     local rotation = Plugin.wheelRotation()
     if type(rotation) == "number" and rotation > 0 then wheelRotationDeg = rotation end
     add("steering_wheel_deg", wheel and wheel * wheelRotationDeg / 2, "deg")

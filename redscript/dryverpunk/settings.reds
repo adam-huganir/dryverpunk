@@ -99,6 +99,15 @@ public class DryverpunkSettings extends ScriptableService {
     public let strict_clutch: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.displayName", "H-shifter handbrake gate")
+    @runtimeProperty("ModSettings.description", "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.")
+    @runtimeProperty("ModSettings.maxLength", "32")
+    public let handbrake_bind: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "0")
@@ -257,7 +266,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let vr_hud_forward: Float = 0.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Enable UDP telemetry")
@@ -265,7 +274,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_enabled: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -274,7 +283,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_protocol: DryverpunkTelemetryProtocol = DryverpunkTelemetryProtocol.forza_dash;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -284,7 +293,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_target: String = "127.0.0.1:5300";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -328,6 +337,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
         text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
         text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
+        text = text + "handbrake.bind=" + this.handbrake_bind + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";
@@ -381,9 +391,9 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback tuning")
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "2")
-    @runtimeProperty("ModSettings.displayName", "Grip from the tires: light from, degrees (0 = off)")
-    @runtimeProperty("ModSettings.description", "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner. 0 uses lateral g against one fixed limit for every car instead.")
-    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.displayName", "Grip from the tires: light from, degrees")
+    @runtimeProperty("ModSettings.description", "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.")
+    @runtimeProperty("ModSettings.min", "1")
     @runtimeProperty("ModSettings.max", "30")
     @runtimeProperty("ModSettings.step", "0.1")
     public let ffb_tire_peak_deg: Float = 12.0;
@@ -584,6 +594,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Full steering lock at speed")
+    @runtimeProperty("ModSettings.description", "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).")
+    public let steer_linear_lock: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "Clutch pedal counts as in past")
     @runtimeProperty("ModSettings.description", "Clutch pedal travel (0..1) past which the gear is disengaged.")
     @runtimeProperty("ModSettings.min", "0.05")
@@ -594,13 +612,56 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "Stall share of the gear's minimum speed")
     @runtimeProperty("ModSettings.description", "Without strict clutch, a gear stalls below this share of its minimum speed.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "1")
     @runtimeProperty("ModSettings.step", "0.01")
     public let stall_share: Float = 0.5;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.displayName", "Rev matching")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.")
+    public let rev_match: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.displayName", "Rev matching: longest throttle cut (ms)")
+    @runtimeProperty("ModSettings.description", "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "500")
+    @runtimeProperty("ModSettings.step", "1")
+    public let rev_match_ms: Int32 = 150;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.displayName", "Refuse gears that would over-rev")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.")
+    public let over_rev_guard: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "7")
+    @runtimeProperty("ModSettings.displayName", "Free revving with the clutch in")
+    @runtimeProperty("ModSettings.description", "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.")
+    public let free_rev: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.")
+    public let clutch_to_shift: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
@@ -1032,7 +1093,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Debug tools")
-    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
+    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: a .drvp recording of the drive and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
     public let debug: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1049,7 +1110,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Record telemetry binary per drive")
-    @runtimeProperty("ModSettings.description", "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).")
+    @runtimeProperty("ModSettings.description", "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).")
     public let debug_telemetry_dump: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1058,8 +1119,17 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Record (debug tools)")
-    @runtimeProperty("ModSettings.description", "Starts or stops recording: the telemetry CSV and the memory scan together. Only with Debug tools on above. Default F6.")
+    @runtimeProperty("ModSettings.description", "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.")
     public let key_record: EInputKey = EInputKey.IK_F6;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.dependency", "debug")
+    @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
+    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.")
+    public let key_mark: EInputKey = EInputKey.IK_None;
 
     // Whether Mod Settings is there and this registered with it.
     private let registered: Bool;
@@ -1107,8 +1177,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.shift_kick=" + ToString(this.ffb_shift_kick) + "\n";
         text = text + "ffb.device_rate=" + ToString(EnumInt(this.ffb_device_rate)) + "\n";
         text = text + "steer.curve=" + ToString(this.steer_curve) + "\n";
+        text = text + "steer.linear_lock=" + ToString(this.steer_linear_lock) + "\n";
         text = text + "gearbox.clutch_bite=" + ToString(this.clutch_bite) + "\n";
         text = text + "gearbox.stall_share=" + ToString(this.stall_share) + "\n";
+        text = text + "gearbox.rev_match=" + ToString(this.rev_match) + "\n";
+        text = text + "gearbox.rev_match_ms=" + ToString(this.rev_match_ms) + "\n";
+        text = text + "gearbox.over_rev_guard=" + ToString(this.over_rev_guard) + "\n";
+        text = text + "gearbox.free_rev=" + ToString(this.free_rev) + "\n";
+        text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
         text = text + "ffb.fx.impact=" + ToString(this.fx_impact) + "\n";
@@ -1158,6 +1234,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "debug.drive_log=" + ToString(this.drive_log) + "\n";
         text = text + "debug.telemetry_dump=" + ToString(this.debug_telemetry_dump) + "\n";
         text = text + "keys.record=" + ToString(EnumInt(this.key_record)) + "\n";
+        text = text + "keys.mark=" + ToString(EnumInt(this.key_mark)) + "\n";
         // Errors are in the plugin's log.
         Dryverpunk_SetNativeSettings(text);
     }

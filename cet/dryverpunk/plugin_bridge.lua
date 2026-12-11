@@ -60,25 +60,24 @@ Plugin.FFB = {
     aligning = 10,
     yaw_rate = 11,
     grip_use = 12,
-    grip_limit = 13,
-    rear_slip = 14,
-    rear_slide = 15,
-    vibration = 16,
-    vibration_hz = 17,
-    impact = 18,
-    thump = 19,
-    in_air = 20,
-    wheel_slip = 21,
-    wheelspin = 22,
-    road = 23,
-    surface = 24,
-    engine_buzz = 25,
-    shift_kick = 26,
-    rev_limiter = 27,
-    cue = 28,
-    centering = 29,
-    speed_damper = 30,
-    rim_speed = 31,
+    rear_slip = 13,
+    rear_slide = 14,
+    vibration = 15,
+    vibration_hz = 16,
+    impact = 17,
+    thump = 18,
+    in_air = 19,
+    wheel_slip = 20,
+    wheelspin = 21,
+    road = 22,
+    surface = 23,
+    engine_buzz = 24,
+    shift_kick = 25,
+    rev_limiter = 26,
+    cue = 27,
+    centering = 28,
+    speed_damper = 29,
+    rim_speed = 30,
 }
 
 -- Status and identity.
@@ -99,15 +98,42 @@ end
 function Plugin.setting(key)
     return try(function() return Game.Dryverpunk_Setting(key) end)
 end
+-- The shift mode in use: 0 H-shifter, 1 paddles, 2 both.
+function Plugin.shiftMode()
+    return try(function() return Game.Dryverpunk_ShiftMode() end)
+end
 function Plugin.settingsWarning()
     return try(function() return Game.Dryverpunk_SettingsWarning() end)
 end
 function Plugin.inputMode()
     return try(function() return Game.Dryverpunk_InputMode() end)
 end
--- How many times the record key was pressed since the plugin loaded.
-function Plugin.recordPresses()
-    return try(function() return Game.Dryverpunk_RecordPresses() end)
+-- `.drvp` recordings (plugin/src/natives/recording.rs): start or stop one of this drive (as the
+-- record key does), the open file's number (0 none), and the `cet` stream's columns and rows
+-- (fields separated by "\31"; a column is its name, then optionally "\30" and its unit; a name
+-- starting with "$" is text).
+function Plugin.recordToggle()
+    return try(function() return Game.Dryverpunk_RecordToggle() end)
+end
+function Plugin.recordingId()
+    return try(function() return Game.Dryverpunk_RecordingId() end)
+end
+function Plugin.logSchema(columns)
+    return try(function() return Game.Dryverpunk_LogSchema(columns) end)
+end
+function Plugin.logRow(values)
+    return try(function() return Game.Dryverpunk_LogRow(values) end)
+end
+-- The newest recording ("name (size)", "" none); show it in Explorer; zip it with the newest
+-- plugin log for a bug report and show the zip. The last two return what happened.
+function Plugin.lastRecording()
+    return try(function() return Game.Dryverpunk_LastRecording() end)
+end
+function Plugin.showLastRecording()
+    return try(function() return Game.Dryverpunk_ShowLastRecording() end)
+end
+function Plugin.makeBugReport()
+    return try(function() return Game.Dryverpunk_MakeBugReport() end)
 end
 
 -- What the plugin reads.
@@ -125,17 +151,6 @@ end
 -- One value by its Plugin.FFB index.
 function Plugin.ffb(i)
     return try(function() return Game.Dryverpunk_Ffb(i) end)
-end
--- The car physics read from memory: the column names (comma-separated), a value by index, and
--- the surface under wheel `w` (0..3).
-function Plugin.physNames()
-    return try(function() return Game.Dryverpunk_PhysNames() end)
-end
-function Plugin.phys(i)
-    return try(function() return Game.Dryverpunk_Phys(i) end)
-end
-function Plugin.physSurface(w)
-    return try(function() return Game.Dryverpunk_PhysSurface(w) end)
 end
 
 -- What the plugin needs from the game's scripts.

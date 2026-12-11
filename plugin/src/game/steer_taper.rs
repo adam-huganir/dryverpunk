@@ -14,8 +14,8 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use crate::log::{info, warn};
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{info, warn};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
 use super::mem::{f32_at, ptr_at, read, u8_at, u32_at, u64_at, write};
@@ -190,8 +190,8 @@ pub(super) fn taper_own_max(phys: usize) -> Option<f32> {
 }
 
 /// Cancel the linear turn branch's `c0(speed)` steering-lock taper on the mounted player car
-/// while `active` is true (`tick` decides: enabled, a car, no autodrive, VR Port's road curve
-/// not live); only on cars with `useAlternativeTurnUpdate == false`. Call after [`wheel_phys::update`](super::wheel_phys::update),
+/// while `active` is true (`tick` decides: enabled, `steer.linear_lock` on, a car, no autodrive,
+/// VR Port's road curve not live); only on cars with `useAlternativeTurnUpdate == false`. Call after [`wheel_phys::update`](super::wheel_phys::update),
 /// which locates the physics for this tick.
 pub fn update(vehicle: usize, active: bool) {
     let mut p = TAPER_PATCH.lock().unwrap_or_else(|e| e.into_inner());

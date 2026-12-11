@@ -2,7 +2,7 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.5.7-alpha.0 — Effects from the wheels (2026-12-08)
+## v0.6.1-alpha.0 — Effects from the wheels (2026-12-11)
 
 - **Braking:** a buzz as the front tires start to slip under the brake, and a slower pulse when a front wheel is close to locked.
 - **Road:** a thud over curbs, potholes, joints and landings from the front suspension itself, and a road texture that changes with the surface (light on asphalt, strong on dirt and sand).
@@ -14,11 +14,33 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Water:** a dull thump when the car hits water, then a light rim and one shudder as the engine dies; no stall shake on a sunk car.
 - **Motorcycles:** a light centering spring that grows with speed.
 - **Drive log** (Debug, on): the plugin log records the car, the forces and events while driving, for reading a drive back.
+- **Recordings** (`.drvp`, Debug) hold the new effects: the brake buzz, lock-up and wall grind cues, the counter-steer, pull, wobble, swell and torque steer forces, and what the model read from the wheels. The FFB video overlay shows them.
 - Each effect has its own strength under Dryverpunk: Advanced, Force feedback tuning; 0 turns it off. All need the car's wheel data and stay quiet without it.
 
-## v0.5.5-alpha.0 — Grip from the tires (2026-12-08)
+## v0.6.0-alpha.0 — H-shifter handbrake gate and debug recordings in one file (2026-12-11)
 
-- **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees); 0 on the first goes back to the old behavior, which is also used when the wheel data can't be read.
+- **New setting:** **H-shifter handbrake gate** (Mod Settings, Dryverpunk, Transmission), unset by default: use the H-shifter as a handbrake lever. Click the row, move the lever into the gate you want, and Apply. That gate pulls the handbrake, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Tried in game.
+- **Settings page:** the UDP telemetry group is now called **Telemetry/Data Out (Forza)**, so it's easier to find. Your settings are kept.
+- **Breaking, for bug reports:** the debug recording (`telemetry-<unix>.drvp`) has a new format, `.drvp` v3. Older `.drvp` files no longer decode, and the CET telemetry CSV and the device trace CSV are gone: everything they held is in the one recording. It is several times smaller and holds much more: every force feedback value, each update sent to the wheel, the car physics, the CET mod's readings, Dryverpunk's log lines, settings changed during the drive and its hotkeys.
+- **Record key (F6, Debug tools):** now records a `.drvp` of the drive you're in, even with **Record telemetry binary per drive** off.
+- **Recordings for the FFB video overlay:** each vibration's requested and played strength, frequency and wave shape, and the force before clipping.
+- **More in recordings:** the manual gearbox's decisions, everything the force feedback model worked from, and timing for the game and the wheel's updates, so stutters and gearbox problems can be traced.
+- **Finding the recording:** the Dryverpunk debug window (CET overlay) shows the last recording, with **Show in folder** and **Make bug report zip**, which puts the recording and the plugin log in one zip ready to drag into a GitHub issue.
+- **New setting:** **Mark** (Dryverpunk: Advanced, Debug, unbound): adds a marker to the recording, for example where the problem happens.
+- **For video makers:** `task overlay` (in the repo, not the mod download) renders a force feedback overlay for gameplay videos from a recording: a wheel dial with the forces and vibrations, and an 8-second chart. It writes a ProRes 4444 movie with alpha for a video editor, the dial and the chart as one panel or two movies, or burns the panel onto footage; the Mark key lines the recording up with the video. It needs ffmpeg.
+
+## v0.5.3-alpha.0 — Wheel data at speed, grip from the tires, a steering lock switch and a smoother manual gearbox (2026-12-10)
+
+- **Fixed:** the tire model, grip and road bumps lost their wheel data at speed on cars with a lot of downforce, and fell back to their no-data paths. The read was rejected when the four wheel loads summed to more than 1.1 times the car's weight, which downforce passes from about 65 km/h on some cars. It now checks each wheel's load on its own instead, which accepts every reading recorded so far (up to 144 km/h, and landings from up to 45 m/s). Unit tested; not yet driven in game.
+- **Steering weight from the tires:** the wheel now goes light when the front tires themselves start to slide, read from each car's own wheel data, instead of at one fixed cornering force for every car. So each car reaches its limit where its tires do. Two new settings under Dryverpunk: Advanced, Force feedback tuning set the slip angle where the weight starts to fall (12 degrees) and where it is lightest (22 degrees). When the wheel data can't be read the steering keeps its full weight.
+- **New setting:** **Full steering lock at speed** (Mod Settings, Dryverpunk: Advanced, Steering & gearbox tuning), on by default as before. Turn it off to get the game's own steering curve back, which cuts the steering lock as speed rises. Try off if the game crashes a few seconds into hard acceleration: on one PC with other vehicle physics mods, the crash came only with it on.
+- **Smoother manual shifts:** paddle shifts go straight from gear to gear with no neutral gap, the engine speed is matched to the new gear (**Rev matching**, on), and switching the manual gearbox on while driving keeps the current gear.
+- **H-shifter without the clutch:** the throttle lifts for a moment between gears (at most half a second), so the engine no longer revs up in neutral and spins the wheels as the next gear goes in.
+- **Over-rev guard** (optional, off): with it on, a gear that would put the engine far past its limit doesn't go in; a paddle downshift waits and the H-shifter's gear stays out.
+- **Paddles in menus:** with the manual gearbox on, the paddles are the pad's bumpers again in menus and photo mode, and don't shift there. They still shift in slow motion.
+- **H-shifter:** 7th gear no longer misses after brushing another gear on the way, and the clutch pedal no longer flickers in and out at the bite point. Getting into a car, the gear starts in neutral whichever gate the lever was left in, until you move it.
+- **New optional settings** (Dryverpunk: Advanced, Steering & gearbox tuning), all off by default: **H-shifter needs the clutch**, **Refuse gears that would over-rev** and **Free revving with the clutch in** (experimental: with a gear selected and the clutch pedal in, the engine follows the throttle).
+- **Motorcycles** shift with the paddles only, whatever **Shift with** is set to.
 
 ## v0.5.2-alpha.0 — Simpler CET window (2026-12-07)
 

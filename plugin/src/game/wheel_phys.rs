@@ -1,5 +1,5 @@
 //! Car physics readout: the game's per-wheel runtime data and the rigid body, read from memory
-//! each tick for the FFB and the CET CSV (docs/tasks/10-wheel-physics.md).
+//! each tick for the FFB and `.drvp` recordings (the `phys` stream) (docs/tasks/10-wheel-physics.md).
 //!
 //! Game 2.5 layout, based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert,
 //! MIT); offsets and how each was checked are in docs/internals/memory-layout.md:
@@ -20,9 +20,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::log::{info, warn};
 use dryverpunk_core::car::Chassis;
+use dryverpunk_core::drvp;
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::CName;
 
 use super::mem::{f32_at, ptr_at, read};
@@ -93,7 +94,7 @@ const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("airTime", 0x134),
     ("uBC", 0xBC),
     ("uF0", 0xF0),
-    ("uF8", 0xF8),
+    ("groundSpeedAcross?", 0xF8),
     ("u12C", 0x12C),
     ("u130", 0x130),
     ("u164", 0x164),
@@ -112,7 +113,7 @@ const DAMPER_FORCE_FIELD: usize = 9;
 /// Index of `load` in `WHEEL_FIELDS`.
 const LOAD_FIELD: usize = 2;
 /// Indices of the ground speed along the wheel (`groundSpeed?`, `+0xF4`) and across it
-/// (`uF8`, `+0xF8`) in `WHEEL_FIELDS`.
+/// (`groundSpeedAcross?`, `+0xF8`) in `WHEEL_FIELDS`.
 const GROUND_ALONG_FIELD: usize = 5;
 const GROUND_ACROSS_FIELD: usize = 15;
 
@@ -122,18 +123,20 @@ const BIKE_CONTACT_MAX: f32 = 1.5;
 
 /// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
-/// can't check the layout alone), each load finite and not negative, the loads summing to at
-/// most `1.1` m·g, and with any wheel touching at least `0.05` m·g. Rejects other layouts
-/// (a stale pointer) whose small floats would otherwise read as wheels on the ground. A
-/// motorcycle passes: its wheels 2 and 3 read all zeros.
+/// can't check the layout alone), each load finite and between 0 and m·g, and with any wheel
+/// touching the loads summing to at least `0.05` m·g. Downforce takes the sum over m·g at
+/// speed, but one wheel stays well under it. Rejects other layouts (a stale pointer) whose
+/// small floats would otherwise read as wheels on the ground. A motorcycle passes: its
+/// wheels 2 and 3 read all zeros.
 fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> bool {
     let weight = mass * 9.81;
     let total: f32 = load.iter().sum();
     let contact_max = if two_wheels { BIKE_CONTACT_MAX } else { 1.0 };
     mass > 0.0
         && contact.iter().all(|c| (0.0..=contact_max).contains(c))
-        && load.iter().all(|l| l.is_finite() && *l >= 0.0)
-        && total <= 1.1 * weight
+        && load
+            .iter()
+            .all(|l| l.is_finite() && (0.0..=weight).contains(l))
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
 }
 
@@ -319,18 +322,45 @@ pub(super) fn located(vehicle: usize) -> (usize, usize) {
     (data - PHYSICS_BEFORE_DATA, data)
 }
 
-/// The column names, comma-separated, each prefixed "phys ", in `value` index order.
-pub fn names() -> String {
-    let mut out: Vec<String> = CAR_FIELDS.iter().map(|n| format!("phys {n}")).collect();
-    out.extend(PHYS_FIELDS.iter().map(|(n, _)| format!("phys {n}")));
+/// The value names, in `VALUES` order.
+fn field_names() -> Vec<String> {
+    let mut out: Vec<String> = CAR_FIELDS.iter().map(|n| (*n).to_owned()).collect();
+    out.extend(PHYS_FIELDS.iter().map(|(n, _)| (*n).to_owned()));
     for w in 0..4 {
-        out.extend(WHEEL_FIELDS.iter().map(|(n, _)| format!("phys w{w} {n}")));
+        out.extend(WHEEL_FIELDS.iter().map(|(n, _)| format!("w{w} {n}")));
     }
-    out.join(",")
+    out
 }
 
-pub fn value(index: usize) -> f32 {
-    VALUES.get(index).map_or(f32::NAN, AtomicF32::load)
+/// The `phys` stream of a `.drvp` recording: every value read here, then each wheel's
+/// surface (chassis wheel order: `w0`..`w3`).
+pub fn schema() -> drvp::Schema {
+    let mut s = drvp::Schema::rows(
+        "phys",
+        "The car physics read from memory (docs/tasks/10-wheel-physics.md); field names ending in ? or starting with u are unconfirmed",
+    );
+    for name in field_names() {
+        s.add(&name, drvp::Ty::F32, "", "");
+    }
+    for w in 0..4 {
+        s.add(
+            &format!("w{w} surface"),
+            drvp::Ty::Str,
+            "",
+            "Physics material name",
+        );
+    }
+    s
+}
+
+/// Write one `phys` row: the values [`update`] read last.
+pub fn write(w: &mut drvp::FieldWriter<'_>) {
+    for v in &VALUES {
+        w.f32(v.load());
+    }
+    for i in 0..4 {
+        w.str(&surface_name(i));
+    }
 }
 
 /// Read everything for `vehicle` (0 = not driving: all NaN); `bike` is the class check
@@ -480,7 +510,7 @@ fn surface(block: usize) -> (String, u64) {
     (name, hash)
 }
 
-/// Wheel `w`'s surface name ("" if unknown), for the CSV.
+/// Wheel `w`'s surface name ("" if unknown), for recordings.
 pub fn surface_name(w: usize) -> String {
     SURFACES
         .lock()
@@ -493,10 +523,21 @@ pub fn surface_name(w: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
-        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
+        COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
+        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible, schema,
     };
     use dryverpunk_core::car::Chassis;
+
+    #[test]
+    fn phys_stream_has_every_value_and_each_surface() {
+        let s = schema();
+        assert_eq!(s.channels.len(), COUNT + 4);
+        assert_eq!(s.channels[COUNT].name, "w0 surface");
+        let mut names: Vec<_> = s.channels.iter().map(|c| c.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), COUNT + 4, "duplicate names");
+    }
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
         Chassis {
@@ -585,8 +626,15 @@ mod tests {
         assert!(plausible([0.0; 4], [0.0; 4], 1930.0, false));
         // Another layout: tiny floats as contact and load.
         assert!(!plausible([1e-30; 4], [1e-20; 4], 1930.0, false));
-        // Loads far over the car's weight, negative or NaN.
-        assert!(!plausible([1.0; 4], [50_000.0; 4], 1930.0, false));
+        // Downforce at speed: the sum over the car's weight (1.4 m·g), each wheel under it.
+        assert!(plausible([1.0; 4], [6_600.0; 4], 1930.0, false));
+        // One wheel over the car's weight, negative or NaN.
+        assert!(!plausible(
+            [1.0; 4],
+            [20_000.0, 4_700.0, 4_700.0, 4_700.0],
+            1930.0,
+            false
+        ));
         assert!(!plausible(
             [1.0; 4],
             [-5.0, 4_700.0, 4_700.0, 4_700.0],

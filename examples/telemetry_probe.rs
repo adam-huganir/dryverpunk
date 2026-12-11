@@ -12,7 +12,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use dryverpunk::telemetry_export::{
-    CarMetadata, Config, DumpFrame, Exporter, Protocol, Recorder, Sample, forza,
+    CarMetadata, Config, Exporter, Frame, Protocol, Recorder, Sample, forza,
 };
 
 fn parse_args() -> Result<(Config, Option<u64>, Option<PathBuf>), String> {
@@ -166,10 +166,7 @@ fn main() {
         let sample = synthetic_sample(elapsed.as_secs_f32(), exporter.timestamp_ms(now));
         exporter.send(config, &sample, now);
         if let Some(dir) = &dump_dir {
-            let frame = DumpFrame {
-                sample,
-                ..DumpFrame::default()
-            };
+            let frame = Frame::from_sample(&sample);
             recorder.tick(
                 true,
                 1,
@@ -222,9 +219,9 @@ fn main() {
     }
     if let Some(done) = recorder.stop() {
         println!(
-            "dump saved ({} pkts, {} bytes): {}",
-            done.packets,
-            done.bytes,
+            "dump saved ({} frames, {} bytes): {}",
+            done.frames,
+            done.totals.bytes,
             done.path.display()
         );
     }

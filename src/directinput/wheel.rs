@@ -12,6 +12,7 @@ use super::{
     DIPROP_AUTOCENTER_ID, DIPROP_RANGE_ID, DeviceInfo, direct_input, enumerate, header,
     make_diprop, read_state_reacquired, set_data_format,
 };
+use crate::ffb::Waveform;
 use crate::input::{AXIS_MAX, AXIS_MIN, State};
 use crate::profile::{self, WheelProfile};
 
@@ -247,9 +248,18 @@ impl Wheel {
         Ok(())
     }
 
-    /// Set the sine vibration: `magnitude` 0..1 of the device maximum (clamped) at
-    /// `frequency` Hz. Only sent to the device when it changes.
-    pub fn set_vibration(&mut self, magnitude: f32, frequency: f32) -> Result<()> {
+    /// Set the vibration: `magnitude` 0..1 of the device maximum (clamped) at `frequency` Hz,
+    /// as a `waveform`. Only sent to the device when it changes.
+    pub fn set_vibration(
+        &mut self,
+        magnitude: f32,
+        frequency: f32,
+        waveform: Waveform,
+    ) -> Result<()> {
+        // The wheel's one periodic effect is a sine; another shape needs its own effect here.
+        match waveform {
+            Waveform::Sine => {}
+        }
         let Some((effect, last)) = &mut self.vibration else {
             return Ok(());
         };

@@ -137,6 +137,10 @@ settings! {
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
+    Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
+        "handbrake.bind", "Transmission", "H-shifter handbrake gate",
+        "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
+
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
         "In-game panel while driving, in the bottom right of the screen left of the weapon panel: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.";
@@ -193,16 +197,16 @@ settings! {
         "Moves the VR dash HUD from the car's mount, in meters (positive = forward, toward the windshield).";
 
     Main telemetry_enabled: Bool = false,
-        "telemetry.enabled", "Telemetry out", "Enable UDP telemetry",
+        "telemetry.enabled", "Telemetry/Data Out (Forza)", "Enable UDP telemetry",
         "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub) or debug receivers.";
     Main [telemetry_enabled] telemetry_protocol: Choice { "forza_dash", "forza_horizon" } = 0,
-        "telemetry.protocol", "Telemetry out", "UDP telemetry protocol",
+        "telemetry.protocol", "Telemetry/Data Out (Forza)", "UDP telemetry protocol",
         "forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet.";
     Main [telemetry_enabled] telemetry_target: Text { 64 } = "127.0.0.1:5300",
-        "telemetry.target", "Telemetry out", "Target address (IP:port)",
+        "telemetry.target", "Telemetry/Data Out (Forza)", "Target address (IP:port)",
         "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
     Main [telemetry_enabled] telemetry_rate_hz: Int { 10, 120 } = 60,
-        "telemetry.rate_hz", "Telemetry out", "Send rate (Hz)",
+        "telemetry.rate_hz", "Telemetry/Data Out (Forza)", "Send rate (Hz)",
         "Maximum telemetry packets per second (10-120; Forza games send around 60 Hz).";
 
     // ── Page 2: Dryverpunk: Advanced ────────────────────────────────────────────────────────────
@@ -213,9 +217,9 @@ settings! {
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
-    Advanced ffb_tire_peak_deg: Float { 0.0, 30.0 } = 12.0,
-        "ffb.tire_peak_deg", "Force feedback tuning", "Grip from the tires: light from, degrees (0 = off)",
-        "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner. 0 uses lateral g against one fixed limit for every car instead.";
+    Advanced ffb_tire_peak_deg: Float { 1.0, 30.0 } = 12.0,
+        "ffb.tire_peak_deg", "Force feedback tuning", "Grip from the tires: light from, degrees",
+        "The steering keeps its full weight until the front tires' own slip angle passes this (where they grip hardest), then goes light, so each car goes light at its own limit. Lower goes light sooner.";
     Advanced ffb_tire_fade_deg: Float { 1.0, 45.0 } = 22.0,
         "ffb.tire_fade_deg", "Force feedback tuning", "Grip from the tires: lightest at, degrees",
         "Front tire slip angle at which the steering is at its lightest (30% of its weight). Keep it above the angle it goes light from.";
@@ -271,12 +275,30 @@ settings! {
     Advanced steer_curve: Float { 1.0, 3.0 } = 1.0,
         "steer.curve", "Steering & gearbox tuning", "Steering curve (1 = linear)",
         "Applies scaled^(1/curve): 1 is linear (the default, since Dryverpunk turns off useAlternativeTurnUpdate's squared steering branch); above 1 turns more near center. Ignored on cars while Match VR cabin wheel lock is active in VR.";
+    Advanced steer_linear_lock: Bool = true,
+        "steer.linear_lock", "Steering & gearbox tuning", "Full steering lock at speed",
+        "On (the default), the car's front wheels keep their full steering lock at every speed. Off, the game's own steering applies, which turns the wheels less as speed rises. Turn it off if the game crashes a few seconds into hard acceleration. Off is not compatible with the VR mod (CyberpunkVR Port).";
     Advanced clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";
     Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Steering & gearbox tuning", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    Advanced rev_match: Bool = true,
+        "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
+        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+    Advanced rev_match_ms: Int { 0, 500 } = 150,
+        "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
+        "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
+    Advanced over_rev_guard: Bool = false,
+        "gearbox.over_rev_guard", "Steering & gearbox tuning", "Refuse gears that would over-rev",
+        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.";
+    Advanced free_rev: Bool = false,
+        "gearbox.free_rev", "Steering & gearbox tuning", "Free revving with the clutch in",
+        "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
+    Advanced clutch_to_shift: Bool = false,
+        "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
+        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
@@ -420,14 +442,17 @@ settings! {
 
     Advanced debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (the Record key below, F6 by default: a .drvp recording of the drive and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
     Advanced drive_log: Bool = true,
         "debug.drive_log", "Debug", "Drive log",
         "Writes what the car and the force feedback are doing into the plugin log (red4ext/logs/dryverpunk_plugin-*.log): the car on entering it, a line twice a second while driving, each wheel every two seconds, and gear changes, flat tires, wall contact, jumps and wheel lock as they happen. For reading a drive back afterwards; works without Debug tools.";
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
-        "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).";
+        "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
     Advanced [debug] key_record: Key = 0x75,
         "keys.record", "Debug", "Record (debug tools)",
-        "Starts or stops recording: the telemetry CSV and the memory scan together. Only with Debug tools on above. Default F6.";
+        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.";
+    Advanced [debug] key_mark: Key = 0,
+        "keys.mark", "Debug", "Mark (debug tools)",
+        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.";
 }
