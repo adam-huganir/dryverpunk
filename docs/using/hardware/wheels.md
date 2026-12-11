@@ -28,7 +28,7 @@ A profile (`src/profile/`, `WheelProfile`, one file per vendor) holds what diffe
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
 | FFB toggle, [manual gearbox](../../tasks/09-manual-gearbox.md) toggle | 18 (+), 19 (−) | none |
-| Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
+| Game actions defaults ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
 | Rev lights | Logitech driver escape | none |
 
 Unverified profiles, from the [Wheel references](../../references/wheels.md) (the force sign is the first thing to check on each, see [Adding hardware support](../../contributing/hardware.md#measure-the-device)):
@@ -47,7 +47,7 @@ Rev lights are sent only to a profile with the Logitech driver escape (`RevLight
 
 # Overrides
 
-Every profile value can be overridden in the [settings](../settings.md) page's **Wheel** group: the rotation, each axis, the shifter's reverse and 1st gear buttons (each on its own; on a wheel whose profile has no shifter, setting reverse alone puts 1st gear on the next button), the handbrake and paddle buttons, and inversions of the pedal direction (all pedals, or one at a time) and the force sign. **Clutch pedal brakes** (`wheel.clutch_as_brake`) makes the clutch pedal brake too (the harder-pressed of the two counts) and takes it away from the manual gearbox, for pedal sets where the clutch is the softer pedal. A value of -1 (shown as 0 on the page; or under 90 for the rotation, up to 3,600 for direct-drive wheels) keeps the profile's value. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/tick/mapping.rs`). The CET **Dryverpunk debug** window (debug tools on) shows that mapping under **Wheel mapping** (`Dryverpunk_Wheel()`).
+Every profile value can be overridden in game, by [binding](../settings.md#binds) it: click the row and press the button, move the H-shifter into the gate, press the pedal all the way or turn the wheel right. **Custom wheel overrides** on **Dryverpunk: Advanced** has the rotation (`wheel.rotation_deg`; under 90 keeps the profile's, up to 3,600 for direct-drive wheels), the force sign (`wheel.invert_force`), the steering, throttle, brake and clutch axes, and the shifter's reverse and 1st gear (each on its own; on a wheel whose profile has no shifter, binding reverse alone puts 1st gear on the next button). **Controls** on **Dryverpunk** has the handbrake, the paddles and the two toggles. A bind set to Profile (the default; a middle click puts it back) keeps the profile's value. An axis bind keeps the direction it moved, so a pedal that reads high when released works without an invert switch. **Clutch pedal brakes** (`wheel.clutch_as_brake`) makes the clutch pedal brake too (the harder-pressed of the two counts) and takes it away from the manual gearbox, for pedal sets where the clutch is the softer pedal. Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping` in `plugin/src/tick/mapping.rs`). The CET **Dryverpunk debug** window (debug tools on) shows that mapping under **Wheel mapping** (`Dryverpunk_Wheel()`).
 
 The steering range (`steer.range_deg`) is in wheel degrees, so it works out to the same physical rotation on wheels with different rotations.
 
@@ -55,18 +55,18 @@ The steering range (`steer.range_deg`) is in wheel degrees, so it works out to t
 
 For the full procedure — measuring the wheel with `task probe`, adding a `WheelProfile` to `PROFILES` in `src/profile/`, and the hardware page that goes with it — see [Adding hardware support](../../contributing/hardware.md).
 
-Until a profile lands, the Wheel settings can do the same in game.
+Until a profile lands, binding the overrides does the same in game.
 
 # Separate pedals
 
 Pedals on their own USB device (for example a Moza or Fanatec pedal set next to a Logitech wheel), added 2026-12-01 after [Direct Wheel](../../references/direct-wheel-comparison.md), which has the same feature. Not yet checked with real pedals.
 
-- **Turn on** `pedals.enabled` (group "Separate pedals"). The plugin opens the first game controller without force feedback whose name contains "pedal", or the one with `pedals.vid` (and `pedals.pid`, if set), in decimal as the plugin log lists them. It's opened non-exclusively (`InputDevice`, as for the [external handbrake](handbrake.md)), read once per game frame (`plugin/src/input/pedals.rs`), and reopened every few seconds if it's unplugged.
-- **Axes:** while the pedal device is in use, the Wheel group's throttle, brake and clutch axis settings pick its axes, which default to X, Y and Z. The pedals count as released at the low end of the axis (most standalone pedals); **Invert pedals** and the per-pedal inversions flip that. The steering stays on the wheel.
-- **Until it's found**, and if it's unplugged, the wheel's own pedal axes are used. The CET **Dryverpunk debug** window's **Wheel mapping** shows the mapping in use ("on the pedal device: ...") and the overlay's `pedals` field shows the device or "searching".
+- **Bind each pedal** under **Custom wheel overrides** (`wheel.throttle`, `wheel.brake`, `wheel.clutch`): click the row and press the pedal all the way. The bind names the pedal set by its VID and PID, its axis and the direction it moved (`Axis: Fanatec Pedals (0EB7:1839) Y+`), so no invert switch is needed. Each pedal can be on a different device. The steering stays on the wheel.
+- The pedal set is opened non-exclusively (`InputDevice`, as for the [external handbrake](handbrake.md)) once a bind names it, read on a thread of its own a few times a game frame (`plugin/src/input/devices.rs`), and looked for again every 5 s if it's unplugged. Until it's found a pedal reads released. The CET **Dryverpunk debug** window's **Wheel mapping** shows each axis with its device, and the overlay's `devices` field shows each device or "searching".
+- Before 2026-12-11 the pedal set was turned on with `pedals.enabled` and found by name or by decimal VID/PID settings, with fixed X, Y, Z axes and invert switches; those are gone ([Settings](../settings.md#binds)).
 
 # Not covered yet
 
 - Wheel-specific FFB quirks, such as the G923's minimum-force offset, are tuned for the G923; the minimum force is a setting (`ffb.min_force`), not a per-profile value.
-- A wheel without a shifter or paddles has no gear input. The manual gearbox needs the H-shifter or two buttons set as paddles (`gearbox.shift_mode`).
-- A shifter on its own USB device isn't supported; the plugin reads the shifter only from the wheel device.
+- A wheel without a shifter or paddles has no gear input until the paddles (`controls.upshift`, `controls.downshift`), a sequential shifter (`controls.seq_up`, `controls.seq_down`) or the H-shifter's gates are bound, on any device. A sequential shifter shifts next to the paddles. Not checked with a real one.
+- An H-shifter on its own USB device is bound with `wheel.shifter_reverse` and `wheel.shifter_first_gear` (gears 2–6 are the five buttons after 1st on that device). Not checked with a real one.

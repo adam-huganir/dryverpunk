@@ -1,9 +1,9 @@
-// The H-shifter handbrake gate's row on the Dryverpunk page (plugin/src/input/handbrake_bind.rs),
-// set like a key binding: click the row and it listens, its label asking for the gate; the plugin
-// writes the next H-shifter gate the lever goes into into the row
-// (DryverpunkSettings_HandbrakeBindCaptured), where Apply saves it with the rest of the page. Click
-// again to stop listening. A middle click on the row unsets it (the plugin sees the button while the
-// pointer is over the row: DryverpunkSettings_HandbrakeBindUnset).
+// The bind rows on the Dryverpunk pages (plugin/src/input/bind.rs), set like a key binding: click a
+// row and it listens, its label asking for the input (DryverpunkBindPrompt, generated into
+// settings.reds); the plugin writes the next input pressed or axis moved into the row
+// (DryverpunkSettings_BindCaptured), where Apply saves it with the rest of the page. Click again to
+// stop listening. A middle click on a row puts back its default (the plugin sees the button while
+// the pointer is over the row: DryverpunkSettings_BindUnset).
 //
 // The row is Mod Settings' text row: the game's SettingsSelectorController with a
 // ModStngsTextRowController attached, which starts typing on a click that isn't handled yet. The
@@ -12,26 +12,36 @@
 // hooks SettingsSelectorController, which sets up first: its click handler runs before the typing
 // one and marks the click handled.
 
-native func Dryverpunk_ListenHandbrakeBind(on: Bool) -> Void;
-native func Dryverpunk_HoverHandbrakeBind(on: Bool) -> Void;
+native func Dryverpunk_ListenBind(name: String, on: Bool) -> Void;
+native func Dryverpunk_HoverBind(on: Bool) -> Void;
 
 // The row that listens and the row under the pointer, if any: the plugin's calls write there.
-public class DryverpunkHandbrakeBindRow extends ScriptableService {
+public class DryverpunkBindRow extends ScriptableService {
     public let listening: wref<SettingsSelectorController>;
     public let hovered: wref<SettingsSelectorController>;
     // The listening row's label, put back when it stops.
     public let label: String;
 
-    public static func Get() -> ref<DryverpunkHandbrakeBindRow> {
-        return GameInstance.GetScriptableServiceContainer().GetService(n"DryverpunkHandbrakeBindRow") as DryverpunkHandbrakeBindRow;
+    public static func Get() -> ref<DryverpunkBindRow> {
+        return GameInstance.GetScriptableServiceContainer().GetService(n"DryverpunkBindRow") as DryverpunkBindRow;
     }
 }
 
 @if(ModuleExists("ModSettingsModule"))
 @addMethod(SettingsSelectorController)
 private func DryverpunkIsBindRow() -> Bool {
+    return StrLen(this.DryverpunkBindPrompt()) > 0;
+}
+
+// What the row asks for while it listens; "" if it isn't a bind's row.
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+private func DryverpunkBindPrompt() -> String {
     let configVar = this.m_SettingsEntry as ModConfigVarString;
-    return IsDefined(configVar) && Equals(configVar.GetName(), n"handbrake_bind");
+    if !IsDefined(configVar) {
+        return "";
+    }
+    return DryverpunkBindPrompt(configVar.GetName());
 }
 
 @if(ModuleExists("ModSettingsModule"))
@@ -67,20 +77,20 @@ public func Setup(entry: ref<ConfigVar>, isPreGame: Bool) -> Void {
     this.RegisterToCallback(n"OnHoverOut", this, n"OnDryverpunkBindHoverOut");
 }
 
-// The page closing takes the row down: stop listening and forget the pointer, so the gate pulls
-// again at once and a later middle click unsets nothing.
+// The page closing takes the row down: stop listening and forget the pointer, so the bind acts
+// again at once and a later middle click resets nothing.
 @if(ModuleExists("ModSettingsModule"))
 @addMethod(SettingsSelectorController)
 protected cb func OnUninitialize() -> Bool {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+    let holder = DryverpunkBindRow.Get();
     if IsDefined(holder) {
         if holder.listening == this {
             holder.listening = null;
-            Dryverpunk_ListenHandbrakeBind(false);
+            Dryverpunk_ListenBind("", false);
         }
         if holder.hovered == this {
             holder.hovered = null;
-            Dryverpunk_HoverHandbrakeBind(false);
+            Dryverpunk_HoverBind(false);
         }
     }
     return false;
@@ -101,18 +111,18 @@ public func DryverpunkStopTyping() -> Void {
     }
 }
 
-// Ask for the gate in the row's label while listening, or put the label back. (The text row
-// hides its own placeholder, and the box keeps showing the gate set now.)
+// Ask for the input in the row's label while listening, or put the label back. (The text row
+// hides its own placeholder, and the box keeps showing the bind set now.)
 @if(ModuleExists("ModSettingsModule"))
 @addMethod(SettingsSelectorController)
 public func DryverpunkShowListening(on: Bool) -> Void {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+    let holder = DryverpunkBindRow.Get();
     if !IsDefined(holder) {
         return;
     }
     if on {
         holder.label = inkTextRef.GetText(this.m_LabelText);
-        inkTextRef.SetText(this.m_LabelText, "Move the H-shifter into the gate");
+        inkTextRef.SetText(this.m_LabelText, this.DryverpunkBindPrompt());
     } else if NotEquals(holder.label, "") {
         inkTextRef.SetText(this.m_LabelText, holder.label);
     }
@@ -126,7 +136,7 @@ protected cb func OnDryverpunkBindRelease(e: ref<inkPointerEvent>) -> Bool {
     }
     e.Handle();
     this.DryverpunkStopTyping();
-    let holder = DryverpunkHandbrakeBindRow.Get();
+    let holder = DryverpunkBindRow.Get();
     if !IsDefined(holder) {
         return false;
     }
@@ -140,29 +150,30 @@ protected cb func OnDryverpunkBindRelease(e: ref<inkPointerEvent>) -> Bool {
         holder.listening = null;
     }
     this.DryverpunkShowListening(on);
-    Dryverpunk_ListenHandbrakeBind(on);
+    let configVar = this.m_SettingsEntry as ModConfigVarString;
+    Dryverpunk_ListenBind(NameToString(configVar.GetName()), on);
     return true;
 }
 
 @if(ModuleExists("ModSettingsModule"))
 @addMethod(SettingsSelectorController)
 protected cb func OnDryverpunkBindHoverOver(e: ref<inkPointerEvent>) -> Bool {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+    let holder = DryverpunkBindRow.Get();
     if IsDefined(holder) {
         holder.hovered = this;
     }
-    Dryverpunk_HoverHandbrakeBind(true);
+    Dryverpunk_HoverBind(true);
     return false;
 }
 
 @if(ModuleExists("ModSettingsModule"))
 @addMethod(SettingsSelectorController)
 protected cb func OnDryverpunkBindHoverOut(e: ref<inkPointerEvent>) -> Bool {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+    let holder = DryverpunkBindRow.Get();
     if IsDefined(holder) && holder.hovered == this {
         holder.hovered = null;
     }
-    Dryverpunk_HoverHandbrakeBind(false);
+    Dryverpunk_HoverBind(false);
     return false;
 }
 
@@ -183,8 +194,8 @@ public func DryverpunkSetBind(text: String) -> Void {
 // Called by the plugin with the input pressed while the row listened. False if the row is gone
 // (the page closed).
 @if(ModuleExists("ModSettingsModule"))
-public func DryverpunkSettings_HandbrakeBindCaptured(text: String) -> Bool {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+public func DryverpunkSettings_BindCaptured(text: String) -> Bool {
+    let holder = DryverpunkBindRow.Get();
     if !IsDefined(holder) {
         return false;
     }
@@ -198,10 +209,10 @@ public func DryverpunkSettings_HandbrakeBindCaptured(text: String) -> Bool {
 }
 
 // Called by the plugin on a middle click with the pointer over the row: back to the default
-// (unset). Stops listening too.
+// (the profile's or unset). Stops listening too.
 @if(ModuleExists("ModSettingsModule"))
-public func DryverpunkSettings_HandbrakeBindUnset() -> Bool {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+public func DryverpunkSettings_BindUnset() -> Bool {
+    let holder = DryverpunkBindRow.Get();
     if !IsDefined(holder) {
         return false;
     }
@@ -222,8 +233,8 @@ public func DryverpunkSettings_HandbrakeBindUnset() -> Bool {
 
 // Called by the plugin when the row stopped listening on its timeout: the label comes back.
 @if(ModuleExists("ModSettingsModule"))
-public func DryverpunkSettings_HandbrakeBindStopped() -> Bool {
-    let holder = DryverpunkHandbrakeBindRow.Get();
+public func DryverpunkSettings_BindStopped() -> Bool {
+    let holder = DryverpunkBindRow.Get();
     if !IsDefined(holder) || !IsDefined(holder.listening) {
         return false;
     }
@@ -233,16 +244,16 @@ public func DryverpunkSettings_HandbrakeBindStopped() -> Bool {
 }
 
 @if(!ModuleExists("ModSettingsModule"))
-public func DryverpunkSettings_HandbrakeBindStopped() -> Bool {
+public func DryverpunkSettings_BindStopped() -> Bool {
     return false;
 }
 
 @if(!ModuleExists("ModSettingsModule"))
-public func DryverpunkSettings_HandbrakeBindCaptured(text: String) -> Bool {
+public func DryverpunkSettings_BindCaptured(text: String) -> Bool {
     return false;
 }
 
 @if(!ModuleExists("ModSettingsModule"))
-public func DryverpunkSettings_HandbrakeBindUnset() -> Bool {
+public func DryverpunkSettings_BindUnset() -> Bool {
     return false;
 }

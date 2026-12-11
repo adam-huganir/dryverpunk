@@ -9,6 +9,31 @@ generated:
   at: 2026-12-03
 ---
 
+# Bindable actions
+
+From [task 13](../tasks/13-bindable-actions.md) (2026-12-11): the game's pad actions as Game actions binds, the HUD and strict clutch toggles, and latched button pulses. Unit tests and a redscript compile pass only.
+
+- [ ] **Defaults unchanged.** On the G923 with every Game actions row at Profile: X honks, D-pad left lights, B held exits, the Xbox button the radio, LS autodrive, and A, B and the D-pad still work in menus.
+- [ ] **Rebinding.** Bind **X button** to another wheel button or a key: it honks, and wheel X no longer does. Unset **B button**: wheel B does nothing, in menus too. Binding B on any row no longer goes back a screen while listening.
+- [ ] **Toggles.** **HUD on/off** shows and hides the HUD once per press; **Strict clutch on/off** flips it with the manual gearbox on (plugin log `strict clutch on/off`) and does nothing with it off.
+- [ ] **Vehicle binds.** Bind each Vehicle row (unset the matching Game actions row first, for X, D-pad left and RB) and drive: Engine on/off stops and starts the engine; Horn sounds while held and stops on release (and when opening a menu while holding it); Headlights steps off, on, high beams; High beams flips between high and normal (the plugin log names the mode reached, and the dashboard's light icon is full for high beams, half for on; the first try looked the same as on, in one car); each blinker and the hazards flash about 1.4 times a second and stop again, one set at a time, and stop when leaving the car; Interior and Utility light toggle (utility only on cars that have one); Radio on/off and Next station work. The plugin log says `vehicle action: ...` for each.
+- [ ] **Dial clicks.** Bind a toggle to the G923's dial turn (button 20 or 21): each click toggles once, quick clicks included.
+
+# Device binds
+
+From [task 12](../tasks/12-device-binds.md) (2026-12-11): every override, the handbrake lever, the pedals and the actions are binds set by pressing the input ([Binds](../using/settings.md#binds)). Unit tests and a redscript compile pass only.
+
+- [ ] **G923 unchanged.** With every bind at its default, on the G923: steering, pedals, H-shifter, paddles, the handbrake button, + and − behave as before; the debug window's **Wheel mapping** shows `steering X+, throttle Y-, brake Rz-, clutch slider 0-`.
+- [ ] **Listening a button.** Click **Upshift paddle** on the Dryverpunk page: the label reads "Press the upshift input". Press a wheel button: the row shows `D-input: <wheel name> (046D:C26E) button N`; Apply, and that button shifts up. Middle click the row: it reads `Profile (Click to bind)` again.
+- [ ] **Listening an axis.** Click **Throttle axis** on the Advanced page and press the throttle all the way: the row shows `Axis: <wheel name> (046D:C26E) Y-`. Apply and drive: the throttle works. Resting pedals and the steering don't get taken by accident while it listens.
+- [ ] **Another device.** With a second controller plugged in (any DirectInput gamepad or button box), bind **Upshift paddle** to one of its buttons: the row names it with its VID:PID, the plugin log says `opened controller <name>`, and the button shifts with the manual gearbox. Unplug it mid-drive and plug it back: it shifts again within about 5 s.
+- [ ] **Keys.** Bind **Manual gearbox on/off** to a key: the key toggles the gearbox with the game in front and does nothing alt-tabbed. Bind **Force feedback on/off** to a key: Pause still kills the force too.
+- [ ] **Handbrake gate.** Bind **H-shifter handbrake gate**: it takes only a gate the lever moves into (another wheel button is ignored), holds the handbrake there while driving, and the shift mode reads paddles.
+- [ ] **No freeze while listening.** With every controller you have plugged in, click several bind rows one after another (pedal, button and action rows): the game never stops (the mouse keeps moving) and the first press is taken each time. Before the device thread, starting to listen froze the game for over 10 s on the owner's PC.
+- [ ] **Timeout and page close.** Click a bind row and leave it 30 s: the label comes back. Click one and close the page: binds act again at once.
+- [ ] **Sequential shifter.** Bind **Sequential shifter up** and **down** to a shifter on its own USB device (or two buttons on a second controller). With the manual gearbox and **Shift with** at paddles or both, they step the gears like the paddles, and the wheel's paddles still shift. In a menu they don't act as RB/LB.
+- [ ] **Steering stays on the wheel.** Click **Steering axis** and press a pedal: nothing is taken; turn the wheel right: the row shows the wheel's X axis.
+
 # Steering
 
 From PR #19 (`ca5d77e`, 2026-12-03). See [task 4](../tasks/04-xinput-steering-linearity.md) and [Settings](../using/settings.md).
@@ -58,7 +83,7 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
 - [ ] **G923 regression.** On the G923: the plugin log says `profile Logitech G923` without "(unverified)", and the CET Dryverpunk debug window's **Wheel mapping** shows shifter reverse 11 and 1st gear 12. Reverse and gears 1–6 all engage with the manual gearbox, the paddles shift, + and − toggle FFB and the gearbox, the rev lights work, and FFB centers. `task probe -- --list` shows `type=0x16` for the wheel.
-- [ ] **Shifter overrides.** With `wheel.shifter_reverse_button` 18 and `wheel.shifter_first_gear_button` left at -1, the debug window shows reverse 18 and 1st gear 12; set 1st gear and it moves on its own.
+- [ ] **Shifter overrides.** Bind `wheel.shifter_reverse` to button 18 and leave `wheel.shifter_first_gear` at Profile: the debug window shows reverse 18 and 1st gear 12; bind 1st gear and it moves on its own.
 - [ ] **G29 / G923 PlayStation** (needs a reporter). Profile `Logitech G29 / G923 PlayStation (unverified)`; FFB pulls toward center (the force sign is the G923's, a guess); the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.
 
@@ -111,7 +136,7 @@ From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-a
 - [ ] **Record key.** With `debug.telemetry_dump` off, press F6 in a car: the debug window's button reads "Stop recording" and the memory scan runs; press F6 again: the file closes and decodes. Stepping out also closes it.
 - [ ] **Device stream.** Turn the rim fast: the `device` stream (`--stream device`) has rows at the device rate (`ffb.device_rate`, 500/s by default) through the turn.
 - [ ] **CET stream.** The `cet` stream has the blackboard and derived values (`bb SpeedValue`, `forward speed`...), and its text columns decode as text. The debug window's export telemetry pedals and wheel still move.
-- [ ] **Events.** Change a setting mid-drive, press Pause twice and the Mark key (`keys.mark`, bind it first): the summary lists `setting` and `marker` events, and `log` events for the plugin's log lines (the FFB kill).
+- [ ] **Events.** Change a setting mid-drive, press Pause twice and the Mark bind (`debug.mark`, bind it first): the summary lists `setting` and `marker` events, and `log` events for the plugin's log lines (the FFB kill).
 - [ ] **Cut short.** Kill the game mid-drive (Task Manager): the file decodes up to about the last second, and the summary says it was cut short.
 - [ ] **Gearbox and model.** With the manual gearbox on, shift through the gears, then `--stream frame` shows `gearbox_selected`, `gearbox_engaged` and `gearbox_game_engaged` following the shifts and `gearbox_status` reading as in the debug window; `--stream ffb_model` has rows with `chassis` 1 and the car's mass.
 - [ ] **Timing.** The summary's Game Ticks gap matches the game's frame rate, and Device Ticks shows a tick gap near `1000 / ffb.device_rate` ms with 0 failed.

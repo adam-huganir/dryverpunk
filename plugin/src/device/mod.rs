@@ -33,6 +33,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
+use crate::input::latch::Latch;
 use crate::rev_lights;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
@@ -57,6 +58,8 @@ pub struct Frame {
     pub force_sign: f32,
     /// Index in `State::axes` of the steering axis, for the soft lock.
     pub steer_axis: usize,
+    /// 1 if the steering axis rises turning right, -1 if it falls.
+    pub steer_sign: f32,
     /// The `ffb.device_rate` choice.
     pub rate: i32,
     /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
@@ -103,17 +106,20 @@ const EMPTY: Snapshot = Snapshot {
 struct Shared {
     frame: Option<Frame>,
     snapshot: Snapshot,
+    /// The wheel's buttons read down since the game tick last took a snapshot.
+    latched: Latch,
 }
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared {
     frame: None,
     snapshot: EMPTY,
+    latched: Latch::ZERO,
 });
 /// The thread should keep running.
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
-/// The FFB kill switch (its key, Pause by default, or the wheel's FFB button).
+/// The FFB kill switch (its key, Pause, or the FFB on/off bind).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
@@ -151,6 +157,7 @@ pub fn stop() {
     let mut shared = shared();
     shared.frame = None;
     shared.snapshot = EMPTY;
+    shared.latched = Latch::ZERO;
 }
 
 /// Hand over this game frame's force target.
@@ -158,9 +165,15 @@ pub fn publish(frame: Frame) {
     shared().frame = Some(frame);
 }
 
-/// The wheel and its latest state.
+/// The wheel and its latest state, with every button pressed since the last snapshot held
+/// (`input/latch.rs`), so a brief pulse such as a dial click isn't missed.
 pub fn snapshot() -> Snapshot {
-    shared().snapshot.clone()
+    let mut shared = shared();
+    let mut snapshot = shared.snapshot.clone();
+    if let Some(state) = snapshot.input.as_mut() {
+        shared.latched.take(state);
+    }
+    snapshot
 }
 
 pub fn toggle_kill() {
@@ -260,7 +273,7 @@ fn run(window: HWND) {
                 input
                     .as_ref()
                     .and_then(|s: &State| s.axes.get(f.steer_axis))
-                    .map(|&v| v as f32 / AXIS_MAX as f32)
+                    .map(|&v| v as f32 / AXIS_MAX as f32 * f.steer_sign)
             });
             if let Some(f) = &frame {
                 shaped = shaper.shape(&f.target, position, true, focused, now);
@@ -322,6 +335,9 @@ fn run(window: HWND) {
         }
         {
             let mut shared = shared();
+            if let Some(state) = &input {
+                shared.latched.add(state);
+            }
             let s = &mut shared.snapshot;
             s.input = input;
             s.shaped = Some(shaped);

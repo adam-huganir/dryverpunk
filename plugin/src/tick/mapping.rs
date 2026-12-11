@@ -3,55 +3,146 @@
 //! command, which change with CyberpunkVR Port's cabin lock.
 
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
+use dryverpunk_core::pad;
 use dryverpunk_core::profile::{self, Shifter, WheelProfile};
 use dryverpunk_core::steering;
 
+use crate::input::bind::{self, Accepts, Axis, Bind, DeviceId, Input, Inputs, Source};
 use crate::settings::Settings;
+
+/// The pad buttons of the Game actions rows (`pad.*`), in the order of [`Mapping::pad`].
+pub const PAD_ROWS: [u16; 14] = [
+    pad::A,
+    pad::B,
+    pad::X,
+    pad::Y,
+    pad::RIGHT_SHOULDER,
+    pad::LEFT_SHOULDER,
+    pad::LEFT_THUMB,
+    pad::RIGHT_THUMB,
+    pad::START,
+    pad::BACK,
+    pad::DPAD_LEFT,
+    pad::DPAD_RIGHT,
+    pad::DPAD_UP,
+    pad::DPAD_DOWN,
+];
+
+/// The Vehicle binds' actions (`vehicle.*`), in the order of [`Mapping::vehicle`]: the names
+/// `DryverpunkVehicle_Act` takes (`redscript/dryverpunk/vehicle_actions.reds`).
+pub const VEHICLE_ACTIONS: [&str; 11] = [
+    "engine",
+    "horn",
+    "headlights",
+    "high_beams",
+    "blinker_left",
+    "blinker_right",
+    "hazards",
+    "interior_light",
+    "utility_light",
+    "radio",
+    "radio_next",
+];
+
+/// The profile's input for a pad button: the wheel's POV direction for the D-pad, else the
+/// first wheel button its table (`WheelProfile::pad_buttons`) passes to it (the others count
+/// too, through [`Mapping::pad_inputs`]).
+fn profile_pad(p: &WheelProfile, bit: u16) -> Bind {
+    const DPAD: u16 = pad::DPAD_UP | pad::DPAD_DOWN | pad::DPAD_LEFT | pad::DPAD_RIGHT;
+    if bit & DPAD != 0 {
+        return Bind::Button(Source::Wheel, Input::Pov(bit));
+    }
+    p.pad_buttons
+        .iter()
+        .find(|&&(_, b)| b == bit)
+        .map_or(Bind::Unset, |&(n, _)| {
+            Bind::Button(Source::Wheel, Input::Button(n))
+        })
+}
 
 /// Smallest `wheel.rotation_deg` taken as an override; below it the profile's rotation is used.
 const MIN_ROTATION_DEG: f32 = 90.0;
 
 /// The wheel's mapping this tick: its profile (`dryverpunk_core::profile`) with the settings'
-/// overrides (docs/using/hardware/wheels.md).
+/// binds (docs/using/hardware/wheels.md), each read from the wheel or another device.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mapping {
     pub profile: &'static str,
     /// The profile was measured on the device (`WheelProfile::verified`).
     pub verified: bool,
     pub rotation_deg: f32,
-    /// Indices in `State::axes` (X, Y, Z, Rx, Ry, Rz, slider 0, slider 1).
-    pub steer_axis: usize,
-    pub throttle_axis: usize,
-    pub brake_axis: usize,
-    pub clutch_axis: Option<usize>,
-    /// Per pedal (throttle, brake, clutch): released at +max, else at -max.
-    pub pedals_released_at_max: [bool; 3],
+    /// Always on the wheel, which the force feedback turns.
+    pub steer: Axis,
+    pub throttle: Axis,
+    pub brake: Axis,
+    pub clutch: Option<Axis>,
     /// The clutch pedal brakes too and isn't a clutch (`wheel.clutch_as_brake`).
     pub clutch_as_brake: bool,
-    /// The pedal axes are on the separate pedal device (`input/pedals.rs`), not the wheel.
-    pub separate_pedals: bool,
     pub force_sign: f32,
-    pub shifter: Option<Shifter>,
-    pub handbrake_button: Option<usize>,
-    pub upshift_button: Option<usize>,
-    pub downshift_button: Option<usize>,
-    pub ffb_toggle_button: Option<usize>,
-    pub gearbox_toggle_button: Option<usize>,
-    /// Wheel buttons passed to the pad as they are (the profile's).
-    pub pad_buttons: &'static [(usize, u16)],
+    /// The H-shifter, on the device its gates are read from.
+    pub shifter: Option<(Source, Shifter)>,
+    pub handbrake: Bind,
+    /// The external handbrake lever (`handbrake.lever`).
+    pub lever: Bind,
+    /// The H-shifter handbrake gate: unset unless it's one of the shifter's gates.
+    pub gate: Bind,
+    pub upshift: Bind,
+    pub downshift: Bind,
+    /// A sequential shifter, shifting like the paddles (`controls.seq_up`, `controls.seq_down`).
+    pub seq_up: Bind,
+    pub seq_down: Bind,
+    pub ffb_toggle: Bind,
+    pub gearbox_toggle: Bind,
+    pub hud_toggle: Bind,
+    pub strict_clutch_toggle: Bind,
+    pub record: Bind,
+    pub mark: Bind,
+    /// The Game actions binds, each with the pad button it presses ([`PAD_ROWS`]).
+    pub pad: [(Bind, u16); 14],
+    /// The profile's wheel button to pad button table (`WheelProfile::pad_buttons`): a row at
+    /// Profile also takes every other wheel button the table gives its pad button (the
+    /// G923's accept button as A, next to A itself).
+    pad_table: &'static [(usize, u16)],
+    /// The pad buttons whose Game actions row is at Profile.
+    pad_profile: u16,
+    /// The Vehicle binds, in the order of [`VEHICLE_ACTIONS`].
+    pub vehicle: [Bind; 11],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
     /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°). Also the soft-lock wall
     /// while `general.enabled` injects the wheel.
     pub steer_range: f32,
 }
 
+/// A button bind's device and button.
+fn button(b: Bind) -> Option<(Source, usize)> {
+    match b {
+        Bind::Button(source, Input::Button(n)) => Some((source, n)),
+        _ => None,
+    }
+}
+
 impl Mapping {
-    /// `separate_pedals`: the pedal axes are read from the separate pedal device, which
-    /// defaults to X, Y, Z, released at the low end.
-    pub fn resolve(p: &'static WheelProfile, s: &Settings, separate_pedals: bool) -> Self {
-        // -1 (any negative) means the profile's value.
-        let axis = |v: i32, profile: usize| usize::try_from(v).unwrap_or(profile);
-        let pick = |v: i32, profile: Option<usize>| usize::try_from(v).ok().or(profile);
+    /// `wheel`: the open wheel's IDs, so a bind naming them reads the wheel.
+    pub fn resolve(p: &'static WheelProfile, s: &Settings, wheel: Option<DeviceId>) -> Self {
+        // A bind its row wouldn't take (typed by hand) is the default.
+        let parse = |text: &str, accepts: Accepts| {
+            let b = Bind::parse(text);
+            if b.fits(accepts) { b } else { Bind::Profile }
+        };
+        let action = |text: &str, profile: Option<usize>| {
+            parse(text, Accepts::ACTION).resolve(profile, wheel)
+        };
+        let device_bind = |text: &str, accepts: Accepts| parse(text, accepts).resolve(None, wheel);
+        let on_wheel = |index: usize, released_at_max: bool| Axis {
+            source: Source::Wheel,
+            index,
+            positive: !released_at_max,
+        };
+        let pedal = |text: &str, profile: Axis| {
+            parse(text, Accepts::PEDAL)
+                .resolve_axis(Some(profile), wheel)
+                .unwrap_or(profile)
+        };
         // Below `MIN_ROTATION_DEG` is "use the profile": a slider dragged back to "0" can
         // stop at 0.3, which would otherwise be a 0.3° wheel.
         let rotation_deg = if s.wheel_rotation_deg >= MIN_ROTATION_DEG {
@@ -60,121 +151,265 @@ impl Mapping {
             p.rotation_deg
         };
         let flip = if s.invert_force { -1.0 } else { 1.0 };
-        let (throttle_axis, brake_axis, clutch_axis, released_at_max) = if separate_pedals {
-            (0, 1, Some(2), false)
-        } else {
-            (
-                p.throttle_axis,
-                p.brake_axis,
-                p.clutch_axis,
-                p.pedals_released_at_max,
-            )
+        let released = p.pedals_released_at_max;
+        let steer_profile = on_wheel(p.steer_axis, false);
+        let steer = parse(&s.bind_steer, Accepts::AXIS)
+            .resolve_axis(Some(steer_profile), wheel)
+            .filter(|a| a.source == Source::Wheel)
+            .unwrap_or(steer_profile);
+        let clutch_profile = p.clutch_axis.map(|a| on_wheel(a, released));
+        let clutch = match parse(&s.bind_clutch, Accepts::PEDAL) {
+            Bind::Unset => None,
+            b => b.resolve_axis(clutch_profile, wheel),
         };
-        let released = released_at_max != s.invert_pedals;
         let shifter = shifter(
             p.shifter,
-            usize::try_from(s.shifter_reverse_button).ok(),
-            usize::try_from(s.shifter_first_gear_button).ok(),
+            button(device_bind(&s.bind_shifter_reverse, Accepts::SHIFTER)),
+            button(device_bind(&s.bind_shifter_first_gear, Accepts::SHIFTER)),
         );
         Mapping {
             profile: p.name,
             verified: p.verified,
             rotation_deg,
-            steer_axis: axis(s.steer_axis, p.steer_axis),
-            throttle_axis: axis(s.throttle_axis, throttle_axis),
-            brake_axis: axis(s.brake_axis, brake_axis),
-            clutch_axis: pick(s.clutch_axis, clutch_axis),
-            pedals_released_at_max: [
-                released != s.invert_throttle,
-                released != s.invert_brake,
-                released != s.invert_clutch,
-            ],
+            steer,
+            throttle: pedal(&s.bind_throttle, on_wheel(p.throttle_axis, released)),
+            brake: pedal(&s.bind_brake, on_wheel(p.brake_axis, released)),
+            clutch,
             clutch_as_brake: s.clutch_as_brake,
-            separate_pedals,
             force_sign: p.force_sign * flip,
             shifter,
-            handbrake_button: pick(s.handbrake_button, p.handbrake_button),
-            upshift_button: pick(s.upshift_button, p.upshift_button),
-            downshift_button: pick(s.downshift_button, p.downshift_button),
-            ffb_toggle_button: pick(s.ffb_toggle_button, p.ffb_toggle_button),
-            gearbox_toggle_button: pick(s.gearbox_toggle_button, p.gearbox_toggle_button),
-            pad_buttons: p.pad_buttons,
+            handbrake: action(&s.bind_handbrake, p.handbrake_button),
+            lever: device_bind(&s.bind_handbrake_lever, Accepts::LEVER),
+            gate: device_bind(&s.handbrake_gate, Accepts::HANDBRAKE_GATE).on_shifter(shifter),
+            upshift: action(&s.bind_upshift, p.upshift_button),
+            downshift: action(&s.bind_downshift, p.downshift_button),
+            seq_up: action(&s.bind_seq_up, None),
+            seq_down: action(&s.bind_seq_down, None),
+            ffb_toggle: action(&s.bind_ffb_toggle, p.ffb_toggle_button),
+            gearbox_toggle: action(&s.bind_gearbox_toggle, p.gearbox_toggle_button),
+            record: action(&s.bind_record, None),
+            mark: action(&s.bind_mark, None),
+            hud_toggle: action(&s.bind_hud_toggle, None),
+            strict_clutch_toggle: action(&s.bind_strict_clutch_toggle, None),
+            vehicle: [
+                &s.bind_vehicle_engine,
+                &s.bind_vehicle_horn,
+                &s.bind_vehicle_headlights,
+                &s.bind_vehicle_high_beams,
+                &s.bind_vehicle_blinker_left,
+                &s.bind_vehicle_blinker_right,
+                &s.bind_vehicle_hazards,
+                &s.bind_vehicle_interior_light,
+                &s.bind_vehicle_utility_light,
+                &s.bind_vehicle_radio,
+                &s.bind_vehicle_radio_next,
+            ]
+            .map(|text| action(text, None)),
+            pad: {
+                let rows = [
+                    &s.bind_pad_a,
+                    &s.bind_pad_b,
+                    &s.bind_pad_x,
+                    &s.bind_pad_y,
+                    &s.bind_pad_rb,
+                    &s.bind_pad_lb,
+                    &s.bind_pad_ls,
+                    &s.bind_pad_rs,
+                    &s.bind_pad_menu,
+                    &s.bind_pad_view,
+                    &s.bind_pad_dpad_left,
+                    &s.bind_pad_dpad_right,
+                    &s.bind_pad_dpad_up,
+                    &s.bind_pad_dpad_down,
+                ];
+                std::array::from_fn(|i| {
+                    let bit = PAD_ROWS[i];
+                    let bind = match parse(rows[i], Accepts::ACTION) {
+                        Bind::Profile => profile_pad(p, bit),
+                        b => b.resolve(None, wheel),
+                    };
+                    (bind, bit)
+                })
+            },
+            pad_table: p.pad_buttons,
+            pad_profile: PAD_ROWS
+                .iter()
+                .zip([
+                    &s.bind_pad_a,
+                    &s.bind_pad_b,
+                    &s.bind_pad_x,
+                    &s.bind_pad_y,
+                    &s.bind_pad_rb,
+                    &s.bind_pad_lb,
+                    &s.bind_pad_ls,
+                    &s.bind_pad_rs,
+                    &s.bind_pad_menu,
+                    &s.bind_pad_view,
+                    &s.bind_pad_dpad_left,
+                    &s.bind_pad_dpad_right,
+                    &s.bind_pad_dpad_up,
+                    &s.bind_pad_dpad_down,
+                ])
+                .filter(|(_, text)| parse(text, Accepts::ACTION) == Bind::Profile)
+                .fold(0, |bits, (&bit, _)| bits | bit),
             steer_range: (s.steer_range_deg / rotation_deg).clamp(0.05, 1.0),
         }
     }
 
     /// The wheel position, -1 (left) .. 1 (right) over the full rotation.
     pub fn steer(&self, state: &State) -> f32 {
-        state.axes[self.steer_axis] as f32 / AXIS_MAX as f32
+        let raw = state.axes[self.steer.index] as f32 / AXIS_MAX as f32;
+        if self.steer.positive { raw } else { -raw }
     }
 
-    /// The H-shifter gear; always neutral without a shifter.
-    pub fn gear(&self, state: &State) -> Gear {
-        self.shifter.map_or(Gear::Neutral, |s| state.gear(s))
+    /// The H-shifter gear; `None` while its device isn't read.
+    pub fn gear(&self, i: &Inputs) -> Option<Gear> {
+        bind::gear(self.shifter, i)
+    }
+
+    /// The pedal axes: throttle, brake and clutch.
+    pub fn pedals(&self) -> [Option<Axis>; 3] {
+        [Some(self.throttle), Some(self.brake), self.clutch]
+    }
+
+    /// Per pedal (throttle, brake, clutch): released at +max, else at -max.
+    pub fn pedals_released_at_max(&self) -> [bool; 3] {
+        self.pedals().map(|a| a.is_some_and(|a| !a.positive))
+    }
+
+    /// A pedal is on a device of its own, not the wheel.
+    pub fn separate_pedals(&self) -> bool {
+        self.pedals()
+            .iter()
+            .flatten()
+            .any(|a| a.source != Source::Wheel)
+    }
+
+    /// Every input that presses a pad button, with that button: the Game actions binds, and
+    /// for a row at Profile every wheel button the profile's table gives its pad button.
+    pub fn pad_inputs(&self) -> impl Iterator<Item = (Bind, u16)> + '_ {
+        let table = self
+            .pad_table
+            .iter()
+            .filter(|&&(_, bit)| self.pad_profile & bit != 0)
+            .map(|&(n, bit)| (Bind::Button(Source::Wheel, Input::Button(n)), bit));
+        self.pad.iter().copied().chain(table)
+    }
+
+    /// A pad bind (a Game actions row or the handbrake) is on a key or a device other than
+    /// the wheel, so controller 0 carries something with no wheel read.
+    pub fn pad_off_wheel(&self) -> bool {
+        self.pad
+            .iter()
+            .map(|(b, _)| *b)
+            .chain([self.handbrake, self.lever, self.gate])
+            .any(|b| matches!(b, Bind::Key(_)) || b.source().is_some_and(|s| s != Source::Wheel))
+    }
+
+    /// The devices the binds read besides the wheel.
+    pub fn devices(&self) -> Vec<DeviceId> {
+        let binds = [
+            self.handbrake,
+            self.lever,
+            self.gate,
+            self.upshift,
+            self.downshift,
+            self.seq_up,
+            self.seq_down,
+            self.ffb_toggle,
+            self.gearbox_toggle,
+            self.hud_toggle,
+            self.strict_clutch_toggle,
+            self.record,
+            self.mark,
+        ];
+        let pedals = self.pedals();
+        let sources = binds
+            .iter()
+            .chain(self.pad.iter().map(|(b, _)| b))
+            .chain(self.vehicle.iter())
+            .filter_map(|b| b.source())
+            .chain(pedals.iter().flatten().map(|a| a.source))
+            .chain(self.shifter.map(|(s, _)| s));
+        let mut ids = Vec::new();
+        for source in sources {
+            if let Source::Device(id) = source
+                && !ids.contains(&id)
+            {
+                ids.push(id);
+            }
+        }
+        ids
     }
 
     pub fn text(&self) -> String {
-        let axis = |a: usize| profile::AXIS_NAMES[a];
-        let button = |b: Option<usize>| b.map_or("none".to_string(), |b| b.to_string());
+        let axis = |a: Option<Axis>| {
+            a.map_or("none".to_string(), |a| {
+                let at = match a.source {
+                    Source::Wheel => String::new(),
+                    Source::Device(id) => format!(" on {id}"),
+                };
+                format!(
+                    "{}{}{at}",
+                    profile::AXIS_NAMES[a.index.min(7)],
+                    if a.positive { '+' } else { '-' }
+                )
+            })
+        };
+        let shifter = self.shifter.map_or("none".to_string(), |(source, s)| {
+            let at = match source {
+                Source::Wheel => String::new(),
+                Source::Device(id) => format!(" on {id}"),
+            };
+            format!("reverse {}, 1st gear {}{at}", s.reverse, s.first_gear)
+        });
         format!(
-            "profile {}{}\n{:.0}° lock to lock; axes: steering {}, {}throttle {}, brake {}, clutch {}; pedals released at {}{}; force sign {:+}; buttons: shifter reverse {}, 1st gear {}, handbrake {}, paddles {}/{}",
+            "profile {}{}\n{:.0}° lock to lock; axes: steering {}, throttle {}, brake {}, clutch {}{}; force sign {:+}; shifter {shifter}; handbrake {}; paddles {} / {}",
             self.profile,
             if self.verified { "" } else { " (unverified)" },
             self.rotation_deg,
-            axis(self.steer_axis),
-            if self.separate_pedals {
-                "on the pedal device: "
-            } else {
-                ""
-            },
-            axis(self.throttle_axis),
-            axis(self.brake_axis),
-            self.clutch_axis.map_or("none", axis),
-            self.pedals_released_at_max
-                .map(|m| if m { "+max" } else { "-max" })
-                .join("/"),
+            axis(Some(self.steer)),
+            axis(Some(self.throttle)),
+            axis(Some(self.brake)),
+            axis(self.clutch),
             if self.clutch_as_brake {
                 " (clutch brakes)"
             } else {
                 ""
             },
             self.force_sign,
-            button(self.shifter.map(|s| s.reverse)),
-            button(self.shifter.map(|s| s.first_gear)),
-            button(self.handbrake_button),
-            button(self.upshift_button),
-            button(self.downshift_button),
+            self.handbrake.text(),
+            self.upshift.text(),
+            self.downshift.text(),
         )
     }
 }
 
-/// The shifter: the profile's, with each button overridden on its own by the settings
-/// (`None` = the profile's). A wheel whose profile has no shifter gets one from a reverse
-/// setting, with 1st gear on the next button unless that is set too.
+/// The shifter: the profile's, with each gate overridden on its own by the settings
+/// (`None` = the profile's), on the device of the gate set. A wheel whose profile has no
+/// shifter gets one from a reverse setting, with 1st gear on the next button unless that is
+/// set too.
 fn shifter(
     profile: Option<Shifter>,
-    reverse: Option<usize>,
-    first_gear: Option<usize>,
-) -> Option<Shifter> {
-    match (profile, reverse) {
-        (Some(p), _) => Some(Shifter {
+    reverse: Option<(Source, usize)>,
+    first_gear: Option<(Source, usize)>,
+) -> Option<(Source, Shifter)> {
+    let source = reverse
+        .or(first_gear)
+        .map_or(Source::Wheel, |(source, _)| source);
+    let (reverse, first_gear) = (reverse.map(|(_, b)| b), first_gear.map(|(_, b)| b));
+    let shifter = match (profile, reverse) {
+        (Some(p), _) => Shifter {
             reverse: reverse.unwrap_or(p.reverse),
             first_gear: first_gear.unwrap_or(p.first_gear),
-        }),
-        (None, Some(reverse)) => Some(Shifter {
+        },
+        (None, Some(reverse)) => Shifter {
             reverse,
             first_gear: first_gear.unwrap_or(reverse + 1),
-        }),
-        (None, None) => None,
-    }
-}
-
-/// A pedal axis as 0 (released) .. 1 (fully pressed): released at +max and pressed at -max,
-/// or the other way round.
-pub fn pedal_value(raw: i32, released_at_max: bool) -> f32 {
-    let r = raw as f32 / AXIS_MAX as f32;
-    let r = if released_at_max { r } else { -r };
-    ((1.0 - r) / 2.0).clamp(0.0, 1.0)
+        },
+        (None, None) => return None,
+    };
+    Some((source, shifter))
 }
 
 /// Whether VR 325° cabin-wheel lock & 1:1 cubic matching is active this tick (cars only;
@@ -214,119 +449,273 @@ pub fn steer_command(
 mod tests {
     use super::*;
 
-    #[test]
-    fn g923_default_mapping() {
-        let map = Mapping::resolve(&profile::G923, &Settings::default(), false);
-        // Full lock at ±0.6 of the wheel (540° of 900°).
-        assert!((map.steer_range - 0.6).abs() < 1e-6);
-        assert_eq!(
-            (map.steer_axis, map.throttle_axis, map.brake_axis),
-            (0, 1, 5)
-        );
-        assert_eq!(map.clutch_axis, Some(6));
-        assert_eq!(map.force_sign, -1.0);
-        assert_eq!(map.handbrake_button, Some(22));
+    const G923: DeviceId = DeviceId {
+        vid: 0x046D,
+        pid: 0xC26E,
+    };
+    const PEDALS: DeviceId = DeviceId {
+        vid: 0x0EB7,
+        pid: 0x1839,
+    };
+
+    fn pad_row(map: &Mapping, bit: u16) -> Bind {
+        map.pad.iter().find(|&&(_, b)| b == bit).unwrap().0
     }
 
     #[test]
-    fn overrides_replace_the_profile() {
+    fn the_script_knows_every_vehicle_action() {
+        let script = include_str!("../../../redscript/dryverpunk/vehicle_actions.reds");
+        for action in VEHICLE_ACTIONS {
+            assert!(
+                script.contains(&format!("case \"{action}\":"))
+                    || script.contains(&format!("Equals(action, \"{action}\")")),
+                "{action} isn't handled in vehicle_actions.reds"
+            );
+        }
+    }
+
+    #[test]
+    fn game_actions_default_to_the_profile() {
+        let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
+        let wheel = |n| Bind::Button(Source::Wheel, Input::Button(n));
+        assert_eq!(pad_row(&map, pad::A), wheel(0));
+        assert_eq!(pad_row(&map, pad::X), wheel(2));
+        assert_eq!(pad_row(&map, pad::RIGHT_SHOULDER), wheel(10));
+        assert_eq!(pad_row(&map, pad::LEFT_SHOULDER), Bind::Unset);
+        assert_eq!(
+            pad_row(&map, pad::DPAD_LEFT),
+            Bind::Button(Source::Wheel, Input::Pov(pad::DPAD_LEFT))
+        );
+        // PlayStation layout: Circle (2) is B, Square (1) is X.
+        let map = Mapping::resolve(&profile::G29, &Settings::default(), None);
+        assert_eq!(pad_row(&map, pad::B), wheel(2));
+        assert_eq!(pad_row(&map, pad::X), wheel(1));
+        // At Profile, A takes the G923's accept button (22) too.
+        let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
+        assert!(
+            map.pad_inputs()
+                .any(|(b, bit)| bit == pad::A && b == wheel(22))
+        );
+        assert!(!map.pad_off_wheel());
+        // No profile buttons: only the D-pad.
+        let map = Mapping::resolve(&profile::GENERIC, &Settings::default(), None);
+        assert_eq!(pad_row(&map, pad::X), Bind::Unset);
+    }
+
+    #[test]
+    fn game_actions_take_any_input() {
         let s = Settings {
-            wheel_rotation_deg: 1080.0,
-            steer_axis: 2,
-            invert_pedals: true,
-            invert_force: true,
-            handbrake_button: 3,
+            bind_pad_x: "D-input: Box (1234:5678) button 3".into(),
+            bind_pad_b: "Unset (Click to bind)".into(),
+            bind_pad_dpad_left: "Key: L".into(),
             ..Default::default()
         };
-        let map = Mapping::resolve(&profile::G923, &s, false);
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+        let bx = DeviceId {
+            vid: 0x1234,
+            pid: 0x5678,
+        };
+        assert_eq!(
+            pad_row(&map, pad::X),
+            Bind::Button(Source::Device(bx), Input::Button(3))
+        );
+        assert_eq!(pad_row(&map, pad::B), Bind::Unset);
+        assert_eq!(map.vehicle, [Bind::Unset; 11]);
+        // Rebound rows take only their bind, not the profile's other buttons.
+        assert!(
+            !map.pad_inputs()
+                .any(|(b, bit)| bit == pad::X && b != pad_row(&map, pad::X))
+        );
+        assert!(map.pad_off_wheel());
+        assert_eq!(pad_row(&map, pad::DPAD_LEFT), Bind::Key(0x4C));
+        assert_eq!(map.devices(), vec![bx]);
+    }
+
+    fn on_wheel(index: usize, positive: bool) -> Axis {
+        Axis {
+            source: Source::Wheel,
+            index,
+            positive,
+        }
+    }
+
+    #[test]
+    fn g923_default_mapping() {
+        let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
+        // Full lock at ±0.6 of the wheel (540° of 900°).
+        assert!((map.steer_range - 0.6).abs() < 1e-6);
+        assert_eq!(
+            (map.steer, map.throttle, map.brake),
+            (on_wheel(0, true), on_wheel(1, false), on_wheel(5, false))
+        );
+        assert_eq!(map.clutch, Some(on_wheel(6, false)));
+        assert_eq!(map.pedals_released_at_max(), [true; 3]);
+        assert!(!map.separate_pedals());
+        assert_eq!(map.force_sign, -1.0);
+        assert_eq!(
+            map.handbrake,
+            Bind::Button(Source::Wheel, Input::Button(22))
+        );
+        assert_eq!(map.lever, Bind::Unset);
+        assert_eq!((map.seq_up, map.seq_down), (Bind::Unset, Bind::Unset));
+        assert_eq!(map.record, Bind::Key(0x75));
+        assert!(map.devices().is_empty());
+    }
+
+    #[test]
+    fn binds_replace_the_profile() {
+        let s = Settings {
+            wheel_rotation_deg: 1080.0,
+            invert_force: true,
+            bind_handbrake: "D-input: G923 (046D:C26E) button 3".into(),
+            bind_upshift: "D-input: Moza SGP (346E:0021) button 1".into(),
+            bind_throttle: "Axis: Pedals (0EB7:1839) Y+".into(),
+            bind_clutch: bind::UNSET.into(),
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
         assert_eq!(map.rotation_deg, 1080.0);
         assert!((map.steer_range - 0.5).abs() < 1e-6);
-        assert_eq!(map.steer_axis, 2);
-        assert_eq!(map.pedals_released_at_max, [false; 3]);
         assert_eq!(map.force_sign, 1.0);
-        assert_eq!(map.handbrake_button, Some(3));
-        assert_eq!(pedal_value(AXIS_MAX, false), 1.0);
-        assert_eq!(pedal_value(AXIS_MAX, true), 0.0);
+        // The wheel's own IDs read the wheel.
+        assert_eq!(map.handbrake, Bind::Button(Source::Wheel, Input::Button(3)));
+        let sgp = DeviceId {
+            vid: 0x346E,
+            pid: 0x0021,
+        };
+        assert_eq!(
+            map.upshift,
+            Bind::Button(Source::Device(sgp), Input::Button(1))
+        );
+        assert_eq!(
+            map.throttle,
+            Axis {
+                source: Source::Device(PEDALS),
+                index: 1,
+                positive: true
+            }
+        );
+        assert_eq!(map.clutch, None);
+        assert_eq!(map.pedals_released_at_max(), [false, true, false]);
+        assert!(map.separate_pedals());
+        assert_eq!(map.devices(), vec![sgp, PEDALS]);
+        // A sequential shifter on its own device, next to the paddles.
+        let s = Settings {
+            bind_seq_up: "D-input: SGP (346E:0021) button 0".into(),
+            bind_seq_down: "D-input: SGP (346E:0021) button 1".into(),
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+        assert_eq!(
+            (map.seq_up, map.seq_down),
+            (
+                Bind::Button(Source::Device(sgp), Input::Button(0)),
+                Bind::Button(Source::Device(sgp), Input::Button(1))
+            )
+        );
+        assert_eq!(map.upshift, Bind::Button(Source::Wheel, Input::Button(4)));
+        assert_eq!(map.devices(), vec![sgp]);
         // A slider left just above 0 still means the profile.
         let near_zero = Settings {
             wheel_rotation_deg: 0.4,
             ..Default::default()
         };
         assert_eq!(
-            Mapping::resolve(&profile::G923, &near_zero, false).rotation_deg,
+            Mapping::resolve(&profile::G923, &near_zero, None).rotation_deg,
             900.0
         );
     }
 
     #[test]
-    fn shifter_buttons_override_one_at_a_time() {
-        let g923 = |s: &Settings| Mapping::resolve(&profile::G923, s, false).shifter;
-        let at = |reverse, first_gear| {
-            Some(Shifter {
-                reverse,
-                first_gear,
-            })
+    fn the_steering_stays_on_the_wheel() {
+        let s = Settings {
+            bind_steer: "Axis: Pedals (0EB7:1839) X+".into(),
+            ..Default::default()
         };
-        assert_eq!(g923(&Settings::default()), at(11, 12));
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+        assert_eq!(map.steer, on_wheel(0, true));
+        let s = Settings {
+            bind_steer: "Axis: G923 (046D:C26E) Rz-".into(),
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+        assert_eq!(map.steer, on_wheel(5, false));
+        let mut state = State {
+            axes: [0; 8],
+            pov: u32::MAX,
+            buttons: [false; 128],
+        };
+        state.axes[5] = AXIS_MAX;
+        assert_eq!(map.steer(&state), -1.0);
+    }
+
+    #[test]
+    fn shifter_gates_override_one_at_a_time() {
+        let g923 = |s: &Settings| Mapping::resolve(&profile::G923, s, Some(G923)).shifter;
+        let at = |source, reverse, first_gear| {
+            Some((
+                source,
+                Shifter {
+                    reverse,
+                    first_gear,
+                },
+            ))
+        };
+        let wheel_button = |b: usize| format!("D-input: G923 (046D:C26E) button {b}");
+        assert_eq!(g923(&Settings::default()), at(Source::Wheel, 11, 12));
         // Reverse moved, gears stay: the G29 layout on a G923 profile.
         let s = Settings {
-            shifter_reverse_button: 18,
+            bind_shifter_reverse: wheel_button(18),
             ..Default::default()
         };
-        assert_eq!(g923(&s), at(18, 12));
+        assert_eq!(g923(&s), at(Source::Wheel, 18, 12));
         let s = Settings {
-            shifter_first_gear_button: 20,
+            bind_shifter_first_gear: wheel_button(20),
             ..Default::default()
         };
-        assert_eq!(g923(&s), at(11, 20));
+        assert_eq!(g923(&s), at(Source::Wheel, 11, 20));
+        // A shifter on its own device.
+        let th8 = DeviceId {
+            vid: 0x044F,
+            pid: 0xB668,
+        };
+        let s = Settings {
+            bind_shifter_reverse: "D-input: TH8A (044F:B668) button 6".into(),
+            bind_shifter_first_gear: "D-input: TH8A (044F:B668) button 0".into(),
+            ..Default::default()
+        };
+        assert_eq!(g923(&s), at(Source::Device(th8), 6, 0));
         // No shifter in the profile: reverse alone puts the gears after it.
-        let generic = |s: &Settings| Mapping::resolve(&profile::GENERIC, s, false).shifter;
+        let generic = |s: &Settings| Mapping::resolve(&profile::GENERIC, s, None).shifter;
         assert_eq!(generic(&Settings::default()), None);
         let s = Settings {
-            shifter_reverse_button: 8,
+            bind_shifter_reverse: "D-input: TH8A (044F:B668) button 8".into(),
             ..Default::default()
         };
-        assert_eq!(generic(&s), at(8, 9));
-        let s = Settings {
-            shifter_first_gear_button: 2,
-            ..s
-        };
-        assert_eq!(generic(&s), at(8, 2));
+        assert_eq!(generic(&s), at(Source::Device(th8), 8, 9));
         // 1st gear alone, without reverse, is no shifter.
         let s = Settings {
-            shifter_first_gear_button: 2,
+            bind_shifter_first_gear: "D-input: TH8A (044F:B668) button 2".into(),
             ..Default::default()
         };
         assert_eq!(generic(&s), None);
     }
 
     #[test]
-    fn separate_pedals_and_per_pedal_inversion() {
-        // A separate pedal device: X, Y, Z, released at the low end.
-        let map = Mapping::resolve(&profile::G923, &Settings::default(), true);
+    fn the_handbrake_gate_is_only_a_gate() {
+        let map = |gate: &str| {
+            let s = Settings {
+                handbrake_gate: gate.into(),
+                ..Default::default()
+            };
+            Mapping::resolve(&profile::G923, &s, Some(G923)).gate
+        };
         assert_eq!(
-            (map.throttle_axis, map.brake_axis, map.clutch_axis),
-            (0, 1, Some(2))
+            map("D-input: G923 (046D:C26E) button 15"),
+            Bind::Button(Source::Wheel, Input::Button(15))
         );
-        assert_eq!(map.pedals_released_at_max, [false; 3]);
-        // The steering stays on the wheel's axis.
-        assert_eq!(map.steer_axis, 0);
-        // Per-pedal inversion flips one pedal, on top of the all-pedals switch.
-        let s = Settings {
-            invert_brake: true,
-            throttle_axis: 4,
-            ..Default::default()
-        };
-        let map = Mapping::resolve(&profile::G923, &s, true);
-        assert_eq!(map.pedals_released_at_max, [false, true, false]);
-        assert_eq!(map.throttle_axis, 4);
-        let s = Settings {
-            invert_pedals: true,
-            invert_clutch: true,
-            ..Default::default()
-        };
-        let map = Mapping::resolve(&profile::G923, &s, false);
-        assert_eq!(map.pedals_released_at_max, [false, false, true]);
+        assert_eq!(map("D-input: G923 (046D:C26E) button 3"), Bind::Unset);
+        assert_eq!(map("Key: Space"), Bind::Unset);
     }
 
     #[test]

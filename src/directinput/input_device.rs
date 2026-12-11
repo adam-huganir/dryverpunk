@@ -5,8 +5,7 @@ use windows::Win32::Foundation::HWND;
 use windows::core::Result;
 
 use super::{
-    DIPROP_RANGE_ID, DeviceInfo, direct_input, enumerate, header, make_diprop, read_state,
-    set_data_format,
+    DIPROP_RANGE_ID, DeviceInfo, direct_input, header, make_diprop, read_state, set_data_format,
 };
 use crate::input::{AXIS_MAX, AXIS_MIN, State};
 
@@ -19,18 +18,13 @@ pub struct InputDevice {
 }
 
 impl InputDevice {
-    /// Open the first attached game controller that `pick` accepts.
-    pub fn open(window: HWND, pick: impl Fn(&DeviceInfo) -> bool) -> Result<Self> {
-        let di = direct_input()?;
-        let info = enumerate(&di)?
-            .into_iter()
-            .find(|d| pick(d))
-            .ok_or_else(|| {
-                windows::core::Error::new(
-                    windows::Win32::Foundation::E_FAIL,
-                    "no matching device attached",
-                )
-            })?;
+    /// Open a controller from a list already taken (`list_devices`), without enumerating the
+    /// controllers again, which can take seconds with some USB devices attached.
+    pub fn open(window: HWND, info: &DeviceInfo) -> Result<Self> {
+        Self::create(direct_input()?, window, info.clone())
+    }
+
+    fn create(di: IDirectInput8W, window: HWND, info: DeviceInfo) -> Result<Self> {
         let mut device = None;
         unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
         let device: IDirectInputDevice8W = device.expect("CreateDevice succeeded without a device");

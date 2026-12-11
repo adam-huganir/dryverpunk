@@ -4,6 +4,7 @@
 
 use super::value::{Value, parse};
 use super::{DEBUG_DEFAULTS, Def, Kind, Page};
+use crate::input::bind::{Accepts, PROFILE, UNSET};
 
 /// Rust types for a setting's kind, so the list can stay concise.
 macro_rules! setting_type {
@@ -19,10 +20,10 @@ macro_rules! setting_type {
     (Choice) => {
         i32
     };
-    (Key) => {
-        i32
-    };
     (Text) => {
+        String
+    };
+    (Bind) => {
         String
     };
 }
@@ -98,13 +99,14 @@ macro_rules! settings {
     (@dep) => { None };
     (@dep $dep:ident) => { Some(stringify!($dep)) };
     (@default Text, $default:expr) => { String::from($default) };
+    (@default Bind, $default:expr) => { String::from($default) };
     (@default $other:ident, $default:expr) => { $default };
     (@kind Float { $min:expr, $max:expr }) => { Kind::Float { min: $min, max: $max } };
     (@kind Int { $min:expr, $max:expr }) => { Kind::Int { min: $min, max: $max } };
     (@kind Bool) => { Kind::Bool };
     (@kind Choice { $($name:literal),* }) => { Kind::Choice(&[$($name),*]) };
-    (@kind Key) => { Kind::Key };
     (@kind Text { $max_length:expr }) => { Kind::Text { max_length: $max_length } };
+    (@kind Bind { $accepts:ident, $prompt:literal }) => { Kind::Bind { accepts: Accepts::$accepts, prompt: $prompt } };
 }
 
 settings! {
@@ -132,13 +134,13 @@ settings! {
         "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
     Main [gearbox_manual] shift_mode: Choice { "shifter", "paddles", "both" } = 2,
         "gearbox.shift_mode", "Transmission", "Shift with",
-        "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
+        "Manual gearbox only. Paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
-    Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
-        "handbrake.bind", "Transmission", "H-shifter handbrake gate",
+    Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
+        "handbrake.gate", "Transmission", "H-shifter handbrake gate",
         "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
 
     Main hud_wheel: Bool = true,
@@ -162,17 +164,115 @@ settings! {
         "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
     Main pad_buttons: Bool = true,
         "input.pad_buttons", "Wheel preferences", "Wheel buttons as pad buttons",
-        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons, so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
+        "The Game actions binds (the wheel's A, B, X, Y, D-pad, ... by default) reach the game as Xbox controller 0's buttons, so the game's gamepad controls apply: X horn, B exit (hold), D-pad left lights, and so on. Off: only the handbrake still goes through.";
     Main game_rumble: Bool = false,
         "input.game_rumble", "Wheel preferences", "Pass the game's controller rumble",
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
 
-    Main key_ffb_kill: Key = 0x13,
-        "keys.ffb_kill", "Keys", "Force feedback on/off",
-        "Each press turns force feedback off or back on: the kill switch, like the wheel's FFB on/off button. Default Pause.";
-    Main key_gearbox_toggle: Key = 0,
-        "keys.gearbox_toggle", "Keys", "Manual gearbox on/off",
-        "Each press turns the manual gearbox (Transmission group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.";
+    Main bind_ffb_toggle: Bind { ACTION, "Press the FFB on/off input" } = PROFILE,
+        "controls.ffb_toggle", "Controls", "Force feedback on/off",
+        "Each press turns force feedback off or back on, like Pause (the kill switch, always on). A wheel button, a button or POV direction on any controller, or a key. Profile: the wheel profile's button (the G923's +). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_gearbox_toggle: Bind { ACTION, "Press the gearbox on/off input" } = PROFILE,
+        "controls.gearbox_toggle", "Controls", "Manual gearbox on/off",
+        "Each press turns the manual gearbox (Transmission group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Profile: the wheel profile's button (the G923's -). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_hud_toggle: Bind { ACTION, "Press the HUD on/off input" } = UNSET,
+        "controls.hud_toggle", "Controls", "HUD on/off",
+        "Each press shows or hides Dryverpunk's HUD (HUD: Show the HUD). A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_strict_clutch_toggle: Bind { ACTION, "Press the strict clutch on/off input" } = UNSET,
+        "controls.strict_clutch_toggle", "Controls", "Strict clutch on/off",
+        "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_handbrake: Bind { ACTION, "Press the handbrake input" } = PROFILE,
+        "controls.handbrake", "Controls", "Handbrake",
+        "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_upshift: Bind { ACTION, "Press the upshift input" } = PROFILE,
+        "controls.upshift", "Controls", "Upshift paddle",
+        "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_downshift: Bind { ACTION, "Press the downshift input" } = PROFILE,
+        "controls.downshift", "Controls", "Downshift paddle",
+        "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
+        "controls.seq_up", "Controls", "Sequential shifter up",
+        "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox, like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it. Middle click on it unsets it.";
+    Main bind_seq_down: Bind { ACTION, "Pull the sequential shifter down" } = UNSET,
+        "controls.seq_down", "Controls", "Sequential shifter down",
+        "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it. Middle click on it unsets it.";
+
+    Main bind_vehicle_engine: Bind { ACTION, "Press the input for Engine on/off" } = UNSET,
+        "vehicle.engine", "Vehicle", "Engine on/off",
+        "Turns the engine of the car you drive off, or on again. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_horn: Bind { ACTION, "Press the input for Horn" } = UNSET,
+        "vehicle.horn", "Vehicle", "Horn",
+        "Sounds the horn while held, straight on the car (not the pad's X). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_headlights: Bind { ACTION, "Press the input for Headlights" } = UNSET,
+        "vehicle.headlights", "Vehicle", "Headlights",
+        "Each press steps the headlights off, on, high beams, as the game's lights button does. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_high_beams: Bind { ACTION, "Press the input for High beams on/off" } = UNSET,
+        "vehicle.high_beams", "Vehicle", "High beams on/off",
+        "Switches between high beams and normal headlights. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_blinker_left: Bind { ACTION, "Press the input for Left blinker" } = UNSET,
+        "vehicle.blinker_left", "Vehicle", "Left blinker",
+        "Each press turns the left blinker on or off (the game has no blinker control of its own). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_blinker_right: Bind { ACTION, "Press the input for Right blinker" } = UNSET,
+        "vehicle.blinker_right", "Vehicle", "Right blinker",
+        "Each press turns the right blinker on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_hazards: Bind { ACTION, "Press the input for Hazard lights" } = UNSET,
+        "vehicle.hazards", "Vehicle", "Hazard lights",
+        "Each press turns both blinkers on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_interior_light: Bind { ACTION, "Press the input for Interior light" } = UNSET,
+        "vehicle.interior_light", "Vehicle", "Interior light",
+        "Each press turns the cabin light on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_utility_light: Bind { ACTION, "Press the input for Utility light" } = UNSET,
+        "vehicle.utility_light", "Vehicle", "Utility light",
+        "Each press turns the car's utility light on or off, on cars that have one. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_radio: Bind { ACTION, "Press the input for Radio on/off" } = UNSET,
+        "vehicle.radio", "Vehicle", "Radio on/off",
+        "Turns the car radio on or off, straight on the car (not the pad's RB). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_radio_next: Bind { ACTION, "Press the input for Next radio station" } = UNSET,
+        "vehicle.radio_next", "Vehicle", "Next radio station",
+        "Each press tunes the car radio to the next station. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+
+    Main bind_pad_a: Bind { ACTION, "Press the input for the pad's A button" } = PROFILE,
+        "pad.a", "Game actions", "A button (handbrake in the car; confirm)",
+        "Pad A: the handbrake in the car (also the Handbrake row), confirm and dialogue choice 3 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_b: Bind { ACTION, "Press the input for the pad's B button" } = PROFILE,
+        "pad.b", "Game actions", "B button (exit the car, held; back)",
+        "Pad B: exit the vehicle (hold) in the car, back / cancel in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_x: Bind { ACTION, "Press the input for the pad's X button" } = PROFILE,
+        "pad.x", "Game actions", "X button (horn in the car; reload, dialogue)",
+        "Pad X: the game's horn in the car (or bind Horn under Vehicle), reload and dialogue choice 1 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_y: Bind { ACTION, "Press the input for the pad's Y button" } = PROFILE,
+        "pad.y", "Game actions", "Y button (draw a weapon in the car)",
+        "Pad Y: draw a weapon (driver combat) in the car, the weapon wheel elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_rb: Bind { ACTION, "Press the input for the pad's RB" } = PROFILE,
+        "pad.rb", "Game actions", "RB (radio in the car; next tab)",
+        "Pad RB: the game's radio in the car (or bind Radio under Vehicle; also the upshift paddle while the paddles don't shift gears), next tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_lb: Bind { ACTION, "Press the input for the pad's LB" } = PROFILE,
+        "pad.lb", "Game actions", "LB (aim in the car; previous tab)",
+        "Pad LB: aim in driver combat (also the downshift paddle while the paddles don't shift gears), previous tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_ls: Bind { ACTION, "Press the input for the pad's Left stick press" } = PROFILE,
+        "pad.ls", "Game actions", "Left stick press (autodrive, camera reset)",
+        "Pad left stick press: autodrive and the camera reset in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_rs: Bind { ACTION, "Press the input for the pad's Right stick press" } = PROFILE,
+        "pad.rs", "Game actions", "Right stick press (reverse camera)",
+        "Pad right stick press: the reverse camera in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_menu: Bind { ACTION, "Press the input for the pad's Menu button" } = PROFILE,
+        "pad.menu", "Game actions", "Menu button (map, hub)",
+        "Pad Menu (Start): the hub menu and map. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_view: Bind { ACTION, "Press the input for the pad's View button" } = PROFILE,
+        "pad.view", "Game actions", "View button (pause menu)",
+        "Pad View (Back): the pause menu. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_left: Bind { ACTION, "Press the input for the pad's D-pad left" } = PROFILE,
+        "pad.dpad_left", "Game actions", "D-pad left (lights, siren in the car)",
+        "Pad D-pad left: the game's lights cycle (or siren) in the car (or bind Headlights under Vehicle), and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_right: Bind { ACTION, "Press the input for the pad's D-pad right" } = PROFILE,
+        "pad.dpad_right", "Game actions", "D-pad right (camera in the car)",
+        "Pad D-pad right: the camera view in the car, and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_up: Bind { ACTION, "Press the input for the pad's D-pad up" } = PROFILE,
+        "pad.dpad_up", "Game actions", "D-pad up (healing item)",
+        "Pad D-pad up: a healing item, dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_down: Bind { ACTION, "Press the input for the pad's D-pad down" } = PROFILE,
+        "pad.dpad_down", "Game actions", "D-pad down (phone)",
+        "Pad D-pad down: the phone (answer / reject), dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
 
     Main vr_enabled: Bool = true,
         "vr.enabled", "VR", "CyberpunkVR Port compatibility",
@@ -322,83 +422,31 @@ settings! {
     Advanced invert_force: Bool = false,
         "wheel.invert_force", "Custom wheel overrides", "Invert force direction",
         "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.";
-    Advanced steer_axis: Int { -1, 7 } = -1,
-        "wheel.steer_axis", "Custom wheel overrides", "Steering axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced throttle_axis: Int { -1, 7 } = -1,
-        "wheel.throttle_axis", "Custom wheel overrides", "Throttle axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced brake_axis: Int { -1, 7 } = -1,
-        "wheel.brake_axis", "Custom wheel overrides", "Brake axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced clutch_axis: Int { -1, 7 } = -1,
-        "wheel.clutch_axis", "Custom wheel overrides", "Clutch axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced invert_pedals: Bool = false,
-        "wheel.invert_pedals", "Custom wheel overrides", "Invert pedals",
-        "Flip the profile's pedal direction (for pedals that read low when released).";
-    Advanced invert_throttle: Bool = false,
-        "wheel.invert_throttle", "Custom wheel overrides", "Invert throttle",
-        "Flip the throttle only, on top of Invert pedals.";
-    Advanced invert_brake: Bool = false,
-        "wheel.invert_brake", "Custom wheel overrides", "Invert brake",
-        "Flip the brake only, on top of Invert pedals.";
-    Advanced invert_clutch: Bool = false,
-        "wheel.invert_clutch", "Custom wheel overrides", "Invert clutch",
-        "Flip the clutch only, on top of Invert pedals.";
-    Advanced shifter_reverse_button: Int { -1, 127 } = -1,
-        "wheel.shifter_reverse_button", "Custom wheel overrides", "Shifter reverse button (-1 = profile)",
-        "The H-shifter's reverse button. Button numbers as the plugin log shows them.";
-    Advanced shifter_first_gear_button: Int { -1, 122 } = -1,
-        "wheel.shifter_first_gear_button", "Custom wheel overrides", "Shifter 1st gear button (-1 = profile)",
-        "The H-shifter's 1st gear button; gears 2-6 are the next five buttons. -1 uses the profile's, or the button after reverse for a wheel whose profile has no shifter.";
-    Advanced handbrake_button: Int { -1, 127 } = -1,
-        "wheel.handbrake_button", "Custom wheel overrides", "Handbrake button (-1 = profile)",
-        "The wheel button that holds the game's handbrake (the pad's A button).";
-    Advanced upshift_button: Int { -1, 127 } = -1,
-        "wheel.upshift_button", "Custom wheel overrides", "Upshift paddle button (-1 = profile)",
-        "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper.";
-    Advanced downshift_button: Int { -1, 127 } = -1,
-        "wheel.downshift_button", "Custom wheel overrides", "Downshift paddle button (-1 = profile)",
-        "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper.";
-    Advanced ffb_toggle_button: Int { -1, 127 } = -1,
-        "wheel.ffb_toggle_button", "Custom wheel overrides", "FFB on/off button (-1 = profile)",
-        "Each press turns force feedback off or back on (the kill switch, like its key in the Keys group on the Dryverpunk page). The G923's + button.";
-    Advanced gearbox_toggle_button: Int { -1, 127 } = -1,
-        "wheel.gearbox_toggle_button", "Custom wheel overrides", "Manual gearbox on/off button (-1 = profile)",
-        "Each press turns the manual gearbox (Transmission group on the Dryverpunk page) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
+    Advanced bind_steer: Bind { STEERING, "Turn the wheel to the right" } = PROFILE,
+        "wheel.steer", "Custom wheel overrides", "Steering axis",
+        "The wheel's steering axis; it has to be on the wheel, which the force feedback turns. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_throttle: Bind { PEDAL, "Press the throttle pedal" } = PROFILE,
+        "wheel.throttle", "Custom wheel overrides", "Throttle axis",
+        "The throttle pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_brake: Bind { PEDAL, "Press the brake pedal" } = PROFILE,
+        "wheel.brake", "Custom wheel overrides", "Brake axis",
+        "The brake pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_clutch: Bind { PEDAL, "Press the clutch pedal" } = PROFILE,
+        "wheel.clutch", "Custom wheel overrides", "Clutch axis",
+        "The clutch pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis (none on a wheel without a clutch). Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_shifter_reverse: Bind { SHIFTER, "Move the H-shifter into reverse" } = PROFILE,
+        "wheel.shifter_reverse", "Custom wheel overrides", "H-shifter reverse",
+        "The H-shifter's reverse gate, on the wheel or a shifter on its own USB device. Profile: the wheel profile's. Click the row, then move the lever into reverse; Apply to keep it. Middle click on it puts back the profile's.";
+    Advanced bind_shifter_first_gear: Bind { SHIFTER, "Move the H-shifter into 1st gear" } = PROFILE,
+        "wheel.shifter_first_gear", "Custom wheel overrides", "H-shifter 1st gear",
+        "The H-shifter's 1st gear; gears 2-6 are the next five buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.";
 
-    Advanced pedals_enabled: Bool = false,
-        "pedals.enabled", "Separate pedals", "Pedals on their own device",
-        "Read throttle, brake and clutch from a separate USB pedal set instead of the wheel. The Custom wheel overrides axis settings then pick the pedal device's axes (by default X, Y, Z), and the pedals count as released at the low end (Invert pedals flips it). The plugin log lists every game controller with its VID and PID.";
-    Advanced [pedals_enabled] pedals_vid: Int { 0, 65535 } = 0,
-        "pedals.vid", "Separate pedals", "Device VID (0 = find by name)",
-        "The pedals' USB vendor ID as a decimal number (the log shows it). 0 picks the first controller without force feedback whose name contains \"pedal\".";
-    Advanced [pedals_enabled] pedals_pid: Int { 0, 65535 } = 0,
-        "pedals.pid", "Separate pedals", "Device PID (0 = any)",
-        "The pedals' USB product ID as a decimal number (the log shows it).";
-
-    Advanced lever_enabled: Bool = false,
-        "handbrake.enabled", "External handbrake", "External handbrake",
-        "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.";
-    Advanced [lever_enabled] lever_vid: Int { 0, 65535 } = 0,
-        "handbrake.vid", "External handbrake", "Device VID (0 = find by name)",
-        "The lever's USB vendor ID as a decimal number (the log shows it). 0 picks the first controller whose name contains \"handbrake\".";
-    Advanced [lever_enabled] lever_pid: Int { 0, 65535 } = 0,
-        "handbrake.pid", "External handbrake", "Device PID (0 = any)",
-        "The lever's USB product ID as a decimal number (the log shows it).";
-    Advanced [lever_enabled] lever_axis: Int { -1, 7 } = 0,
-        "handbrake.axis", "External handbrake", "Axis (-1 = button)",
-        "In order from the lowest value: a button instead (the setting below, for levers in button mode), then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced [lever_enabled] lever_button: Int { 0, 127 } = 0,
-        "handbrake.button", "External handbrake", "Button (when axis is -1)",
-        "The lever's button, for levers in button mode.";
-    Advanced [lever_enabled] lever_on_at: Float { 0.05, 0.95 } = 0.3,
+    Advanced bind_handbrake_lever: Bind { LEVER, "Pull the handbrake lever" } = UNSET,
+        "handbrake.lever", "External handbrake", "Handbrake lever",
+        "A standalone USB handbrake lever, read as the game's handbrake as well as the Handbrake input: its axis (pulled past On past below) or, for levers in button mode, its button. Click the row, then pull the lever all the way; Apply to keep it. Middle click on it unsets it.";
+    Advanced lever_on_at: Float { 0.05, 0.95 } = 0.3,
         "handbrake.on_at", "External handbrake", "On past",
         "Lever travel (0..1) past which the handbrake is on; it turns off 0.1 lower, so a lever at the line doesn't flicker.";
-    Advanced [lever_enabled] lever_invert: Bool = false,
-        "handbrake.invert", "External handbrake", "Invert lever",
-        "For levers that read high when released.";
 
     Advanced vr_allow_unfocused: Bool = true,
         "vr.allow_unfocused", "VR overrides", "Keep active when desktop window is unfocused",
@@ -413,10 +461,10 @@ settings! {
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
         "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
-    Advanced [debug] key_record: Key = 0x75,
-        "keys.record", "Debug", "Record (debug tools)",
-        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.";
-    Advanced [debug] key_mark: Key = 0,
-        "keys.mark", "Debug", "Mark (debug tools)",
-        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.";
+    Advanced [debug] bind_record: Bind { ACTION, "Press the record input" } = "Key: F6",
+        "debug.record", "Debug", "Record (debug tools)",
+        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Advanced [debug] bind_mark: Bind { ACTION, "Press the mark input" } = UNSET,
+        "debug.mark", "Debug", "Mark (debug tools)",
+        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
 }
