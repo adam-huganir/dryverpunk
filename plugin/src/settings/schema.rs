@@ -138,8 +138,8 @@ settings! {
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
     Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
-        "handbrake.bind", "Transmission", "Handbrake bind",
-        "One more input that holds the game's handbrake, while driving and out of menus: a wheel button such as an H-shifter gate (neutral or another gate releases it), a gamepad button or trigger, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it unsets it. Bound to an H-shifter gate, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
+        "handbrake.bind", "Transmission", "H-shifter handbrake gate",
+        "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",

@@ -87,7 +87,7 @@ public func DryverpunkShowListening(on: Bool) -> Void {
     let input = this.DryverpunkBindWidget(n"layout/container/text_input");
     let prompt = this.DryverpunkBindWidget(n"layout/container/placeholder") as inkText;
     if IsDefined(prompt) {
-        prompt.SetText("Press the input to bind");
+        prompt.SetText("Move the H-shifter into the gate");
         prompt.SetVisible(on);
     }
     if IsDefined(input) {

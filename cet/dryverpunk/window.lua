@@ -102,7 +102,7 @@ local function buildSummary()
         table.insert(lines, "Gearbox: automatic")
     end
     local bind = Plugin.setting("handbrake.bind")
-    if bind and bind:find(":") then table.insert(lines, "Handbrake bind: " .. bind) end
+    if bind and bind:find(":") then table.insert(lines, "H-shifter handbrake gate: " .. bind) end
     return lines
 end
 

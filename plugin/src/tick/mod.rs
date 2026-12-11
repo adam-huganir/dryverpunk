@@ -726,26 +726,19 @@ impl Probe {
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
-        let bind = input::handbrake_bind::Bind::parse(&settings.handbrake_bind);
-        let (real_pad, gamepad) = input::xinput::real_state();
-        let key = |k: u16| t.window_focused && window::down(VIRTUAL_KEY(k));
+        // The H-shifter handbrake gate: the bind reads the wheel alone and keeps only a gate.
+        let bind =
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(map.shifter);
         let (bind_held, captured) = self.handbrake_bind.update(
             bind,
             &input::handbrake_bind::Held {
                 wheel: t.input.as_ref().map(|s| &s.buttons[..]),
-                pad: if real_pad {
-                    input::handbrake_bind::pad_bits(
-                        gamepad.buttons,
-                        gamepad.left_trigger,
-                        gamepad.right_trigger,
-                    )
-                } else {
-                    0
-                },
-                key: &key,
+                pad: 0,
+                key: &|_| false,
             },
             natives::input::listening_handbrake_bind(),
         );
+        let captured = captured.filter(|b| b.takes_shifter(map.shifter));
         // A middle click with the pointer on the bind's row unsets it.
         let middle = t.window_focused && window::down(VIRTUAL_KEY(0x04));
         if middle && !self.middle_held && natives::input::handbrake_bind_hovered() {
@@ -1508,7 +1501,7 @@ impl Probe {
             InputMode::Direct => format!(": {}", game::input_hook::status()),
         };
         let bind = input::handbrake_bind::text(
-            input::handbrake_bind::Bind::parse(&settings.handbrake_bind),
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(t.map.shifter),
             t.map.shifter,
             natives::input::listening_handbrake_bind(),
         );

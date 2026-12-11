@@ -1,13 +1,15 @@
-//! The handbrake bind (`handbrake.bind`, docs/using/settings.md): one more input that holds the
-//! game's handbrake, on top of the wheel's handbrake button and the external lever. It's a wheel
-//! button (an H-shifter gate, say), a real pad's button or trigger, or a keyboard key.
+//! An input bound to the game's handbrake, set like a key binding, and the H-shifter handbrake
+//! gate built on it (`handbrake.bind`, docs/using/settings.md): one of the H-shifter's gates that
+//! holds the handbrake, on top of the wheel's handbrake button and the external lever.
 //! `pad_buttons.rs` turns it into the pad's handbrake button.
 //!
-//! The setting is text: `D-input: 15`, `X-input: LB`, `Key: Space`, or anything else for none
-//! ([`UNSET`], the default). The Mod Settings page sets it like a key binding: clicking its row
-//! makes it listen (`redscript/dryverpunk/handbrake_bind.reds`), and the next input that goes
-//! down is written into the row (`natives::input::set_handbrake_bind`), where Apply saves it. A
-//! middle click on the row, or the page's Restore Defaults, unsets it.
+//! A bind is a wheel button, a real pad's button or trigger, or a keyboard key, kept as text:
+//! `D-input: 15`, `X-input: LB`, `Key: Space`, or anything else for none ([`UNSET`], the default).
+//! The handbrake gate takes only a gate ([`Bind::on_shifter`]): the tick feeds it the wheel alone.
+//! The Mod Settings page sets it like a key binding: clicking its row makes it listen
+//! (`redscript/dryverpunk/handbrake_bind.reds`), and the next input that goes down is written into
+//! the row (`natives::input::set_handbrake_bind`), where Apply saves it. A middle click on the row,
+//! or the page's Restore Defaults, unsets it.
 
 use dryverpunk_core::input::Shifter;
 use dryverpunk_core::pad;
@@ -48,6 +50,13 @@ pub struct Held<'a> {
 }
 
 /// A real pad's held buttons and triggers as bind bits.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "a pad bind's input; the handbrake gate reads the wheel alone"
+    )
+)]
 pub fn pad_bits(buttons: u16, left_trigger: u8, right_trigger: u8) -> u32 {
     let mut bits = u32::from(buttons);
     if left_trigger > TRIGGER_ON {
@@ -193,6 +202,15 @@ impl Bind {
     /// Whether it's one of the H-shifter's gates, so the H-shifter can't choose gears.
     pub fn takes_shifter(self, shifter: Option<Shifter>) -> bool {
         self.shifter_gear(shifter).is_some()
+    }
+
+    /// The bind if it's one of the H-shifter's gates, otherwise [`Bind::Unset`].
+    pub fn on_shifter(self, shifter: Option<Shifter>) -> Self {
+        if self.takes_shifter(shifter) {
+            self
+        } else {
+            Bind::Unset
+        }
     }
 
     /// Whether it's held now.
@@ -354,6 +372,11 @@ mod tests {
         assert!(!Bind::Key(0x20).takes_shifter(Some(SHIFTER)));
         assert!(!Bind::Pad(RIGHT_TRIGGER).takes_shifter(Some(SHIFTER)));
         assert!(!Bind::Unset.takes_shifter(Some(SHIFTER)));
+        // The handbrake gate keeps only a gate.
+        assert_eq!(Bind::Wheel(15).on_shifter(Some(SHIFTER)), Bind::Wheel(15));
+        assert_eq!(Bind::Wheel(3).on_shifter(Some(SHIFTER)), Bind::Unset);
+        assert_eq!(Bind::Key(0x20).on_shifter(Some(SHIFTER)), Bind::Unset);
+        assert_eq!(Bind::Wheel(15).on_shifter(None), Bind::Unset);
     }
 
     #[test]
