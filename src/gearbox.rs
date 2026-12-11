@@ -795,14 +795,16 @@ const ENGAGE_LEAD: f32 = 0.05;
 const RATE_MAX: f32 = 5.0;
 /// A gear coming in is aimed to meet the engine this share of its range under the gear's
 /// speed: a little under gives a light tug of engine braking, as a clutch let out without a
-/// blip does; over gives a push.
-pub const ENGAGE_UNDER: f32 = 0.10;
+/// blip does; over gives a push. At 0.10 gears that needed 32% and 42% from idle still ended
+/// 10 points over (the run-on is about the same number of points whatever the gear needs).
+pub const ENGAGE_UNDER: f32 = 0.20;
 
 /// How long (ms) a gear coming in waits for the blip, by how far under the gear's speed the
 /// engine was when it started (`shortfall`, a share of the engine's range). None up to
 /// `BLIP_FROM`: even a two-frame blip carries the engine 20 to 40 points on, so into a gear
 /// that needs few revs it overshot and pushed the car (3rd at 47 km/h from idle: +19 points,
-/// +1.1 m/s; G29, 2026-12-11); up to there the gear's own tug is light (under 2.2 m/s²).
+/// +1.1 m/s; at 30%, gears needing 32% and 42% still did; G29, 2026-12-11); up to there the
+/// gear's own tug is light (about 2 m/s² at 30 points short).
 /// From there `BLIP_WAIT_MS.0`, growing to `.1` at `BLIP_FAR` under: after 120 ms a gear 60
 /// points short went in with a 6 m/s² tug and rear slip −0.35, close to locking.
 pub fn blip_wait_ms(shortfall: f32) -> u64 {
@@ -817,8 +819,8 @@ pub fn blip_wait_ms(shortfall: f32) -> u64 {
     ms
 }
 
-const BLIP_FROM: f32 = 0.30;
-const BLIP_FAR: f32 = 0.60;
+const BLIP_FROM: f32 = 0.40;
+const BLIP_FAR: f32 = 0.70;
 const BLIP_WAIT_MS: (f32, f32) = (120.0, 250.0);
 
 /// A gear coming in waits for the engine (`game/transmission.rs`, `REV_PRESEAT`): `error`
@@ -1203,28 +1205,28 @@ mod pedal_tests {
     #[test]
     fn the_blip_ends_early_enough_for_the_engines_run_on() {
         use super::{blip_throttle, engine_off_the_gears_speed};
-        // Engine steady: full until 10% under, none from there, over, or unknown.
+        // Engine steady: full until 20% under, none from there, over, or unknown.
         assert_eq!(blip_throttle(-0.5, 0.0), 1.0);
-        assert_eq!(blip_throttle(-0.11, 0.0), 1.0);
-        assert_eq!(blip_throttle(-0.09, 0.0), 0.0);
+        assert_eq!(blip_throttle(-0.21, 0.0), 1.0);
+        assert_eq!(blip_throttle(-0.19, 0.0), 0.0);
         assert_eq!(blip_throttle(0.3, 0.0), 0.0);
         assert_eq!(blip_throttle(f32::NAN, 0.0), 0.0);
-        // Climbing at 2.5 ranges a second it will gain 25 points: the blip ends 35 under.
-        assert_eq!(blip_throttle(-0.40, 2.5), 1.0);
-        assert_eq!(blip_throttle(-0.30, 2.5), 0.0);
+        // Climbing at 2.5 ranges a second it will gain 25 points: the blip ends 45 under.
+        assert_eq!(blip_throttle(-0.50, 2.5), 1.0);
+        assert_eq!(blip_throttle(-0.40, 2.5), 0.0);
         // A falling engine or a bad rate counts as steady.
-        assert_eq!(blip_throttle(-0.2, -3.0), 1.0);
-        assert_eq!(blip_throttle(-0.2, f32::NAN), 1.0);
+        assert_eq!(blip_throttle(-0.3, -3.0), 1.0);
+        assert_eq!(blip_throttle(-0.3, f32::NAN), 1.0);
         // The gear goes in a little under its speed, and earlier while the engine climbs.
-        assert!(!engine_off_the_gears_speed(-0.08, 0.0));
+        assert!(!engine_off_the_gears_speed(-0.18, 0.0));
         assert!(!engine_off_the_gears_speed(0.04, 0.0));
-        assert!(engine_off_the_gears_speed(-0.2, 0.0));
-        assert!(!engine_off_the_gears_speed(-0.2, 2.5));
-        assert!(engine_off_the_gears_speed(-0.3, 2.5));
-        // No blip or wait up to 30 points short; 120 ms from there, 250 ms from 60 short.
-        assert_eq!(super::blip_wait_ms(0.25), 0);
-        assert_eq!(super::blip_wait_ms(0.31), 124);
-        assert_eq!(super::blip_wait_ms(0.45), 185);
+        assert!(engine_off_the_gears_speed(-0.3, 0.0));
+        assert!(!engine_off_the_gears_speed(-0.3, 2.5));
+        assert!(engine_off_the_gears_speed(-0.4, 2.5));
+        // No blip or wait up to 40 points short; 120 ms from there, 250 ms from 70 short.
+        assert_eq!(super::blip_wait_ms(0.35), 0);
+        assert_eq!(super::blip_wait_ms(0.41), 124);
+        assert_eq!(super::blip_wait_ms(0.55), 185);
         assert_eq!(super::blip_wait_ms(0.9), 250);
         assert_eq!(super::blip_wait_ms(f32::NAN), 0);
         // Over the gear's speed, or unknown: it waits (briefly) either way.
