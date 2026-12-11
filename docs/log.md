@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- **Result** In game (owner, 2026-12-10): with the H-shifter handbrake gate on 4th, the lever in 4th holds the handbrake and neutral and the other gates release it; the H-shifter chooses no gears and the paddles shift, and the CET window shows the gate and `paddles` ([In-game checks](contributing/in-game-checks.md)).
 - **Result** In game (owner, 2026-12-10): the H-shifter handbrake gate row's label comes back after the 30 s timeout and the next click listens again; leaving the page while it listens, the gate pulls at once when driving, and a middle click while driving unsets nothing ([In-game checks](contributing/in-game-checks.md)).
 - **Update** H-shifter handbrake gate listening ends cleanly (`/code-review` on [#58](https://github.com/adam-huganir/dryverpunk/pull/58)): on the plugin's 30 s timeout the plugin tells the page (`DryverpunkSettings_HandbrakeBindStopped`), so the label comes back and the next click listens again; when the row is torn down (`OnUninitialize`) it stops listening and forgets the pointer; and driving out of menus does the same in the plugin, so a row left listening can't keep the gate from pulling and a stale hover can't let a middle click unset the bind. Not yet tried in game.
 - **Result** In game (owner, 2026-12-10): the H-shifter handbrake gate row's label asks for the gate while listening and comes back afterwards ([In-game checks](contributing/in-game-checks.md)).
