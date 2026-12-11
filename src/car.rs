@@ -67,6 +67,11 @@ pub struct Chassis {
     pub ground_speed: [[f32; 2]; 4],
     /// Each wheel's vertical load, N (`+0xFC`).
     pub load: [f32; 4],
+    /// Each wheel's angular velocity, rad/s (`+0xE4`): times the tire radius it is the wheel's
+    /// surface speed, to compare with the ground speed along it (lock-up, wheelspin).
+    pub wheel_speed: [f32; 4],
+    /// The rigid body's world velocity, m/s (z up; `PhysicsData + 0x18`).
+    pub velocity: [f32; 3],
     /// Each wheel's logical spring compression, m (`springCompression`, `+0x120`).
     pub spring_compression: [f32; 4],
     /// Each wheel's total vertical suspension travel, m (wheel setup `+0x64`, or `0` if
@@ -91,6 +96,22 @@ impl Chassis {
         self.contact.iter().all(|c| !c)
     }
 
+    /// No wheel carries any load (N), whatever the contact flags say; false if a load can't
+    /// be read.
+    pub fn unloaded(&self) -> bool {
+        self.wheels()
+            .iter()
+            .all(|&w| self.load[w].is_finite() && self.load[w] < 1.0)
+    }
+
+    /// The front axle's share of the car's weight standing still, N, from the mass and the
+    /// axles' distances from the center of mass.
+    pub fn static_front_load(&self) -> Option<f32> {
+        let (front, rear) = self.axles?;
+        let ok = self.mass.is_finite() && self.mass > 0.0 && front > 0.0 && rear > 0.0;
+        ok.then(|| self.mass * 9.81 * rear / (front + rear))
+    }
+
     /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
     pub fn front_wheels(&self) -> &'static [usize] {
         if self.two_wheels { &[0] } else { &[0, 1] }
@@ -102,6 +123,39 @@ impl Chassis {
             &[0, 1]
         } else {
             &[0, 1, 2, 3]
+        }
+    }
+
+    /// A motorcycle's readings laid out like a car's: the front wheel as both front wheels
+    /// and the rear as both rears, each carrying half its load, so effects written for four
+    /// wheels read a motorcycle the same way (left and right are then always equal). A car
+    /// is returned as it is.
+    pub fn as_four(&self) -> Chassis {
+        if !self.two_wheels {
+            return *self;
+        }
+        let pick = |a: [f32; 4]| [a[0], a[0], a[1], a[1]];
+        Chassis {
+            contact: [
+                self.contact[0],
+                self.contact[0],
+                self.contact[1],
+                self.contact[1],
+            ],
+            damper_force: pick(self.damper_force),
+            ground_speed: [
+                self.ground_speed[0],
+                self.ground_speed[0],
+                self.ground_speed[1],
+                self.ground_speed[1],
+            ],
+            load: pick(self.load).map(|n| n * 0.5),
+            wheel_speed: pick(self.wheel_speed),
+            spring_compression: pick(self.spring_compression),
+            suspension_travel: pick(self.suspension_travel),
+            tire_radius: pick(self.tire_radius),
+            two_wheels: false,
+            ..*self
         }
     }
 
@@ -131,6 +185,8 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
         damper_force: [front_damper[0], front_damper[1], 0.0, 0.0],
         ground_speed: [[0.0; 2]; 4],
         load: [3700.0; 4],
+        wheel_speed: [0.0; 4],
+        velocity: [0.0; 3],
         spring_compression: [0.0; 4],
         suspension_travel: [0.0; 4],
         tire_radius: [0.0; 4],

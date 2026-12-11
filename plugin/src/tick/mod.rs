@@ -3,6 +3,7 @@
 //! inputs, and publishes values for the scripts. Each phase is its own method, run in order on
 //! the values of one [`Tick`].
 
+mod drive_log;
 mod mapping;
 mod recording;
 
@@ -174,6 +175,8 @@ struct Probe {
     /// and loading screens stop it, and `conditions.paused` doesn't cover them.
     export_player_updates: u32,
     export_player_update_at: Option<Instant>,
+    /// The drive log's trackers (`drive_log.rs`).
+    drive_log: drive_log::DriveLog,
 }
 
 // SAFETY: the state callbacks run on the game's main thread, and `on_unload` only drops the
@@ -311,6 +314,7 @@ impl Probe {
             export_vehicle: 0,
             export_player_updates: 0,
             export_player_update_at: None,
+            drive_log: drive_log::DriveLog::default(),
         }
     }
 
@@ -468,6 +472,8 @@ impl Probe {
         self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
         self.memscan(&t);
         self.inject(&t);
+        self.drive_log
+            .update(env, t.settings.drive_log, &t, &ffb_out, &conditions, pad);
         self.report(env, &t, &ffb_out, pad);
     }
 
@@ -653,6 +659,19 @@ impl Probe {
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
             throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
+            feel: ffb::Feel {
+                brake: settings.ffb_brake_feel,
+                load: settings.ffb_load_feel,
+                heave: settings.ffb_heave_feel,
+                flat: settings.ffb_flat_feel,
+                grind: settings.ffb_grind_feel,
+                road: settings.ffb_road_feel,
+                texture: settings.ffb_texture_feel,
+                counter: settings.ffb_counter_feel,
+                torque_steer: settings.ffb_torque_steer_feel,
+                water: settings.ffb_water_feel,
+            },
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (chassis, t.mode, &t.input, car::max_wheel_turn()) {
@@ -688,6 +707,7 @@ impl Probe {
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
+            in_water: car::in_water(),
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
@@ -705,7 +725,10 @@ impl Probe {
             mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
                 ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
             }),
-            tire_window: (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
+            tire_window: ffb::car_window(
+                (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
+                car::tire_scales().0.filter(|_| settings.ffb_tire_per_car),
+            ),
         };
         for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
             triage::report("surface", name, || {
@@ -1335,6 +1358,11 @@ impl Probe {
             ffb_surface: ffb_out.surface,
             ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
+            ffb_counter_steer: ffb_out.counter,
+            ffb_pull: ffb_out.tires.pull,
+            ffb_wobble: ffb_out.tires.wobble,
+            ffb_heave: ffb_out.tires.heave_force,
+            ffb_torque_steer: ffb_out.tires.torque_steer,
             ffb_impact: ffb_out.impact,
             ffb_soft_lock: ffb_out.soft_lock,
             ffb_centering: ffb_out.centering,
@@ -1353,6 +1381,9 @@ impl Probe {
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
+            ffb_brake: ffb_out.cue_levels.brake,
+            ffb_lockup: ffb_out.cue_levels.lockup,
+            ffb_grind: ffb_out.cue_levels.grind,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
             ffb_raw: ffb_out.cue_raw.to_array(),

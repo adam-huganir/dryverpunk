@@ -20,6 +20,16 @@ const REAR_AXLE: f32 = 1.4;
 /// 2-3 deg, slides reach 8-40 deg).
 const OVERSTEER_START_DEG: f32 = 4.0;
 const OVERSTEER_FULL_DEG: f32 = 15.0;
+/// Counter-steer in a rear slide: the pull toward the angle where the front wheels point the
+/// way the car is going, `COUNTER_GAIN` with the rear fully sliding and the wheels
+/// `COUNTER_FULL_DEG` away from that angle; none once they point along the slide.
+const COUNTER_GAIN: f32 = 0.5;
+const COUNTER_FULL_DEG: f32 = 8.0;
+/// The pull is full at this share of a full rear slide (9.5 deg of rear slip).
+const COUNTER_SLIDE: f32 = 0.5;
+/// The rear's slip angle minus the fronts', degrees: no pull below the first, all of it from
+/// the second.
+const COUNTER_EXCESS_DEG: (f32, f32) = (-2.0, 2.0);
 /// Aligning torque at 1 g with the tires gripping, as a requested force (before the master gain).
 const ALIGN_GAIN: f32 = 0.5;
 /// Steering weight by car mass (setting `ffb.mass_weight`, the exponent): the steering
@@ -86,6 +96,17 @@ pub fn grip_use_from_slip(slip_deg: f32, peak_deg: f32) -> f32 {
     }
 }
 
+/// The grip window for a car whose tires answer `scale` times as fast as the game's usual
+/// (TweakDB `slipAngleCurveScale`; `None` = unknown, 1): both angles divided by it, within
+/// half to twice. Unconfirmed in game, so behind the `ffb.tire_per_car` setting.
+pub fn car_window((peak, fade): (f32, f32), scale: Option<f32>) -> (f32, f32) {
+    let s = scale
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(1.0)
+        .clamp(0.5, 2.0);
+    (peak / s, fade / s)
+}
+
 /// How much the rear is sliding, from rear slip angle `rear_slip` (rad, positive when the rear
 /// axle moves right): 0..1, signed the way the rear slides (the counter-steer direction).
 pub fn rear_slide(rear_slip: f32) -> f32 {
@@ -93,6 +114,28 @@ pub fn rear_slide(rear_slip: f32) -> f32 {
     let amount =
         ((deg - OVERSTEER_START_DEG) / (OVERSTEER_FULL_DEG - OVERSTEER_START_DEG)).clamp(0.0, 1.0);
     rear_slip.signum() * amount
+}
+
+/// The pull toward the slide's angle, as a requested force (right positive): in a rear slide
+/// (`oversteer`, -1..1 from [`rear_slide`]) the front tires' own aligning torque turns them
+/// toward where the car is going, against their slip angle `slip_angle` (rad, positive when
+/// they point right of it). The rim follows the slide if left alone and goes quiet when the
+/// driver has caught it; turning past the slide's angle pushes back.
+pub fn counter_steer(slip_angle: Option<f32>, oversteer: f32, rear_slip_deg: f32) -> f32 {
+    let Some(slip) = slip_angle.filter(|s| s.is_finite()) else {
+        return 0.0;
+    };
+    let off = (-slip.to_degrees() / COUNTER_FULL_DEG).clamp(-1.0, 1.0);
+    // Oversteer proper: the rear slides more than the fronts. In a fast corner taken on the
+    // front tires (they slip more than the rear) there is nothing to catch.
+    let excess = rear_slip_deg.abs() - slip.to_degrees().abs();
+    let (none, full) = COUNTER_EXCESS_DEG;
+    let rear_out = if excess.is_finite() {
+        ((excess - none) / (full - none)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    COUNTER_GAIN * (oversteer.abs() / COUNTER_SLIDE).min(1.0) * off * rear_out
 }
 
 /// The steering weight factor for a car of `mass` kg (see `REFERENCE_MASS`); 1 for an
@@ -170,13 +213,22 @@ impl Default for TireWeight {
 impl TireWeight {
     /// From the front tires' slip angle (`tire_slip`, rad, [`front_tire_slip`]) and the grip
     /// window (degrees: peak, fade). Without a reading (no wheel data, or no front tire rolling
-    /// on the ground) the weight eases back to full and no grip is in use.
+    /// on the ground) the weight eases back to full and no grip is in use. `hold` (against a
+    /// wall, a car on two wheels): the slip isn't a loss of grip, so full weight at once.
     pub(super) fn update(
         &mut self,
         tire_slip: Option<f32>,
         (peak, fade): (f32, f32),
+        hold: bool,
         dt: f32,
     ) -> TireGrip {
+        if hold {
+            self.0 = 1.0;
+            return TireGrip {
+                weight: 1.0,
+                grip_use: 0.0,
+            };
+        }
         let (target, grip_use) = match tire_slip {
             Some(slip) => {
                 let deg = slip.to_degrees();
@@ -257,6 +309,27 @@ mod tests {
     use crate::car::test_chassis;
 
     #[test]
+    fn counter_steer_pulls_toward_the_slides_angle() {
+        // Rear sliding fully, wheels held straight while the car goes 12 deg to the right
+        // of where they point (slip -12 deg): the full pull, to the right.
+        let slip = Some((-12.0_f32).to_radians());
+        assert!((counter_steer(slip, 1.0, 30.0) - COUNTER_GAIN).abs() < 1e-5);
+        assert!((counter_steer(slip, -1.0, 30.0) - COUNTER_GAIN).abs() < 1e-5);
+        // Half the slide, half the pull; caught (wheels along the slide): none.
+        assert!((counter_steer(slip, 0.25, 30.0) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
+        assert_eq!(counter_steer(Some(0.0), 1.0, 30.0), 0.0);
+        // Turned past it: pushed back. No rear slide, or no reading: none.
+        assert!(counter_steer(Some(6.0_f32.to_radians()), 1.0, 30.0) < -0.1);
+        assert_eq!(counter_steer(slip, 0.0, 30.0), 0.0);
+        assert_eq!(counter_steer(None, 1.0, 30.0), 0.0);
+        // The fronts slipping more than the rear (a fast corner on the front tires): none;
+        // the same either side: half.
+        assert_eq!(counter_steer(slip, 1.0, 9.0), 0.0);
+        assert!((counter_steer(slip, 1.0, 12.0) - 0.5 * COUNTER_GAIN).abs() < 1e-5);
+        assert_eq!(counter_steer(slip, 1.0, f32::NAN), 0.0);
+    }
+
+    #[test]
     fn front_tire_slip_from_ground_speeds() {
         let mut ch = test_chassis([0.0; 2], true);
         // 20 m/s along, 2 m/s across: atan(0.1) = 5.71 deg, on both fronts.
@@ -311,25 +384,31 @@ mod tests {
     fn tire_weight_eases_both_ways() {
         let mut w = TireWeight::default();
         let slip = Some(22f32.to_radians());
-        let first = w.update(slip, (12.0, 22.0), 0.016);
+        let first = w.update(slip, (12.0, 22.0), false, 0.016);
         assert!(first.weight < 1.0 && first.weight > 0.8, "{first:?}");
         assert_eq!(first.grip_use, grip_use_from_slip(22.0, 12.0));
         for _ in 0..100 {
-            w.update(slip, (12.0, 22.0), 0.016);
+            w.update(slip, (12.0, 22.0), false, 0.016);
         }
-        assert!((w.update(slip, (12.0, 22.0), 0.016).weight - TIRE_GRIP_FLOOR).abs() < 1e-3);
+        assert!((w.update(slip, (12.0, 22.0), false, 0.016).weight - TIRE_GRIP_FLOOR).abs() < 1e-3);
         // The reading goes away (no wheel data): no grip in use at once, and the weight eases
         // back to full instead of stepping.
-        let lost = w.update(None, (12.0, 22.0), 0.016);
+        let lost = w.update(None, (12.0, 22.0), false, 0.016);
         assert_eq!(lost.grip_use, 0.0);
         assert!(
             lost.weight > TIRE_GRIP_FLOOR && lost.weight < 0.5,
             "{lost:?}"
         );
         for _ in 0..100 {
-            w.update(None, (12.0, 22.0), 0.016);
+            w.update(None, (12.0, 22.0), false, 0.016);
         }
-        assert!((w.update(None, (12.0, 22.0), 0.016).weight - 1.0).abs() < 1e-3);
+        assert!((w.update(None, (12.0, 22.0), false, 0.016).weight - 1.0).abs() < 1e-3);
+        // Held (a wall): full at once, no grip in use.
+        for _ in 0..100 {
+            w.update(slip, (12.0, 22.0), false, 0.016);
+        }
+        let held = w.update(slip, (12.0, 22.0), true, 0.016);
+        assert_eq!((held.weight, held.grip_use), (1.0, 0.0));
     }
 
     fn moving(v_x: f32) -> Motion {
@@ -370,6 +449,16 @@ mod tests {
         let sliding = lat(TIRE_GRIP_FLOOR, 1.0);
         assert_eq!(sliding.grip_use, 1.0);
         assert!((sliding.aligning / gripping.aligning - TIRE_GRIP_FLOOR).abs() < 1e-5);
+    }
+
+    #[test]
+    fn car_window_divides_by_the_curve_scale() {
+        assert_eq!(car_window((12.0, 22.0), None), (12.0, 22.0));
+        assert_eq!(car_window((12.0, 22.0), Some(2.0)), (6.0, 11.0));
+        // Within half to twice; nonsense reads as unknown.
+        assert_eq!(car_window((12.0, 22.0), Some(8.0)), (6.0, 11.0));
+        assert_eq!(car_window((12.0, 22.0), Some(f32::NAN)), (12.0, 22.0));
+        assert_eq!(car_window((12.0, 22.0), Some(-1.0)), (12.0, 22.0));
     }
 
     #[test]

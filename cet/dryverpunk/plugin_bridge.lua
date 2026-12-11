@@ -166,8 +166,17 @@ end
 function Plugin.setRefs(gear, rpm)
     return try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
 end
+function Plugin.setInWater(on)
+    return try(function() return Game.Dryverpunk_SetInWater(on) end)
+end
 function Plugin.setRpmRange(idle, max)
     return try(function() return Game.Dryverpunk_SetRpmRange(idle, max) end)
+end
+function Plugin.setTireScales(slipAngle, slipRatio)
+    return try(function() return Game.Dryverpunk_SetTireScales(slipAngle, slipRatio) end)
+end
+function Plugin.setTireFriction(axle, coef, lateral, longitudinal)
+    return try(function() return Game.Dryverpunk_SetTireFriction(axle, coef, lateral, longitudinal) end)
 end
 function Plugin.setManualGearbox(on)
     return try(function() return Game.Dryverpunk_SetManualGearbox(on) end)

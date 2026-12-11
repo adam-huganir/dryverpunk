@@ -24,7 +24,7 @@ const ROAD_REAR: f32 = 1.0;
 /// fading in over `SURFACE_SPEEDS` (m/s). Names without `.physmat`. A material not listed
 /// gets `SURFACE_UNKNOWN`; the plugin writes it to its triage file
 /// ([`unknown_surfaces`]) to be given a value here.
-const SURFACES: [(&str, f32); 27] = [
+const SURFACES: [(&str, f32); 29] = [
     // A light floor so smooth roads aren't dead.
     ("asphalt", 0.08),
     // Running people over: the impact cues cover it.
@@ -33,6 +33,7 @@ const SURFACES: [(&str, f32); 27] = [
     ("default_material", 0.08),
     ("concrete", 0.1),
     ("fabrics", 0.1),
+    ("linoleum", 0.1),
     ("paper", 0.15),
     ("tiles", 0.15),
     ("cardboard", 0.2),
@@ -42,6 +43,7 @@ const SURFACES: [(&str, f32); 27] = [
     ("plaster", 0.2),
     ("trash", 0.2),
     ("trash_bag", 0.2),
+    ("cyberware_metal", 0.25),
     ("metal", 0.25),
     ("metal_heavypiercable", 0.25),
     ("metal_hollow", 0.25),
@@ -75,6 +77,63 @@ pub fn surface_level(name: &str) -> f32 {
     } else {
         surface_texture(name).unwrap_or(SURFACE_UNKNOWN)
     }
+}
+
+/// Road texture by surface (ported from Hardwired): a buzz while rolling, `TEXTURE_VIB` times
+/// the surface's roughness ([`roughness`]: 0.4 on asphalt, 2.0 unpaved), fading in over
+/// `TEXTURE_SPEEDS` (m/s), at most `TEXTURE_MAX`. One ripple per `TEXTURE_RIPPLE` (m) of road,
+/// in steps of period (ms) so the tone doesn't slide all the time.
+const TEXTURE_VIB: f32 = 0.125;
+const TEXTURE_MAX: f32 = 0.3;
+const TEXTURE_SPEEDS: (f32, f32) = (2.0, 12.0);
+const TEXTURE_RIPPLE: f32 = 0.5;
+const TEXTURE_PERIODS: [f32; 8] = [70.0, 56.0, 45.0, 35.0, 28.0, 22.0, 18.0, 14.0];
+
+/// How rough a surface material is for the texture buzz, by the words in its name: 2.0
+/// unpaved, 1.3 loose stone, 1.0 gratings, 0.8 wood and tiles, 0.7 metal, 0.6 concrete, 0.4
+/// asphalt and the game's default material, 0.5 anything else; 0 without a name.
+pub fn roughness(name: &str) -> f32 {
+    let name = name.strip_suffix(".physmat").unwrap_or(name);
+    let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    if name.is_empty() {
+        0.0
+    } else if has(&["dirt", "sand", "mud", "grass", "soil", "ground", "snow"]) {
+        2.0
+    } else if has(&["gravel", "rock", "stone", "brick", "cobble", "rubble"]) {
+        1.3
+    } else if has(&["hollow", "grat", "grid", "catwalk"]) {
+        1.0
+    } else if has(&["wood", "tile", "trash"]) {
+        0.8
+    } else if has(&["metal"]) {
+        0.7
+    } else if has(&["concrete"]) {
+        0.6
+    } else if has(&["asphalt", "default"]) {
+        0.4
+    } else {
+        0.5
+    }
+}
+
+/// The texture buzz under the front wheels on the ground (the rougher one) at `speed`: its
+/// strength (before the setting) and frequency, Hz.
+pub(super) fn texture(surfaces: &[String; 2], chassis: Option<Chassis>, speed: f32) -> (f32, f32) {
+    let v = speed.abs();
+    let rough = chassis.map_or(0.0, |ch| {
+        front_surfaces(surfaces, &ch)
+            .map(roughness)
+            .fold(0.0, f32::max)
+    });
+    let strength = (TEXTURE_VIB * rough * by_speed(v, (0.0, 1.0), TEXTURE_SPEEDS)).min(TEXTURE_MAX);
+    // The longest step not over the ripple's period, the shortest when faster than that.
+    let want = 1000.0 * TEXTURE_RIPPLE / v.max(0.1);
+    let period = TEXTURE_PERIODS
+        .iter()
+        .copied()
+        .find(|p| *p <= want)
+        .unwrap_or(TEXTURE_PERIODS[TEXTURE_PERIODS.len() - 1]);
+    (strength, 1000.0 / period)
 }
 
 /// The front wheels on the ground (a motorcycle's one front wheel) with a surface name.
@@ -198,6 +257,31 @@ mod tests {
         road.bumps(Some(bike([10_000.0, 10_000.0])), 0.016);
         // A big jump on wheel 1 (the rear on a bike) is a bump.
         assert!(road.bumps(Some(bike([10_000.0, 30_000.0])), 0.016) > 0.0);
+    }
+
+    #[test]
+    fn texture_follows_the_surface_and_the_speed() {
+        let on = |name: &str| [format!("{name}.physmat"), String::new()];
+        let ch = Some(chassis([0.0; 2], true));
+        // Asphalt at speed: 5%; sand: 18.75%; the game's default material like asphalt.
+        let (asphalt, hz) = texture(&on("asphalt"), ch, 20.0);
+        assert!((asphalt - 0.05).abs() < 1e-6, "{asphalt}");
+        // 20 m/s: a ripple every 25 ms, the 22 ms step.
+        assert!((hz - 1000.0 / 22.0).abs() < 1e-3, "{hz}");
+        assert!((texture(&on("sand"), ch, 20.0).0 - 0.25).abs() < 1e-6);
+        assert_eq!(texture(&on("default_material"), ch, 20.0).0, asphalt);
+        // Fades in from 2 m/s; slow is the longest step; very fast the shortest.
+        assert_eq!(texture(&on("sand"), ch, 2.0).0, 0.0);
+        assert!((texture(&on("sand"), ch, 3.0).1 - 1000.0 / 70.0).abs() < 1e-3);
+        assert!((texture(&on("sand"), ch, 80.0).1 - 1000.0 / 14.0).abs() < 1e-3);
+        // No chassis, or no front wheel on the ground: none.
+        assert_eq!(texture(&on("sand"), None, 20.0).0, 0.0);
+        assert_eq!(
+            texture(&on("sand"), Some(chassis([0.0; 2], false)), 20.0).0,
+            0.0
+        );
+        assert_eq!(roughness("metal_catwalk.physmat"), 1.0);
+        assert_eq!(roughness("glass"), 0.5);
     }
 
     #[test]

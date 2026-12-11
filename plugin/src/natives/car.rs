@@ -228,6 +228,66 @@ pub fn last_refs() -> (f32, f32) {
     REFS.last().unwrap_or((f32::NAN, f32::NAN))
 }
 
+/// The vehicle blackboard's `IsInWater`, from CET each tick in a vehicle; stale values (out
+/// of a car) count as not in water.
+static IN_WATER: Reported<bool> = Reported::new();
+
+/// `Dryverpunk_SetInWater(on: Bool)`, called by the CET mod each tick in a vehicle.
+pub fn set_in_water(on: bool) {
+    IN_WATER.set(on);
+}
+
+/// The car is in water (the game's own flag), if CET said so recently.
+pub fn in_water() -> bool {
+    IN_WATER.get().unwrap_or(false)
+}
+
+/// The car's tire curve scales from its TweakDB drive model (`slipAngleCurveScale`,
+/// `slipRatioCurveScale`); NaN until CET sends them, and for a car without them.
+static SLIP_ANGLE_SCALE: AtomicF32 = AtomicF32::nan();
+static SLIP_RATIO_SCALE: AtomicF32 = AtomicF32::nan();
+
+/// `Dryverpunk_SetTireScales(slipAngle: Float, slipRatio: Float)`, called by the CET mod each
+/// tick in a vehicle.
+pub fn set_tire_scales(slip_angle: f32, slip_ratio: f32) {
+    SLIP_ANGLE_SCALE.store(slip_angle);
+    SLIP_RATIO_SCALE.store(slip_ratio);
+}
+
+/// The car's `(slipAngleCurveScale, slipRatioCurveScale)`, each `None` when unknown or not a
+/// plausible scale.
+pub fn tire_scales() -> (Option<f32>, Option<f32>) {
+    let sane = |v: f32| (v.is_finite() && (0.05..=20.0).contains(&v)).then_some(v);
+    (sane(SLIP_ANGLE_SCALE.load()), sane(SLIP_RATIO_SCALE.load()))
+}
+
+/// The tires' friction values from the car's TweakDB wheel presets, front then back:
+/// `tireFrictionCoef`, `frictionMulLateral`, `frictionMulLongitudinal`; NaN when unknown.
+static TIRE_FRICTION: [[AtomicF32; 3]; 2] = [
+    [AtomicF32::nan(), AtomicF32::nan(), AtomicF32::nan()],
+    [AtomicF32::nan(), AtomicF32::nan(), AtomicF32::nan()],
+];
+
+/// `Dryverpunk_SetTireFriction(axle: Float, coef: Float, lateral: Float, longitudinal:
+/// Float)`, called by the CET mod each tick in a vehicle; `axle` 0 front, 1 back.
+pub fn set_tire_friction(axle: f32, coef: f32, lateral: f32, longitudinal: f32) {
+    let axle = if axle < 0.5 { 0 } else { 1 };
+    for (slot, value) in TIRE_FRICTION[axle]
+        .iter()
+        .zip([coef, lateral, longitudinal])
+    {
+        slot.store(value);
+    }
+}
+
+/// The tires' `[coef, lateral, longitudinal]` friction values, front then back (NaN when
+/// unknown).
+pub fn tire_friction() -> [[f32; 3]; 2] {
+    TIRE_FRICTION
+        .each_ref()
+        .map(|axle| axle.each_ref().map(AtomicF32::load))
+}
+
 /// The car's idle and max RPM from its TweakDB engine data (`vehEngineData` `minRPM` and
 /// `maxRPM`, names unconfirmed); NaN until CET sends them.
 static RPM_IDLE: AtomicF32 = AtomicF32::nan();

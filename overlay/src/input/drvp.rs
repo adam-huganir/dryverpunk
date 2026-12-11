@@ -23,7 +23,7 @@ use crate::recording::{Cue, Frame, Meta, Recording};
 const MARK_KEY: &str = "mark_key";
 
 /// Each cue and its name in the plugin's `ffb::Cue`.
-const CUE_LABELS: [(Cue, &str); 9] = [
+const CUE_LABELS: [(Cue, &str); 12] = [
     (Cue::FrontSlip, "front_buzz"),
     (Cue::RearSlide, "rear_rumble"),
     (Cue::Wheelspin, "wheelspin"),
@@ -33,6 +33,9 @@ const CUE_LABELS: [(Cue, &str); 9] = [
     (Cue::Road, "road"),
     (Cue::Shift, "shift"),
     (Cue::Engine, "engine"),
+    (Cue::Brake, "brake"),
+    (Cue::Lockup, "lockup"),
+    (Cue::Grind, "grind"),
 ];
 
 #[derive(Deserialize)]
@@ -239,6 +242,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         aligning,
         counter,
         pull,
+        wobble,
         heave,
         torque_steer,
         centering,
@@ -249,6 +253,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         "ffb_aligning",
         "ffb_counter_steer",
         "ffb_pull",
+        "ffb_wobble",
         "ffb_heave",
         "ffb_torque_steer",
         "ffb_centering",
@@ -293,6 +298,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         fo.aligning = aligning(row);
         fo.counter_steer = counter(row);
         fo.pull = pull(row);
+        fo.wobble = wobble(row);
         fo.heave = heave(row);
         fo.torque_steer = torque_steer(row);
         fo.centering = centering(row);
@@ -362,13 +368,16 @@ mod tests {
                     ffb_road: 0.4,
                     ffb_thump: 0.2,
                     // `CueLevels` order: front_buzz, rear_rumble, wheelspin, thump, road, ...
-                    ffb_played: [0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0],
+                    ffb_played: [0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                     ffb_hz: [
                         0.0,
                         0.0,
                         0.0,
                         0.0,
                         if i == 2 { 0.0 } else { 33.0 },
+                        0.0,
+                        0.0,
+                        0.0,
                         0.0,
                         0.0,
                         0.0,

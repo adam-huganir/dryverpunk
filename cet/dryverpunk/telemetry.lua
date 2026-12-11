@@ -102,7 +102,10 @@ local function readBlackboard(bb, defs)
         put("bb " .. name, try(function() return bb:GetInt(defs[name]) end))
     end
     for _, name in ipairs(BB_BOOLS) do
-        put("bb " .. name, try(function() return bb:GetBool(defs[name]) end))
+        local value = try(function() return bb:GetBool(defs[name]) end)
+        put("bb " .. name, value)
+        -- The plugin quietens the landing thump and the stall shake in water.
+        if name == "IsInWater" then Plugin.setInWater(value == true) end
     end
 end
 
@@ -313,6 +316,8 @@ function Telemetry.vehicleName() return state.name end
 
 -- The current car's idle and max RPM, and its gear table (vehicle_data.lua).
 Telemetry.rpmRange = VehicleData.rpmRange
+Telemetry.tireScales = VehicleData.tireScales
+Telemetry.tireFriction = VehicleData.tireFriction
 Telemetry.gears = VehicleData.gears
 
 -- Write vehicle-methods.txt (Dump vehicle methods button).

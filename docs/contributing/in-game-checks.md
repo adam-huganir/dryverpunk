@@ -118,3 +118,28 @@ From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-a
 - [ ] **Recordings section.** After a drive, the debug window shows the last recording's name and size (", recording" while one is open). **Show in folder** opens Explorer with it selected; **Make bug report zip** opens Explorer with `dryverpunk-report-<unix>.zip` selected, which Windows opens and holds the recording and the plugin log. With the game in exclusive fullscreen, note what happens.
 - [ ] **Played cue on the same frame.** Drive through slides, bumps and shifts, then check `--stream frame`: each `ffb_played_<cue>` is at most its `ffb_<cue>` (a cue no longer plays one frame after its level drops to 0), and `ffb_cue` changes on the same row as the cue levels. The wheel's vibration feels as before.
 - [ ] **Frame time.** The plugin's frame-time cost (debug window status) with a recording open is about what it is without one.
+
+# Effects from the wheels' own data
+
+From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit tested. With `debug.drive_log` on, the plugin log's `drive:` lines show each reading.
+
+- [ ] **Brake buzz.** Braking hard from 80 km/h: a buzz builds as the front tires start to slip (HUD cue "Brake slip"), and a slower pulse comes if a front wheel locks ("Wheels locked"). Gentle braking: nothing.
+- [ ] **Wheelspin.** A launch at full throttle buzzes ("Wheelspin") and stops as the tires hook up. Gear changes at full throttle: does it still show on every shift, and does the log's `gear:` line show the wheels really spinning?
+- [ ] **Load.** Over a crest at speed the steering goes light and quiet; in a dip and under hard braking it gets heavier. `ffb.load_feel` 0: no change with the road's shape.
+- [ ] **Heave.** A dip or a landing with the wheel straight: a short soft swell. Smooth road: nothing.
+- [ ] **Flat tire.** Shoot out a front tire: a wobble that speeds up with the car, and a pull toward that side. A rear tire: a slower, softer wobble and no pull.
+- [ ] **Wall grind.** Hold the car against a wall or a barrier with the steering: a rasp ("Wall grind"), a pull toward the wall, and the steering keeps its weight. Ends within about a second of steering away. No false grind in a long understeering corner or a drift.
+- [ ] **Road thump.** A curb, a pothole and a speed bump each give a thud, stronger the harder the hit; a landing after a jump a strong one. Smooth road: none. The log's `bump:` lines name the wheel and the suspension speed.
+- [ ] **Road texture.** A fine buzz on asphalt at speed, clearly stronger on dirt, sand and grass, gone at a standstill. `ffb.texture_feel` 0: only the light floor is left.
+- [ ] **Spin into a wall.** The steering stays light through the spin and against the wall, with the rasp; driving along a barrier it keeps its weight.
+- [ ] **Crash.** A hard crash into traffic gives a strong thump and an `impact:` line with the speed lost.
+- [ ] **Flat tire pull.** Stronger at speed and under braking than at 40 km/h; a rear flat shakes at a rate the wheel can show.
+- [ ] **Counter-steer.** In a slide the rim turns into it by itself and goes quiet once caught; no pull in normal cornering (`counter +0.00` on the `drive:` line).
+- [ ] **Torque steer.** A front- or all-wheel-drive car pulls under hard throttle with one front wheel on a loose surface; a rear-drive car never (`torque steer +0.00`). Is the direction right?
+- [ ] **Motorcycle.** The bars center harder with speed, go light in a wheelie, and the brake buzz, wheelspin and road thump play.
+- [ ] **Shift kick and engine.** The kick is felt on a G29; the engine buzz is stronger on the throttle than off it.
+- [ ] **Load at speed.** Above 120 km/h in a car with downforce the `drive:` line's `load` stays near 1.00 on a level road (with `downforce x…` over 1), rises under the brake and falls over a crest.
+- [ ] **Hard landing.** A long jump (over 1 s in the air) thumps harder than a short one.
+- [ ] **Grip window per car.** `car:` lines for three different cars: do their slip angle scales differ, and does the car with the larger scale wash out at a smaller front slip angle (the `drive:` lines' front slip where the car stops following the steering)? Then `ffb.tire_per_car` on.
+- [ ] **Recorded.** With a `.drvp` recording open, brake hard, grind a wall and slide: `--stream frame` has `ffb_brake`, `ffb_lockup` and `ffb_grind` rising with their cues and `ffb_counter_steer` in the slide; `ffb_hz_wheelspin` reads 45 while the wheels are read.
+- [ ] **Drive log.** The log has a `car:` line with the car's name, `drive:` lines twice a second, `wheel 0..3:` lines every two seconds, and a `gear:` pair on each shift. With `debug.drive_log` off: none of them.

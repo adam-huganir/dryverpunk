@@ -66,6 +66,9 @@ public func DryverpunkCueName(cue: Int32) -> String {
         case 7: return "Road surface";
         case 8: return "Gear shift";
         case 9: return "Engine";
+        case 10: return "Brake slip";
+        case 11: return "Wheels locked";
+        case 12: return "Wall grind";
     }
     return "-";
 }

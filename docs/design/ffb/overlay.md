@@ -43,13 +43,13 @@ The model has more parts than viewers can learn colours for, so the overlay grou
 
 | Group | Colour | Parts |
 | --- | --- | --- |
-| Tires | `#4cc3ff` | Aligning torque, counter-steer, pull, heave, torque steer |
+| Tires | `#4cc3ff` | Aligning torque, counter-steer, pull, flat tire wobble, heave, torque steer |
 | Centering | `#c9d1e0` | High-speed centering, speed damper |
 | Soft lock | `#ff4d5e` | Soft lock |
 | Impact | `#ff9f1c` | Impact jolt |
 | Road | `#3ddc97` | Road |
-| Slip | `#ff5ccd` | Front slip, rear slide, wheelspin |
-| Thump | `#ffb86b` | Thump |
+| Slip | `#ff5ccd` | Front slip, rear slide, wheelspin, brake buzz, lock-up pulse |
+| Thump | `#ffb86b` | Thump, wall grind |
 | Engine | `#a48bff` | Engine, rev limiter, stall |
 | Shift | `#ffe14d` | Shift kick |
 
@@ -91,12 +91,12 @@ The `frame` channels the overlay reads:
 | FFB gate open | `ffb_gate` reads `open` |
 | Delivered, clipped | `ffb_force`, `ffb_clipped` |
 | Requested total | `ffb_unclipped`, the final force before its clamps to full scale |
-| Force parts | `ffb_aligning`, `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer`, `ffb_centering`, `ffb_speed_damper`, `ffb_soft_lock`, `ffb_impact` |
+| Force parts | `ffb_aligning`, `ffb_counter_steer`, `ffb_pull`, `ffb_wobble`, `ffb_heave`, `ffb_torque_steer`, `ffb_centering`, `ffb_speed_damper`, `ffb_soft_lock`, `ffb_impact` |
 | Wheel conditions | `ffb_spring`, `ffb_damper`, `ffb_friction` |
-| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's name (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`) |
+| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's name (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`, `brake`, `lockup`, `grind`) |
 | A cue's played strength and frequency | `ffb_played_<cue>` and `ffb_hz_<cue>`; a frequency of zero keeps the cue's last one |
 
-`ffb_counter_steer`, `ffb_pull`, `ffb_heave` and `ffb_torque_steer` come from force parts on other branches; until they're recorded they read as zero. The `device` stream (the force at the device rate) isn't read yet.
+`ffb_counter_steer`, `ffb_pull`, `ffb_wobble`, `ffb_heave` and `ffb_torque_steer` read as zero in recordings made before 0.6.1-alpha.0, which didn't have them. The `device` stream (the force at the device rate) isn't read yet.
 
 # Vibration mixing
 

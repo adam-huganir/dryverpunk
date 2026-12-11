@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.6.1-alpha.0": >-
+  New force feedback from each wheel's own data: brake buzz and lock-up pulse, road thump and
+  texture by surface, steering weight from front load, counter-steer and torque steer, flat
+  tires, wall grind, water. Each has a strength setting.
+
 "0.6.0-alpha.0": >-
   New setting: H-shifter handbrake gate (move the lever into a gate to hold the handbrake).
   Debug recordings are one small .drvp file per drive with much more in it (breaking: old files

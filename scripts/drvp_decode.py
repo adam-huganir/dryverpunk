@@ -332,6 +332,11 @@ def _peak(values: list[float]) -> float:
 
 FFB_EFFECTS = (
     "aligning",
+    "counter_steer",
+    "pull",
+    "wobble",
+    "heave",
+    "torque_steer",
     "soft_lock",
     "impact",
     "centering",
@@ -348,6 +353,9 @@ FFB_EFFECTS = (
     "engine",
     "shift",
     "limiter",
+    "brake",
+    "lockup",
+    "grind",
 )
 
 

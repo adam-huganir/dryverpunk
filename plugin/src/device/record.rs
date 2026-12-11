@@ -51,8 +51,8 @@ dryverpunk_core::drvp_stream! {
         waveform: u8 = enumeration(&Waveform::NAMES), "";
         /// Every vibration cue's level from the game frame in use, and the same before its
         /// `ffb.fx.*` switch: each game frame's values, even those the `frame` stream skips.
-        level: [f32; 9] = q16(0.0, 1.0), "", CueLevels::NAMES;
-        raw: [f32; 9] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        level: [f32; 12] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        raw: [f32; 12] = q16(0.0, 1.0), "", CueLevels::NAMES;
         fade: f32 = q16(0.0, 1.0), "";
         gate: u8 = gate(), "";
         /// The game window (or the VR session) has focus.

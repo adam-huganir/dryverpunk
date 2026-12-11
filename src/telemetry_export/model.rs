@@ -31,6 +31,13 @@ crate::drvp_stream! {
         lock: f32 = Ty::F32, "";
         /// Throttle pedal the wheelspin cue reads.
         throttle: f32 = Ty::F32, "";
+        /// Brake pedal the brake buzz reads.
+        brake: f32 = Ty::F32, "";
+        /// The wheel-data effects' strengths (`ffb.*_feel`).
+        feel: [f32; 10] = Ty::F32, "", [
+            "brake", "load", "heave", "flat", "grind",
+            "road", "texture", "counter", "torque_steer", "water",
+        ];
         /// Front road-wheel angle, right positive (NaN when unknown).
         road_wheel_deg: f32 = Ty::F32, "deg";
         flat_tires: u8 = Ty::U8, "";
@@ -40,6 +47,8 @@ crate::drvp_stream! {
         surface: [String; 2] = Ty::Str, "", ["fl", "fr"];
         stalled: bool = Ty::Bool, "";
         stall_shudder: bool = Ty::Bool, "";
+        /// The car is in water.
+        in_water: bool = Ty::Bool, "";
         /// The gear the model sees (-1 neutral, 0 reverse; -2 unknown).
         gear: i8 = Ty::I8, "";
         /// RPM as a fraction of idle..max (NaN when unknown).
@@ -79,6 +88,10 @@ crate::drvp_stream! {
             "rl_along", "rl_across", "rr_along", "rr_across",
         ];
         chassis_load: [f32; 4] = Ty::F32, "N", drvp::WHEELS;
+        /// Each wheel's angular velocity.
+        chassis_wheel_speed: [f32; 4] = Ty::F32, "rad/s", drvp::WHEELS;
+        /// The rigid body's world velocity, z up.
+        chassis_velocity: [f32; 3] = Ty::F32, "m/s", drvp::XYZ;
         chassis_spring_compression: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
         chassis_suspension_travel: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
         chassis_tire_radius: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
@@ -117,6 +130,14 @@ crate::drvp_stream! {
         out_shift: f32 = Ty::F32, "";
         out_limiter: f32 = Ty::F32, "";
         out_in_air: bool = Ty::Bool, "";
+        /// Steering weight left by the front tires' grip (1 = full).
+        out_tire_weight: f32 = Ty::F32, "";
+        /// Steering weight factor from the front load.
+        out_load_factor: f32 = Ty::F32, "";
+        /// Road texture by surface, after its setting.
+        out_texture: f32 = Ty::F32, "";
+        /// The wheels could be read for the wheel-data effects.
+        out_tires_usable: bool = Ty::Bool, "";
     }
 }
 
@@ -138,12 +159,26 @@ impl Model {
             speed: c.speed,
             lock: opt(c.lock),
             throttle: c.throttle,
+            brake: c.brake,
+            feel: [
+                c.feel.brake,
+                c.feel.load,
+                c.feel.heave,
+                c.feel.flat,
+                c.feel.grind,
+                c.feel.road,
+                c.feel.texture,
+                c.feel.counter,
+                c.feel.torque_steer,
+                c.feel.water,
+            ],
             road_wheel_deg: opt(c.road_wheel.map(f32::to_degrees)),
             flat_tires: c.flat_tires,
             follow: opt(c.follow),
             surface: c.surfaces.clone(),
             stalled: c.stalled,
             stall_shudder: c.stall_shudder,
+            in_water: c.in_water,
             gear: c.gear.map_or(-2, |g| g.clamp(-2, 127) as i8),
             rpm_fraction: opt(c.rpm_fraction),
             engine_buzz: c.engine_buzz,
@@ -172,6 +207,8 @@ impl Model {
                 std::array::from_fn(|i| c.ground_speed[i / 2][i % 2])
             }),
             chassis_load: c4(|c| c.load),
+            chassis_wheel_speed: c4(|c| c.wheel_speed),
+            chassis_velocity: ch.map_or([NAN; 3], |c| c.velocity),
             chassis_spring_compression: c4(|c| c.spring_compression),
             chassis_suspension_travel: c4(|c| c.suspension_travel),
             chassis_tire_radius: c4(|c| c.tire_radius),
@@ -198,6 +235,10 @@ impl Model {
             out_shift: out.shift,
             out_limiter: out.limiter,
             out_in_air: out.in_air,
+            out_tire_weight: out.tire_weight,
+            out_load_factor: out.tires.load_factor,
+            out_texture: out.texture,
+            out_tires_usable: out.tires.usable,
         }
     }
 }

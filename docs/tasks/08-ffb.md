@@ -32,6 +32,7 @@ The Phase 2 check: the wheel self-centers with speed, goes light when the front 
 | [08.8](08-ffb/08.8-engine-drivetrain.md) | Engine and drivetrain | A faint engine buzz that rises with RPM, and a short kick on each gear change. |
 | [08.9](08-ffb/08.9-output-shaping.md) | Output shaping | Small forces are still felt, big ones don't clip into a flat wall, and nothing buzzes at center. |
 | [08.10](08-ffb/08.10-safety-gate.md) | Safety gate | No force in menus, on pause, in photo mode, while loading, on alt-tab or as a passenger; force fades back in rather than snapping. |
+| [08.12](08-ffb/08.12-tire-effects.md) | Effects from the wheels' own data | Braking, wheelspin, weight shifts, a flat tire and a wall felt through the wheel, each from that wheel's own speed, load or suspension. |
 | [08.11](08-ffb/08.11-damage.md) | Damage feel | A damaged car feels rougher and shakier through the wheel, more so the worse the damage. |
 
 Order: the safety gate (08.10) and output shaping (08.9) first, so every other effect is tested behind them. Then centering, damping and soft lock (08.2–08.4), which need no game data; then aligning torque (08.1), impacts (08.6) and slip (08.7); road feel (08.5) last, since it needs new data.
@@ -66,6 +67,7 @@ In progress (2026-11-25). Built in `src/ffb/` and `src/directinput/wheel.rs`; pe
 | 08.9 Output shaping | Built and in use; not judged on its own |
 | 08.10 Safety gate | Pass |
 | 08.11 Damage feel | Not started (todo) |
+| 08.12 Effects from the wheels' own data | Built (unit tested); not yet checked in game |
 
 Strengths and frequencies are first values, to tune with the Phase 1 config.
 
@@ -73,4 +75,4 @@ Strengths and frequencies are first values, to tune with the Phase 1 config.
 
 2026-11-30. Heavier cars steer heavier: the aligning torque, the centering spring, the damper and the friction are multiplied by $`(m / 1500\,\text{kg})^{p}`$, limited to 0.7–1.4, where $`m`$ is the car's total mass read from memory (`Chassis::mass`, [memory layout](../internals/memory-layout.md#rigid-body)) and $`p`$ the setting `ffb.mass_weight` (default 0.5; 0 turns it off). At 0.5 the cars measured in [task 10](10-wheel-physics.md) come out at 0.80 (960 kg), 1.08 (1,750 kg) and 1.13 (1,930 kg). Vibrations, impacts and the soft lock aren't scaled, and motorcycles stay at 1. Without chassis data the factor is 1. `ffb::mass_weight`, unit tested; not yet felt in game.
 
-**Motorcycles** (2026-11-28): the model is built for cars. On a bike (`vehicleBikeBaseObject`, checked when the plugin looks up the player's vehicle each tick) aligning torque and the front grip buzz are off whatever the settings (`ffb::Category::BIKE_OFF`): on the Arch the aligning torque sat at its cap on 13% of ticks and the buzz fired on 267 moving ticks (`telemetry-20261127-164155.csv`). Everything else plays as on a car, on the bike's one front wheel ([Memory layout](../internals/memory-layout.md#motorcycles)). A bike model of its own (heavier steering with speed, lean from `BikeTilt`) is a later option. Not yet checked in game.
+**Motorcycles** (2026-11-28): the model is built for cars. On a bike (`vehicleBikeBaseObject`, checked when the plugin looks up the player's vehicle each tick) aligning torque and the front grip buzz are off whatever the settings (`ffb::Category::BIKE_OFF`): on the Arch the aligning torque sat at its cap on 13% of ticks and the buzz fired on 267 moving ticks (`telemetry-20261127-164155.csv`). Everything else plays as on a car, on the bike's one front wheel ([Memory layout](../internals/memory-layout.md#motorcycles)). A bike model of its own (lean from `BikeTilt`) is a later option. In game (G29, 2026-12-06, a modded Arch): "dead apart from the road". Since then the wheel effects of [08.12](08-ffb/08.12-tire-effects.md) read a bike too (its front wheel as both fronts, its rear as both rears: brake buzz, lock-up, wheelspin, load, heave, road thump; not the flat tire, the wall grind or torque steer, which need a left and a right), and the centering spring isn't handed over at speed: it keeps its 0.35 from 8 m/s, grows to 0.5 at 30 m/s, follows the front tire's load and drops to 30% with the front wheel in the air (`base::bike_spring`). Unit tested; not yet checked in game.

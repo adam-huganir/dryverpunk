@@ -2,6 +2,21 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.6.1-alpha.0 — Effects from the wheels (2026-12-11)
+
+- **Braking:** a buzz as the front tires start to slip under the brake, and a slower pulse when a front wheel is close to locked.
+- **Road:** a thud over curbs, potholes, joints and landings from the front suspension itself, and a road texture that changes with the surface (light on asphalt, strong on dirt and sand).
+- **Steering weight follows the front load:** heavier in a dip and under braking, lighter and quieter over a crest, with a soft swell when the suspension is pressed down.
+- **Slides:** in a rear slide the rim pulls toward the counter-steer angle and goes quiet once the slide is caught. Front- and all-wheel-drive cars pull under throttle when the front wheels drive unevenly.
+- **Wheelspin** is read from the wheels themselves when their data is readable.
+- **Flat tires and walls:** a flat tire wobbles once per turn of the wheel and a flat front pulls toward its side; grinding along a wall gives a rasp and a pull toward it, and the steering keeps its weight.
+- **Crashes:** a crash spread over many frames now counts as a hit, and fast hits thump harder.
+- **Water:** a dull thump when the car hits water, then a light rim and one shudder as the engine dies; no stall shake on a sunk car.
+- **Motorcycles:** a light centering spring that grows with speed.
+- **Drive log** (Debug, on): the plugin log records the car, the forces and events while driving, for reading a drive back.
+- **Recordings** (`.drvp`, Debug) hold the new effects: the brake buzz, lock-up and wall grind cues, the counter-steer, pull, wobble, swell and torque steer forces, and what the model read from the wheels. The FFB video overlay shows them.
+- Each effect has its own strength under Dryverpunk: Advanced, Force feedback tuning; 0 turns it off. All need the car's wheel data and stay quiet without it.
+
 ## v0.6.0-alpha.0 — H-shifter handbrake gate and debug recordings in one file (2026-12-11)
 
 - **New setting:** **H-shifter handbrake gate** (Mod Settings, Dryverpunk, Transmission), unset by default: use the H-shifter as a handbrake lever. Click the row, move the lever into the gate you want, and Apply. That gate pulls the handbrake, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Tried in game.
