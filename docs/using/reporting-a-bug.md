@@ -34,7 +34,8 @@ Once **Record telemetry binary per drive** is on, recording runs automatically:
 
 - **Starts** when you enter a vehicle and begin driving (the game waits up to half a second for car info; time spent in pause menus or loading screens isn't recorded).
 - **Stops and saves** when you step out of the vehicle (or switch to a different vehicle).
-- If you open the Cyber Engine Tweaks (CET) overlay while inside the car, the **Dryverpunk** window shows the live status on the `telemetry ... | dump ...` line (for example `dump telemetry-1764875123.drvp (312 pkts)`).
+- If you open the Cyber Engine Tweaks (CET) overlay while inside the car, the **Dryverpunk** window shows the live status on the `telemetry ... | dump ...` line (for example `dump telemetry-1764875123.drvp (312 frames)`).
+- With **Debug tools** on, the **Record** key (F6 by default) also records the drive you're in, even with **Record telemetry binary per drive** off: press it to start and again to stop (stepping out of the car stops it too). The optional **Mark** key adds a marker to the recording, for example at the moment the problem happens.
 
 ## Example: reverse gear doesn't work
 
@@ -62,14 +63,15 @@ You want two files from that folder:
    `telemetry-<unix-timestamp>.drvp` (for example `telemetry-1764875123.drvp`).
    Each car you entered creates its own `.drvp` file.
 2. **The plugin log (`.log`):**
-   Go to `red4ext\logs\` and open the newest `dryverpunk_plugin-<timestamp>.log` in Notepad. Near the bottom, you should see a line confirming your file saved, such as `telemetry dump saved (940 pkts, 232410 bytes): ...`. Copy the last ~50 lines (or keep the file handy to include with your report).
+   Go to `red4ext\logs\` and open the newest `dryverpunk_plugin-<timestamp>.log` in Notepad. Near the bottom, you should see a line confirming your file saved, such as `telemetry dump saved (940 frames, 2870 rows, 12 events, 0 dropped, 61230 bytes): ...`. Copy the last ~50 lines (or keep the file handy to include with your report).
 
 # 4. What is inside the `.drvp` file
 
 The `.drvp` capture is designed for troubleshooting bug reports without leaking personal details:
 
 - **Environment header (captured once per drive):** game executable version (`Cyberpunk2077.exe`), generic PC specs (Windows version, CPU model, RAM size, GPU model and VRAM — no computer name, Windows username, or serial numbers), active installed Cyberpunk mods under the game folder (folder/DLL/manifest names and versions only — no personal paths outside the game folder and no mod config or Lua contents), connected controllers (names and USB IDs), active wheel mapping, your Dryverpunk settings (non-loopback `telemetry.target` IPs are replaced with `<redacted>`), and the car's physics/gear tables.
-- **Per-frame drive data:** speed, RPM, gear, tire/suspension/slip telemetry, all 16 force feedback effects, raw wheel/pedal/button/XInput inputs, and what the game itself received from your keyboard or pad: its throttle, brake and steering values and a fixed list of vehicle actions (handbrake, horn, lights, exit, camera, autodrive, combat mode, siren, radio wheel), plus Dryverpunk's own hotkeys. The keyboard itself is never read, so typing in the CET console, Steam/Discord overlays or other apps can't be recorded; the game input is only captured while you're actively driving with the game window focused and all menus, VR menus and the CET overlay closed (plus a 500 ms delay after any of them closes).
+- **Per-frame drive data:** speed, RPM, gear, tire/suspension/slip telemetry, the car physics Dryverpunk reads from memory, every force feedback value (and each update the wheel received), the values the CET mod reads, raw wheel/pedal/button/XInput inputs, and what the game itself received from your keyboard or pad: its throttle, brake and steering values and a fixed list of vehicle actions (handbrake, horn, lights, exit, camera, autodrive, combat mode, siren, radio wheel).
+- **Events:** Dryverpunk's log lines, settings you change during the drive, and when Dryverpunk's own keys (record, FFB on/off, gearbox, mark) or the wheel's FFB button were pressed. The keyboard itself is never read, so typing in the CET console, Steam/Discord overlays or other apps can't be recorded; the game input is only captured while you're actively driving with the game window focused and all menus, VR menus and the CET overlay closed (plus a 500 ms delay after any of them closes).
 
 # 5. Upload it to a GitHub bug report
 

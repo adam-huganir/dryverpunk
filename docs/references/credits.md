@@ -23,6 +23,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | [red4ext-rs-bindings](https://github.com/jac3km4/red4ext-rs-bindings) (jac3km4) | MIT | Generated RTTI types; used for the `GameObject` and `VehicleObject` handle types, and `BikeObject` (`vehicleBikeBaseObject`) for the motorcycle check | `plugin/` (git dependency, pinned to commit `2150067`, the patch 2.5 update) |
 | [RED4ext.SDK](https://github.com/wopss/RED4ext.SDK) (WopsS) | MIT | C++ SDK that red4ext-rs builds and binds | Via red4ext-rs (submodule) |
 | [windows-rs](https://github.com/microsoft/windows-rs) (Microsoft) | MIT or Apache-2.0 (dual; the repo reports Apache-2.0) | DirectInput8, Win32 windows and keyboard, module lookup | `src/directinput/`, `plugin/src/`, `examples/ffb_probe.rs` |
+| [miniz_oxide](https://github.com/Frommi/miniz_oxide) (Frommi and contributors) | MIT or Zlib or Apache-2.0 | Deflates the `.drvp` recording's row blocks ([format](../design/drvp-format.md)) | `src/drvp/` (`miniz_oxide` 0.9) |
 | [winresource](https://github.com/BenjaminRi/winresource) (BenjaminRi) | MIT | Build time only: compiles the Windows version resource (file properties) into the DLL; none of its code ships | `plugin/build.rs` (build dependency `0.1.34`) |
 | Other crates | Various | Transitive dependencies | Generate the full list with `cargo tree` / `cargo about` before release |
 

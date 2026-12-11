@@ -37,7 +37,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 - `plugin/src/game/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
 - The overlay's `phys:` line showed the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression. Removed 2026-11-26; the same values are in the CSV (`phys maxWheelTurnDeg` against `max wheel turn deg`, `phys data backptr ok`, `phys total mass`, `phys data |v|`).
-- The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 25 floats per wheel (`phys w0 steerAngle`, `phys w0 load`, … `phys w3 u18C`). Column names come from the plugin (`Dryverpunk_PhysNames`).
+- The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 25 floats per wheel (`phys w0 steerAngle`, `phys w0 load`, … `phys w3 u18C`). Column names come from the plugin (`Dryverpunk_PhysNames`). Since 2026-12-10 the plugin records these itself, as the `.drvp` recording's `phys` stream ([format](../design/drvp-format.md)), with the same names without the `phys ` prefix; the CSV and `Dryverpunk_PhysNames` are gone.
 - [Memory scan](../internals/memory-scan.md) poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
 
 # Test
