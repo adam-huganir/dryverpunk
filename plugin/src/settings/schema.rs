@@ -142,8 +142,8 @@ settings! {
         "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (4th unless you set another below) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.";
 
     Main [shifter_handbrake] shifter_handbrake_gate: Int { -1, 127 } = -1,
-        "handbrake.h_shifter_gate", "Transmission", "Handbrake gate button (-1 = 4th gear)",
-        "The wheel button of the H-shifter gate that pulls the handbrake, as the plugin log numbers them. Click this row, then move the H-shifter into the gate you want: the row takes its button. Apply to keep it.";
+        "handbrake.h_shifter_gate", "Transmission", "Handbrake gate: click to set (-1 = 4th gear)",
+        "The wheel button of the H-shifter gate that pulls the handbrake, as the plugin log numbers them. Click this row, then move the H-shifter into the gate you want: the row takes its button. Apply to keep it. Click again to stop waiting.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
