@@ -7,7 +7,7 @@
 //! ([`UNSET`], the default). The Mod Settings page sets it like a key binding: clicking its row
 //! makes it listen (`redscript/dryverpunk/handbrake_bind.reds`), and the next input that goes
 //! down is written into the row (`natives::input::set_handbrake_bind`), where Apply saves it. A
-//! middle click on the row, or the row's reset, unsets it.
+//! middle click on the row, or the page's Restore Defaults, unsets it.
 
 use dryverpunk_core::input::Shifter;
 use dryverpunk_core::pad;

@@ -139,7 +139,7 @@ settings! {
 
     Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
         "handbrake.bind", "Transmission", "Handbrake bind",
-        "One more input that holds the game's handbrake, while driving and out of menus: a wheel button such as an H-shifter gate (neutral or another gate releases it), a gamepad button or trigger, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click or the row's reset unsets it. Bound to an H-shifter gate, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
+        "One more input that holds the game's handbrake, while driving and out of menus: a wheel button such as an H-shifter gate (neutral or another gate releases it), a gamepad button or trigger, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it unsets it. Bound to an H-shifter gate, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
