@@ -79,7 +79,6 @@ The tool draws from its own recording model (`overlay/src/recording.rs`): one fr
 
 - **`.drvp`:** the plugin's recording ([`.drvp` v3](../drvp-format.md)), read with the core crate's own chunk and block decoding (`overlay/src/input/drvp.rs`). The values come from the `frame` stream, found by channel name in the file's schema, so a channel the file lacks reads as zero, and so does NaN. Times are seconds since the file opened. The mark key's `marker` events (`mark_key`) are the sync marks. Recordings from before v3 don't load.
 - **`.json`:** the model itself, for any converter to write.
-- **`.csv`:** the CET mod's telemetry CSV, columns by name.
 
 The `frame` channels the overlay reads:
 
@@ -96,7 +95,7 @@ The `frame` channels the overlay reads:
 | A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's label in the `ffb_cue` enum (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `stall`, `limiter`, `road`, `shift`, `engine`) |
 | A cue's played strength and frequency | `ffb_<cue>_played` and `ffb_<cue>_hz` |
 
-The plugin doesn't record `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer` or the per-cue `_played` and `_hz` channels yet. Until a file has `_played` channels, only the cue named by `ffb_cue` plays, at `ffb_vibration`, and a cue's frequency is the last `ffb_vibration_hz` it played at. The CSV has the same limit. The `device` stream (the force at the device rate) isn't read yet.
+The plugin doesn't record `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer` or the per-cue `_played` and `_hz` channels yet. Until a file has `_played` channels, only the cue named by `ffb_cue` plays, at `ffb_vibration`, and a cue's frequency is the last `ffb_vibration_hz` it played at. The `device` stream (the force at the device rate) isn't read yet.
 
 # Assumptions to replace with data
 

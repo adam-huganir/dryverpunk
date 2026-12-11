@@ -22,15 +22,14 @@ use crate::timeline::Timeline;
 /// Render the force feedback overlay from a recording.
 ///
 /// Examples:
-///   dryverpunk-overlay drive.csv --still 53.7 -o look.png
-///   dryverpunk-overlay drive.csv -o overlay.mov
+///   dryverpunk-overlay drive.drvp --still 53.7 -o look.png
+///   dryverpunk-overlay drive.drvp -o overlay.mov
 ///   dryverpunk-overlay drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 ///   dryverpunk-overlay drive.drvp --burn gameplay.mp4 --sync 3.2 -o with-overlay.mp4
 #[derive(Parser)]
 #[command(verbatim_doc_comment)]
 struct Args {
-    /// The recording: `.drvp` (the plugin's recording), `.json` (the overlay's own format) or
-    /// `.csv` (the CET mod's telemetry CSV).
+    /// The recording: `.drvp` (the plugin's recording) or `.json` (the overlay's own format).
     input: PathBuf,
     /// Where to write: a `.mov` (ProRes 4444 with alpha), a PNG pattern such as `frames/%05d.png`,
     /// a `.png` with `--still`, or the finished video with `--burn`.

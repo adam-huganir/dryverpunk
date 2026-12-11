@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- **Update** [FFB video overlay](design/ffb/overlay.md): the renderer no longer reads the CET telemetry CSV, which `.drvp` v3 replaces; `.drvp` and the overlay's own `.json` remain.
+
 - **Update** [FFB video overlay](design/ffb/overlay.md): the renderer reads `.drvp` v3 recordings (the `frame` stream by channel name, through the core crate's decoder), and `--sync` lines the mark key's press up with a footage time instead of a hand-measured `--offset`. Checked with a recording written by the plugin's own writer in a test; no v3 recording from the game yet. The overlay page lists the channels it reads, including the ones the plugin doesn't record yet.
 
 - **Creation** [FFB video overlay](design/ffb/overlay.md) and its renderer `overlay/` (`dryverpunk-overlay`, `task overlay`): the "Compact overlay" design from the canvas mock-up (wheel dial with the force by group, the delivered pointer, the soft-lock ticks, the impact flash and the vibration ring with its headroom gap; vibration cells; the 8 s strip chart and its fixed key), drawn per video frame as SVG, rasterized with resvg and encoded by ffmpeg as ProRes 4444 with alpha, PNGs, or burned onto footage. Input is the tool's own recording model; `.json` (that model) and the CET telemetry CSV load today, `.drvp` v3 comes when its format settles. Checked on `telemetry-20261207-205336.csv`: stills at 53.7, 64.3 and 66.4 s, a 6 s ProRes clip, and a burn onto a 4 s 1080p test clip, at about 80–90 rendered frames a second. Not yet used on real footage.
