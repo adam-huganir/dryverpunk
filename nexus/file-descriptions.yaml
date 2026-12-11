@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.7.0-alpha.0": >-
+  Every control is a bind: click a row in Mod Settings and press any wheel button, key or
+  controller (pedals, shifter, button box). New car controls: blinkers, hazards, horn, lights,
+  engine, radio. USB sequential shifter. Breaking: set binds again.
+
 "0.6.0-alpha.0": >-
   New setting: H-shifter handbrake gate (move the lever into a gate to hold the handbrake).
   Debug recordings are one small .drvp file per drive with much more in it (breaking: old files
