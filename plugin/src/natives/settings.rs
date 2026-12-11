@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
+use crate::log::{info, warn};
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::RedString;
 
 use crate::Dryverpunk;

@@ -1,7 +1,8 @@
 //! The plugin's `.drvp` recording: the core [`Recorder`] (per-drive file, `frame` stream) plus
 //! the streams only the plugin can fill: `phys` (the physics read from memory, a row with each
-//! frame), `device` (each device tick, recorded by the device thread while a file is open)
-//! and `cet` (the CET mod's values, through `natives::recording`).
+//! frame), `device` (each device tick, recorded by the device thread while a file is open),
+//! `cet` (the CET mod's values) and the `log`, `setting` and `marker` events (through
+//! `natives::recording`).
 
 use std::path::Path;
 use std::time::Instant;
@@ -9,12 +10,15 @@ use std::time::Instant;
 use dryverpunk_core::drvp::Handle;
 use dryverpunk_core::telemetry_export::{CarMetadata, FinishedDump, Frame, Recorder};
 
+use crate::settings::Settings;
 use crate::{device, game, natives};
 
 /// The open file's plugin-side streams.
 struct Streams {
     file: u32,
     phys: Handle,
+    /// The settings last seen while this file was open (its metadata has those at its start).
+    settings: Option<Settings>,
 }
 
 #[derive(Default)]
@@ -74,6 +78,26 @@ impl Recording {
         done
     }
 
+    /// Record each setting that changed since the last call as a `setting` event.
+    pub fn settings(&mut self, settings: &Settings) {
+        let Some(streams) = &mut self.streams else {
+            return;
+        };
+        if let Some(prev) = &streams.settings
+            && prev != settings
+        {
+            let before = prev.sanitized_entries();
+            for ((key, value), (_, old)) in settings.sanitized_entries().iter().zip(&before) {
+                if value != old {
+                    natives::recording::setting_event(key, value);
+                }
+            }
+        }
+        if streams.settings.as_ref() != Some(settings) {
+            streams.settings = Some(settings.clone());
+        }
+    }
+
     /// When the open file changed (opened, closed or replaced): register the plugin's streams
     /// in the new one, and point the device thread and the CET natives at it (or at nothing).
     fn sync(&mut self) {
@@ -85,6 +109,7 @@ impl Recording {
         self.streams = file.zip(sink).map(|(file, sink)| Streams {
             file,
             phys: sink.register(&game::wheel_phys::schema()),
+            settings: None,
         });
         device::record::attach(sink);
         natives::recording::set_open(file.zip(sink));

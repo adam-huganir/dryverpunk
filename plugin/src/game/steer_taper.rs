@@ -14,8 +14,8 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use crate::log::{info, warn};
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{info, warn};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
 use super::mem::{f32_at, ptr_at, read, u8_at, u32_at, u64_at, write};

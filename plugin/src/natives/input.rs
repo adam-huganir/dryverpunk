@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
-use red4ext_rs::log::{info, warn};
+use crate::log::{info, warn};
 use red4ext_rs::types::RedString;
 use red4ext_rs::{SdkEnv, call};
 

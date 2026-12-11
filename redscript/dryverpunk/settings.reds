@@ -996,6 +996,15 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.description", "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.")
     public let key_record: EInputKey = EInputKey.IK_F6;
 
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.dependency", "debug")
+    @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
+    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.")
+    public let key_mark: EInputKey = EInputKey.IK_None;
+
     // Whether Mod Settings is there and this registered with it.
     private let registered: Bool;
 
@@ -1087,6 +1096,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "debug.enabled=" + ToString(this.debug) + "\n";
         text = text + "debug.telemetry_dump=" + ToString(this.debug_telemetry_dump) + "\n";
         text = text + "keys.record=" + ToString(EnumInt(this.key_record)) + "\n";
+        text = text + "keys.mark=" + ToString(EnumInt(this.key_mark)) + "\n";
         // Errors are in the plugin's log.
         Dryverpunk_SetNativeSettings(text);
     }

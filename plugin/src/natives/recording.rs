@@ -1,8 +1,13 @@
-//! The `.drvp` recording's natives: the CET window's record button, and the `cet` stream,
-//! which the CET mod fills with what only it reads (the vehicle blackboard, script getters,
-//! motion it derives). The CET mod checks [`recording_id`] each update; when it changes to a
-//! new file it declares its columns ([`log_schema`]), then sends a row per update
-//! ([`log_row`]).
+//! The open `.drvp` recording's event streams and the CET mod's natives.
+//!
+//! Events: `log` (every plugin log line, `crate::log`), `setting` (a setting changed during the
+//! drive) and `marker` (a hotkey acted, or the mark key was pressed, for lining a recording up
+//! with a video).
+//!
+//! The CET window's record button, and the `cet` stream, which the CET mod fills with what only
+//! it reads (the vehicle blackboard, script getters, motion it derives). The CET mod checks
+//! [`recording_id`] each update; when it changes to a new file it declares its columns
+//! ([`log_schema`]), then sends a row per update ([`log_row`]).
 //!
 //! Columns and values are separated by `\x1f`; a column is its name, then optionally `\x1e`
 //! and its unit. A name starting with `$` is text; every other column is a number (empty or
@@ -11,8 +16,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dryverpunk_core::drvp::{Handle, Schema, Sink, Ty};
+use dryverpunk_core::drvp::{Handle, Schema, Sink, Ty, enumeration};
 use red4ext_rs::types::RedString;
+
+use crate::log::Level;
 
 const SEP: char = '\x1f';
 const UNIT_SEP: char = '\x1e';
@@ -38,8 +45,27 @@ pub fn record_toggle() {
 struct Open {
     id: u32,
     sink: Sink,
+    log: Handle,
+    setting: Handle,
+    marker: Handle,
     /// The `cet` stream, once declared, and which of its columns are text.
     cet: Option<(Handle, Vec<bool>)>,
+}
+
+fn event_schemas() -> [Schema; 3] {
+    let mut log = Schema::events("log", "The plugin's log lines");
+    log.add("level", enumeration(&Level::NAMES), "", "")
+        .add("msg", Ty::Str, "", "");
+    let mut setting = Schema::events("setting", "A setting changed during the recording");
+    setting
+        .add("key", Ty::Str, "", "")
+        .add("value", Ty::Str, "", "");
+    let mut marker = Schema::events(
+        "marker",
+        "A hotkey acted, or the mark key was pressed (to line the recording up with a video)",
+    );
+    marker.add("label", Ty::Str, "", "");
+    [log, setting, marker]
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
@@ -50,11 +76,45 @@ fn open() -> std::sync::MutexGuard<'static, Option<Open>> {
 
 /// The open file (its id and sink), or `None`; set by the tick when a file opens or closes.
 pub fn set_open(file: Option<(u32, &Sink)>) {
-    *open() = file.map(|(id, sink)| Open {
-        id,
-        sink: sink.clone(),
-        cet: None,
+    *open() = file.map(|(id, sink)| {
+        let [log, setting, marker] = event_schemas().map(|s| sink.register(&s));
+        Open {
+            id,
+            sink: sink.clone(),
+            log,
+            setting,
+            marker,
+            cet: None,
+        }
     });
+}
+
+/// Record a plugin log line, if a file is open.
+pub fn log_event(level: Level, msg: &str) {
+    // Nothing in this module logs while holding the lock, so this can't wait on itself.
+    if let Some(o) = open().as_ref() {
+        o.sink.event(&o.log, |w| {
+            w.int(level as i64);
+            w.str(msg);
+        });
+    }
+}
+
+/// Record a setting's new value, if a file is open.
+pub fn setting_event(key: &str, value: &str) {
+    if let Some(o) = open().as_ref() {
+        o.sink.event(&o.setting, |w| {
+            w.str(key);
+            w.str(value);
+        });
+    }
+}
+
+/// Record a marker, if a file is open.
+pub fn marker(label: &str) {
+    if let Some(o) = open().as_ref() {
+        o.sink.event(&o.marker, |w| w.str(label));
+    }
 }
 
 /// `Dryverpunk_RecordingId() -> Int32`: a number for the open recording, new with each file;

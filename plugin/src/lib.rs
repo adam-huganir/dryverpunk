@@ -29,6 +29,7 @@ mod device;
 mod env_scan;
 mod game;
 mod input;
+mod log;
 mod natives;
 mod paths;
 mod rev_lights;
@@ -40,7 +41,7 @@ mod vr;
 mod vr_mounts;
 mod window;
 
-use red4ext_rs::log::{error, info};
+use crate::log::{error, info};
 use red4ext_rs::{
     Exportable, Plugin, SdkEnv, SemVer, StateListener, StateType, U16CStr, export_plugin_symbols,
     wcstr,

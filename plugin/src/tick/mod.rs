@@ -10,11 +10,10 @@ use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
-use dryverpunk_core::telemetry_export::frame::game_action;
 use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
-use red4ext_rs::log::{info, warn};
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
@@ -102,7 +101,7 @@ struct Probe {
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
     /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
-    keys_held: [bool; 3],
+    keys_held: [bool; 4],
     ffb: ffb::Ffb,
     /// The game's handbrake is held through the pad (the wheel's button, the lever or the
     /// H-shifter's handbrake gate), while focused and driving.
@@ -158,10 +157,8 @@ struct Probe {
     manual_record: bool,
     /// Settle gate for capturing the game's input in `.drvp` dumps.
     input_gate: InputGate,
-    /// Dryverpunk hotkeys that acted since the last dump capture (`game_action` bits).
-    hotkey_presses: u16,
-    /// Game actions and hotkeys seen since the recorder last took a frame, so a tap shorter
-    /// than the dump interval still lands in one.
+    /// Game actions seen since the recorder last took a frame, so a tap shorter than the frame
+    /// interval still lands in one.
     actions_latch: u16,
     /// Derived local-space acceleration for outbound telemetry.
     accel: telemetry_export::AccelTracker,
@@ -271,7 +268,7 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             device: device::snapshot(),
-            keys_held: [false; 3],
+            keys_held: [false; 4],
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
@@ -299,7 +296,6 @@ impl Probe {
             recorder: recording::Recording::default(),
             manual_record: false,
             input_gate: InputGate::default(),
-            hotkey_presses: 0,
             actions_latch: 0,
             accel: telemetry_export::AccelTracker::default(),
             last_export_tick: Instant::now(),
@@ -470,20 +466,17 @@ impl Probe {
             settings.debug && key(settings.key_record),
             key(settings.key_ffb_kill),
             key(settings.key_gearbox_toggle),
+            settings.debug && key(settings.key_mark),
         ];
-        let pressed: [bool; 3] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
+        let pressed: [bool; 4] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
         self.keys_held = keys;
-        let bits = [
-            game_action::DRYVERPUNK_RECORD,
-            game_action::DRYVERPUNK_FFB_KILL,
-            game_action::DRYVERPUNK_GEARBOX_TOGGLE,
-        ];
-        // Recorded when the key acts: the gearbox key only toggles with `general.enabled` on
-        // (`toggles`).
-        let acts = [true, true, settings.enabled];
-        for ((bit, on), acts) in bits.into_iter().zip(pressed).zip(acts) {
+        // A marker in the open recording when a key acts: the gearbox key only toggles with
+        // `general.enabled` on (`toggles`).
+        let labels = ["record_key", "ffb_kill_key", "gearbox_key", "mark_key"];
+        let acts = [true, true, settings.enabled, true];
+        for ((label, on), acts) in labels.into_iter().zip(pressed).zip(acts) {
             if on && acts {
-                self.hotkey_presses |= bit;
+                natives::recording::marker(label);
             }
         }
         if pressed[0] {
@@ -545,6 +538,7 @@ impl Probe {
         if settings.enabled {
             if toggles.0 && !self.toggles_held.0 {
                 device::toggle_kill();
+                natives::recording::marker("ffb_button");
             }
             let button = toggles.1 && !self.toggles_held.1;
             if button || gearbox_key {
@@ -1214,12 +1208,10 @@ impl Probe {
 
         let game_input = game::input_hook::take_game_input();
         let (game_input, game_actions) = if input_captured {
-            self.actions_latch |=
-                natives::input::take_game_actions() | std::mem::take(&mut self.hotkey_presses);
+            self.actions_latch |= natives::input::take_game_actions();
             (game_input, self.actions_latch)
         } else {
             natives::input::clear();
-            self.hotkey_presses = 0;
             self.actions_latch = 0;
             (None, 0)
         };
@@ -1415,17 +1407,17 @@ impl Probe {
         ) {
             log_dump(env, &done);
         }
+        self.recorder.settings(&t.settings);
         if self.recorder.frames_taken() != frames_taken {
             self.actions_latch = 0;
         }
     }
 
-    /// Stop capturing the game's input for dumps: the settle delay starts over and every
-    /// latched action or hotkey is dropped.
+    /// Stop capturing the game's input for recordings: the settle delay starts over and every
+    /// latched action is dropped.
     fn close_input_capture(&mut self, now: Instant) {
         self.input_gate.allow(false, now);
         natives::input::clear();
-        self.hotkey_presses = 0;
         self.actions_latch = 0;
     }
 

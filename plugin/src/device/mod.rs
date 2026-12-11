@@ -20,12 +20,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::log::{error, info, warn};
 use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
 use dryverpunk_core::ffb::{Gate, Shaped, Shaper, Target};
 use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::{RevLights, WheelProfile};
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{error, info, warn};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,

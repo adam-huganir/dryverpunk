@@ -416,4 +416,7 @@ settings! {
     Advanced [debug] key_record: Key = 0x75,
         "keys.record", "Debug", "Record (debug tools)",
         "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.";
+    Advanced [debug] key_mark: Key = 0,
+        "keys.mark", "Debug", "Mark (debug tools)",
+        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.";
 }

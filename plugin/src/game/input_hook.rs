@@ -20,8 +20,8 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use crate::log::{error, info};
 use dryverpunk_core::steering::CENTER_EPSILON;
-use red4ext_rs::log::{error, info};
 use red4ext_rs::{SdkEnv, addr_hashes, hooks};
 
 use super::player_vehicle::{PLAYER_VEHICLE, bike};

@@ -10,10 +10,10 @@ use crate::ffb::{Cue, Gate};
 
 use super::Sample;
 
-/// Bits in `game_actions: u16`. Bits `0..=10` are the game's own input actions (names from
-/// the game's `r6/config/inputContexts.xml`), reported by the redscript input listener
-/// (`redscript/dryverpunk/input_actions.reds`); bits `13..=15` are Dryverpunk's hotkeys
-/// acting. A bit is set while the action is held and on the frame after a tap.
+/// Bits in `game_actions: u16`: the game's own input actions (names from the game's
+/// `r6/config/inputContexts.xml`), reported by the redscript input listener
+/// (`redscript/dryverpunk/input_actions.reds`). A bit is set while the action is held and on the
+/// frame after a tap. Dryverpunk's own hotkeys are `marker` events.
 pub mod game_action {
     pub const HANDBRAKE: u16 = 1 << 0;
     pub const VEHICLE_HORN: u16 = 1 << 1;
@@ -28,9 +28,6 @@ pub mod game_action {
     pub const VEHICLE_INSIDE_WHEEL: u16 = 1 << 10;
     /// Mask of the game actions (bits `0..=10`).
     pub const GAME_MASK: u16 = (1 << 11) - 1;
-    pub const DRYVERPUNK_FFB_KILL: u16 = 1 << 13;
-    pub const DRYVERPUNK_GEARBOX_TOGGLE: u16 = 1 << 14;
-    pub const DRYVERPUNK_RECORD: u16 = 1 << 15;
 
     /// The game's action names, in bit order (bit `i` is `GAME_ACTIONS[i]`).
     pub const GAME_ACTIONS: [&str; 11] = [
@@ -46,19 +43,6 @@ pub mod game_action {
         "VehicleSiren",
         "VehicleInsideWheel",
     ];
-
-    /// Every bit's name, for the schema.
-    pub fn labels() -> Vec<&'static str> {
-        let mut out = GAME_ACTIONS.to_vec();
-        out.extend([
-            "",
-            "",
-            "Dryverpunk:FfbKill",
-            "Dryverpunk:GearboxToggle",
-            "Dryverpunk:Record",
-        ]);
-        out
-    }
 }
 
 /// `XINPUT_GAMEPAD_*` bit names, in bit order.
@@ -251,8 +235,8 @@ crate::drvp_stream! {
         game_decelerate: f32 = q16(0.0, UNIT), "";
         /// The game's own `TurnX` input, right positive.
         game_turn: f32 = qs16(UNIT), "";
-        /// The game's input actions and Dryverpunk's hotkeys.
-        game_actions: u16 = bits16(&game_action::labels()), "";
+        /// The game's input actions.
+        game_actions: u16 = bits16(&game_action::GAME_ACTIONS), "";
     }
 }
 
@@ -330,8 +314,6 @@ mod tests {
     fn name_tables_cover_every_value() {
         assert_eq!(Cue::Engine as usize + 1, Cue::NAMES.len());
         assert_eq!(Gate::Paused as usize + 1, Gate::NAMES.len());
-        assert_eq!(game_action::labels().len(), 16);
-        assert_eq!(game_action::labels()[15], "Dryverpunk:Record");
     }
 
     #[test]

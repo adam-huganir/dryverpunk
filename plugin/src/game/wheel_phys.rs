@@ -20,10 +20,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::log::{info, warn};
 use dryverpunk_core::car::Chassis;
 use dryverpunk_core::drvp;
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::CName;
 
 use super::mem::{f32_at, ptr_at, read};

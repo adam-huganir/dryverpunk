@@ -3,8 +3,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::log::info;
 use red4ext_rs::PluginOps;
-use red4ext_rs::log::info;
 use red4ext_rs::types::{CName, EntityId, IScriptable, Ref, TweakDbId};
 use red4ext_rs_bindings::{Entity, IComponent, InkWidget};
 
