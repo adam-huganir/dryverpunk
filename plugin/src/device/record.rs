@@ -3,7 +3,7 @@
 //! slew limit) show up. The game-frame tick attaches the open file ([`attach`]).
 
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dryverpunk_core::drvp::{Handle, Sink, Stream, Ty, enumeration, q16, qs16};
 use dryverpunk_core::ffb::{Cue, Gate, Shaped, Waveform};
@@ -55,6 +55,13 @@ dryverpunk_core::drvp_stream! {
         focused: bool = Ty::Bool, "";
         /// Age of the game frame's target.
         frame_age_ms: f32 = Ty::F32, "ms";
+        /// Time since the last device tick started (NaN on the first).
+        tick_gap_ms: f32 = Ty::F32, "ms";
+        /// How long reading the wheel and sending the effects took.
+        poll_ms: f32 = Ty::F32, "ms";
+        write_ms: f32 = Ty::F32, "ms";
+        /// Reading the wheel or sending the effects failed this tick.
+        failed: bool = Ty::Bool, "";
     }
 }
 
@@ -66,8 +73,26 @@ pub fn attach(sink: Option<&Sink>) {
     *SINK.lock().unwrap_or_else(|e| e.into_inner()) = attached;
 }
 
+/// How a device tick went.
+pub struct Timing {
+    /// Since the last tick started.
+    pub gap: Option<Duration>,
+    pub poll: Duration,
+    pub write: Duration,
+    /// Reading the wheel or sending the effects failed.
+    pub failed: bool,
+}
+
 /// Record this device tick, if a file is attached.
-pub fn record(now: Instant, f: &Frame, position: Option<f32>, shaped: &Shaped, focused: bool) {
+pub fn record(
+    now: Instant,
+    f: &Frame,
+    position: Option<f32>,
+    shaped: &Shaped,
+    focused: bool,
+    timing: Timing,
+) {
+    let ms = |d: Duration| d.as_secs_f32() * 1000.0;
     let guard = SINK.lock().unwrap_or_else(|e| e.into_inner());
     let Some((sink, handle)) = guard.as_ref() else {
         return;
@@ -94,7 +119,11 @@ pub fn record(now: Instant, f: &Frame, position: Option<f32>, shaped: &Shaped, f
         fade: shaped.fade,
         gate: shaped.gate as u8,
         focused,
-        frame_age_ms: now.saturating_duration_since(f.target.at).as_secs_f32() * 1000.0,
+        frame_age_ms: ms(now.saturating_duration_since(f.target.at)),
+        tick_gap_ms: timing.gap.map_or(f32::NAN, ms),
+        poll_ms: ms(timing.poll),
+        write_ms: ms(timing.write),
+        failed: timing.failed,
     };
     sink.write(handle, &row);
 }

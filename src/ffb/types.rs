@@ -92,6 +92,26 @@ pub enum Category {
 }
 
 impl Category {
+    /// Each category's name, by bit, for recordings.
+    pub const NAMES: [&'static str; 16] = [
+        "aligning",
+        "soft_lock",
+        "impact",
+        "spring",
+        "damper",
+        "friction",
+        "front_buzz",
+        "rear_rumble",
+        "wheelspin",
+        "thump",
+        "road",
+        "stall",
+        "engine",
+        "shift",
+        "limiter",
+        "centering",
+    ];
+
     /// Every category on (the settings' default; checked by tests).
     pub const ALL_ON: u32 = (1 << (Category::Centering as u32 + 1)) - 1;
 

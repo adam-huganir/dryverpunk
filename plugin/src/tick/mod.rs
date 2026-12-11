@@ -163,6 +163,11 @@ struct Probe {
     /// Derived local-space acceleration for outbound telemetry.
     accel: telemetry_export::AccelTracker,
     last_export_tick: Instant,
+    /// When this game tick started, the time since the last one started, and how long the
+    /// last one took, for recordings.
+    tick_started: Option<Instant>,
+    tick_gap: Option<Duration>,
+    tick_cost: Option<Duration>,
     export_distance_m: f32,
     export_vehicle: usize,
     /// The last `player_updates` count seen by the export and when it changed: the pause menu
@@ -299,6 +304,9 @@ impl Probe {
             actions_latch: 0,
             accel: telemetry_export::AccelTracker::default(),
             last_export_tick: Instant::now(),
+            tick_started: None,
+            tick_gap: None,
+            tick_cost: None,
             export_distance_m: 0.0,
             export_vehicle: 0,
             export_player_updates: 0,
@@ -360,7 +368,15 @@ impl Probe {
         Pedals { throttle, brake }
     }
 
+    /// One game tick, timed for recordings.
     fn update(&mut self, env: &SdkEnv) {
+        let started = Instant::now();
+        self.tick_gap = self.tick_started.replace(started).map(|t| started - t);
+        self.tick_body(env);
+        self.tick_cost = Some(started.elapsed());
+    }
+
+    fn tick_body(&mut self, env: &SdkEnv) {
         let settings = settings::get();
         self.ticks += 1;
         self.ticks_since_report += 1;
@@ -439,7 +455,7 @@ impl Probe {
         let (paused, menu) = self.pause_signals(env, &t.vr);
         (t.paused, t.menu) = (paused, menu);
         self.car_physics(env, &mut t);
-        let (ffb_out, conditions) = self.ffb(&t, paused);
+        let (ffb_out, conditions, target) = self.ffb(&t, paused);
 
         set_steer(t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s)));
         if t.input.is_none() {
@@ -449,7 +465,7 @@ impl Probe {
         self.gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
-        self.export_telemetry(env, &t, &ffb_out, &conditions, pad);
+        self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
         self.memscan(&t);
         self.inject(&t);
         self.report(env, &t, &ffb_out, pad);
@@ -620,7 +636,7 @@ impl Probe {
     /// The frame's FFB: the conditions, the effects (the device thread gates and shapes them
     /// and sends them to the wheel at its own rate, device.rs), and the output with the device
     /// thread's latest result.
-    fn ffb(&mut self, t: &Tick, paused: bool) -> (ffb::Output, ffb::Conditions) {
+    fn ffb(&mut self, t: &Tick, paused: bool) -> (ffb::Output, ffb::Conditions, ffb::Target) {
         let (settings, map) = (&t.settings, &t.map);
         let chassis = game::wheel_phys::chassis();
         let conditions = ffb::Conditions {
@@ -712,7 +728,7 @@ impl Probe {
             out.apply(shaped);
         }
         telemetry::set_ffb_values(&out);
-        (out, conditions)
+        (out, conditions, target)
     }
 
     /// The wheel's buttons and D-pad, the external handbrake lever and the H-shifter's handbrake
@@ -1008,6 +1024,7 @@ impl Probe {
         t: &Tick,
         ffb_out: &ffb::Output,
         conditions: &ffb::Conditions,
+        target: &ffb::Target,
         pad: u16,
     ) {
         let now = Instant::now();
@@ -1262,6 +1279,33 @@ impl Probe {
             ffb_gate: ffb_out.gate as u8,
             shifter_gear,
             manual_gearbox: Hud::Manual.get() > 0.5,
+            tick_gap_ms: self.tick_gap.map_or(f32::NAN, |d| d.as_secs_f32() * 1000.0),
+            tick_cost_ms: self
+                .tick_cost
+                .map_or(f32::NAN, |d| d.as_secs_f32() * 1000.0),
+            device_rate: self.device.rate,
+            device_busy: self.device.busy,
+            device_write_max_ms: self.device.write_max_ms,
+            gearbox_active: self.gearbox.active,
+            gearbox_shifter: gear_code(self.gearbox.shifter),
+            gearbox_selected: gear_code(self.gearbox.decision.map(|d| d.selected.unwrap_or(-1))),
+            gearbox_target: gear_code(self.gearbox.decision.map(|d| d.target)),
+            gearbox_engaged: gear_code(self.gearbox.decision.map(|d| d.engaged)),
+            gearbox_game_target: gear_code(self.gearbox.game_gears.map(|g| g.0)),
+            gearbox_game_engaged: gear_code(self.gearbox.game_gears.map(|g| g.1)),
+            gearbox_clutch_in: self.gearbox.decision.is_some_and(|d| d.clutch_in),
+            gearbox_auto_clutch: self.gearbox.decision.is_some_and(|d| d.auto_clutch),
+            gearbox_holding: self.gearbox.holding,
+            gearbox_shudder: self.gearbox.shudder,
+            gearbox_refused: gearbox::Refused::code(self.gearbox.refused),
+            gearbox_cut_throttle: self.gearbox.cut_throttle,
+            gearbox_throttle_scale: self.gearbox.throttle_scale,
+            gearbox_lift: self.gearbox.lifted,
+            gearbox_preseat: self.gearbox.preseat,
+            gearbox_matched_rpm: self.gearbox.matched_rpm.unwrap_or(f32::NAN),
+            gearbox_free_rpm: self.gearbox.free_rpm.unwrap_or(f32::NAN),
+            gearbox_last_forward: gear_code(Some(self.gearbox.last_forward)),
+            gearbox_status: self.gearbox.status.clone(),
             handbrake_held: Hud::Handbrake.get() > 0.5,
             paddles: [
                 Hud::UpshiftPaddle.get() > 0.5,
@@ -1340,6 +1384,7 @@ impl Probe {
             metadata_ready,
             &out_dir,
             now,
+            || telemetry_export::Model::new(conditions, target, ffb_out),
             |started_unix| {
                 let (gear_min_speeds_mps, gear_max_speeds_mps, gear_max_rpms) = car::gear_tables();
                 let devices = env_scan::devices().iter().map(device_summary).collect();
@@ -1604,6 +1649,11 @@ impl Probe {
         }
         set_status(text);
     }
+}
+
+/// A gear for a recording's `i8` channel: −1 neutral, 0 reverse, 1..; −2 for none.
+fn gear_code(gear: Option<i32>) -> i8 {
+    gear.map_or(-2, |g| g.clamp(-2, 127) as i8)
 }
 
 fn axes_text(state: &State) -> String {

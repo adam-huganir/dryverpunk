@@ -113,4 +113,6 @@ From the `.drvp` overhaul (`feat/drvp-overhaul`, 2026-12-10): one self-describin
 - [ ] **CET stream.** The `cet` stream has the blackboard and derived values (`bb SpeedValue`, `forward speed`...), and its text columns decode as text. The debug window's export telemetry pedals and wheel still move.
 - [ ] **Events.** Change a setting mid-drive, press Pause twice and the Mark key (`keys.mark`, bind it first): the summary lists `setting` and `marker` events, and `log` events for the plugin's log lines (the FFB kill).
 - [ ] **Cut short.** Kill the game mid-drive (Task Manager): the file decodes up to about the last second, and the summary says it was cut short.
+- [ ] **Gearbox and model.** With the manual gearbox on, shift through the gears, then `--stream frame` shows `gearbox_selected`, `gearbox_engaged` and `gearbox_game_engaged` following the shifts and `gearbox_status` reading as in the debug window; `--stream ffb_model` has rows with `chassis` 1 and the car's mass.
+- [ ] **Timing.** The summary's Game Ticks gap matches the game's frame rate, and Device Ticks shows a tick gap near `1000 / ffb.device_rate` ms with 0 failed.
 - [ ] **Frame time.** The plugin's frame-time cost (debug window status) with a recording open is about what it is without one.

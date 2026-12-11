@@ -320,6 +320,11 @@ def _finite(values: list[float]) -> list[float]:
     return [v for v in values if not math.isnan(v)]
 
 
+def _median(values: list[float]) -> float:
+    vals = sorted(values)
+    return vals[len(vals) // 2] if vals else 0.0
+
+
 def _peak(values: list[float]) -> float:
     vals = _finite(values)
     return max(vals, key=abs) if vals else 0.0
@@ -674,6 +679,27 @@ def format_markdown(rec: Recording, sample_rows: int = 10, all_mods: bool = Fals
                 f"{sum(1 for v in d.get('clipped', []) if v)} ticks | **Max rim speed:** "
                 f"{abs(_peak(d.get('rim_speed', []))):.0f} deg/s | **Oldest frame target:** "
                 f"{max(ages) if ages else 0:.1f} ms"
+            ),
+        ]
+        gaps = _finite(d.get("tick_gap_ms", []))
+        writes = _finite(d.get("write_ms", []))
+        if gaps or writes:
+            lines.append(
+                f"- **Tick gap:** median {_median(gaps):.2f} ms, max {max(gaps or [0.0]):.2f} ms | "
+                f"**Write:** max {max(writes or [0.0]):.2f} ms | "
+                f"**Failed:** {sum(1 for v in d.get('failed', []) if v)} ticks"
+            )
+
+    frame = rec.streams.get("frame")
+    gaps = _finite(frame.columns.get("tick_gap_ms", [])) if frame is not None else []
+    if gaps:
+        costs = _finite(frame.columns.get("tick_cost_ms", []))
+        lines += [
+            "",
+            "## Game Ticks",
+            (
+                f"- **Gap:** median {_median(gaps):.2f} ms, max {max(gaps or [0.0]):.2f} ms | "
+                f"**Plugin cost:** median {_median(costs):.3f} ms, max {max(costs or [0.0]):.3f} ms"
             ),
         ]
 

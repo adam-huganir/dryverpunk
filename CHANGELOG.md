@@ -7,6 +7,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Breaking, for bug reports:** the debug recording (`telemetry-<unix>.drvp`) has a new format, `.drvp` v3. Older `.drvp` files no longer decode, and the CET telemetry CSV and the device trace CSV are gone: everything they held is in the one recording. It is several times smaller and holds much more: every force feedback value, each update sent to the wheel, the car physics, the CET mod's readings, Dryverpunk's log lines, settings changed during the drive and its hotkeys.
 - **Record key (F6, Debug tools):** now records a `.drvp` of the drive you're in, even with **Record telemetry binary per drive** off.
 - **Recordings for the FFB video overlay:** each vibration's requested and played strength, frequency and wave shape, and the force before clipping.
+- **More in recordings:** the manual gearbox's decisions, everything the force feedback model worked from, and timing for the game and the wheel's updates, so stutters and gearbox problems can be traced.
 - **New setting:** **Mark** (Dryverpunk: Advanced, Debug, unbound): adds a marker to the recording, for example where the problem happens.
 
 ## v0.5.4-alpha.0 — H-shifter handbrake gate (2026-12-10)

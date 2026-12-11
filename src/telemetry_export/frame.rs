@@ -7,6 +7,7 @@
 
 use crate::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 use crate::ffb::{Cue, CueLevels, Gate, Waveform};
+use crate::gearbox::Refused;
 
 use super::Sample;
 
@@ -118,6 +119,52 @@ crate::drvp_stream! {
         shifter_gear: i8 = Ty::I8, "";
         /// The manual gearbox is on.
         manual_gearbox: bool = Ty::Bool, "";
+        /// Time since the last game tick started (NaN on the first).
+        tick_gap_ms: f32 = Ty::F32, "ms";
+        /// How long the plugin's last game tick took.
+        tick_cost_ms: f32 = Ty::F32, "ms";
+        /// The device thread's measured rate, the share of its time spent working, and its
+        /// slowest effect write, over its last report window (about a second).
+        device_rate: f32 = Ty::F32, "1/s";
+        device_busy: f32 = Ty::F32, "";
+        device_write_max_ms: f32 = Ty::F32, "ms";
+        /// The manual gearbox wrote the gears this tick.
+        gearbox_active: bool = Ty::Bool, "";
+        /// The shifter's gear as the gearbox got it (-1 neutral, 0 reverse; -2 no wheel).
+        gearbox_shifter: i8 = Ty::I8, "";
+        /// The gearbox's decision: the gear selected (-1 neutral), the target gear (the last
+        /// real gear, -1 while holding) and the engaged gear (-1 with the clutch in, stalled or
+        /// pre-seating); -2 when nothing was decided.
+        gearbox_selected: i8 = Ty::I8, "";
+        gearbox_target: i8 = Ty::I8, "";
+        gearbox_engaged: i8 = Ty::I8, "";
+        /// The transmission's target and engaged gears as read before the write (-2 unread).
+        gearbox_game_target: i8 = Ty::I8, "";
+        gearbox_game_engaged: i8 = Ty::I8, "";
+        /// The clutch counts as in (the pedal, or the automatic clutch).
+        gearbox_clutch_in: bool = Ty::Bool, "";
+        gearbox_auto_clutch: bool = Ty::Bool, "";
+        /// Held at a standstill (target -1).
+        gearbox_holding: bool = Ty::Bool, "";
+        /// The stall shudder plays.
+        gearbox_shudder: bool = Ty::Bool, "";
+        /// Why the selected gear stays out.
+        gearbox_refused: u8 = enumeration(&Refused::NAMES), "";
+        /// Rev matching cuts the throttle; the share of throttle passed.
+        gearbox_cut_throttle: bool = Ty::Bool, "";
+        gearbox_throttle_scale: f32 = q8(0.0, UNIT), "";
+        /// The throttle is lifted between H-shifter gears.
+        gearbox_lift: bool = Ty::Bool, "";
+        /// A gear waits for its engine speed before engaging.
+        gearbox_preseat: bool = Ty::Bool, "";
+        /// The engine speed the selected gear needs (NaN when rev matching doesn't apply).
+        gearbox_matched_rpm: f32 = Ty::F32, "rpm";
+        /// The engine speed written while free-revving (NaN otherwise).
+        gearbox_free_rpm: f32 = Ty::F32, "rpm";
+        /// The last forward gear engaged (0 none yet).
+        gearbox_last_forward: i8 = Ty::I8, "";
+        /// The gearbox's status line.
+        gearbox_status: String = Ty::Str, "";
         /// The game's handbrake is held through the pad (the wheel's button or the lever).
         handbrake_held: bool = Ty::Bool, "";
         /// The upshift and downshift paddles are held, whatever they do.
@@ -274,6 +321,20 @@ impl Frame {
             ffb_cue: s.ffb_cue,
             gear: s.gear.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
             shifter_gear: -2,
+            // Not in a `Sample`: unknown until the plugin fills them.
+            tick_gap_ms: f32::NAN,
+            tick_cost_ms: f32::NAN,
+            device_rate: f32::NAN,
+            device_busy: f32::NAN,
+            device_write_max_ms: f32::NAN,
+            gearbox_shifter: -2,
+            gearbox_selected: -2,
+            gearbox_target: -2,
+            gearbox_engaged: -2,
+            gearbox_game_target: -2,
+            gearbox_game_engaged: -2,
+            gearbox_matched_rpm: f32::NAN,
+            gearbox_free_rpm: f32::NAN,
             speed: s.speed,
             rpm: s.rpm,
             distance_m: s.distance_m,

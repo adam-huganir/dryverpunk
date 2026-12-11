@@ -9,6 +9,7 @@
 pub mod forza;
 pub mod frame;
 pub mod metadata;
+pub mod model;
 mod recorder;
 mod sender;
 
@@ -17,6 +18,7 @@ pub use metadata::{
     CarMetadata, DeviceSummary, EnvironmentInfo, GpuInfo, HardwareInfo, MappingSummary, ModEntry,
     ModsInventory, SystemInfo, VrSummary, XInputSummary,
 };
+pub use model::Model;
 pub use recorder::{FinishedDump, Recorder, SETTLE_WAIT};
 pub use sender::{Config, Exporter, Stats, parse_target};
 

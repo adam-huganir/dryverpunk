@@ -1,6 +1,6 @@
 //! The plugin's `.drvp` recording: the core [`Recorder`] (per-drive file, `frame` stream) plus
 //! the streams only the plugin can fill: `phys` (the physics read from memory, a row with each
-//! frame), `device` (each device tick, recorded by the device thread while a file is open),
+//! frame), `ffb_model` (the FFB model's inputs, with each frame), `device` (each device tick, recorded by the device thread while a file is open),
 //! `cet` (the CET mod's values) and the `log`, `setting` and `marker` events (through
 //! `natives::recording`).
 
@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use dryverpunk_core::drvp::Handle;
-use dryverpunk_core::telemetry_export::{CarMetadata, FinishedDump, Frame, Recorder};
+use dryverpunk_core::telemetry_export::{CarMetadata, FinishedDump, Frame, Model, Recorder};
 
 use crate::settings::Settings;
 use crate::{device, game, natives};
@@ -17,6 +17,7 @@ use crate::{device, game, natives};
 struct Streams {
     file: u32,
     phys: Handle,
+    model: Handle,
     /// The settings last seen while this file was open (its metadata has those at its start).
     settings: Option<Settings>,
 }
@@ -42,9 +43,10 @@ impl Recording {
         done
     }
 
-    /// [`Recorder::tick`], then a `phys` row with each recorded frame.
+    /// [`Recorder::tick`], then a `phys` and an `ffb_model` row with each recorded frame
+    /// (`model` builds the latter).
     #[allow(clippy::too_many_arguments)]
-    pub fn tick<F>(
+    pub fn tick<M, F>(
         &mut self,
         enabled: bool,
         vehicle: usize,
@@ -53,9 +55,11 @@ impl Recording {
         metadata_ready: bool,
         out_dir: &Path,
         now: Instant,
+        model: M,
         build_metadata: F,
     ) -> Option<FinishedDump>
     where
+        M: FnOnce() -> Model,
         F: FnOnce(u64) -> CarMetadata,
     {
         let taken = self.recorder.frames_taken();
@@ -74,6 +78,7 @@ impl Recording {
             && let (Some(sink), Some(streams)) = (self.recorder.sink(), &self.streams)
         {
             sink.row(&streams.phys, game::wheel_phys::write);
+            sink.write(&streams.model, &model());
         }
         done
     }
@@ -109,6 +114,7 @@ impl Recording {
         self.streams = file.zip(sink).map(|(file, sink)| Streams {
             file,
             phys: sink.register(&game::wheel_phys::schema()),
+            model: sink.register_stream::<Model>(),
             settings: None,
         });
         device::record::attach(sink);

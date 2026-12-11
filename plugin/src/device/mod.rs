@@ -179,9 +179,11 @@ fn run(window: HWND) {
         (Duration::ZERO, Duration::ZERO, 0.0, 0.0);
     let mut hz = DEFAULT_RATE;
     let mut next = Instant::now();
+    let mut last_tick: Option<Instant> = None;
 
     while RUN.load(Ordering::SeqCst) {
         let now = Instant::now();
+        let tick_gap = last_tick.replace(now).map(|t| now - t);
         if wheel.is_none() && last_open.is_none_or(|t| now - t >= RETRY_OPEN_EVERY) {
             last_open = Some(now);
             match Wheel::open(window) {
@@ -236,10 +238,12 @@ fn run(window: HWND) {
                 w.set_force_sign(f.force_sign);
             }
             let before = w.reacquires();
+            let polled_at = Instant::now();
             match w.poll() {
                 Ok(state) => input = Some(state),
                 Err(e) => failure = Some(format!("poll failed: {e}")),
             }
+            let poll_time = polled_at.elapsed();
             if w.reacquires() != before {
                 warn!(
                     env,
@@ -247,13 +251,14 @@ fn run(window: HWND) {
                     w.reacquires()
                 );
             }
-            if let Some(f) = &frame {
-                let position = input
+            let position = frame.as_ref().and_then(|f| {
+                input
                     .as_ref()
                     .and_then(|s: &State| s.axes.get(f.steer_axis))
-                    .map(|&v| v as f32 / AXIS_MAX as f32);
+                    .map(|&v| v as f32 / AXIS_MAX as f32)
+            });
+            if let Some(f) = &frame {
                 shaped = shaper.shape(&f.target, position, true, focused, now);
-                record::record(now, f, position, &shaped, focused);
             }
             let mut send = || -> windows::core::Result<()> {
                 w.set_force(shaped.force)?;
@@ -266,7 +271,23 @@ fn run(window: HWND) {
             if let Err(e) = send() {
                 failure = Some(format!("force feedback failed: {e}"));
             }
-            write_max = write_max.max(sent_at.elapsed());
+            let write_time = sent_at.elapsed();
+            write_max = write_max.max(write_time);
+            if let Some(f) = &frame {
+                record::record(
+                    now,
+                    f,
+                    position,
+                    &shaped,
+                    focused,
+                    record::Timing {
+                        gap: tick_gap,
+                        poll: poll_time,
+                        write: write_time,
+                        failed: failure.is_some(),
+                    },
+                );
+            }
             if w.profile().rev_lights == RevLights::LogitechEscape
                 && let Some(rpm) = leds.due(rev_lights::driver_rpm(), now)
                 && let Err(e) = w.play_leds(rpm, rev_lights::START, rev_lights::FULL)

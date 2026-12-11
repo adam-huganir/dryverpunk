@@ -12,6 +12,7 @@ use dryverpunk_core::gearbox::{
     Decision, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, STOPPED_SPEED,
     ShiftLift, decide, matched_rpm, rev_error, stall_speed,
 };
+use dryverpunk_core::input::Gear;
 
 use super::mem::{looks_like_pointer, read, write};
 
@@ -98,7 +99,20 @@ pub struct Gearbox {
     /// Since when a gear has waited for its engine speed (`REV_PRESEAT`), and whether it
     /// waits this tick.
     seat_since: Option<Instant>,
-    preseat: bool,
+    pub preseat: bool,
+    /// This tick's decision as written (after the pre-seat), for recordings; `None` when
+    /// nothing was decided.
+    pub decision: Option<Decision>,
+    /// The shifter's gear as the gearbox got it (−1 neutral, 0 reverse, 1..), `None` without
+    /// a wheel.
+    pub shifter: Option<i32>,
+    /// The transmission's target and engaged gears as read before this tick's write.
+    pub game_gears: Option<(i32, i32)>,
+    /// The engine speed the selected gear needs at this road speed (RPM), when rev matching
+    /// applies.
+    pub matched_rpm: Option<f32>,
+    /// The throttle is lifted between H-shifter gears this tick ([`ShiftLift`]).
+    pub lifted: bool,
 }
 
 impl Default for Gearbox {
@@ -127,6 +141,11 @@ impl Default for Gearbox {
             free_rpm: None,
             seat_since: None,
             preseat: false,
+            decision: None,
+            shifter: None,
+            game_gears: None,
+            matched_rpm: None,
+            lifted: false,
         }
     }
 }
@@ -197,6 +216,15 @@ impl Gearbox {
         self.shudder = false;
         self.reverse = false;
         self.active = false;
+        self.decision = None;
+        self.shifter = input.shifter.map(|g| match g {
+            Gear::Neutral => -1,
+            Gear::Reverse => 0,
+            Gear::Forward(n) => i32::from(n),
+        });
+        self.game_gears = None;
+        self.matched_rpm = None;
+        self.lifted = false;
         let was_holding = std::mem::take(&mut self.holding);
         if !enabled {
             self.status = "off".into();
@@ -230,6 +258,7 @@ impl Gearbox {
         let base = usize::from_le_bytes(p);
         let looks_like_gear = |v: Option<i32>| v.is_some_and(|g| (-1..=forward).contains(&g));
         let (target, engaged) = (read_i32(base + TARGET_GEAR), read_i32(base + ENGAGED_GEAR));
+        self.game_gears = target.zip(engaged);
         if !looks_like_gear(target) || !looks_like_gear(engaged) {
             self.status =
                 format!("on, unexpected transmission values {target:?} {engaged:?} (not written)");
@@ -260,6 +289,7 @@ impl Gearbox {
             _ => self.seat_since = None,
         }
         self.selected_gear = Some(d.selected.unwrap_or(-1));
+        self.matched_rpm = matched;
 
         // Never target −1 with a gear engaged, even between the two writes: into a hold the
         // engaged gear goes first, out of one the target does.
@@ -284,6 +314,7 @@ impl Gearbox {
         if ok {
             self.rev_match(base, &d, input, revs, matched);
         }
+        self.decision = Some(d);
         self.status = self.status_text(&d, ok, input);
         ok.then_some(d.engaged)
     }
@@ -349,6 +380,7 @@ impl Gearbox {
         // Free-revving, the throttle is the driver's (a blip before the clutch comes out).
         let over = (d.engaged == -1 || settling)
             && matched.is_some_and(|m| rev_error(revs.rpm, m, revs.range) > REV_MATCH_MARGIN);
+        self.lifted = lift;
         self.cut_throttle = self.free_rpm.is_none() && (over || lift);
     }
 
