@@ -2,6 +2,7 @@
 
 ## 2026-12-10
 
+- **Result** In game (owner, 2026-12-10): a key bound from the Handbrake bind row no longer leaves a typed character in it, a click on the row's label starts listening, and the telemetry group reads "Telemetry/Data Out (Forza)" with its settings kept ([In-game checks](contributing/in-game-checks.md)).
 - **Update** The Mod Settings group "Telemetry out" is now "Telemetry/Data Out (Forza)" ([Settings](using/settings.md)), so it's recognizable before it expands (owner). Saved values are kept by field name, so nothing changes for players.
 - **Update** Handbrake bind unsetting ([Settings](using/settings.md)): the row's own reset (Mod Settings' `unequip_item` action on a text row) is no longer offered in the setting's description or the docs, because the page shows no button or hint for it (owner, in game). A middle click on the row and the page's Restore Defaults unset the bind; both passed in game.
 - **Result** Handbrake bind row in game (owner, 2026-12-10): clicking the row and pressing an input binds it, and a middle click unsets it. But a key pressed to bind was also typed into the row's text, since Mod Settings' text input still took the keyboard, and a click on the label did nothing, since a text row's root isn't interactive. **Update** (`redscript/dryverpunk/handbrake_bind.reds`): listening and writing a bind end any typing and unfocus the input, and the row's root is interactive, so the label listens too. Not yet tried in game.
