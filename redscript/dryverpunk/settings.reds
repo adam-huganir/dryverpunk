@@ -516,7 +516,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Refuse gears that would over-rev")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), a gear is only refused above 1.5 times its top speed.")
     public let over_rev_guard: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

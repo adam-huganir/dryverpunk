@@ -107,8 +107,8 @@ pub struct Inputs<'a> {
 /// Why a selected gear stays out ([`Inputs::refused`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// It would over-rev the engine at this speed ([`refuses_over_rev`], setting
-    /// `gearbox.over_rev_guard`).
+    /// It would over-rev the engine at this speed ([`refuses_over_rev`]: the limits of
+    /// setting `gearbox.over_rev_guard`, or the ceiling without it).
     OverRev,
     /// The H-shifter moved into it without the clutch pedal ([`ClutchToShift`], setting
     /// `gearbox.clutch_to_shift`).
@@ -233,14 +233,30 @@ pub fn top_speed(gear: i32, max_speeds: &[f32]) -> Option<f32> {
 /// above `OVER_REV_DOWN` times it, so it doesn't land on the limiter.
 const OVER_REV: f32 = 1.25;
 const OVER_REV_DOWN: f32 = 0.97;
+/// Without the over-rev guard (`gearbox.over_rev_guard` off) a gear still isn't taken above
+/// this many times its top speed: up to it the engine only sits on the limiter, but 1st at
+/// about twice its top speed threw the car into the air (G29 test, 2026-12-10).
+const OVER_REV_CEILING: f32 = 1.5;
 
-/// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s): more
-/// than [`OVER_REV`] times the gear's top speed (TweakDB `maxSpeed`), as 1st at motorway speed
-/// would, or [`OVER_REV_DOWN`] times for a `downshift` (from a higher gear). Never for the
-/// top gear of `forward` (the car may outrun it downhill), reverse, neutral, or a gear whose
-/// top speed isn't known.
-pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32, downshift: bool) -> bool {
-    let limit = if downshift { OVER_REV_DOWN } else { OVER_REV };
+/// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s). With the
+/// `guard` (setting `gearbox.over_rev_guard`): more than [`OVER_REV`] times the gear's top
+/// speed (TweakDB `maxSpeed`), as 1st at motorway speed would, or [`OVER_REV_DOWN`] times for
+/// a `downshift` (from a higher gear). Without it: more than [`OVER_REV_CEILING`] times it,
+/// either way. Never for the top gear of `forward` (the car may outrun it downhill), reverse,
+/// neutral, or a gear whose top speed isn't known.
+pub fn over_revs(
+    gear: i32,
+    speed: f32,
+    max_speeds: &[f32],
+    forward: i32,
+    downshift: bool,
+    guard: bool,
+) -> bool {
+    let limit = match (guard, downshift) {
+        (false, _) => OVER_REV_CEILING,
+        (true, true) => OVER_REV_DOWN,
+        (true, false) => OVER_REV,
+    };
     if gear < 1 || gear >= forward {
         return false;
     }
@@ -248,15 +264,22 @@ pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32, downsh
 }
 
 /// A paddle downshift from `current` waits: the gear below would over-rev at this speed
-/// (setting `gearbox.over_rev_guard`).
-pub fn downshift_waits(current: Gear, speed: f32, max_speeds: &[f32], forward: i32) -> bool {
+/// ([`over_revs`], with or without the `guard`).
+pub fn downshift_waits(
+    current: Gear,
+    speed: f32,
+    max_speeds: &[f32],
+    forward: i32,
+    guard: bool,
+) -> bool {
     matches!(current, Gear::Forward(n)
-        if over_revs(i32::from(n) - 1, speed, max_speeds, forward, true))
+        if over_revs(i32::from(n) - 1, speed, max_speeds, forward, true, guard))
 }
 
 /// The gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and would
 /// over-rev, so it stays out; one already in is kept. A gear below `last_forward` (the last
-/// forward gear engaged) is a downshift.
+/// forward gear engaged) is a downshift. `guard`: the over-rev guard's limits, or only the
+/// ceiling ([`over_revs`]).
 pub fn refuses_over_rev(
     shifter: Option<Gear>,
     written: Option<i32>,
@@ -264,12 +287,13 @@ pub fn refuses_over_rev(
     speed: f32,
     max_speeds: &[f32],
     forward: i32,
+    guard: bool,
 ) -> bool {
     match shifter {
         Some(Gear::Forward(n)) => {
             let gear = i32::from(n).min(forward);
             written != Some(gear)
-                && over_revs(gear, speed, max_speeds, forward, gear < last_forward)
+                && over_revs(gear, speed, max_speeds, forward, gear < last_forward, guard)
         }
         _ => false,
     }
@@ -978,19 +1002,21 @@ mod paddle_tests {
     fn a_gear_that_would_over_rev_is_refused() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 1st (top 12 m/s) at 24 m/s; fine at 14.
-        assert!(over_revs(1, 24.4, &max, 4, false));
-        assert!(!over_revs(1, 14.0, &max, 4, false));
-        assert!(over_revs(2, -30.0, &max, 4, false));
+        assert!(over_revs(1, 24.4, &max, 4, false, true));
+        assert!(!over_revs(1, 14.0, &max, 4, false, true));
+        assert!(over_revs(2, -30.0, &max, 4, false, true));
         // Never the top gear, reverse, neutral or an unknown gear.
-        assert!(!over_revs(4, 80.0, &max, 4, false));
-        assert!(!over_revs(0, 80.0, &max, 4, false));
-        assert!(!over_revs(-1, 80.0, &max, 4, false));
-        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4, false));
-        assert!(!over_revs(3, 80.0, &[12.0], 4, false));
+        assert!(!over_revs(4, 80.0, &max, 4, false, true));
+        assert!(!over_revs(0, 80.0, &max, 4, false, true));
+        assert!(!over_revs(-1, 80.0, &max, 4, false, true));
+        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4, false, true));
+        assert!(!over_revs(3, 80.0, &[12.0], 4, false, true));
         // A downshift is refused sooner: 2nd (top 22 m/s) at 25 m/s.
-        assert!(over_revs(2, 25.0, &max, 4, true) && !over_revs(2, 25.0, &max, 4, false));
-        assert!(!over_revs(2, 21.0, &max, 4, true));
-        assert!(over_revs(2, 22.0, &max, 4, true));
+        assert!(
+            over_revs(2, 25.0, &max, 4, true, true) && !over_revs(2, 25.0, &max, 4, false, true)
+        );
+        assert!(!over_revs(2, 21.0, &max, 4, true, true));
+        assert!(over_revs(2, 22.0, &max, 4, true, true));
     }
 
     #[test]
@@ -1435,25 +1461,49 @@ mod shifter_tests {
     fn over_rev_checks_for_the_paddles_and_the_lever() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 3rd at 25 m/s: 2nd (top 22) would land on the limiter, so the downshift waits.
-        assert!(downshift_waits(Gear::Forward(3), 25.0, &max, 4));
-        assert!(!downshift_waits(Gear::Forward(3), 20.0, &max, 4));
-        assert!(!downshift_waits(Gear::Neutral, 25.0, &max, 4));
+        assert!(downshift_waits(Gear::Forward(3), 25.0, &max, 4, true));
+        assert!(!downshift_waits(Gear::Forward(3), 20.0, &max, 4, true));
+        assert!(!downshift_waits(Gear::Neutral, 25.0, &max, 4, true));
         // The lever into 1st at 24 m/s is refused; a gear already in is kept.
         let first = Some(Gear::Forward(1));
-        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &max, 4));
-        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &max, 4));
+        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &max, 4, true));
+        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &max, 4, true));
         // 2nd at 25 m/s: refused as a downshift from 3rd, taken on the way up from 1st.
         let second = Some(Gear::Forward(2));
-        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &max, 4));
-        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &max, 4));
+        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &max, 4, true));
+        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &max, 4, true));
         assert!(!refuses_over_rev(
             Some(Gear::Neutral),
             Some(-1),
             3,
             80.0,
             &max,
-            4
+            4,
+            true
         ));
-        assert!(!refuses_over_rev(None, None, 3, 80.0, &max, 4));
+        assert!(!refuses_over_rev(None, None, 3, 80.0, &max, 4, true));
+    }
+
+    #[test]
+    fn without_the_guard_only_far_over_a_gears_top_speed_is_refused() {
+        let max = [12.0, 22.0, 33.0, 45.0];
+        let first = Some(Gear::Forward(1));
+        // 1st (top 12 m/s): taken up to 1.5 times its top speed, on the limiter; not above.
+        assert!(!refuses_over_rev(first, Some(-1), 3, 17.9, &max, 4, false));
+        assert!(refuses_over_rev(first, Some(-1), 3, 18.1, &max, 4, false));
+        // A gear already in is kept, and the top gear is never refused.
+        assert!(!refuses_over_rev(first, Some(1), 3, 30.0, &max, 4, false));
+        assert!(!refuses_over_rev(
+            Some(Gear::Forward(4)),
+            Some(-1),
+            3,
+            90.0,
+            &max,
+            4,
+            false
+        ));
+        // A downshift has the same ceiling, not the guard's 0.97: 2nd (top 22) from 3rd.
+        assert!(!downshift_waits(Gear::Forward(3), 25.0, &max, 4, false));
+        assert!(downshift_waits(Gear::Forward(3), 33.5, &max, 4, false));
     }
 }

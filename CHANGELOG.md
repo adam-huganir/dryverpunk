@@ -10,6 +10,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Smoother manual shifts:** paddle shifts go straight from gear to gear with no neutral gap, the engine speed is matched to the new gear (**Rev matching**, on), and switching the manual gearbox on while driving keeps the current gear.
 - **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers.
 - **Downshifts:** with rev matching, a throttle blip brings the engine up to the new gear's speed before it goes in, so a downshift off the throttle no longer drags the driven wheels.
+- **Over-rev ceiling:** even with the over-rev guard off, a gear no longer goes in above 1.5 times its top speed (1st at motorway speed could throw the car).
 - **H-shifter without the clutch:** the throttle lifts for a moment between gears (at most half a second), so the engine no longer revs up in neutral and spins the wheels as the next gear goes in.
 - **Over-rev guard** (optional, off): with it on, a gear that would put the engine far past its limit doesn't go in; a paddle downshift waits and the H-shifter's gear stays out.
 - **Paddles in menus:** with the manual gearbox on, the paddles are the pad's bumpers again in menus and photo mode, and don't shift there. They still shift in slow motion.
