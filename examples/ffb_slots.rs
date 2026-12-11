@@ -17,9 +17,11 @@
 //!
 //! `--seq 'sine@0.5:15hz,saw@10hz'` adds the listed effects the same way, one per `--step-ms`.
 //! Each item is `[-]<shape>@[<magnitude>:]<frequency>[hz]`: shapes sine, square, triangle,
-//! sawup (or saw), sawdown; a leading `-` mirrors the wave (the effect's direction −1 on the
-//! axis, so `-triangle` swings the other way first and `-sawup` plays like sawdown); the magnitude is a share of full scale, at most 1, and without one the
-//! item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
+//! sawup (or saw), sawdown; a leading `-` starts the wave half a period in (phase 180°), so
+//! a single period of `-triangle`, `-sine` or `-square` swings the other way first (a
+//! sawtooth only moves its ramp: use sawup and sawdown). The G923 ignores the effect's
+//! direction on periodic effects, so −1 there doesn't mirror them. The magnitude is a share of
+//! full scale, at most 1, and without one the item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
 //! then stops for `--gap-ms` (default 1000). With `--period` each plays a single period (the
 //! effect's own duration, one cycle at its frequency) in place of `--step-ms`; it is stopped
 //! only `--allowance-ms` (default 100) after that period, since the wheel starts it a little
@@ -82,27 +84,28 @@ fn create_sine(
     magnitude: u32,
     period_us: u32,
 ) -> Result<IDirectInputEffect> {
-    create_periodic(device, &GUID_Sine, magnitude, period_us, INFINITE, 1)
+    create_periodic(device, &GUID_Sine, magnitude, period_us, INFINITE, 0)
 }
 
 /// Create a periodic effect of the shape `guid` on X that plays for `duration_us` (`INFINITE`
-/// for no end), not yet downloaded or started. `direction` is +1, or −1 to mirror the wave.
+/// for no end), not yet downloaded or started, starting `phase` hundredths of a degree into
+/// its period (0..36000).
 fn create_periodic(
     device: &IDirectInputDevice8W,
     guid: &GUID,
     magnitude: u32,
     period_us: u32,
     duration_us: u32,
-    direction: i32,
+    phase: u32,
 ) -> Result<IDirectInputEffect> {
     let mut sine = DIPERIODIC {
         dwMagnitude: magnitude,
         lOffset: 0,
-        dwPhase: 0,
+        dwPhase: phase,
         dwPeriod: period_us,
     };
     let mut axes = [0u32];
-    let mut directions = [direction];
+    let mut directions = [1i32];
     let mut params = DIEFFECT {
         dwSize: size_of::<DIEFFECT>() as u32,
         dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
@@ -236,16 +239,17 @@ fn sequence(
     one_period: Option<Duration>,
 ) -> Result<()> {
     let device = wheel.device();
-    let mut items: Vec<(String, GUID, f32, f32, i32)> = Vec::new();
+    let mut items: Vec<(String, GUID, f32, f32, u32)> = Vec::new();
     for item in seq.split(',') {
         let parsed = parse_item(item).and_then(|(shape, m, hz)| {
             let m = m.unwrap_or(magnitude).clamp(0.0, 1.0);
-            let (name, direction) = match shape.strip_prefix('-') {
-                Some(name) => (name, -1),
-                None => (shape, 1),
+            // Half a period in: 180 degrees, in hundredths.
+            let (name, phase) = match shape.strip_prefix('-') {
+                Some(name) => (name, 18_000),
+                None => (shape, 0),
             };
             let guid = shape_guid(name)?;
-            Some((format!("{shape} {m} at {hz} Hz"), guid, m, hz, direction))
+            Some((format!("{shape} {m} at {hz} Hz"), guid, m, hz, phase))
         });
         match parsed {
             Some(p) => items.push(p),
@@ -259,7 +263,7 @@ fn sequence(
     let start = Instant::now();
     let mut effects = Vec::new();
     let mut names = Vec::new();
-    for (name, guid, m, hz, direction) in &items {
+    for (name, guid, m, hz, phase) in &items {
         let magnitude_di = (m * DI_FFNOMINALMAX as f32) as u32;
         let period_us = (1_000_000.0 / hz) as u32;
         let duration_us = if one_period.is_some() {
@@ -267,14 +271,7 @@ fn sequence(
         } else {
             INFINITE
         };
-        let effect = create_periodic(
-            device,
-            guid,
-            magnitude_di,
-            period_us,
-            duration_us,
-            *direction,
-        )?;
+        let effect = create_periodic(device, guid, magnitude_di, period_us, duration_us, *phase)?;
         unsafe {
             effect.Download()?;
             effect.Start(1, 0)?;
