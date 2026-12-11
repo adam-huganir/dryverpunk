@@ -2,6 +2,8 @@
 
 ## 2026-12-11
 
+- **Fix** Review of [#66](https://github.com/adam-huganir/dryverpunk/pull/66): a refused H-shifter gear (never in) no longer stalls by lugging, rolling the wrong way or a strict-clutch stop, only by strict clutch's own refused shift; a gear the car is too fast for no longer counts as revs that fit at the limiter (`revs_fit`); after the wheel is reacquired the silent vibration shape keeps a real period instead of 0; recordings get the `ffb_crank` channel the overlay reads.
+
 - **Update** Confirmed on the shipped build (owner): a stalled car stopped on a hill stays held in neutral until restarted (the game parks a stopped car with its engine off). Left as is for this release; known issue in the CHANGELOG, follow-up in [#65](https://github.com/adam-huganir/dryverpunk/issues/65) ([09](tasks/09-manual-gearbox.md#real-stall)).
 
 - **Update** Tried keeping the gear engaged while stalled (locked transmission, route 1; owner in game, reverted): no push from a stop, no drag rolling, and a car stopped on a hill stays held even in neutral until restarted ([09](tasks/09-manual-gearbox.md#real-stall)).

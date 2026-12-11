@@ -305,7 +305,9 @@ const REVS_FIT_SHARE: f32 = 0.05;
 /// The engine (`rpm`, NaN if unknown) turns within [`REVS_FIT_SHARE`] of the speed forward
 /// gear `lever` needs at `speed` ([`matched_rpm`]), so it can go in without the clutch
 /// ([`ClutchToShift`]). Never for neutral, reverse, a gear whose speeds aren't known, under
-/// [`REV_MATCH_SPEED`], or where the gear would pull the engine under idle.
+/// [`REV_MATCH_SPEED`], or where the gear would pull the engine under idle or push it past the
+/// limiter (the matched speed is clamped to the engine's range, so it reads as idle or max
+/// there).
 pub fn revs_fit(
     lever: Gear,
     rpm: f32,
@@ -321,7 +323,7 @@ pub fn revs_fit(
         return false;
     }
     matched_rpm(i32::from(n), speed, max_speeds, max_rpms, range)
-        .is_some_and(|m| m > range.0 && (rpm - m).abs() <= REVS_FIT_SHARE * m)
+        .is_some_and(|m| m > range.0 && m < range.1 && (rpm - m).abs() <= REVS_FIT_SHARE * m)
 }
 
 /// The throttle lift between H-shifter gears (setting `gearbox.rev_match`): from the moment
@@ -833,13 +835,16 @@ pub fn decide(
         !input.strict_clutch && clutch_assist(input.brake, input.handbrake, input.speed);
     let clutch_in = input.clutch_in || auto_clutch;
     // Strict clutch: shifting or stopping in gear without the clutch stalls (module doc).
+    // A refused gear never went in, so it can't lug, roll the wrong way or stop the engine;
+    // only strict clutch stalls on the refusal itself.
+    let in_gear = selected.filter(|_| !refused);
     let stall = if input.strict_clutch && input.refused == Some(Refused::NoClutch) {
         Some(StallCause::NoClutch)
-    } else if wrong_way(selected, clutch_in, input.speed) {
+    } else if wrong_way(in_gear, clutch_in, input.speed) {
         Some(StallCause::WrongWay)
     } else if input.strict_clutch
         && stop_stalls(
-            selected,
+            in_gear,
             clutch_in,
             braking,
             input.throttle,
@@ -849,7 +854,7 @@ pub fn decide(
     {
         Some(StallCause::Stop)
     } else if stalls(
-        selected,
+        in_gear,
         clutch_in,
         input.speed,
         input.min_speeds,
@@ -1398,6 +1403,15 @@ mod engine_tests {
             &shifted(false),
         );
         assert_eq!((d.stall, d.engaged, d.stalled), (None, -1, false));
+        // A refused gear that would lug or roll the wrong way never went in: no stall.
+        for (gear, speed) in [(Gear::Forward(3), 2.0), (Gear::Forward(1), -3.0)] {
+            let input = Inputs {
+                refused: Some(Refused::NoClutch),
+                ..inputs(false, speed, false)
+            };
+            let mut last = 1;
+            assert_eq!(decide(gear, 3, &mut last, false, false, &input).stall, None);
+        }
     }
 }
 
@@ -1832,6 +1846,8 @@ mod shifter_tests {
         assert!(!fit(Gear::Reverse, 800.0, 2.0));
         assert!(!fit(Gear::Forward(1), 800.0, 2.0));
         assert!(!fit(Gear::Forward(4), 800.0, 4.0));
+        // Faster than 1st's top speed: the matched speed clamps to the limiter, not a fit.
+        assert!(!fit(Gear::Forward(1), 7000.0, 20.0));
     }
 
     #[test]

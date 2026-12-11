@@ -356,7 +356,8 @@ impl Wheel {
             }
             for (effect, last) in self.vibration.iter_mut().flatten() {
                 let _ = effect.Start(1, 0);
-                *last = (u32::MAX, 0, 0);
+                // Unknown, so the next set resends; a real period for a slot that stays silent.
+                *last = (u32::MAX, 50_000, 0);
             }
         }
         self.last_magnitude = None;
