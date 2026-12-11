@@ -2,10 +2,10 @@
 //! the lever, a wheel button, holds the game's handbrake; neutral and the other gates release
 //! it. `pad_buttons.rs` turns it into the pad's handbrake button.
 //!
-//! The gate is `handbrake.h_shifter_gate`, a wheel button, or the profile's 4th gear at -1. It's
-//! learned from the lever: while `handbrake.h_shifter_learn` is on, the next wheel button that
-//! goes down is the gate. The tick then sets both settings and has the Mod Settings page save
-//! them (`redscript/dryverpunk/handbrake_gate.reds`).
+//! The gate is `handbrake.h_shifter_gate`, a wheel button, or the profile's 4th gear at -1. The
+//! Mod Settings page sets it from the lever: clicking its row makes the row listen
+//! (`redscript/dryverpunk/handbrake_gate.reds`), and the next wheel button that goes down is put
+//! in the row (`natives::input::capture_handbrake_gate`), where Apply saves it.
 
 use dryverpunk_core::input::{Shifter, State};
 
@@ -33,25 +33,26 @@ fn pressed(before: &[bool], now: &[bool]) -> Option<usize> {
 }
 
 impl ShifterHandbrake {
-    /// Read the wheel this tick. Returns whether the lever is in the gate (never while
-    /// learning), and while learning, the button just pressed: the new gate.
+    /// Read the wheel this tick. Returns whether the lever is in the gate (never while the
+    /// row listens), and while it listens, the button just pressed: the new gate.
     pub fn update(
         &mut self,
         state: Option<&State>,
         s: &Settings,
         shifter: Option<Shifter>,
+        listening: bool,
     ) -> (bool, Option<usize>) {
         let Some(state) = state else {
             self.held.clear();
             return (false, None);
         };
-        let learned = if s.shifter_handbrake_learn {
+        let learned = if listening {
             pressed(&self.held, &state.buttons)
         } else {
             None
         };
         self.held = state.buttons.to_vec();
-        let pulled = !s.shifter_handbrake_learn
+        let pulled = !listening
             && gate(s.shifter_handbrake_gate, shifter)
                 .is_some_and(|b| state.buttons.get(b).is_some_and(|&h| h));
         (pulled, learned)
@@ -59,9 +60,9 @@ impl ShifterHandbrake {
 }
 
 /// The gate for the overlay: its button and the profile's gear there.
-pub fn text(s: &Settings, shifter: Option<Shifter>) -> String {
-    if s.shifter_handbrake_learn {
-        return "learning: move the lever into the gate".into();
+pub fn text(s: &Settings, shifter: Option<Shifter>, listening: bool) -> String {
+    if listening {
+        return "listening: move the lever into the gate".into();
     }
     let Some(button) = gate(s.shifter_handbrake_gate, shifter) else {
         return "no gate (no shifter in the profile)".into();
@@ -102,19 +103,18 @@ mod tests {
         }
     }
 
-    fn settings(gate: i32, learn: bool) -> Settings {
+    fn settings(gate: i32) -> Settings {
         Settings {
             shifter_handbrake: true,
             shifter_handbrake_gate: gate,
-            shifter_handbrake_learn: learn,
             ..Settings::default()
         }
     }
 
     #[test]
     fn fourth_gear_pulls_by_default_and_other_gates_release() {
-        let (mut h, s) = (ShifterHandbrake::default(), settings(-1, false));
-        let mut tick = |held: &[usize]| h.update(Some(&state(held)), &s, Some(SHIFTER));
+        let (mut h, s) = (ShifterHandbrake::default(), settings(-1));
+        let mut tick = |held: &[usize]| h.update(Some(&state(held)), &s, Some(SHIFTER), false);
         assert_eq!(tick(&[15]), (true, None));
         assert_eq!(tick(&[]), (false, None));
         for b in [11, 12, 13, 14, 16, 17] {
@@ -126,16 +126,16 @@ mod tests {
 
     #[test]
     fn a_set_gate_replaces_the_profiles_fourth() {
-        let (mut h, s) = (ShifterHandbrake::default(), settings(11, false));
-        assert!(h.update(Some(&state(&[11])), &s, Some(SHIFTER)).0);
-        assert!(!h.update(Some(&state(&[15])), &s, Some(SHIFTER)).0);
+        let (mut h, s) = (ShifterHandbrake::default(), settings(11));
+        assert!(h.update(Some(&state(&[11])), &s, Some(SHIFTER), false).0);
+        assert!(!h.update(Some(&state(&[15])), &s, Some(SHIFTER), false).0);
         assert_eq!(gate(11, None), Some(11));
     }
 
     #[test]
-    fn learning_takes_a_button_that_goes_down_and_never_pulls() {
-        let (mut h, s) = (ShifterHandbrake::default(), settings(-1, true));
-        let mut tick = |held: &[usize]| h.update(Some(&state(held)), &s, Some(SHIFTER));
+    fn listening_takes_a_button_that_goes_down_and_never_pulls() {
+        let (mut h, s) = (ShifterHandbrake::default(), settings(-1));
+        let mut tick = |held: &[usize]| h.update(Some(&state(held)), &s, Some(SHIFTER), true);
         // The first tick has nothing to compare with; the lever resting in 4th isn't taken.
         assert_eq!(tick(&[15]), (false, None));
         assert_eq!(tick(&[15]), (false, None));
@@ -145,10 +145,11 @@ mod tests {
 
     #[test]
     fn the_overlay_names_the_gate() {
-        let t = |gate: i32, sh| text(&settings(gate, false), sh);
+        let t = |gate: i32, sh| text(&settings(gate), sh, false);
         assert_eq!(t(-1, Some(SHIFTER)), "button 15 (gear 4)");
         assert_eq!(t(11, Some(SHIFTER)), "button 11 (reverse)");
         assert_eq!(t(3, Some(SHIFTER)), "button 3");
         assert_eq!(t(-1, None), "no gate (no shifter in the profile)");
+        assert!(text(&settings(-1), Some(SHIFTER), true).starts_with("listening"));
     }
 }

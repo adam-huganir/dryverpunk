@@ -108,7 +108,7 @@ struct Probe {
     handbrake: bool,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
-    /// The H-shifter as a handbrake, and learning its gate (`input/shifter_handbrake.rs`).
+    /// The H-shifter as a handbrake, and the button for its gate row (`input/shifter_handbrake.rs`).
     shifter_handbrake: input::shifter_handbrake::ShifterHandbrake,
     pedals: input::pedals::Pedals,
     /// The paddles' sequential gear.
@@ -719,11 +719,14 @@ impl Probe {
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
-        let (in_gate, learned) =
-            self.shifter_handbrake
-                .update(t.input.as_ref(), settings, map.shifter);
-        if let Some(button) = learned {
-            settings::learn_handbrake_gate(env, button);
+        let (in_gate, captured) = self.shifter_handbrake.update(
+            t.input.as_ref(),
+            settings,
+            map.shifter,
+            crate::natives::input::listening_handbrake_gate(),
+        );
+        if let Some(button) = captured {
+            crate::natives::input::capture_handbrake_gate(env, button);
         }
         let shifter =
             settings.shifter_handbrake && in_gate && !t.menu && game::player_vehicle::driving();
@@ -1488,7 +1491,11 @@ impl Probe {
             if settings.shifter_handbrake {
                 format!(
                     "  H-shifter gate {}",
-                    input::shifter_handbrake::text(settings, t.map.shifter)
+                    input::shifter_handbrake::text(
+                        settings,
+                        t.map.shifter,
+                        crate::natives::input::listening_handbrake_gate()
+                    )
                 )
             } else {
                 String::new()
