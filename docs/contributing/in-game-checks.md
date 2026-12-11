@@ -105,7 +105,7 @@ From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is
 
 # .drvp v3 recordings
 
-From the `.drvp` overhaul (`feat/drvp-overhaul`, 2026-12-10): one self-describing recording replaces the `DRVL` v2 file, the CET CSV and the device trace ([format](../design/drvp-format.md)). Unit tests, a Rust-written fixture the Python decoder reads, and the telemetry probe only.
+From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-alpha.0, 2026-12-10): one self-describing recording replaces the `DRVL` v2 file, the CET CSV and the device trace ([format](../design/drvp-format.md)). Unit tests, a Rust-written fixture the Python decoder reads, and the telemetry probe only.
 
 - [ ] **Per-drive recording.** With `debug.enabled` and `debug.telemetry_dump` on, drive about two minutes and step out. The plugin log has `telemetry dump saved (... 0 dropped ...)`, and `task telemetry:decode` lists the `frame`, `phys`, `device` and `cet` streams with rows. Note the file's bytes per second on the [format page](../design/drvp-format.md#size).
 - [ ] **Record key.** With `debug.telemetry_dump` off, press F6 in a car: the debug window's button reads "Stop recording" and the memory scan runs; press F6 again: the file closes and decodes. Stepping out also closes it.

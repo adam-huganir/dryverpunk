@@ -8,13 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.6.0-alpha.0": >-
-  Debug recordings are now one small .drvp file per drive with much more in it (breaking: older
-  files and the CSVs are gone). The record key records the drive, and the debug window can zip
-  the last recording with the log for a bug report.
-
-"0.5.4-alpha.0": >-
-  New setting: H-shifter handbrake gate. Click the row and move the lever into a gate: that gate
-  holds the handbrake, and the paddles shift gears.
+  New setting: H-shifter handbrake gate (move the lever into a gate to hold the handbrake).
+  Debug recordings are one small .drvp file per drive with much more in it (breaking: old files
+  and CSVs are gone); the debug window zips one for a bug report.
 
 "0.5.3-alpha.0": >-
   Steering weight follows the front tires' slip angle, and tire and road force feedback no

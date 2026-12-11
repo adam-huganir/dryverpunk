@@ -2,19 +2,17 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.6.0-alpha.0 — Debug recordings in one file (2026-12-10)
+## v0.6.0-alpha.0 — H-shifter handbrake gate and debug recordings in one file (2026-12-11)
 
+- **New setting:** **H-shifter handbrake gate** (Mod Settings, Dryverpunk, Transmission), unset by default: use the H-shifter as a handbrake lever. Click the row, move the lever into the gate you want, and Apply. That gate pulls the handbrake, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Tried in game.
+- **Settings page:** the UDP telemetry group is now called **Telemetry/Data Out (Forza)**, so it's easier to find. Your settings are kept.
 - **Breaking, for bug reports:** the debug recording (`telemetry-<unix>.drvp`) has a new format, `.drvp` v3. Older `.drvp` files no longer decode, and the CET telemetry CSV and the device trace CSV are gone: everything they held is in the one recording. It is several times smaller and holds much more: every force feedback value, each update sent to the wheel, the car physics, the CET mod's readings, Dryverpunk's log lines, settings changed during the drive and its hotkeys.
 - **Record key (F6, Debug tools):** now records a `.drvp` of the drive you're in, even with **Record telemetry binary per drive** off.
 - **Recordings for the FFB video overlay:** each vibration's requested and played strength, frequency and wave shape, and the force before clipping.
 - **More in recordings:** the manual gearbox's decisions, everything the force feedback model worked from, and timing for the game and the wheel's updates, so stutters and gearbox problems can be traced.
 - **Finding the recording:** the Dryverpunk debug window (CET overlay) shows the last recording, with **Show in folder** and **Make bug report zip**, which puts the recording and the plugin log in one zip ready to drag into a GitHub issue.
 - **New setting:** **Mark** (Dryverpunk: Advanced, Debug, unbound): adds a marker to the recording, for example where the problem happens.
-
-## v0.5.4-alpha.0 — H-shifter handbrake gate (2026-12-10)
-
-- **New setting:** **H-shifter handbrake gate** (Mod Settings, Dryverpunk, Transmission), unset by default: use the H-shifter as a handbrake lever. Click the row, move the lever into the gate you want, and Apply. That gate pulls the handbrake, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Tried in game.
-- **Settings page:** the UDP telemetry group is now called **Telemetry/Data Out (Forza)**, so it's easier to find. Your settings are kept.
+- **For video makers:** `task overlay` (in the repo, not the mod download) renders a force feedback overlay for gameplay videos from a recording: a wheel dial with the forces and vibrations, and an 8-second chart. It writes a ProRes 4444 movie with alpha for a video editor, the dial and the chart as one panel or two movies, or burns the panel onto footage; the Mark key lines the recording up with the video. It needs ffmpeg.
 
 ## v0.5.3-alpha.0 — Wheel data at speed, grip from the tires, a steering lock switch and a smoother manual gearbox (2026-12-10)
 

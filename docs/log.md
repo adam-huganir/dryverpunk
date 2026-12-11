@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-11
+
+- **Update** One release for three branches (owner): the `.drvp` v3 recordings (`feat/drvp-overhaul`) and the [FFB video overlay](design/ffb/overlay.md) (`feat/ffb-overlay`) merge with the H-shifter handbrake gate (`feat/h-shifter-handbrake`, PR #58) as `0.6.0-alpha.0`. `0.5.4-alpha.0` was never tagged, so its CHANGELOG section and Nexus description fold into `0.6.0-alpha.0`'s; the overlay is a repo tool, not in the mod download, and gets a "For video makers" line.
+
 ## 2026-12-10
 
 - **Update** [FFB video overlay](design/ffb/overlay.md): the dial and the chart can be exported as separate movies (`--split`, or `--widget dial|chart` for one), each on its own panel, so an editor can place them apart; `--widget dial` replaces `--no-strip`.
