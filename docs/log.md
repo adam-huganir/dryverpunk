@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- **Update** [FFB video overlay](design/ffb/overlay.md): the dial and the chart can be exported as separate movies (`--split`, or `--widget dial|chart` for one), each on its own panel, so an editor can place them apart; `--widget dial` replaces `--no-strip`.
+
 - **Update** [FFB video overlay](design/ffb/overlay.md): the renderer reads the new `frame` channels, each cue's `ffb_played_<cue>` and `ffb_hz_<cue>`, and `ffb_unclipped` as the force asked for, in place of the approximations it made from the playing cue and `ffb_requested`.
 
 - **Update** [FFB video overlay](design/ffb/overlay.md): the renderer no longer reads the CET telemetry CSV, which `.drvp` v3 replaces; `.drvp` and the overlay's own `.json` remain.

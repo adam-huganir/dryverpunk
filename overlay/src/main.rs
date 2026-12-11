@@ -8,13 +8,13 @@ mod raster;
 mod recording;
 mod timeline;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::Parser;
 
-use crate::draw::{Layout, Moment, PANEL_H};
+use crate::draw::{Moment, PANEL_H, Widget};
 use crate::encode::{Encoder, Output};
 use crate::raster::{Rasterizer, straight_rgba};
 use crate::timeline::Timeline;
@@ -24,6 +24,7 @@ use crate::timeline::Timeline;
 /// Examples:
 ///   dryverpunk-overlay drive.drvp --still 53.7 -o look.png
 ///   dryverpunk-overlay drive.drvp -o overlay.mov
+///   dryverpunk-overlay drive.drvp -o overlay.mov --split
 ///   dryverpunk-overlay drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 ///   dryverpunk-overlay drive.drvp --burn gameplay.mp4 --sync 3.2 -o with-overlay.mp4
 #[derive(Parser)]
@@ -70,9 +71,12 @@ struct Args {
     /// over 1080.
     #[arg(long)]
     scale: Option<f32>,
-    /// Leave out the strip chart: the dial alone.
-    #[arg(long)]
-    no_strip: bool,
+    /// What to draw: both widgets on one panel, or the dial or the chart alone.
+    #[arg(long, value_enum, default_value_t = Widget::Panel)]
+    widget: Widget,
+    /// Write the dial and the chart as two files, `<out>-dial` and `<out>-chart`, in one pass.
+    #[arg(long, conflicts_with_all = ["widget", "burn"])]
+    split: bool,
     /// A folder of extra fonts (TTF or OTF) to draw with, such as Chakra Petch.
     #[arg(long)]
     fonts: Option<PathBuf>,
@@ -96,9 +100,6 @@ fn main() -> ExitCode {
 
 fn run(args: Args) -> Result<(), String> {
     let timeline = Timeline::new(input::load(&args.input)?);
-    let layout = Layout {
-        strip: !args.no_strip,
-    };
     let marks = &timeline.recording.meta.marks;
     eprintln!(
         "{}: {} frames, {:.1} s, {} impacts, {} gear changes, marks at [{}] s",
@@ -131,14 +132,17 @@ fn run(args: Args) -> Result<(), String> {
         }
         None => args.offset,
     };
+    // Each widget to draw and the file it goes to.
+    let targets: Vec<(Widget, PathBuf)> = if args.split {
+        [Widget::Dial, Widget::Chart]
+            .into_iter()
+            .map(|w| (w, with_suffix(&args.out, w.name())))
+            .collect()
+    } else {
+        vec![(args.widget, args.out.clone())]
+    };
 
     if let Some(t) = args.still {
-        let raster = Rasterizer::new(
-            layout.width(),
-            PANEL_H,
-            args.scale.unwrap_or(1.0),
-            args.fonts.as_deref(),
-        );
         let frame = timeline.at(t, 1.0 / args.fps).ok_or_else(|| {
             format!(
                 "{t} s is outside the recording ({:.3}–{:.3} s)",
@@ -146,23 +150,29 @@ fn run(args: Args) -> Result<(), String> {
                 timeline.end()
             )
         })?;
-        let pixmap = raster.render(&draw::frame_svg(
-            layout,
-            &Moment {
-                timeline: &timeline,
-                frame: &frame,
-                t,
-            },
-        ))?;
-        pixmap
-            .save_png(&args.out)
-            .map_err(|e| format!("{}: {e}", args.out.display()))?;
-        eprintln!("wrote {}", args.out.display());
+        let moment = Moment {
+            timeline: &timeline,
+            frame: &frame,
+            t,
+        };
+        for (widget, out) in &targets {
+            let raster = Rasterizer::new(
+                widget.width(),
+                PANEL_H,
+                args.scale.unwrap_or(1.0),
+                args.fonts.as_deref(),
+            );
+            raster
+                .render(&draw::frame_svg(*widget, &moment))?
+                .save_png(out)
+                .map_err(|e| format!("{}: {e}", out.display()))?;
+            eprintln!("wrote {}", out.display());
+        }
         return Ok(());
     }
 
     // Video frame n shows recording time `start + n / fps`.
-    let (output, fps, start, count, scale) = if let Some(footage) = &args.burn {
+    let (outputs, fps, start, count, scale) = if let Some(footage) = &args.burn {
         let info = encode::probe(footage)?;
         let scale = args.scale.unwrap_or(info.height as f32 / 1080.0);
         let margin = (args.margin * scale).round() as u32;
@@ -183,7 +193,7 @@ fn run(args: Args) -> Result<(), String> {
             info.duration
         );
         (
-            output,
+            vec![output],
             info.fps,
             offset,
             (info.duration * info.fps).round() as u64,
@@ -195,22 +205,12 @@ fn run(args: Args) -> Result<(), String> {
         if to <= from {
             return Err(format!("nothing to render from {from} s to {to} s"));
         }
-        let out = &args.out;
-        let output = if out.to_string_lossy().contains('%') {
-            Output::PngSequence(out.clone())
-        } else if out
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("mov"))
-        {
-            Output::Mov(out.clone())
-        } else {
-            return Err(format!(
-                "{}: write a .mov, or a PNG pattern such as frames/%05d.png",
-                out.display()
-            ));
-        };
+        let outputs = targets
+            .iter()
+            .map(|(_, out)| editor_output(out))
+            .collect::<Result<_, _>>()?;
         (
-            output,
+            outputs,
             args.fps,
             from,
             ((to - from) * args.fps).floor() as u64 + 1,
@@ -218,37 +218,98 @@ fn run(args: Args) -> Result<(), String> {
         )
     };
 
-    let raster = Rasterizer::new(layout.width(), PANEL_H, scale, args.fonts.as_deref());
-    let mut encoder = Encoder::start(&output, raster.width, raster.height, fps)?;
-    let blank = straight_rgba(&raster.blank());
+    // One rasterizer, encoder and blank frame per widget.
+    let mut streams = Vec::with_capacity(targets.len());
+    for ((widget, _), output) in targets.iter().zip(&outputs) {
+        let raster = Rasterizer::new(widget.width(), PANEL_H, scale, args.fonts.as_deref());
+        let encoder = Encoder::start(output, raster.width, raster.height, fps)?;
+        let blank = straight_rgba(&raster.blank());
+        streams.push((*widget, raster, encoder, blank));
+    }
     let began = Instant::now();
     let mut reported = Instant::now();
     for n in 0..count {
         let t = start + n as f64 / fps;
-        match timeline.at(t, 1.0 / fps) {
-            Some(frame) => {
-                let svg = draw::frame_svg(
-                    layout,
-                    &Moment {
-                        timeline: &timeline,
-                        frame: &frame,
-                        t,
-                    },
-                );
-                encoder.write(&straight_rgba(&raster.render(&svg)?))?;
+        let frame = timeline.at(t, 1.0 / fps);
+        for (widget, raster, encoder, blank) in &mut streams {
+            match &frame {
+                Some(frame) => {
+                    let svg = draw::frame_svg(
+                        *widget,
+                        &Moment {
+                            timeline: &timeline,
+                            frame,
+                            t,
+                        },
+                    );
+                    encoder.write(&straight_rgba(&raster.render(&svg)?))?;
+                }
+                None => encoder.write(blank)?,
             }
-            None => encoder.write(&blank)?,
         }
         if reported.elapsed().as_secs() >= 2 {
             reported = Instant::now();
             eprintln!("{}/{count} frames", n + 1);
         }
     }
-    encoder.finish()?;
-    eprintln!(
-        "wrote {} ({count} frames in {:.1} s)",
-        args.out.display(),
-        began.elapsed().as_secs_f64()
-    );
+    for (_, _, encoder, _) in streams {
+        encoder.finish()?;
+    }
+    if args.burn.is_some() {
+        eprintln!("wrote {}", args.out.display());
+    } else {
+        for (_, out) in &targets {
+            eprintln!("wrote {}", out.display());
+        }
+    }
+    eprintln!("{count} frames in {:.1} s", began.elapsed().as_secs_f64());
     Ok(())
+}
+
+/// A `.mov` or a PNG pattern, for a video editor.
+fn editor_output(out: &Path) -> Result<Output, String> {
+    if out.to_string_lossy().contains('%') {
+        Ok(Output::PngSequence(out.to_owned()))
+    } else if out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mov"))
+    {
+        Ok(Output::Mov(out.to_owned()))
+    } else {
+        Err(format!(
+            "{}: write a .mov, or a PNG pattern such as frames/%05d.png",
+            out.display()
+        ))
+    }
+}
+
+/// `path` with `-suffix` after its file name's stem: `overlay.mov` → `overlay-dial.mov`,
+/// `frames/%05d.png` → `frames/%05d-dial.png`.
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy())
+        .unwrap_or_default();
+    let name = match path.extension() {
+        Some(ext) => format!("{stem}-{suffix}.{}", ext.to_string_lossy()),
+        None => format!("{stem}-{suffix}"),
+    };
+    path.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_names_put_the_widget_after_the_stem() {
+        assert_eq!(
+            with_suffix(Path::new("out/overlay.mov"), "dial"),
+            Path::new("out/overlay-dial.mov")
+        );
+        assert_eq!(
+            with_suffix(Path::new("frames/%05d.png"), "chart"),
+            Path::new("frames/%05d-chart.png")
+        );
+    }
 }

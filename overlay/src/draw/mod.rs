@@ -1,6 +1,6 @@
-//! One video frame of the overlay as SVG: a panel with the wheel dial, the vibration labels under
-//! it and, optionally, the strip chart of the last seconds with its key. The look follows the
-//! "Compact overlay" mock-up ([FFB overlay](../../../docs/design/ffb/overlay.md)).
+//! One video frame of the overlay as SVG: a panel with the wheel dial and the vibration labels
+//! under it, the strip chart of the last seconds with its key, or both side by side. The look
+//! follows the "Compact overlay" mock-up ([FFB overlay](../../../docs/design/ffb/overlay.md)).
 
 mod dial;
 mod groups;
@@ -12,10 +12,11 @@ use std::fmt::Write;
 use crate::recording::Frame;
 use crate::timeline::Timeline;
 
-/// The panel's size in SVG units, which are pixels at 1080p.
+/// The panel's height in SVG units, which are pixels at 1080p.
 pub const PANEL_H: f32 = 300.0;
-const WIDE_W: f32 = 958.0;
-const NARROW_W: f32 = 280.0;
+/// Where the strip chart starts in the full panel, and its padding on its own.
+const STRIP_X: f32 = 280.0;
+const STRIP_PAD: f32 = 20.0;
 
 pub const FONT: &str = "'Chakra Petch', Inter, 'Segoe UI', Arial, sans-serif";
 pub const INK: &str = "#ffffff";
@@ -23,14 +24,34 @@ pub const LABEL: &str = "#c4cbd9";
 pub const MUTED: &str = "#9aa4b8";
 pub const RED: &str = "#ff4d5e";
 
-#[derive(Clone, Copy)]
-pub struct Layout {
-    pub strip: bool,
+/// What a panel holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Widget {
+    /// The dial and the strip chart side by side.
+    Panel,
+    /// The wheel dial and the vibration labels under it.
+    Dial,
+    /// The strip chart and its key.
+    Chart,
 }
 
-impl Layout {
-    pub fn width(&self) -> f32 {
-        if self.strip { WIDE_W } else { NARROW_W }
+impl Widget {
+    /// The panel's width in SVG units.
+    pub fn width(self) -> f32 {
+        match self {
+            Widget::Panel => 958.0,
+            Widget::Dial => STRIP_X,
+            Widget::Chart => 958.0 - STRIP_X + STRIP_PAD,
+        }
+    }
+
+    /// The name `--split` gives this widget's file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Widget::Panel => "panel",
+            Widget::Dial => "dial",
+            Widget::Chart => "chart",
+        }
     }
 }
 
@@ -42,9 +63,9 @@ pub struct Moment<'a> {
     pub t: f64,
 }
 
-/// The overlay at one moment, as a complete SVG document `layout.width()` × [`PANEL_H`] units.
-pub fn frame_svg(layout: Layout, m: &Moment) -> String {
-    let w = layout.width();
+/// `widget` at one moment, as a complete SVG document `widget.width()` × [`PANEL_H`] units.
+pub fn frame_svg(widget: Widget, m: &Moment) -> String {
+    let w = widget.width();
     let mut s = String::with_capacity(48 * 1024);
     let _ = write!(
         s,
@@ -56,10 +77,14 @@ pub fn frame_svg(layout: Layout, m: &Moment) -> String {
         w - 1.0,
         PANEL_H - 1.0
     );
-    dial::draw(&mut s, m, 28.0, 16.0, 224.0);
-    dial::draw_cells(&mut s, m, 20.0, 246.0, 240.0);
-    if layout.strip {
-        strip::draw(&mut s, m, 280.0, 16.0);
+    if widget != Widget::Chart {
+        dial::draw(&mut s, m, 28.0, 16.0, 224.0);
+        dial::draw_cells(&mut s, m, 20.0, 246.0, 240.0);
+    }
+    match widget {
+        Widget::Panel => strip::draw(&mut s, m, STRIP_X, 16.0),
+        Widget::Chart => strip::draw(&mut s, m, STRIP_PAD, 16.0),
+        Widget::Dial => {}
     }
     s.push_str("</svg>");
     s
@@ -98,12 +123,12 @@ mod tests {
     }
 
     #[test]
-    fn frame_svg_parses_for_both_layouts() {
+    fn frame_svg_parses_for_every_widget() {
         let tl = timeline();
         let frame = tl.at(7.6, 1.0 / 60.0).unwrap();
-        for strip in [true, false] {
+        for widget in [Widget::Panel, Widget::Dial, Widget::Chart] {
             let svg = frame_svg(
-                Layout { strip },
+                widget,
                 &Moment {
                     timeline: &tl,
                     frame: &frame,

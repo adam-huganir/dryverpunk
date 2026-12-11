@@ -17,7 +17,7 @@ generated:
 
 # What it shows
 
-The panel is 958 × 300 px at 1080p (280 × 300 for the dial alone, `--no-strip`) and scales with the footage.
+The panel is 958 × 300 px at 1080p and scales with the footage. Its two widgets can also be drawn alone, each on its own panel: the dial with the vibration cells (`--widget dial`, 280 × 300) or the strip chart with its key (`--widget chart`, 698 × 300). `--split` writes both, as two files, in one pass.
 
 **Dial**
 
@@ -62,12 +62,13 @@ Vibration strengths are drawn on a square-root scale so weak ones still show; th
 ```
 task overlay -- drive.drvp --still 53.7 -o look.png
 task overlay -- drive.drvp -o overlay.mov
+task overlay -- drive.drvp -o overlay.mov --split
 task overlay -- drive.drvp -o frames/%05d.png --from 40 --to 70
 task overlay -- drive.drvp --burn gameplay.mp4 --sync 3.2 -o with-overlay.mp4
 task overlay -- drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 ```
 
-- **For a video editor:** a `.mov` is ProRes 4444 with alpha at the panel's size; place it on a track above the footage. `--fps` sets its frame rate (60 by default); `--from` and `--to` pick part of the recording.
+- **For a video editor:** a `.mov` is ProRes 4444 with alpha at the panel's size; place it on a track above the footage. With `--split`, `-o overlay.mov` writes `overlay-dial.mov` and `overlay-chart.mov` (a PNG pattern `frames/%05d.png` gives `frames/%05d-dial.png` and `frames/%05d-chart.png`, and `--still` two PNGs), the same length and frames, so both line up once one is placed. `--burn` draws one widget, the panel unless `--widget` says otherwise. `--fps` sets its frame rate (60 by default); `--from` and `--to` pick part of the recording.
 - **Burned in:** `--burn` takes the footage's frame rate, length and height (the panel scales to height / 1080 unless `--scale` is given), draws the panel `--margin` px (40 at 1080p) from the bottom-left corner, copies the audio and encodes with x264 at `--crf` 18.
 - **Sync:** video frame *n* shows recording time `offset + n / fps`; outside the recording the overlay is transparent. Either give `--offset`, the recording time at the footage's first frame in seconds (negative when the recording starts later), or press the mark key while recording and give `--sync`, the footage time at which the press shows (a sound or a visible action), so the tool works out the offset. `--mark N` picks the Nth press; the tool lists the marks' times when it starts.
 - **Timing:** recordings have one row per game frame at uneven intervals. Each video frame blends the two rows around it, holds the gear, the flags and the vibrations (one cue switches to another between rows, so a blend would show two playing), and keeps the strongest impact since the previous video frame so a one-frame jolt isn't lost.
