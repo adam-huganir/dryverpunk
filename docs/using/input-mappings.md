@@ -38,14 +38,14 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 8 RSB | RS | Reverse camera | Map: zoom to pin |
 | 9 LSB | LS | Autodrive; camera reset | Map: jump to player |
 | 10 Xbox | RB | Radio (`VehicleInsideWheel_Button`), and driver-combat shoot | Pocket radio is D-pad left on foot; RB elsewhere is next tab |
-| 18 + | — | Toggles force feedback (the plugin's [kill switch](../design/ffb/safety.md), like its key, Pause by default; `wheel.ffb_toggle_button`) | same |
-| 19 − | — | Toggles the manual gearbox (`gearbox.manual`; `wheel.gearbox_toggle_button`). The [Mod Settings page](settings.md) doesn't follow it: the next change on the page sends the page's value again | same |
+| 18 + | — | Toggles force feedback (the plugin's [kill switch](../design/ffb/safety.md), like Pause; `controls.ffb_toggle`) | same |
+| 19 − | — | Toggles the manual gearbox (`gearbox.manual`; `controls.gearbox_toggle`). The [Mod Settings page](settings.md) doesn't follow it: the next change on the page sends the page's value again | same |
 | 20 / 21 dial turns | — | Unassigned | |
-| 22 accept (dial press) | A | Handbrake (also the `wheel.handbrake_button` setting) | as A |
+| 22 accept (dial press) | A | Handbrake (`controls.handbrake`) | as A |
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |
 | 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox ([task 9](../tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
 | External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | |
-| H-shifter handbrake gate | A | Handbrake, while the H-shifter is in the gate set in `handbrake.bind` ([Settings](settings.md); `input/handbrake_bind.rs`); the H-shifter then chooses no gears | — (only while driving, out of menus) |
+| H-shifter handbrake gate | A | Handbrake, while the H-shifter is in the gate set in `handbrake.gate` ([Settings](settings.md); `input/bind.rs`); the H-shifter then chooses no gears | — (only while driving, out of menus) |
 
 The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputContexts.xml` (game 2.5; the installed file's pad entries match the unmodded backup).
 

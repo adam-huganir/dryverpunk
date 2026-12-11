@@ -60,14 +60,8 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_SetInMenu", car::set_in_menu)),
         GlobalExport(global!(c"Dryverpunk_SetOverlayOpen", car::set_overlay_open)),
         GlobalExport(global!(c"Dryverpunk_GameAction", input::game_action)),
-        GlobalExport(global!(
-            c"Dryverpunk_ListenHandbrakeBind",
-            input::listen_handbrake_bind
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_HoverHandbrakeBind",
-            input::hover_handbrake_bind
-        )),
+        GlobalExport(global!(c"Dryverpunk_ListenBind", input::listen_bind)),
+        GlobalExport(global!(c"Dryverpunk_HoverBind", input::hover_bind)),
         GlobalExport(global!(c"Dryverpunk_ShiftMode", status::shift_mode)),
         GlobalExport(global!(
             c"Dryverpunk_SetMaxWheelTurn",

@@ -94,7 +94,12 @@ impl FromValue for String {
 /// Parse `text` for a setting and clamp it to the setting's range. A decimal comma (from a
 /// locale) reads as a point; a choice accepts its index or its name.
 pub(super) fn parse(def: &Def, text: &str) -> Option<Value> {
-    if let Kind::Text { max_length } = def.kind {
+    let text_length = match def.kind {
+        Kind::Text { max_length } => Some(max_length),
+        Kind::Bind { .. } => Some(crate::input::bind::MAX_TEXT),
+        _ => None,
+    };
+    if let Some(max_length) = text_length {
         let cleaned: String = text
             .trim()
             .chars()
@@ -120,12 +125,6 @@ pub(super) fn parse(def: &Def, text: &str) -> Option<Value> {
             };
             Value::Int(index.clamp(0, names.len() as i32 - 1))
         }
-        // EInputKey values past 254 (pad, touch, mouse axes) aren't keyboard keys: none.
-        Kind::Key => Value::Int(
-            Some(number()?.round() as i32)
-                .filter(|k| (1..=254).contains(k))
-                .unwrap_or(0),
-        ),
-        Kind::Text { .. } => unreachable!(),
+        Kind::Text { .. } | Kind::Bind { .. } => unreachable!(),
     })
 }

@@ -27,7 +27,8 @@ use crate::{
     Dryverpunk, device, env_scan, game, input, natives, paths, rev_lights, triage, version, vr,
     window,
 };
-use mapping::{Mapping, effective_steer_range_deg, pedal_value, steer_command};
+use input::bind::{Accepts, Axis, Bind, DeviceId, Input, Inputs, Source};
+use mapping::{Mapping, effective_steer_range_deg, steer_command};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
@@ -38,6 +39,10 @@ const SLOWED_TIME: f32 = 0.95;
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
 /// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
 const ADOPT_GEAR_SPEED: f32 = 1.0;
+/// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
+const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
+/// The middle mouse button: a middle click on a bind's row puts back its default.
+const MIDDLE_BUTTON: VIRTUAL_KEY = VIRTUAL_KEY(0x04);
 
 #[derive(Default)]
 struct InputGate {
@@ -100,19 +105,20 @@ struct Probe {
     rate: f32,
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
-    /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
-    keys_held: [bool; 4],
+    /// The actions held last tick (they act on a press): [`Action`].
+    actions_held: [bool; 5],
     ffb: ffb::Ffb,
-    /// The game's handbrake is held through the pad (the wheel's button, the lever or the
-    /// H-shifter's handbrake gate), while focused and driving.
+    /// The game's handbrake is held through the pad (its bind, the lever or the H-shifter's
+    /// handbrake gate), while focused and driving.
     handbrake: bool,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
-    /// The handbrake bind, and what its Mod Settings row listens for (`input/handbrake_bind.rs`).
-    handbrake_bind: input::handbrake_bind::HandbrakeBind,
-    /// The middle mouse button was down last tick (a middle click on the bind's row unsets it).
+    /// A Mod Settings bind row listening for its input (`input/bind.rs`).
+    listener: input::bind::Listener,
+    /// The middle mouse button was down last tick (a middle click on a bind's row resets it).
     middle_held: bool,
-    pedals: input::pedals::Pedals,
+    /// The devices binds read besides the wheel (`input/devices.rs`).
+    devices: input::devices::Devices,
     /// The paddles' sequential gear.
     paddles: gearbox::Sequential,
     /// The H-shifter's positions past six forward gears.
@@ -134,8 +140,6 @@ struct Probe {
     /// The gear while the H-shifter is ignored and the paddles don't shift: neutral, or the
     /// game's gear when the manual gearbox came on while driving.
     start_gear: dryverpunk_core::input::Gear,
-    /// The FFB and manual gearbox toggle buttons as held last tick (they act on a press).
-    toggles_held: (bool, bool),
     /// Memory scan recorder and poke (`game/memscan.rs`).
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
@@ -199,8 +203,9 @@ pub fn release() {
     // Dark rev lights, sent by the device thread if it ticks again before it stops.
     rev_lights::off();
     // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
-    // let go of the pad's buttons.
+    // the bind devices' thread, and let go of the pad's buttons.
     device::stop();
+    input::devices::stop();
     *probe = None;
     crate::natives::vr::VR_ACTIVE.store(false, Ordering::Relaxed);
     input::xinput::deactivate_buttons();
@@ -237,6 +242,12 @@ struct Tick {
     steer_range_deg: f32,
     /// The wheel's latest state, read by the device thread.
     input: Option<State>,
+    /// The wheel's IDs, while it's open.
+    wheel_id: Option<DeviceId>,
+    /// The other devices binds read, with their states (`input/devices.rs`).
+    devices: Vec<(DeviceId, State)>,
+    /// What a listening bind row takes, if one listens.
+    listening: Option<Accepts>,
     mode: InputMode,
     /// Riding a motorcycle.
     bike: bool,
@@ -262,6 +273,77 @@ struct Tick {
     pedals: Option<Pedals>,
 }
 
+/// The actions bound on the Controls group and the debug tools, in `Probe::actions_held`.
+#[derive(Clone, Copy)]
+enum Action {
+    Kill,
+    Record,
+    Mark,
+    FfbToggle,
+    GearboxToggle,
+}
+
+/// A button bind's button number, for recordings (its device aside).
+fn button_index(bind: Bind) -> Option<usize> {
+    match bind {
+        Bind::Button(_, Input::Button(b)) => Some(b),
+        _ => None,
+    }
+}
+
+/// The devices of `sources` besides the wheel.
+fn device_ids(sources: impl IntoIterator<Item = Source>) -> Vec<DeviceId> {
+    sources
+        .into_iter()
+        .filter_map(|s| match s {
+            Source::Device(id) => Some(id),
+            Source::Wheel => None,
+        })
+        .collect()
+}
+
+/// A key is down, read only while the game's own window is in front, so keys typed in another
+/// app never reach Dryverpunk.
+fn key_down(window_focused: bool) -> impl Fn(u16) -> bool {
+    move |k| window_focused && window::down(VIRTUAL_KEY(k))
+}
+
+impl Tick {
+    /// The inputs, read whether or not the game is focused (axes, the lever, the H-shifter).
+    fn inputs<'a>(&'a self, key: &'a dyn Fn(u16) -> bool) -> Inputs<'a> {
+        Inputs {
+            wheel: self.input.as_ref(),
+            devices: &self.devices,
+            key,
+        }
+    }
+
+    /// Whether an action's bind is held: only while focused, and never while a bind's row
+    /// listens (its input is being bound, not used).
+    fn held(&self, bind: Bind) -> bool {
+        if !self.focused || self.listening.is_some() {
+            return false;
+        }
+        let key = key_down(self.window_focused);
+        bind.held(&self.inputs(&key))
+    }
+
+    /// The H-shifter's gear; `None` while its device isn't read.
+    fn gear(&self) -> Option<Gear> {
+        let none = |_: u16| false;
+        self.map.gear(&self.inputs(&none))
+    }
+
+    /// A bind's raw axis value on its device (not its direction), for recordings.
+    fn raw_axis(&self, axis: Option<Axis>) -> Option<i32> {
+        let a = axis?;
+        let none = |_: u16| false;
+        self.inputs(&none)
+            .state(a.source)
+            .and_then(|s| s.axes.get(a.index).copied())
+    }
+}
+
 impl Probe {
     fn new() -> Self {
         Probe {
@@ -273,13 +355,13 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             device: device::snapshot(),
-            keys_held: [false; 4],
+            actions_held: [false; 5],
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
-            handbrake_bind: input::handbrake_bind::HandbrakeBind::default(),
+            listener: input::bind::Listener::default(),
             middle_held: false,
-            pedals: input::pedals::Pedals::default(),
+            devices: input::devices::Devices::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
             high_last: gearbox::SettledGear::default(),
@@ -290,7 +372,6 @@ impl Probe {
             paddles_for: (0, false, false),
             lever_start: gearbox::LeverStart::default(),
             start_gear: dryverpunk_core::input::Gear::Neutral,
-            toggles_held: (false, false),
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
             gear_written: None,
@@ -339,25 +420,25 @@ impl Probe {
     /// The throttle and brake to inject, 0..1. A pedal counts as released until its axis has
     /// reported once, because every axis reads 0 (half pressed) before the device's first
     /// report.
-    fn injected(&mut self, state: &State, map: &Mapping) -> Pedals {
-        // The separate pedal device's axes when it's in use, else the wheel's.
-        let pedals = match (&self.pedals.state, map.separate_pedals) {
-            (Some(p), true) => p,
-            _ => state,
-        };
-        let mut pedal = |slot: usize, axis: Option<usize>| {
+    fn injected(&mut self, i: &Inputs, map: &Mapping) -> Pedals {
+        let mut pedal = |slot: usize, axis: Option<Axis>| {
             let Some(axis) = axis else { return 0.0 };
-            let raw = pedals.axes[axis];
+            let Some(raw) = axis.raw(i) else {
+                // Its device is missing: it reports afresh once found.
+                self.pedal_seen[slot] = false;
+                return 0.0;
+            };
             self.pedal_seen[slot] |= raw != 0;
             if self.pedal_seen[slot] {
-                pedal_value(raw, map.pedals_released_at_max[slot])
+                axis.pressed(i).unwrap_or(0.0)
             } else {
                 0.0
             }
         };
-        let throttle = pedal(0, Some(map.throttle_axis));
-        let brake = pedal(1, Some(map.brake_axis));
-        let clutch = pedal(2, map.clutch_axis);
+        let [throttle, brake, clutch] = map.pedals();
+        let throttle = pedal(0, throttle);
+        let brake = pedal(1, brake);
+        let clutch = pedal(2, clutch);
         // Clutch as brake: the harder-pressed pedal brakes, and there's no clutch.
         let (brake, clutch) = if map.clutch_as_brake {
             (brake.max(clutch), 0.0)
@@ -393,7 +474,6 @@ impl Probe {
             .is_some_and(|w| unsafe { GetForegroundWindow() } == w);
         let vr_focused = settings.vr_enabled && settings.vr_allow_unfocused && vr.session_active;
         let focused = window_focused || vr_focused;
-        let gearbox_key = self.keys(&settings, window_focused);
         #[cfg(debug_assertions)]
         crate::vr_mounts::editor::poll(
             window_focused,
@@ -406,26 +486,40 @@ impl Probe {
 
         game::player_vehicle::track_player_vehicle();
         car::track_vehicle(game::player_vehicle::player_vehicle_ptr());
-        self.read_pedal_device(env, &settings);
         let bike = game::player_vehicle::bike();
         let steer_range_deg = effective_steer_range_deg(&settings, vr.stereo_active, bike);
-        let map = self.mapping(&settings, steer_range_deg);
-        let input = self.device.input.clone();
-        let pedals = input.as_ref().map(|state| self.injected(state, &map));
-        self.toggles(
-            env,
-            &settings,
-            &map,
-            input.as_ref().filter(|_| focused),
-            gearbox_key,
+        let wheel_id = self.device.device.as_ref().map(|(d, _)| DeviceId::of(d));
+        let map = self.mapping(&settings, steer_range_deg, wheel_id);
+        let listening = natives::input::listening();
+        // With Dryverpunk off no device is read, and none opened.
+        let wanted = if settings.enabled {
+            map.devices()
+        } else {
+            Vec::new()
+        };
+        self.devices.update(
+            self.window,
+            &wanted,
+            settings.enabled && listening.is_some(),
+            wheel_id,
         );
+        let input = self.device.input.clone();
+        let devices = self.devices.states().to_vec();
+        let pedals = input.as_ref().map(|state| {
+            let none = |_: u16| false;
+            let i = Inputs {
+                wheel: Some(state),
+                devices: &devices,
+                key: &none,
+            };
+            self.injected(&i, &map)
+        });
 
         let manual = car::manual_gearbox();
-        // With the handbrake bind on an H-shifter gate the H-shifter chooses no gears, so only
+        // With the handbrake gate on an H-shifter gate the H-shifter chooses no gears, so only
         // the paddles shift.
-        let bind_takes_shifter =
-            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).takes_shifter(map.shifter);
-        let shift_mode = if bike || bind_takes_shifter {
+        let gate_takes_shifter = map.gate.takes_shifter(map.shifter);
+        let shift_mode = if bike || gate_takes_shifter {
             1
         } else {
             settings.shift_mode
@@ -444,6 +538,9 @@ impl Probe {
             map,
             steer_range_deg,
             input,
+            wheel_id,
+            devices,
+            listening,
             bike,
             speed: game::player_vehicle::speed(),
             vehicle: game::player_vehicle::player_vehicle_ptr(),
@@ -454,6 +551,8 @@ impl Probe {
         };
         let (paused, menu) = self.pause_signals(env, &t.vr);
         (t.paused, t.menu) = (paused, menu);
+        self.actions(env, &t);
+        self.listen(env, &t);
         self.car_physics(env, &mut t);
         let (ffb_out, conditions, target) = self.ffb(&t, paused);
 
@@ -461,7 +560,7 @@ impl Probe {
         if t.input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
-        let pad = self.pad_buttons(env, &t);
+        let pad = self.pad_buttons(&t);
         self.gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
@@ -471,59 +570,100 @@ impl Probe {
         self.report(env, &t, &ffb_out, pad);
     }
 
-    /// The Keys group, on each press. Keys need the game's own window in front, even in VR, so
-    /// keys typed in another app never reach Dryverpunk. Record starts or stops a `.drvp`
-    /// recording of this drive, with the memory scan (debug tools only); the FFB key is the
-    /// kill switch. Returns whether the gearbox key was pressed: it's handled with the
-    /// wheel's toggle button ([`Probe::toggles`]).
-    fn keys(&mut self, settings: &Settings, window_focused: bool) -> bool {
-        let key = |code: i32| window_focused && code > 0 && window::down(VIRTUAL_KEY(code as u16));
-        let keys = [
-            settings.debug && key(settings.key_record),
-            key(settings.key_ffb_kill),
-            key(settings.key_gearbox_toggle),
-            settings.debug && key(settings.key_mark),
+    /// The actions, on each press: the kill switch (its fixed key, game window in front), the
+    /// debug tools' record (a `.drvp` recording of this drive, with the memory scan) and mark,
+    /// and while Dryverpunk is on, force feedback on/off (the kill switch too) and the manual
+    /// gearbox on/off (the gearbox.manual setting, which the CET mod follows). Each leaves a
+    /// marker in the open recording.
+    fn actions(&mut self, env: &SdkEnv, t: &Tick) {
+        let (settings, map) = (&t.settings, &t.map);
+        let held = [
+            t.window_focused && window::down(KILL_KEY),
+            settings.debug && t.held(map.record),
+            settings.debug && t.held(map.mark),
+            settings.enabled && t.held(map.ffb_toggle),
+            settings.enabled && t.held(map.gearbox_toggle),
         ];
-        let pressed: [bool; 4] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
-        self.keys_held = keys;
-        // A marker in the open recording when a key acts: the gearbox key only toggles with
-        // `general.enabled` on (`toggles`).
-        let labels = ["record_key", "ffb_kill_key", "gearbox_key", "mark_key"];
-        let acts = [true, true, settings.enabled, true];
-        for ((label, on), acts) in labels.into_iter().zip(pressed).zip(acts) {
-            if on && acts {
+        let pressed: [bool; 5] = std::array::from_fn(|i| held[i] && !self.actions_held[i]);
+        self.actions_held = held;
+        let on = |a: Action| pressed[a as usize];
+        for (action, label) in [
+            (Action::Record, "record_key"),
+            (Action::Kill, "ffb_kill_key"),
+            (Action::FfbToggle, "ffb_button"),
+            (Action::GearboxToggle, "gearbox_key"),
+            (Action::Mark, "mark_key"),
+        ] {
+            if on(action) {
                 natives::recording::marker(label);
             }
         }
-        if pressed[0] {
+        if on(Action::Record) {
             natives::recording::request_record_toggle();
         }
-        if pressed[1] {
+        if on(Action::Kill) || on(Action::FfbToggle) {
             device::toggle_kill();
         }
-        pressed[2]
+        if on(Action::GearboxToggle) {
+            let manual = !settings.gearbox_manual;
+            settings::apply(&format!("gearbox.manual={}", u8::from(manual)));
+            info!(
+                env,
+                "manual gearbox {} ({})",
+                if manual { "on" } else { "off" },
+                map.gearbox_toggle.text()
+            );
+        }
     }
 
-    /// The separate pedal device, if enabled: its axes replace the wheel's pedals.
-    fn read_pedal_device(&mut self, env: &SdkEnv, settings: &Settings) {
-        let had_pedals = self.pedals.state.is_some();
-        self.pedals.update(env, self.window, settings);
-        if self.pedals.state.is_some() != had_pedals {
-            // Another device: its axes report afresh.
-            self.pedal_seen = [false; 3];
+    /// A bind's row listening on the Mod Settings page: the input pressed or moved goes into the
+    /// row, and a middle click on a row puts back its default. Driving out of menus the page is
+    /// gone, so a row left listening or under the pointer is forgotten.
+    fn listen(&mut self, env: &SdkEnv, t: &Tick) {
+        if !t.menu && game::player_vehicle::driving() {
+            natives::input::end_bind_row();
         }
+        let key = key_down(t.window_focused);
+        let captured = self
+            .listener
+            .update(&t.inputs(&key), t.listening, t.wheel_id)
+            // The handbrake gate takes only one of the H-shifter's gates.
+            .filter(|b| {
+                !t.listening.is_some_and(|a| a.has(Accepts::GATE))
+                    || b.resolve(None, t.wheel_id).takes_shifter(t.map.shifter)
+            });
+        natives::input::end_timed_out_listen(env);
+        let middle = t.window_focused && window::down(MIDDLE_BUTTON);
+        if middle && !self.middle_held && natives::input::bind_hovered() {
+            natives::input::reset_hovered_bind(env);
+        } else if let Some(bind) = captured {
+            let name = match bind.source() {
+                Some(Source::Device(id)) if Some(id) == t.wheel_id => {
+                    self.device.device.as_ref().map(|(d, _)| d.name.clone())
+                }
+                Some(Source::Device(id)) => self.devices.name(id),
+                _ => None,
+            };
+            natives::input::set_bind(env, &bind.text_named(name.as_deref()));
+        }
+        self.middle_held = middle;
     }
 
     /// The wheel's mapping: its profile with the settings' overrides, and the steering range
     /// in effect (with the VR cabin-wheel lock match when VR stereo is active on a car).
-    fn mapping(&self, settings: &Settings, steer_range_deg: f32) -> Mapping {
+    fn mapping(
+        &self,
+        settings: &Settings,
+        steer_range_deg: f32,
+        wheel: Option<DeviceId>,
+    ) -> Mapping {
         let mut map = Mapping::resolve(
             self.device
                 .device
                 .as_ref()
                 .map_or(&profile::GENERIC, |(_, p)| p),
             settings,
-            self.pedals.state.is_some(),
+            wheel,
         );
         map.steer_range = (steer_range_deg / map.rotation_deg).clamp(0.05, 1.0);
         let text = match &self.device.device {
@@ -532,43 +672,6 @@ impl Probe {
         };
         status::set_wheel(text, map.rotation_deg);
         map
-    }
-
-    /// Toggle buttons, on each press while focused (`input` is `None` otherwise): force
-    /// feedback (the kill switch, like its key) and the manual gearbox (the gearbox.manual
-    /// setting, which the CET mod follows), which its key also toggles.
-    fn toggles(
-        &mut self,
-        env: &SdkEnv,
-        settings: &Settings,
-        map: &Mapping,
-        input: Option<&State>,
-        gearbox_key: bool,
-    ) {
-        let held = |b: Option<usize>| {
-            input
-                .and_then(|s| b.and_then(|b| s.buttons.get(b)))
-                .is_some_and(|&h| h)
-        };
-        let toggles = (held(map.ffb_toggle_button), held(map.gearbox_toggle_button));
-        if settings.enabled {
-            if toggles.0 && !self.toggles_held.0 {
-                device::toggle_kill();
-                natives::recording::marker("ffb_button");
-            }
-            let button = toggles.1 && !self.toggles_held.1;
-            if button || gearbox_key {
-                let on = !settings.gearbox_manual;
-                settings::apply(&format!("gearbox.manual={}", u8::from(on)));
-                info!(
-                    env,
-                    "manual gearbox {} ({})",
-                    if on { "on" } else { "off" },
-                    if button { "wheel button" } else { "key" }
-                );
-            }
-        }
-        self.toggles_held = toggles;
     }
 
     /// Whether the game is paused for the FFB gate: photo mode, a hub menu, slowed time or a VR
@@ -721,7 +824,8 @@ impl Probe {
             cue_levels: out.cue_levels,
             cue_raw: out.cue_raw,
             force_sign: map.force_sign,
-            steer_axis: map.steer_axis,
+            steer_axis: map.steer.index,
+            steer_sign: if map.steer.positive { 1.0 } else { -1.0 },
             rate: settings.ffb_device_rate,
             vr_focused: t.vr_focused,
             ffb_on: settings.ffb_on,
@@ -738,42 +842,19 @@ impl Probe {
         (out, conditions, target)
     }
 
-    /// The wheel's buttons and D-pad, the external handbrake lever and the H-shifter's handbrake
-    /// gate, as pad buttons (`input/pad_buttons.rs`), while focused. The H-shifter's gate
-    /// counts only while driving and out of menus, where A isn't the handbrake. The paddles shift gears with the manual gearbox
-    /// (unless it's set to the H-shifter only), and are the bumpers otherwise and in menus. With the pad
-    /// buttons off, only the handbrake still goes through. Returns the pad buttons.
-    fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
+    /// The wheel's buttons and D-pad, and the handbrake (its bind, the external lever and the
+    /// H-shifter's handbrake gate), as pad buttons (`input/pad_buttons.rs`), while focused. The
+    /// H-shifter's gate counts only while driving and out of menus, where A isn't the
+    /// handbrake. The paddles shift gears with the manual gearbox (unless it's set to the
+    /// H-shifter only), and are the bumpers otherwise and in menus. With the pad buttons off,
+    /// only the handbrake still goes through. Returns the pad buttons.
+    fn pad_buttons(&mut self, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
-        let lever = self.lever.update(env, self.window, settings);
-        // Driving out of menus, the settings page is gone: a row left listening or under the
-        // pointer would keep the gate from pulling, or let a middle click unset it.
-        if !t.menu && game::player_vehicle::driving() {
-            natives::input::end_bind_row();
-        }
-        // The H-shifter handbrake gate: the bind reads the wheel alone and keeps only a gate.
-        let bind =
-            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(map.shifter);
-        let (bind_held, captured) = self.handbrake_bind.update(
-            bind,
-            &input::handbrake_bind::Held {
-                wheel: t.input.as_ref().map(|s| &s.buttons[..]),
-                pad: 0,
-                key: &|_| false,
-            },
-            natives::input::listening_handbrake_bind(),
-        );
-        let captured = captured.filter(|b| b.takes_shifter(map.shifter));
-        natives::input::end_timed_out_listen(env);
-        // A middle click with the pointer on the bind's row unsets it.
-        let middle = t.window_focused && window::down(VIRTUAL_KEY(0x04));
-        if middle && !self.middle_held && natives::input::handbrake_bind_hovered() {
-            natives::input::set_handbrake_bind(env, input::handbrake_bind::UNSET, false);
-        } else if let Some(new) = captured {
-            natives::input::set_handbrake_bind(env, &new.text(), true);
-        }
-        self.middle_held = middle;
-        let shifter = bind_held && !t.menu && game::player_vehicle::driving();
+        let none = |_: u16| false;
+        let lever = self
+            .lever
+            .update(map.lever, &t.inputs(&none), settings.lever_on_at);
+        let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
         let pad = match &t.input {
             Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
                 state,
@@ -784,11 +865,10 @@ impl Probe {
                         &[]
                     },
                     dpad: settings.pad_buttons,
-                    handbrake: map.handbrake_button,
+                    handbrake: t.held(map.handbrake) || lever || gate,
                     bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu))
-                        .then_some((map.upshift_button, map.downshift_button)),
+                        .then(|| (t.held(map.upshift), t.held(map.downshift))),
                 },
-                lever || shifter,
             ),
             _ => 0,
         };
@@ -831,16 +911,11 @@ impl Probe {
             self.clutch_shift.reset();
         }
         let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
-        let held = |b: Option<usize>| {
-            t.input
-                .as_ref()
-                .is_some_and(|s| b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h))
-        };
-        let (up, down) = (held(map.upshift_button), held(map.downshift_button));
-        let lever = t
-            .input
-            .as_ref()
-            .map(|s| self.h_lever.update(map.gear(s), now));
+        let (up, down) = (t.held(map.upshift), t.held(map.downshift));
+        let none = |_: u16| false;
+        let lever = map
+            .gear(&t.inputs(&none))
+            .map(|gear| self.h_lever.update(gear, now));
         let no_clutch = lever.is_some_and(|lever| {
             self.clutch_shift.update(
                 lever,
@@ -985,14 +1060,11 @@ impl Probe {
         Hud::Bike.set(flag(t.bike));
         Hud::Handbrake.set(flag(self.handbrake));
         Hud::Lever.set(self.lever.value);
-        let paddle = |b: Option<usize>| {
-            opt(t
-                .input
-                .as_ref()
-                .map(|s| flag(b.and_then(|b| s.buttons.get(b)).is_some_and(|&h| h))))
-        };
-        Hud::UpshiftPaddle.set(paddle(map.upshift_button));
-        Hud::DownshiftPaddle.set(paddle(map.downshift_button));
+        let none = |_: u16| false;
+        let inputs = t.inputs(&none);
+        let paddle = |b: Bind| opt(t.input.as_ref().map(|_| flag(b.held(&inputs))));
+        Hud::UpshiftPaddle.set(paddle(map.upshift));
+        Hud::DownshiftPaddle.set(paddle(map.downshift));
         input::xinput::set_pass_rumble(settings.game_rumble);
         let (rumble_left, rumble_right, _) = input::xinput::rumble();
         Hud::Autodrive.set(hud::autodrive().map_or(f32::NAN, flag));
@@ -1245,10 +1317,11 @@ impl Probe {
                 let sg = if t.map.shifter.is_none() {
                     -2
                 } else {
-                    match t.map.gear(state) {
-                        Gear::Reverse => 0,
-                        Gear::Neutral => -1,
-                        Gear::Forward(n) => n as i8,
+                    match t.gear() {
+                        Some(Gear::Reverse) => 0,
+                        Some(Gear::Neutral) => -1,
+                        Some(Gear::Forward(n)) => n as i8,
+                        None => -2,
                     }
                 };
                 (
@@ -1260,19 +1333,13 @@ impl Probe {
             }
             None => ([0; 4], [0; 8], 0xFFFF, -2),
         };
-        let ext_pedal_axes = match &self.pedals.state {
-            Some(ps) => {
-                let clamp_axis = |idx: usize| {
-                    ps.axes[idx.min(7)].clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
-                };
-                [
-                    clamp_axis(t.map.throttle_axis),
-                    clamp_axis(t.map.brake_axis),
-                    t.map.clutch_axis.map_or(0, clamp_axis),
-                ]
-            }
-            None => [0; 3],
-        };
+        // The pedal axes on a device of their own, as it reads them.
+        let ext_pedal_axes = t.map.pedals().map(|a| {
+            t.raw_axis(a.filter(|a| a.source != Source::Wheel))
+                .map_or(0, |raw| {
+                    raw.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+                })
+        });
         let (xinput_real_pad, xinput_pad) = input::xinput::real_state();
         let (xinput_rumble_l, xinput_rumble_r) = input::xinput::rumble_raw();
 
@@ -1402,27 +1469,37 @@ impl Probe {
                     verified: t.map.verified,
                     rotation_deg: t.map.rotation_deg,
                     steer_range: t.map.steer_range,
-                    steer_axis: t.map.steer_axis,
-                    throttle_axis: t.map.throttle_axis,
-                    brake_axis: t.map.brake_axis,
-                    clutch_axis: t.map.clutch_axis,
-                    pedals_released_at_max: t.map.pedals_released_at_max,
+                    steer_axis: t.map.steer.index,
+                    throttle_axis: t.map.throttle.index,
+                    brake_axis: t.map.brake.index,
+                    clutch_axis: t.map.clutch.map(|a| a.index),
+                    pedals_released_at_max: t.map.pedals_released_at_max(),
                     clutch_as_brake: t.map.clutch_as_brake,
-                    separate_pedals: t.map.separate_pedals,
+                    separate_pedals: t.map.separate_pedals(),
                     force_sign: t.map.force_sign,
-                    shifter_reverse_button: t.map.shifter.map(|s| s.reverse),
-                    shifter_first_gear_button: t.map.shifter.map(|s| s.first_gear),
-                    handbrake_button: t.map.handbrake_button,
-                    upshift_button: t.map.upshift_button,
-                    downshift_button: t.map.downshift_button,
-                    ffb_toggle_button: t.map.ffb_toggle_button,
-                    gearbox_toggle_button: t.map.gearbox_toggle_button,
+                    shifter_reverse_button: t.map.shifter.map(|(_, s)| s.reverse),
+                    shifter_first_gear_button: t.map.shifter.map(|(_, s)| s.first_gear),
+                    handbrake_button: button_index(t.map.handbrake),
+                    upshift_button: button_index(t.map.upshift),
+                    downshift_button: button_index(t.map.downshift),
+                    ffb_toggle_button: button_index(t.map.ffb_toggle),
+                    gearbox_toggle_button: button_index(t.map.gearbox_toggle),
                 });
                 let hardware = telemetry_export::HardwareInfo {
                     wheel,
                     mapping,
-                    separate_pedals: self.pedals.device_info().map(device_summary),
-                    external_handbrake: self.lever.device_info().map(device_summary),
+                    separate_pedals: self
+                        .devices
+                        .infos(&device_ids(
+                            t.map.pedals().iter().flatten().map(|a| a.source),
+                        ))
+                        .first()
+                        .map(|d| device_summary(d)),
+                    external_handbrake: self
+                        .devices
+                        .infos(&device_ids(t.map.lever.source()))
+                        .first()
+                        .map(|d| device_summary(d)),
                     devices,
                     vr: telemetry_export::VrSummary {
                         detected: t.vr.detected,
@@ -1495,7 +1572,7 @@ impl Probe {
             telemetry::set_memscan_poke_text(self.memscan.poke_text());
         }
         self.memscan.apply_poke(t.vehicle);
-        let shifter = t.input.as_ref().map_or(f32::NAN, |s| match t.map.gear(s) {
+        let shifter = t.gear().map_or(f32::NAN, |g| match g {
             Gear::Reverse => 0.0,
             Gear::Neutral => -1.0,
             Gear::Forward(n) => f32::from(n),
@@ -1596,19 +1673,19 @@ impl Probe {
             InputMode::Off => String::new(),
             InputMode::Direct => format!(": {}", game::input_hook::status()),
         };
-        let bind = input::handbrake_bind::text(
-            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(t.map.shifter),
-            t.map.shifter,
-            natives::input::listening_handbrake_bind(),
-        );
+        let gate = if t.listening.is_some() {
+            "listening: press the input to bind".to_string()
+        } else {
+            input::bind::overlay_text(t.map.gate, t.map.shifter)
+        };
         text += &format!(
-            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  bind {}  |  pedals {}",
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  gate {}  |  devices {}",
             t.mode.name(),
             pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
-            self.lever.text(settings),
-            bind,
-            self.pedals.text(settings),
+            self.lever.text(t.map.lever, settings.lever_on_at),
+            gate,
+            self.devices.text(&t.map.devices()),
         );
         text += &format!("\nxinput {}", input::xinput::status());
         text += &format!("\ngearbox {}", self.gearbox.status);
@@ -1640,7 +1717,7 @@ impl Probe {
                         "dropped"
                     },
                     ffb_out.gate.name(),
-                    map.gear(state),
+                    t.gear().map_or("-".into(), |g| g.to_string()),
                     state.dpad(),
                     axes_text(state),
                     buttons_text(state)

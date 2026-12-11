@@ -4,6 +4,7 @@
 
 use super::value::{Value, parse};
 use super::{DEBUG_DEFAULTS, Def, Kind, Page};
+use crate::input::bind::{Accepts, PROFILE, UNSET};
 
 /// Rust types for a setting's kind, so the list can stay concise.
 macro_rules! setting_type {
@@ -19,10 +20,10 @@ macro_rules! setting_type {
     (Choice) => {
         i32
     };
-    (Key) => {
-        i32
-    };
     (Text) => {
+        String
+    };
+    (Bind) => {
         String
     };
 }
@@ -98,13 +99,14 @@ macro_rules! settings {
     (@dep) => { None };
     (@dep $dep:ident) => { Some(stringify!($dep)) };
     (@default Text, $default:expr) => { String::from($default) };
+    (@default Bind, $default:expr) => { String::from($default) };
     (@default $other:ident, $default:expr) => { $default };
     (@kind Float { $min:expr, $max:expr }) => { Kind::Float { min: $min, max: $max } };
     (@kind Int { $min:expr, $max:expr }) => { Kind::Int { min: $min, max: $max } };
     (@kind Bool) => { Kind::Bool };
     (@kind Choice { $($name:literal),* }) => { Kind::Choice(&[$($name),*]) };
-    (@kind Key) => { Kind::Key };
     (@kind Text { $max_length:expr }) => { Kind::Text { max_length: $max_length } };
+    (@kind Bind { $accepts:ident, $prompt:literal }) => { Kind::Bind { accepts: Accepts::$accepts, prompt: $prompt } };
 }
 
 settings! {
@@ -137,8 +139,8 @@ settings! {
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
-    Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
-        "handbrake.bind", "Transmission", "H-shifter handbrake gate",
+    Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
+        "handbrake.gate", "Transmission", "H-shifter handbrake gate",
         "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
 
     Main hud_wheel: Bool = true,
@@ -167,12 +169,21 @@ settings! {
         "input.game_rumble", "Wheel preferences", "Pass the game's controller rumble",
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
 
-    Main key_ffb_kill: Key = 0x13,
-        "keys.ffb_kill", "Keys", "Force feedback on/off",
-        "Each press turns force feedback off or back on: the kill switch, like the wheel's FFB on/off button. Default Pause.";
-    Main key_gearbox_toggle: Key = 0,
-        "keys.gearbox_toggle", "Keys", "Manual gearbox on/off",
-        "Each press turns the manual gearbox (Transmission group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.";
+    Main bind_ffb_toggle: Bind { ACTION, "Press the FFB on/off input" } = PROFILE,
+        "controls.ffb_toggle", "Controls", "Force feedback on/off",
+        "Each press turns force feedback off or back on, like Pause (the kill switch, always on). A wheel button, a button or POV direction on any controller, or a key. Profile: the wheel profile's button (the G923's +). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_gearbox_toggle: Bind { ACTION, "Press the gearbox on/off input" } = PROFILE,
+        "controls.gearbox_toggle", "Controls", "Manual gearbox on/off",
+        "Each press turns the manual gearbox (Transmission group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Profile: the wheel profile's button (the G923's -). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_handbrake: Bind { ACTION, "Press the handbrake input" } = PROFILE,
+        "controls.handbrake", "Controls", "Handbrake",
+        "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_upshift: Bind { ACTION, "Press the upshift input" } = PROFILE,
+        "controls.upshift", "Controls", "Upshift paddle",
+        "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_downshift: Bind { ACTION, "Press the downshift input" } = PROFILE,
+        "controls.downshift", "Controls", "Downshift paddle",
+        "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
 
     Main vr_enabled: Bool = true,
         "vr.enabled", "VR", "CyberpunkVR Port compatibility",
@@ -322,83 +333,31 @@ settings! {
     Advanced invert_force: Bool = false,
         "wheel.invert_force", "Custom wheel overrides", "Invert force direction",
         "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.";
-    Advanced steer_axis: Int { -1, 7 } = -1,
-        "wheel.steer_axis", "Custom wheel overrides", "Steering axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced throttle_axis: Int { -1, 7 } = -1,
-        "wheel.throttle_axis", "Custom wheel overrides", "Throttle axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced brake_axis: Int { -1, 7 } = -1,
-        "wheel.brake_axis", "Custom wheel overrides", "Brake axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced clutch_axis: Int { -1, 7 } = -1,
-        "wheel.clutch_axis", "Custom wheel overrides", "Clutch axis (-1 = profile)",
-        "In order from the lowest value: the wheel profile's axis, then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced invert_pedals: Bool = false,
-        "wheel.invert_pedals", "Custom wheel overrides", "Invert pedals",
-        "Flip the profile's pedal direction (for pedals that read low when released).";
-    Advanced invert_throttle: Bool = false,
-        "wheel.invert_throttle", "Custom wheel overrides", "Invert throttle",
-        "Flip the throttle only, on top of Invert pedals.";
-    Advanced invert_brake: Bool = false,
-        "wheel.invert_brake", "Custom wheel overrides", "Invert brake",
-        "Flip the brake only, on top of Invert pedals.";
-    Advanced invert_clutch: Bool = false,
-        "wheel.invert_clutch", "Custom wheel overrides", "Invert clutch",
-        "Flip the clutch only, on top of Invert pedals.";
-    Advanced shifter_reverse_button: Int { -1, 127 } = -1,
-        "wheel.shifter_reverse_button", "Custom wheel overrides", "Shifter reverse button (-1 = profile)",
-        "The H-shifter's reverse button. Button numbers as the plugin log shows them.";
-    Advanced shifter_first_gear_button: Int { -1, 122 } = -1,
-        "wheel.shifter_first_gear_button", "Custom wheel overrides", "Shifter 1st gear button (-1 = profile)",
-        "The H-shifter's 1st gear button; gears 2-6 are the next five buttons. -1 uses the profile's, or the button after reverse for a wheel whose profile has no shifter.";
-    Advanced handbrake_button: Int { -1, 127 } = -1,
-        "wheel.handbrake_button", "Custom wheel overrides", "Handbrake button (-1 = profile)",
-        "The wheel button that holds the game's handbrake (the pad's A button).";
-    Advanced upshift_button: Int { -1, 127 } = -1,
-        "wheel.upshift_button", "Custom wheel overrides", "Upshift paddle button (-1 = profile)",
-        "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper.";
-    Advanced downshift_button: Int { -1, 127 } = -1,
-        "wheel.downshift_button", "Custom wheel overrides", "Downshift paddle button (-1 = profile)",
-        "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper.";
-    Advanced ffb_toggle_button: Int { -1, 127 } = -1,
-        "wheel.ffb_toggle_button", "Custom wheel overrides", "FFB on/off button (-1 = profile)",
-        "Each press turns force feedback off or back on (the kill switch, like its key in the Keys group on the Dryverpunk page). The G923's + button.";
-    Advanced gearbox_toggle_button: Int { -1, 127 } = -1,
-        "wheel.gearbox_toggle_button", "Custom wheel overrides", "Manual gearbox on/off button (-1 = profile)",
-        "Each press turns the manual gearbox (Transmission group on the Dryverpunk page) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
+    Advanced bind_steer: Bind { STEERING, "Turn the wheel to the right" } = PROFILE,
+        "wheel.steer", "Custom wheel overrides", "Steering axis",
+        "The wheel's steering axis; it has to be on the wheel, which the force feedback turns. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_throttle: Bind { PEDAL, "Press the throttle pedal" } = PROFILE,
+        "wheel.throttle", "Custom wheel overrides", "Throttle axis",
+        "The throttle pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_brake: Bind { PEDAL, "Press the brake pedal" } = PROFILE,
+        "wheel.brake", "Custom wheel overrides", "Brake axis",
+        "The brake pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_clutch: Bind { PEDAL, "Press the clutch pedal" } = PROFILE,
+        "wheel.clutch", "Custom wheel overrides", "Clutch axis",
+        "The clutch pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis (none on a wheel without a clutch). Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";
+    Advanced bind_shifter_reverse: Bind { SHIFTER, "Move the H-shifter into reverse" } = PROFILE,
+        "wheel.shifter_reverse", "Custom wheel overrides", "H-shifter reverse",
+        "The H-shifter's reverse gate, on the wheel or a shifter on its own USB device. Profile: the wheel profile's. Click the row, then move the lever into reverse; Apply to keep it. Middle click on it puts back the profile's.";
+    Advanced bind_shifter_first_gear: Bind { SHIFTER, "Move the H-shifter into 1st gear" } = PROFILE,
+        "wheel.shifter_first_gear", "Custom wheel overrides", "H-shifter 1st gear",
+        "The H-shifter's 1st gear; gears 2-6 are the next five buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.";
 
-    Advanced pedals_enabled: Bool = false,
-        "pedals.enabled", "Separate pedals", "Pedals on their own device",
-        "Read throttle, brake and clutch from a separate USB pedal set instead of the wheel. The Custom wheel overrides axis settings then pick the pedal device's axes (by default X, Y, Z), and the pedals count as released at the low end (Invert pedals flips it). The plugin log lists every game controller with its VID and PID.";
-    Advanced [pedals_enabled] pedals_vid: Int { 0, 65535 } = 0,
-        "pedals.vid", "Separate pedals", "Device VID (0 = find by name)",
-        "The pedals' USB vendor ID as a decimal number (the log shows it). 0 picks the first controller without force feedback whose name contains \"pedal\".";
-    Advanced [pedals_enabled] pedals_pid: Int { 0, 65535 } = 0,
-        "pedals.pid", "Separate pedals", "Device PID (0 = any)",
-        "The pedals' USB product ID as a decimal number (the log shows it).";
-
-    Advanced lever_enabled: Bool = false,
-        "handbrake.enabled", "External handbrake", "External handbrake",
-        "Read a standalone USB handbrake lever as the game's handbrake, as well as the wheel's handbrake button. The plugin log lists every game controller with its VID and PID.";
-    Advanced [lever_enabled] lever_vid: Int { 0, 65535 } = 0,
-        "handbrake.vid", "External handbrake", "Device VID (0 = find by name)",
-        "The lever's USB vendor ID as a decimal number (the log shows it). 0 picks the first controller whose name contains \"handbrake\".";
-    Advanced [lever_enabled] lever_pid: Int { 0, 65535 } = 0,
-        "handbrake.pid", "External handbrake", "Device PID (0 = any)",
-        "The lever's USB product ID as a decimal number (the log shows it).";
-    Advanced [lever_enabled] lever_axis: Int { -1, 7 } = 0,
-        "handbrake.axis", "External handbrake", "Axis (-1 = button)",
-        "In order from the lowest value: a button instead (the setting below, for levers in button mode), then X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.";
-    Advanced [lever_enabled] lever_button: Int { 0, 127 } = 0,
-        "handbrake.button", "External handbrake", "Button (when axis is -1)",
-        "The lever's button, for levers in button mode.";
-    Advanced [lever_enabled] lever_on_at: Float { 0.05, 0.95 } = 0.3,
+    Advanced bind_handbrake_lever: Bind { LEVER, "Pull the handbrake lever" } = UNSET,
+        "handbrake.lever", "External handbrake", "Handbrake lever",
+        "A standalone USB handbrake lever, read as the game's handbrake as well as the Handbrake input: its axis (pulled past On past below) or, for levers in button mode, its button. Click the row, then pull the lever all the way; Apply to keep it. Middle click on it unsets it.";
+    Advanced lever_on_at: Float { 0.05, 0.95 } = 0.3,
         "handbrake.on_at", "External handbrake", "On past",
         "Lever travel (0..1) past which the handbrake is on; it turns off 0.1 lower, so a lever at the line doesn't flicker.";
-    Advanced [lever_enabled] lever_invert: Bool = false,
-        "handbrake.invert", "External handbrake", "Invert lever",
-        "For levers that read high when released.";
 
     Advanced vr_allow_unfocused: Bool = true,
         "vr.allow_unfocused", "VR overrides", "Keep active when desktop window is unfocused",
@@ -413,10 +372,10 @@ settings! {
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
         "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
-    Advanced [debug] key_record: Key = 0x75,
-        "keys.record", "Debug", "Record (debug tools)",
-        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.";
-    Advanced [debug] key_mark: Key = 0,
-        "keys.mark", "Debug", "Mark (debug tools)",
-        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.";
+    Advanced [debug] bind_record: Bind { ACTION, "Press the record input" } = "Key: F6",
+        "debug.record", "Debug", "Record (debug tools)",
+        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Advanced [debug] bind_mark: Bind { ACTION, "Press the mark input" } = UNSET,
+        "debug.mark", "Debug", "Mark (debug tools)",
+        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
 }

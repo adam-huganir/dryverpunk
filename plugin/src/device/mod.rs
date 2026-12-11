@@ -57,6 +57,8 @@ pub struct Frame {
     pub force_sign: f32,
     /// Index in `State::axes` of the steering axis, for the soft lock.
     pub steer_axis: usize,
+    /// 1 if the steering axis rises turning right, -1 if it falls.
+    pub steer_sign: f32,
     /// The `ffb.device_rate` choice.
     pub rate: i32,
     /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
@@ -113,7 +115,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
-/// The FFB kill switch (its key, Pause by default, or the wheel's FFB button).
+/// The FFB kill switch (its key, Pause, or the FFB on/off bind).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
@@ -260,7 +262,7 @@ fn run(window: HWND) {
                 input
                     .as_ref()
                     .and_then(|s: &State| s.axes.get(f.steer_axis))
-                    .map(|&v| v as f32 / AXIS_MAX as f32)
+                    .map(|&v| v as f32 / AXIS_MAX as f32 * f.steer_sign)
             });
             if let Some(f) = &frame {
                 shaped = shaper.shape(&f.target, position, true, focused, now);

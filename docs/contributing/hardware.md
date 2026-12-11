@@ -27,7 +27,7 @@ With the device attached and the game closed:
   - whether the pedals read +1 or -1 when released;
   - the button numbers of the shifter's reverse and 1st gear, a handbrake button, the paddles and the toggles.
 - Force sign: hold the right arrow key in the probe. If the wheel turns left, the opened profile's force sign is wrong for this wheel: flip it in the profile (or with `wheel.invert_force` in game). A wrong force sign pushes the wheel away from center, so this is the measurement that matters most. `task probe:release` also runs a sign check and says if the sign is wrong.
-- The plugin log prints every controller once per load, as `game controller: <name> (<hex VID:hex PID> = VID <decimal> PID <decimal>), type 0x<type>` (`plugin/src/input/external_device.rs`, shown by `task plugin:log`). The device settings take decimal numbers; the log shows both.
+- The plugin log prints every controller once per load, the first time the binds look for a device, as `game controller: <name> (<hex VID:hex PID>), type 0x<type>` (`plugin/src/input/devices.rs`, shown by `task plugin:log`). Binds name devices by the same hex IDs.
 - Without the device, or for an ID in another mode: Windows Device Manager → the device → Properties → Details → **Hardware Ids** shows `USB\VID_XXXX&PID_XXXX`. Check it in every mode or switch position, because several wheels change their ID with the mode ([Wheel references](../references/wheels.md)).
 
 # Add a wheel profile
@@ -55,19 +55,18 @@ With the device attached and the game closed:
 
 The **Custom wheel overrides** settings override every profile value except the pad buttons and the rev lights ([Overrides](../using/hardware/wheels.md#overrides); each setting is in the [Settings](../using/settings.md) table). Each tick the plugin resolves the profile plus the overrides into one mapping (`Mapping::resolve` in `plugin/src/tick/mapping.rs`). The CET **Dryverpunk debug** window (debug tools on) shows the resolved mapping under **Wheel mapping**, which is how you check a setting took. A wheel that's driven this way is the measurement a profile needs: copy the values that worked into the profile.
 
-# Add separate pedals or a handbrake
+# Add separate pedals, a handbrake or a shifter
 
-A pedal set or a handbrake lever on its own USB port needs settings, not code: see [Separate pedals](../using/hardware/wheels.md#separate-pedals) and [External handbrake](../using/hardware/handbrake.md). Each one is found by VID/PID or, with those at 0, by a name containing "pedal" or "handbrake" on a controller without force feedback (`picks` in `plugin/src/input/pedals.rs` and `plugin/src/input/handbrake.rs`). Both open non-exclusively and reopen every few seconds when unplugged (`plugin/src/input/external_device.rs`).
+A pedal set, a handbrake lever or an H-shifter on its own USB port needs no code: bind it ([Binds](../using/settings.md#binds); [Separate pedals](../using/hardware/wheels.md#separate-pedals), [External handbrake](../using/hardware/handbrake.md)). A bind names the device by its VID and PID; `plugin/src/input/devices.rs` opens every device a bind names, non-exclusively, on a thread of its own (listing the controllers can take seconds with some USB devices attached), and looks for it again every few seconds when it's unplugged.
 
-# Add a new external device type
+# Add a new action
 
-For a device that isn't found by name or VID/PID, follow the two existing examples (`plugin/src/input/pedals.rs`, `plugin/src/input/handbrake.rs`):
+An input Dryverpunk should act on, from any device:
 
-1. New module `plugin/src/input/<device>.rs`, declared in `plugin/src/input/mod.rs`: a struct holding an `ExternalDevice`, plus a `picks(d: &DeviceInfo, s: &Settings) -> bool` matcher, an `update` poll step and an overlay `text()` line.
-2. Settings: one `settings!` block in `plugin/src/settings/schema.rs` — an enabling Bool plus per-device entries depending on it, copying the `pedals` and `handbrake` blocks. Then run `task settings:reds` to regenerate `redscript/dryverpunk/settings.reds`; the `settings_reds_is_current` test fails until it does. See [Adding a setting](../using/settings.md#adding-a-setting).
-3. Wire it into the tick: a field on `Probe` in `plugin/src/tick/mod.rs` (`::default()`), `.update(...)` each tick, its result consumed by the game logic that needs it. A shifter on its own device would need its buttons decoded into the gearbox's `Sequential` (`src/gearbox.rs`), not just opened; nothing reads a standalone shifter today.
-4. No core-crate change is needed: `InputDevice::open` in `src/directinput/input_device.rs` already covers any input-only game controller.
-5. Add a page under `docs/using/hardware/` and its bullet in [its index](../using/hardware/index.md).
+1. A `Bind { ACTION, "Press the ... input" }` entry in `plugin/src/settings/schema.rs` (`Accepts` in `plugin/src/input/bind.rs` says what its row takes), then `task settings:reds`; the `settings_reds_is_current` test fails until it's run. See [Adding a setting](../using/settings.md#adding-a-setting).
+2. Resolve it in `Mapping::resolve` (`plugin/src/tick/mapping.rs`; a profile button if the profile has one), and list it in `Mapping::devices` so its device is opened.
+3. Read it in the tick with `Tick::held` (`plugin/src/tick/mod.rs`), which reads it only while focused and not while a row listens; an action that acts on a press goes in `Probe::actions`.
+4. Add it to the [Settings](../using/settings.md) table.
 
 # Report a wheel that isn't supported yet
 

@@ -29,17 +29,6 @@ fn int_offset(def: &Def) -> i32 {
     }
 }
 
-/// The `EInputKey` name of a default key (a virtual-key code). Only the codes the defaults
-/// use; add one here when a default needs it.
-fn key_name(code: i32) -> &'static str {
-    match code {
-        0 => "IK_None",
-        0x13 => "IK_Pause",
-        0x75 => "IK_F6",
-        _ => panic!("no EInputKey name for default key {code:#x}"),
-    }
-}
-
 /// A slider step of about a hundredth of the range, rounded down to a power of ten.
 fn slider_step(min: f32, max: f32) -> f32 {
     10f32.powi((max - min).log10().floor() as i32 - 2)
@@ -125,15 +114,12 @@ fn emit_page(lines: &mut Vec<String>, page: Page, defaults: &[String]) {
                 let value = format!("{ty}.{}", names.get(index).unwrap_or(&names[0]));
                 (ty, value)
             }
-            Kind::Key => {
-                let code: i32 = default.parse().unwrap_or(0);
-                (
-                    "EInputKey".to_string(),
-                    format!("EInputKey.{}", key_name(code)),
-                )
-            }
             Kind::Text { max_length } => {
                 prop("maxLength", &max_length.to_string());
+                ("String".to_string(), reds_string(default))
+            }
+            Kind::Bind { .. } => {
+                prop("maxLength", &crate::input::bind::MAX_TEXT.to_string());
                 ("String".to_string(), reds_string(default))
             }
         };
@@ -172,11 +158,11 @@ fn emit_page(lines: &mut Vec<String>, page: Page, defaults: &[String]) {
     );
     for (d, _) in &entries {
         let value = match d.kind {
-            Kind::Choice(_) | Kind::Key => format!("ToString(EnumInt(this.{}))", d.field),
+            Kind::Choice(_) => format!("ToString(EnumInt(this.{}))", d.field),
             Kind::Int { .. } if int_offset(d) != 0 => {
                 format!("ToString(this.{} - {})", d.field, int_offset(d))
             }
-            Kind::Text { .. } => format!("this.{}", d.field),
+            Kind::Text { .. } | Kind::Bind { .. } => format!("this.{}", d.field),
             _ => format!("ToString(this.{})", d.field),
         };
         lines.push(format!(
@@ -231,6 +217,25 @@ fn reds() -> String {
     for page in Page::ALL {
         emit_page(&mut lines, page, &defaults);
     }
+    lines.extend(
+        [
+            "",
+            "// What a bind's row (bind_rows.reds) asks for while it listens, by its field name; \"\"",
+            "// for a row that isn't a bind.",
+            "public func DryverpunkBindPrompt(name: CName) -> String {",
+        ]
+        .map(String::from),
+    );
+    for d in SCHEMA {
+        if let Kind::Bind { prompt, .. } = d.kind {
+            lines.push(format!(
+                "  if Equals(name, n\"{}\") {{ return {}; }}",
+                d.field,
+                reds_string(prompt)
+            ));
+        }
+    }
+    lines.extend(["  return \"\";", "}"].map(String::from));
     lines.extend(
         [
             "",
@@ -305,19 +310,18 @@ fn reds() -> String {
 mod tests {
     use super::*;
 
-    /// `redscript/dryverpunk/handbrake_bind.reds` finds the bind's row by its field name, and
-    /// its default is the plugin's unset text.
+    /// Each bind's default is a bind its row takes, written as the plugin writes it.
     #[test]
-    fn the_handbrake_bind_row_matches_the_script() {
-        let def = SCHEMA
-            .iter()
-            .find(|d| d.key == "handbrake.bind")
-            .expect("bind setting");
-        assert_eq!(def.field, "handbrake_bind");
-        assert_eq!(
-            Settings::default().handbrake_bind,
-            crate::input::handbrake_bind::UNSET
-        );
+    fn bind_defaults_fit_their_rows() {
+        use crate::input::bind::Bind;
+        let defaults = Settings::default().values();
+        for (d, default) in SCHEMA.iter().zip(defaults) {
+            if let Kind::Bind { accepts, .. } = d.kind {
+                let bind = Bind::parse(&default);
+                assert_eq!(bind.text(), default, "{}", d.key);
+                assert!(bind.fits(accepts), "{}", d.key);
+            }
+        }
     }
 
     /// `redscript/dryverpunk/settings.reds` matches `reds()`. With `DRYVERPUNK_WRITE_REDS`

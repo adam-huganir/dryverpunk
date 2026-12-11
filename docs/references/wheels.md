@@ -119,7 +119,7 @@ Peripheral PIDs (same VID `346E`): SR-P pedals `0003` (standalone USB), CRP/CRP2
 - **Rotation**: set on the base, 90°–2520°, default AUTO; CSL Elite bases are mechanically limited to 1080° ([Fanatec CSL DD page](https://www.fanatec.com/us/en/explorer/products/racing-wheels-wheel-bases/csl-dd-qr2l/), [Fanatec help](https://help.fanatec.com/hc/en-us/articles/30312091294481)). `wheel.rotation_deg` should be whatever the user sets (commonly 1080).
 - **SDK**: exists but is developer-gated (request via [Fanatec help](https://help.fanatec.com/hc/en-us/articles/30312122625553-How-do-I-activate-the-RevLEDs-or-flag-LEDs-on-my-wheel)); used for LEDs/displays/telemetry. Games work fine through plain input without it. For Dryverpunk, plain DirectInput is the right path.
 - **FFB**: standard DirectInput effects on Windows (constant/spring/damper/friction). FullForce is an add-on DD protocol that DirectInput-visible games don't need. Force sign unconfirmed — check with `task probe`.
-- **Pedals on their own USB device** (ClubSport USB adapter or direct): their own VID:PID, names contain "Pedals", so the name fallback in `pedals.*` likely matches; VID/PID settings are the reliable route. Maps onto the [separate pedals](../using/hardware/wheels.md#separate-pedals) path.
+- **Pedals on their own USB device** (ClubSport USB adapter or direct): their own VID:PID; each pedal is bound by pressing it ([Binds](../using/settings.md#binds)). Maps onto the [separate pedals](../using/hardware/wheels.md#separate-pedals) path.
 
 # Thrustmaster (VID `044F`)
 

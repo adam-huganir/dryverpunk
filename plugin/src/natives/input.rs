@@ -7,7 +7,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::input::bind::Accepts;
 use crate::log::{info, warn};
+use crate::settings::{Kind, SCHEMA};
 use red4ext_rs::types::RedString;
 use red4ext_rs::{SdkEnv, call};
 
@@ -18,85 +20,97 @@ static HELD: AtomicU16 = AtomicU16::new(0);
 /// Actions pressed since the last [`take_game_actions`], so a tap between frames still shows.
 static TAPPED: AtomicU16 = AtomicU16::new(0);
 
-/// When the Mod Settings page's handbrake bind row started listening
-/// (`redscript/dryverpunk/handbrake_bind.reds`), if it is.
-static LISTEN_BIND: Mutex<Option<Instant>> = Mutex::new(None);
-/// The row stops listening after this, so a row clicked and left doesn't keep the bind from
-/// pulling.
+/// The Mod Settings bind row that listens (`redscript/dryverpunk/bind_rows.reds`), by its
+/// field name, and since when.
+static LISTEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+/// A row stops listening after this, so a row clicked and left doesn't keep its bind from
+/// acting.
 const LISTEN_FOR: Duration = Duration::from_secs(30);
 /// The row stopped listening on [`LISTEN_FOR`], and the page isn't told yet.
 static LISTEN_TIMED_OUT: AtomicBool = AtomicBool::new(false);
-/// The pointer is over the handbrake bind row (a middle click there unsets it).
+/// The pointer is over a bind row (a middle click there puts back its default).
 static BIND_ROW_HOVERED: AtomicBool = AtomicBool::new(false);
 
-/// `Dryverpunk_ListenHandbrakeBind(on: Bool)`: the handbrake bind row was clicked (`true`) and
-/// wants the next input pressed, or stopped listening (`false`).
-pub fn listen_handbrake_bind(on: bool) {
-    *LISTEN_BIND.lock().unwrap_or_else(|e| e.into_inner()) = on.then(Instant::now);
+fn listen_slot() -> std::sync::MutexGuard<'static, Option<(String, Instant)>> {
+    LISTEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `Dryverpunk_ListenBind(name: String, on: Bool)`: the bind row of setting field `name` was
+/// clicked (`true`) and wants the next input, or stopped listening (`false`).
+pub fn listen_bind(name: RedString, on: bool) {
+    set_listening(on.then(|| name.to_string()));
+}
+
+fn set_listening(name: Option<String>) {
+    *listen_slot() = name.map(|n| (n, Instant::now()));
     LISTEN_TIMED_OUT.store(false, Ordering::Relaxed);
 }
 
 /// The settings page is gone: stop listening (the page isn't told, it's closed) and forget the
-/// pointer over the row.
+/// pointer over a row.
 pub fn end_bind_row() {
-    *LISTEN_BIND.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *listen_slot() = None;
     BIND_ROW_HOVERED.store(false, Ordering::Relaxed);
 }
 
 /// If the row stopped listening on its timeout, tell the page, so the row's label stops asking
-/// for the gate.
+/// for the input.
 pub fn end_timed_out_listen(env: &SdkEnv) {
     if !LISTEN_TIMED_OUT.swap(false, Ordering::Relaxed) {
         return;
     }
-    if let Err(e) = call!("DryverpunkSettings_HandbrakeBindStopped;" () -> bool) {
-        warn!(
-            env,
-            "handbrake bind row: timeout not passed to the page ({e})"
-        );
+    if let Err(e) = call!("DryverpunkSettings_BindStopped;" () -> bool) {
+        warn!(env, "bind row: timeout not passed to the page ({e})");
     }
 }
 
-/// Whether the handbrake bind row is listening (for at most [`LISTEN_FOR`]).
-pub fn listening_handbrake_bind() -> bool {
-    let mut since = LISTEN_BIND.lock().unwrap_or_else(|e| e.into_inner());
-    if since.is_some_and(|t| t.elapsed() > LISTEN_FOR) {
-        *since = None;
+/// What the listening row takes (for at most [`LISTEN_FOR`]), if a bind's row listens.
+pub fn listening() -> Option<Accepts> {
+    let mut slot = listen_slot();
+    if slot.as_ref().is_some_and(|(_, t)| t.elapsed() > LISTEN_FOR) {
+        *slot = None;
         LISTEN_TIMED_OUT.store(true, Ordering::Relaxed);
     }
-    since.is_some()
+    let (name, _) = slot.as_ref()?;
+    SCHEMA
+        .iter()
+        .find(|d| d.field == name)
+        .and_then(|d| match d.kind {
+            Kind::Bind { accepts, .. } => Some(accepts),
+            _ => None,
+        })
 }
 
-/// `Dryverpunk_HoverHandbrakeBind(on: Bool)`: the pointer went over (`true`) or off the
-/// handbrake bind row.
-pub fn hover_handbrake_bind(on: bool) {
+/// `Dryverpunk_HoverBind(on: Bool)`: the pointer went over (`true`) or off a bind row.
+pub fn hover_bind(on: bool) {
     BIND_ROW_HOVERED.store(on, Ordering::Relaxed);
 }
 
-pub fn handbrake_bind_hovered() -> bool {
+pub fn bind_hovered() -> bool {
     BIND_ROW_HOVERED.load(Ordering::Relaxed)
 }
 
-/// Put a bind's text in the handbrake bind row, where Apply saves it: `captured` while it
-/// listened (`DryverpunkSettings_HandbrakeBindCaptured`), else the row under the pointer
-/// (`DryverpunkSettings_HandbrakeBindUnset`, a middle click). Stops listening. Game thread only.
-pub fn set_handbrake_bind(env: &SdkEnv, text: &str, captured: bool) {
-    listen_handbrake_bind(false);
-    let put = if captured {
-        call!("DryverpunkSettings_HandbrakeBindCaptured;String" (RedString::from(text)) -> bool)
-    } else {
-        call!("DryverpunkSettings_HandbrakeBindUnset;" () -> bool)
-    };
+/// Put a bind's text in the listening row, where Apply saves it
+/// (`DryverpunkSettings_BindCaptured`). Stops listening. Game thread only.
+pub fn set_bind(env: &SdkEnv, text: &str) {
+    set_listening(None);
+    let put = call!("DryverpunkSettings_BindCaptured;String" (RedString::from(text)) -> bool);
+    report(env, text, put);
+}
+
+/// Put back the default of the row under the pointer (a middle click,
+/// `DryverpunkSettings_BindUnset`). Stops listening. Game thread only.
+pub fn reset_hovered_bind(env: &SdkEnv) {
+    set_listening(None);
+    let put = call!("DryverpunkSettings_BindUnset;" () -> bool);
+    report(env, "default", put);
+}
+
+fn report<E: std::fmt::Display>(env: &SdkEnv, text: &str, put: Result<bool, E>) {
     match put {
-        Ok(true) => info!(env, "handbrake bind row: {text}"),
-        Ok(false) => info!(
-            env,
-            "handbrake bind row: {text}, but the row is gone (page closed)"
-        ),
-        Err(e) => warn!(
-            env,
-            "handbrake bind row: {text} not passed to the page ({e})"
-        ),
+        Ok(true) => info!(env, "bind row: {text}"),
+        Ok(false) => info!(env, "bind row: {text}, but the row is gone (page closed)"),
+        Err(e) => warn!(env, "bind row: {text} not passed to the page ({e})"),
     }
 }
 

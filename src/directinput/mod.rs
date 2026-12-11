@@ -94,6 +94,14 @@ impl DeviceInfo {
     pub fn wheel_type(&self) -> bool {
         matches!(self.dev_type, DI8DEVTYPE_DRIVING | DI8DEVTYPE_1STPERSON)
     }
+
+    /// [`Wheel::open`] may take this device: a force feedback device with a profile, or one
+    /// typed as a wheel. Nothing else opens such a device, since a second handle on the wheel
+    /// while it's being opened exclusively left the wheel reading zeros.
+    pub fn wheel_candidate(&self) -> bool {
+        self.force_feedback
+            && (crate::profile::known(self.vid, self.pid).is_some() || self.wheel_type())
+    }
 }
 
 fn enumerate(di: &IDirectInput8W) -> Result<Vec<DeviceInfo>> {

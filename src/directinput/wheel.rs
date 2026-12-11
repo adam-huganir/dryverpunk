@@ -134,7 +134,7 @@ impl Wheel {
         let di = direct_input()?;
         let candidates: Vec<DeviceInfo> = enumerate(&di)?
             .into_iter()
-            .filter(|d| d.force_feedback)
+            .filter(DeviceInfo::wheel_candidate)
             .collect();
         // A known wheel first; otherwise only a device DirectInput types as a wheel
         // (`DeviceInfo::wheel_type`).

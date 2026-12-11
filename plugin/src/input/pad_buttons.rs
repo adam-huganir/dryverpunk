@@ -4,8 +4,8 @@
 //!
 //! - the profile's pass-through buttons (A, B, X, Y, ... on the G923) as themselves;
 //! - the D-pad (POV hat) as the pad's D-pad;
-//! - the handbrake button, an external handbrake lever (`handbrake.rs`) and the handbrake bind
-//!   (`handbrake_bind.rs`), as A, the game's pad handbrake;
+//! - the handbrake bind, an external handbrake lever (`handbrake.rs`) and the H-shifter's
+//!   handbrake gate (`bind.rs`), as A, the game's pad handbrake;
 //! - the paddles as RB/LB, unless they shift gears (`dryverpunk_core::gearbox::Sequential`).
 
 use dryverpunk_core::input::State;
@@ -17,14 +17,14 @@ pub struct PadMap<'a> {
     pub pass: &'a [(usize, u16)],
     /// The D-pad (POV hat) as the pad's D-pad.
     pub dpad: bool,
-    pub handbrake: Option<usize>,
-    /// The paddles (up, down) as RB and LB; `None` while they shift gears.
-    pub bumpers: Option<(Option<usize>, Option<usize>)>,
+    /// The handbrake is held: its bind, the lever or the H-shifter's gate.
+    pub handbrake: bool,
+    /// The paddles' binds (up, down) as held, as RB and LB; `None` while they shift gears.
+    pub bumpers: Option<(bool, bool)>,
 }
 
-/// The pad buttons the wheel holds this tick; `lever` is the external handbrake or the
-/// H-shifter's handbrake gate.
-pub fn from_wheel(state: &State, map: &PadMap, lever: bool) -> u16 {
+/// The pad buttons the wheel holds this tick.
+pub fn from_wheel(state: &State, map: &PadMap) -> u16 {
     let held = |b: Option<usize>| b.and_then(|b| state.buttons.get(b)).is_some_and(|&h| h);
     let mut bits = if map.dpad { pad::dpad_bits(state) } else { 0 };
     for &(button, bit) in map.pass {
@@ -32,14 +32,14 @@ pub fn from_wheel(state: &State, map: &PadMap, lever: bool) -> u16 {
             bits |= bit;
         }
     }
-    if lever || held(map.handbrake) {
+    if map.handbrake {
         bits |= pad::HANDBRAKE;
     }
     if let Some((up, down)) = map.bumpers {
-        if held(up) {
+        if up {
             bits |= pad::RIGHT_SHOULDER;
         }
-        if held(down) {
+        if down {
             bits |= pad::LEFT_SHOULDER;
         }
     }
@@ -66,18 +66,18 @@ mod tests {
 
     #[test]
     fn buttons_pass_through_and_handbrake_is_a() {
-        let map = PadMap {
+        let mut map = PadMap {
             pass: &PASS,
             dpad: true,
-            handbrake: Some(22),
+            handbrake: false,
             bumpers: None,
         };
-        assert_eq!(from_wheel(&held(&[]), &map, false), 0);
-        assert_eq!(from_wheel(&held(&[3]), &map, false), pad::Y);
-        assert_eq!(from_wheel(&held(&[22]), &map, false), pad::A);
-        assert_eq!(from_wheel(&held(&[]), &map, true), pad::A);
+        assert_eq!(from_wheel(&held(&[]), &map), 0);
+        assert_eq!(from_wheel(&held(&[3]), &map), pad::Y);
         // Paddles shift gears: not bumpers.
-        assert_eq!(from_wheel(&held(&[4, 5]), &map, false), 0);
+        assert_eq!(from_wheel(&held(&[4, 5]), &map), 0);
+        map.handbrake = true;
+        assert_eq!(from_wheel(&held(&[]), &map), pad::A);
     }
 
     #[test]
@@ -85,11 +85,15 @@ mod tests {
         let map = PadMap {
             pass: &PASS,
             dpad: true,
-            handbrake: None,
-            bumpers: Some((Some(4), Some(5))),
+            handbrake: false,
+            bumpers: Some((true, false)),
         };
-        assert_eq!(from_wheel(&held(&[4]), &map, false), pad::RIGHT_SHOULDER);
-        assert_eq!(from_wheel(&held(&[5]), &map, false), pad::LEFT_SHOULDER);
+        assert_eq!(from_wheel(&held(&[]), &map), pad::RIGHT_SHOULDER);
+        let map = PadMap {
+            bumpers: Some((false, true)),
+            ..map
+        };
+        assert_eq!(from_wheel(&held(&[]), &map), pad::LEFT_SHOULDER);
     }
 
     #[test]
@@ -97,11 +101,11 @@ mod tests {
         let map = PadMap {
             pass: &[],
             dpad: true,
-            handbrake: None,
+            handbrake: false,
             bumpers: None,
         };
         let mut state = held(&[]);
         state.pov = 27000;
-        assert_eq!(from_wheel(&state, &map, false), pad::DPAD_LEFT);
+        assert_eq!(from_wheel(&state, &map), pad::DPAD_LEFT);
     }
 }
