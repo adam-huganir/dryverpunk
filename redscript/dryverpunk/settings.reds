@@ -86,7 +86,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "gearbox_manual")
     @runtimeProperty("ModSettings.displayName", "Shift with")
-    @runtimeProperty("ModSettings.description", "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox only. Paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.")
     public let shift_mode: DryverpunkShiftMode = DryverpunkShiftMode.both;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -222,6 +222,24 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "64")
     public let bind_downshift: String = "Profile (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.displayName", "Sequential shifter up")
+    @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox, like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it. Middle click on it unsets it.")
+    @runtimeProperty("ModSettings.maxLength", "64")
+    public let bind_seq_up: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.displayName", "Sequential shifter down")
+    @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it. Middle click on it unsets it.")
+    @runtimeProperty("ModSettings.maxLength", "64")
+    public let bind_seq_down: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "VR")
@@ -380,6 +398,8 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "controls.handbrake=" + this.bind_handbrake + "\n";
         text = text + "controls.upshift=" + this.bind_upshift + "\n";
         text = text + "controls.downshift=" + this.bind_downshift + "\n";
+        text = text + "controls.seq_up=" + this.bind_seq_up + "\n";
+        text = text + "controls.seq_down=" + this.bind_seq_down + "\n";
         text = text + "vr.enabled=" + ToString(this.vr_enabled) + "\n";
         text = text + "vr.match_cabin_lock=" + ToString(this.vr_match_cabin_lock) + "\n";
         text = text + "vr.hide_hud=" + ToString(this.vr_hide_hud) + "\n";
@@ -940,6 +960,8 @@ public func DryverpunkBindPrompt(name: CName) -> String {
     if Equals(name, n"bind_handbrake") { return "Press the handbrake input"; }
     if Equals(name, n"bind_upshift") { return "Press the upshift input"; }
     if Equals(name, n"bind_downshift") { return "Press the downshift input"; }
+    if Equals(name, n"bind_seq_up") { return "Push the sequential shifter up"; }
+    if Equals(name, n"bind_seq_down") { return "Pull the sequential shifter down"; }
     if Equals(name, n"bind_steer") { return "Turn the wheel to the right"; }
     if Equals(name, n"bind_throttle") { return "Press the throttle pedal"; }
     if Equals(name, n"bind_brake") { return "Press the brake pedal"; }

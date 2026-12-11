@@ -911,7 +911,9 @@ impl Probe {
             self.clutch_shift.reset();
         }
         let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
-        let (up, down) = (t.held(map.upshift), t.held(map.downshift));
+        // The paddles and a sequential shifter shift alike.
+        let up = t.held(map.upshift) || t.held(map.seq_up);
+        let down = t.held(map.downshift) || t.held(map.seq_down);
         let none = |_: u16| false;
         let lever = map
             .gear(&t.inputs(&none))
@@ -1062,9 +1064,14 @@ impl Probe {
         Hud::Lever.set(self.lever.value);
         let none = |_: u16| false;
         let inputs = t.inputs(&none);
-        let paddle = |b: Bind| opt(t.input.as_ref().map(|_| flag(b.held(&inputs))));
-        Hud::UpshiftPaddle.set(paddle(map.upshift));
-        Hud::DownshiftPaddle.set(paddle(map.downshift));
+        let paddle = |a: Bind, b: Bind| {
+            opt(t
+                .input
+                .as_ref()
+                .map(|_| flag(a.held(&inputs) || b.held(&inputs))))
+        };
+        Hud::UpshiftPaddle.set(paddle(map.upshift, map.seq_up));
+        Hud::DownshiftPaddle.set(paddle(map.downshift, map.seq_down));
         input::xinput::set_pass_rumble(settings.game_rumble);
         let (rumble_left, rumble_right, _) = input::xinput::rumble();
         Hud::Autodrive.set(hud::autodrive().map_or(f32::NAN, flag));

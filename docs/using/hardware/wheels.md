@@ -68,5 +68,5 @@ Pedals on their own USB device (for example a Moza or Fanatec pedal set next to 
 # Not covered yet
 
 - Wheel-specific FFB quirks, such as the G923's minimum-force offset, are tuned for the G923; the minimum force is a setting (`ffb.min_force`), not a per-profile value.
-- A wheel without a shifter or paddles has no gear input until the paddles (`controls.upshift`, `controls.downshift`) or the H-shifter's gates are bound, on any device.
+- A wheel without a shifter or paddles has no gear input until the paddles (`controls.upshift`, `controls.downshift`), a sequential shifter (`controls.seq_up`, `controls.seq_down`) or the H-shifter's gates are bound, on any device. A sequential shifter shifts next to the paddles. Not checked with a real one.
 - An H-shifter on its own USB device is bound with `wheel.shifter_reverse` and `wheel.shifter_first_gear` (gears 2–6 are the five buttons after 1st on that device). Not checked with a real one.

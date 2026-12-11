@@ -21,6 +21,7 @@ From [task 12](../tasks/12-device-binds.md) (2026-12-11): every override, the ha
 - [ ] **Handbrake gate.** Bind **H-shifter handbrake gate**: it takes only a gate the lever moves into (another wheel button is ignored), holds the handbrake there while driving, and the shift mode reads paddles.
 - [ ] **No freeze while listening.** With every controller you have plugged in, click several bind rows one after another (pedal, button and action rows): the game never stops (the mouse keeps moving) and the first press is taken each time. Before the device thread, starting to listen froze the game for over 10 s on the owner's PC.
 - [ ] **Timeout and page close.** Click a bind row and leave it 30 s: the label comes back. Click one and close the page: binds act again at once.
+- [ ] **Sequential shifter.** Bind **Sequential shifter up** and **down** to a shifter on its own USB device (or two buttons on a second controller). With the manual gearbox and **Shift with** at paddles or both, they step the gears like the paddles, and the wheel's paddles still shift. In a menu they don't act as RB/LB.
 - [ ] **Steering stays on the wheel.** Click **Steering axis** and press a pedal: nothing is taken; turn the wheel right: the row shows the wheel's X axis.
 
 # Steering

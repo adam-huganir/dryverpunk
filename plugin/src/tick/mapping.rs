@@ -37,6 +37,9 @@ pub struct Mapping {
     pub gate: Bind,
     pub upshift: Bind,
     pub downshift: Bind,
+    /// A sequential shifter, shifting like the paddles (`controls.seq_up`, `controls.seq_down`).
+    pub seq_up: Bind,
+    pub seq_down: Bind,
     pub ffb_toggle: Bind,
     pub gearbox_toggle: Bind,
     pub record: Bind,
@@ -119,6 +122,8 @@ impl Mapping {
             gate: device_bind(&s.handbrake_gate, Accepts::HANDBRAKE_GATE).on_shifter(shifter),
             upshift: action(&s.bind_upshift, p.upshift_button),
             downshift: action(&s.bind_downshift, p.downshift_button),
+            seq_up: action(&s.bind_seq_up, None),
+            seq_down: action(&s.bind_seq_down, None),
             ffb_toggle: action(&s.bind_ffb_toggle, p.ffb_toggle_button),
             gearbox_toggle: action(&s.bind_gearbox_toggle, p.gearbox_toggle_button),
             record: action(&s.bind_record, None),
@@ -165,6 +170,8 @@ impl Mapping {
             self.gate,
             self.upshift,
             self.downshift,
+            self.seq_up,
+            self.seq_down,
             self.ffb_toggle,
             self.gearbox_toggle,
             self.record,
@@ -329,6 +336,7 @@ mod tests {
             Bind::Button(Source::Wheel, Input::Button(22))
         );
         assert_eq!(map.lever, Bind::Unset);
+        assert_eq!((map.seq_up, map.seq_down), (Bind::Unset, Bind::Unset));
         assert_eq!(map.record, Bind::Key(0x75));
         assert!(map.devices().is_empty());
     }
@@ -370,6 +378,22 @@ mod tests {
         assert_eq!(map.pedals_released_at_max(), [false, true, false]);
         assert!(map.separate_pedals());
         assert_eq!(map.devices(), vec![sgp, PEDALS]);
+        // A sequential shifter on its own device, next to the paddles.
+        let s = Settings {
+            bind_seq_up: "D-input: SGP (346E:0021) button 0".into(),
+            bind_seq_down: "D-input: SGP (346E:0021) button 1".into(),
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+        assert_eq!(
+            (map.seq_up, map.seq_down),
+            (
+                Bind::Button(Source::Device(sgp), Input::Button(0)),
+                Bind::Button(Source::Device(sgp), Input::Button(1))
+            )
+        );
+        assert_eq!(map.upshift, Bind::Button(Source::Wheel, Input::Button(4)));
+        assert_eq!(map.devices(), vec![sgp]);
         // A slider left just above 0 still means the profile.
         let near_zero = Settings {
             wheel_rotation_deg: 0.4,

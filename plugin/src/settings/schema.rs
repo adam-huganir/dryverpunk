@@ -134,7 +134,7 @@ settings! {
         "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
     Main [gearbox_manual] shift_mode: Choice { "shifter", "paddles", "both" } = 2,
         "gearbox.shift_mode", "Transmission", "Shift with",
-        "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
+        "Manual gearbox only. Paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
@@ -184,6 +184,12 @@ settings! {
     Main bind_downshift: Bind { ACTION, "Press the downshift input" } = PROFILE,
         "controls.downshift", "Controls", "Downshift paddle",
         "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
+        "controls.seq_up", "Controls", "Sequential shifter up",
+        "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox, like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it. Middle click on it unsets it.";
+    Main bind_seq_down: Bind { ACTION, "Pull the sequential shifter down" } = UNSET,
+        "controls.seq_down", "Controls", "Sequential shifter down",
+        "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it. Middle click on it unsets it.";
 
     Main vr_enabled: Bool = true,
         "vr.enabled", "VR", "CyberpunkVR Port compatibility",
