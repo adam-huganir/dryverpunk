@@ -108,8 +108,10 @@ struct Probe {
     handbrake: bool,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
-    /// The H-shifter as a handbrake, and the button for its gate row (`input/shifter_handbrake.rs`).
-    shifter_handbrake: input::shifter_handbrake::ShifterHandbrake,
+    /// The handbrake bind, and what its Mod Settings row listens for (`input/handbrake_bind.rs`).
+    handbrake_bind: input::handbrake_bind::HandbrakeBind,
+    /// The middle mouse button was down last tick (a middle click on the bind's row unsets it).
+    middle_held: bool,
     pedals: input::pedals::Pedals,
     /// The paddles' sequential gear.
     paddles: gearbox::Sequential,
@@ -270,7 +272,8 @@ impl Probe {
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
-            shifter_handbrake: input::shifter_handbrake::ShifterHandbrake::default(),
+            handbrake_bind: input::handbrake_bind::HandbrakeBind::default(),
+            middle_held: false,
             pedals: input::pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
@@ -402,12 +405,16 @@ impl Probe {
         );
 
         let manual = car::manual_gearbox();
-        // The H-shifter as a handbrake chooses no gears, so only the paddles shift.
-        let shift_mode = if bike || settings.shifter_handbrake {
+        // With the handbrake bind on an H-shifter gate the H-shifter chooses no gears, so only
+        // the paddles shift.
+        let bind_takes_shifter =
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).takes_shifter(map.shifter);
+        let shift_mode = if bike || bind_takes_shifter {
             1
         } else {
             settings.shift_mode
         };
+        status::set_shift_mode(shift_mode);
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
             paddle_shift: manual && shift_mode != 0,
@@ -719,17 +726,35 @@ impl Probe {
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
-        let (in_gate, captured) = self.shifter_handbrake.update(
-            t.input.as_ref(),
-            settings,
-            map.shifter,
-            crate::natives::input::listening_handbrake_gate(),
+        let bind = input::handbrake_bind::Bind::parse(&settings.handbrake_bind);
+        let (real_pad, gamepad) = input::xinput::real_state();
+        let key = |k: u16| t.window_focused && window::down(VIRTUAL_KEY(k));
+        let (bind_held, captured) = self.handbrake_bind.update(
+            bind,
+            &input::handbrake_bind::Held {
+                wheel: t.input.as_ref().map(|s| &s.buttons[..]),
+                pad: if real_pad {
+                    input::handbrake_bind::pad_bits(
+                        gamepad.buttons,
+                        gamepad.left_trigger,
+                        gamepad.right_trigger,
+                    )
+                } else {
+                    0
+                },
+                key: &key,
+            },
+            natives::input::listening_handbrake_bind(),
         );
-        if let Some(button) = captured {
-            crate::natives::input::capture_handbrake_gate(env, button);
+        // A middle click with the pointer on the bind's row unsets it.
+        let middle = t.window_focused && window::down(VIRTUAL_KEY(0x04));
+        if middle && !self.middle_held && natives::input::handbrake_bind_hovered() {
+            natives::input::set_handbrake_bind(env, input::handbrake_bind::UNSET, false);
+        } else if let Some(new) = captured {
+            natives::input::set_handbrake_bind(env, &new.text(), true);
         }
-        let shifter =
-            settings.shifter_handbrake && in_gate && !t.menu && game::player_vehicle::driving();
+        self.middle_held = middle;
+        let shifter = bind_held && !t.menu && game::player_vehicle::driving();
         let pad = match &t.input {
             Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
                 state,
@@ -1482,24 +1507,18 @@ impl Probe {
             InputMode::Off => String::new(),
             InputMode::Direct => format!(": {}", game::input_hook::status()),
         };
+        let bind = input::handbrake_bind::text(
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind),
+            t.map.shifter,
+            natives::input::listening_handbrake_bind(),
+        );
         text += &format!(
-            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}{}  |  pedals {}",
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  bind {}  |  pedals {}",
             t.mode.name(),
             pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
             self.lever.text(settings),
-            if settings.shifter_handbrake {
-                format!(
-                    "  H-shifter gate {}",
-                    input::shifter_handbrake::text(
-                        settings,
-                        t.map.shifter,
-                        crate::natives::input::listening_handbrake_gate()
-                    )
-                )
-            } else {
-                String::new()
-            },
+            bind,
             self.pedals.text(settings),
         );
         text += &format!("\nxinput {}", input::xinput::status());

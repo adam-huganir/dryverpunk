@@ -102,21 +102,10 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Transmission")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "3")
-    @runtimeProperty("ModSettings.displayName", "H-shifter as handbrake")
-    @runtimeProperty("ModSettings.description", "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (4th unless you set another below) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.")
-    public let shifter_handbrake: Bool = false;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Transmission")
-    @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "4")
-    @runtimeProperty("ModSettings.dependency", "shifter_handbrake")
-    @runtimeProperty("ModSettings.displayName", "Handbrake gate: click to set (0 = 4th gear)")
-    @runtimeProperty("ModSettings.description", "The wheel button of the H-shifter gate that pulls the handbrake, as the plugin log numbers them. Click this row, then move the H-shifter into the gate you want: the row takes its button. Apply to keep it. Click again to stop waiting. On this page every number is 1 higher than in the plugin log.")
-    @runtimeProperty("ModSettings.min", "0")
-    @runtimeProperty("ModSettings.max", "128")
-    @runtimeProperty("ModSettings.step", "1")
-    public let shifter_handbrake_gate: Int32 = 0;
+    @runtimeProperty("ModSettings.displayName", "Handbrake bind")
+    @runtimeProperty("ModSettings.description", "One more input that holds the game's handbrake, while driving and out of menus: a wheel button such as an H-shifter gate (neutral or another gate releases it), a gamepad button or trigger, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click or the row's reset unsets it. Bound to an H-shifter gate, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.")
+    @runtimeProperty("ModSettings.maxLength", "32")
+    public let handbrake_bind: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
@@ -348,8 +337,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
         text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
         text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
-        text = text + "handbrake.h_shifter=" + ToString(this.shifter_handbrake) + "\n";
-        text = text + "handbrake.h_shifter_gate=" + ToString(this.shifter_handbrake_gate - 1) + "\n";
+        text = text + "handbrake.bind=" + this.handbrake_bind + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";

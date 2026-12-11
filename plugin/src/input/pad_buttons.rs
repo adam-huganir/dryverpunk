@@ -4,8 +4,8 @@
 //!
 //! - the profile's pass-through buttons (A, B, X, Y, ... on the G923) as themselves;
 //! - the D-pad (POV hat) as the pad's D-pad;
-//! - the handbrake button, an external handbrake lever (`handbrake.rs`) and the H-shifter's
-//!   handbrake gate (`shifter_handbrake.rs`), as A, the game's pad handbrake;
+//! - the handbrake button, an external handbrake lever (`handbrake.rs`) and the handbrake bind
+//!   (`handbrake_bind.rs`), as A, the game's pad handbrake;
 //! - the paddles as RB/LB, unless they shift gears (`dryverpunk_core::gearbox::Sequential`).
 
 use dryverpunk_core::input::State;

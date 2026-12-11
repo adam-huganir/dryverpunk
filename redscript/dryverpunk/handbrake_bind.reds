@@ -1,0 +1,188 @@
+// The handbrake bind's row on the Dryverpunk page (plugin/src/input/handbrake_bind.rs), set like a
+// key binding: click the row and it listens; the plugin reads the wheel, a real gamepad and the
+// keyboard and writes the next input pressed into the row (DryverpunkSettings_HandbrakeBindCaptured),
+// where Apply saves it with the rest of the page. Click again to stop listening. A middle click on
+// the row unsets it (the plugin sees the button while the pointer is over the row:
+// DryverpunkSettings_HandbrakeBindUnset), and so does the row's own reset, to the default.
+//
+// The row is Mod Settings' text row: the game's SettingsSelectorController with a
+// ModStngsTextRowController attached, which starts typing on a click that isn't handled yet. The
+// game's script compiler only takes the game's own classes in @wrapMethod and @addMethod, so this
+// hooks SettingsSelectorController, which sets up first: its click handler runs before the typing
+// one and marks the click handled.
+
+native func Dryverpunk_ListenHandbrakeBind(on: Bool) -> Void;
+native func Dryverpunk_HoverHandbrakeBind(on: Bool) -> Void;
+
+// The row that listens and the row under the pointer, if any: the plugin's calls write there.
+public class DryverpunkHandbrakeBindRow extends ScriptableService {
+    public let listening: wref<SettingsSelectorController>;
+    public let hovered: wref<SettingsSelectorController>;
+
+    public static func Get() -> ref<DryverpunkHandbrakeBindRow> {
+        return GameInstance.GetScriptableServiceContainer().GetService(n"DryverpunkHandbrakeBindRow") as DryverpunkHandbrakeBindRow;
+    }
+}
+
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+private func DryverpunkIsBindRow() -> Bool {
+    let configVar = this.m_SettingsEntry as ModConfigVarString;
+    return IsDefined(configVar) && Equals(configVar.GetName(), n"handbrake_bind");
+}
+
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+private func DryverpunkBindWidget(path: CName) -> ref<inkWidget> {
+    let root = this.GetRootWidget() as inkCompoundWidget;
+    if !IsDefined(root) {
+        return null;
+    }
+    return root.GetWidgetByPath(inkWidgetPath.Build(path));
+}
+
+@if(ModuleExists("ModSettingsModule"))
+@wrapMethod(SettingsSelectorController)
+public func Setup(entry: ref<ConfigVar>, isPreGame: Bool) -> Void {
+    wrappedMethod(entry, isPreGame);
+    if !this.DryverpunkIsBindRow() {
+        return;
+    }
+    // Clicks go to the box, not the text input, so this row's handler sees them first.
+    let input = this.DryverpunkBindWidget(n"layout/container/text_input");
+    if IsDefined(input) {
+        input.SetInteractive(false);
+    }
+    let box = this.DryverpunkBindWidget(n"layout/container");
+    if IsDefined(box) {
+        box.RegisterToCallback(n"OnRelease", this, n"OnDryverpunkBindRelease");
+    }
+    this.RegisterToCallback(n"OnRelease", this, n"OnDryverpunkBindRelease");
+    this.RegisterToCallback(n"OnHoverOver", this, n"OnDryverpunkBindHoverOver");
+    this.RegisterToCallback(n"OnHoverOut", this, n"OnDryverpunkBindHoverOut");
+}
+
+// Show the prompt in place of the text while listening, or the text again.
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+public func DryverpunkShowListening(on: Bool) -> Void {
+    let input = this.DryverpunkBindWidget(n"layout/container/text_input");
+    let prompt = this.DryverpunkBindWidget(n"layout/container/placeholder") as inkText;
+    if IsDefined(prompt) {
+        prompt.SetText("Press the input to bind");
+        prompt.SetVisible(on);
+    }
+    if IsDefined(input) {
+        input.SetVisible(!on);
+    }
+}
+
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+protected cb func OnDryverpunkBindRelease(e: ref<inkPointerEvent>) -> Bool {
+    if e.IsHandled() || !(e.IsAction(n"click") || e.IsAction(n"tap")) {
+        return false;
+    }
+    e.Handle();
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if !IsDefined(holder) {
+        return false;
+    }
+    let on = !IsDefined(holder.listening) || holder.listening != this;
+    if on {
+        if IsDefined(holder.listening) {
+            holder.listening.DryverpunkShowListening(false);
+        }
+        holder.listening = this;
+    } else {
+        holder.listening = null;
+    }
+    this.DryverpunkShowListening(on);
+    Dryverpunk_ListenHandbrakeBind(on);
+    return true;
+}
+
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+protected cb func OnDryverpunkBindHoverOver(e: ref<inkPointerEvent>) -> Bool {
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if IsDefined(holder) {
+        holder.hovered = this;
+    }
+    Dryverpunk_HoverHandbrakeBind(true);
+    return false;
+}
+
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+protected cb func OnDryverpunkBindHoverOut(e: ref<inkPointerEvent>) -> Bool {
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if IsDefined(holder) && holder.hovered == this {
+        holder.hovered = null;
+    }
+    Dryverpunk_HoverHandbrakeBind(false);
+    return false;
+}
+
+// A bind's text into the row, as if typed there: the row shows as changed until Apply.
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+public func DryverpunkSetBind(text: String) -> Void {
+    let configVar = this.m_SettingsEntry as ModConfigVarString;
+    if IsDefined(configVar) {
+        configVar.SetValue(text);
+    }
+    this.DryverpunkShowListening(false);
+    // Mod Settings' Refresh wrap puts the setting's text in the row's input.
+    this.Refresh();
+}
+
+// Called by the plugin with the input pressed while the row listened. False if the row is gone
+// (the page closed).
+@if(ModuleExists("ModSettingsModule"))
+public func DryverpunkSettings_HandbrakeBindCaptured(text: String) -> Bool {
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if !IsDefined(holder) {
+        return false;
+    }
+    let row = holder.listening;
+    holder.listening = null;
+    if !IsDefined(row) {
+        return false;
+    }
+    row.DryverpunkSetBind(text);
+    return true;
+}
+
+// Called by the plugin on a middle click with the pointer over the row: back to the default
+// (unset). Stops listening too.
+@if(ModuleExists("ModSettingsModule"))
+public func DryverpunkSettings_HandbrakeBindUnset() -> Bool {
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if !IsDefined(holder) {
+        return false;
+    }
+    if IsDefined(holder.listening) {
+        holder.listening.DryverpunkShowListening(false);
+        holder.listening = null;
+    }
+    let row = holder.hovered;
+    if !IsDefined(row) {
+        return false;
+    }
+    let configVar = row.m_SettingsEntry as ModConfigVarString;
+    if IsDefined(configVar) {
+        row.DryverpunkSetBind(configVar.GetDefaultValue());
+    }
+    return true;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func DryverpunkSettings_HandbrakeBindCaptured(text: String) -> Bool {
+    return false;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func DryverpunkSettings_HandbrakeBindUnset() -> Bool {
+    return false;
+}

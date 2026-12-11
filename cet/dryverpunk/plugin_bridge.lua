@@ -98,6 +98,10 @@ end
 function Plugin.setting(key)
     return try(function() return Game.Dryverpunk_Setting(key) end)
 end
+-- The shift mode in use: 0 H-shifter, 1 paddles, 2 both.
+function Plugin.shiftMode()
+    return try(function() return Game.Dryverpunk_ShiftMode() end)
+end
 function Plugin.settingsWarning()
     return try(function() return Game.Dryverpunk_SettingsWarning() end)
 end

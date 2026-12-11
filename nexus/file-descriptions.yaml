@@ -8,8 +8,8 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.5.4-alpha.0": >-
-  New setting: H-shifter as handbrake. A gate of the H-shifter (4th by default, or set
-  from the lever) pulls the handbrake and the others release it; the paddles shift gears.
+  New setting: Handbrake bind. Click the row and press a wheel button, gamepad button or key to
+  hold the handbrake; on an H-shifter gate it works like a handbrake lever.
 
 "0.5.3-alpha.0": >-
   Steering weight follows the front tires' slip angle, and tire and road force feedback no

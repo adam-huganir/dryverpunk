@@ -147,7 +147,6 @@ impl Settings {
             self.hud_wheel = false;
             self.rev_lights_experimental = false;
             self.lever_enabled = false;
-            self.shifter_handbrake = false;
             self.pedals_enabled = false;
             self.vr_enabled = false;
             self.telemetry_enabled = false;
@@ -246,7 +245,6 @@ mod tests {
         let mut s = Settings {
             gearbox_manual: true,
             lever_enabled: true,
-            shifter_handbrake: true,
             pedals_enabled: true,
             hud_wheel: true,
             rev_lights_experimental: true,
@@ -261,7 +259,7 @@ mod tests {
         assert!(
             !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
         );
-        assert!(!e.telemetry_enabled && !e.shifter_handbrake);
+        assert!(!e.telemetry_enabled);
         // A debug tool: stays as set.
         assert!(e.debug_telemetry_dump);
         assert!(e.game_rumble);

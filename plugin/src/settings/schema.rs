@@ -137,13 +137,9 @@ settings! {
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
-    Main shifter_handbrake: Bool = false,
-        "handbrake.h_shifter", "Transmission", "H-shifter as handbrake",
-        "The H-shifter pulls the game's handbrake instead of choosing gears: its handbrake gate (4th unless you set another below) pulls it, neutral or any other gate releases it, only while driving and out of menus. The H-shifter then chooses no gears: with the manual gearbox, the paddles shift, whatever Shift with says.";
-
-    Main [shifter_handbrake] shifter_handbrake_gate: Int { -1, 127 } = -1,
-        "handbrake.h_shifter_gate", "Transmission", "Handbrake gate: click to set (-1 = 4th gear)",
-        "The wheel button of the H-shifter gate that pulls the handbrake, as the plugin log numbers them. Click this row, then move the H-shifter into the gate you want: the row takes its button. Apply to keep it. Click again to stop waiting.";
+    Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
+        "handbrake.bind", "Transmission", "Handbrake bind",
+        "One more input that holds the game's handbrake, while driving and out of menus: a wheel button such as an H-shifter gate (neutral or another gate releases it), a gamepad button or trigger, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click or the row's reset unsets it. Bound to an H-shifter gate, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",

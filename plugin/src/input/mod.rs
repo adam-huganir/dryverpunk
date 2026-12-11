@@ -3,7 +3,7 @@
 
 pub mod external_device;
 pub mod handbrake;
+pub mod handbrake_bind;
 pub mod pad_buttons;
 pub mod pedals;
-pub mod shifter_handbrake;
 pub mod xinput;

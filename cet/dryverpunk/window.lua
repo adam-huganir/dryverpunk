@@ -94,17 +94,15 @@ local function buildSummary()
     end
 
     if onOff("gearbox.manual") then
-        -- A choice setting reads as its index (settings/schema.rs: shifter, paddles, both).
-        local how = ({ ["0"] = "H-shifter", ["1"] = "paddles", ["2"] = "H-shifter and paddles" })[Plugin.setting(
-            "gearbox.shift_mode"
-        ) or ""]
-        -- The H-shifter as a handbrake chooses no gears: the plugin shifts with the paddles.
-        if onOff("handbrake.h_shifter") then how = "paddles" end
+        -- The shift mode in use (gearbox.shift_mode, or paddles on a motorcycle and with the
+        -- handbrake bind on an H-shifter gate): 0 shifter, 1 paddles, 2 both.
+        local how = ({ [0] = "H-shifter", [1] = "paddles", [2] = "H-shifter and paddles" })[Plugin.shiftMode()]
         table.insert(lines, "Gearbox: manual" .. (how and (" (" .. how .. ")") or ""))
     else
         table.insert(lines, "Gearbox: automatic")
     end
-    if onOff("handbrake.h_shifter") then table.insert(lines, "Handbrake: on the H-shifter") end
+    local bind = Plugin.setting("handbrake.bind")
+    if bind and bind:find(":") then table.insert(lines, "Handbrake bind: " .. bind) end
     return lines
 end
 

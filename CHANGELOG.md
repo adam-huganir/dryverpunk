@@ -2,9 +2,9 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.5.4-alpha.0 — H-shifter as a handbrake (2026-12-10)
+## v0.5.4-alpha.0 — Handbrake bind (2026-12-10)
 
-- **New setting:** **H-shifter as handbrake** (Mod Settings, Dryverpunk, Transmission), off by default. With it on, putting the H-shifter in 4th pulls the handbrake and neutral or any other gate releases it, like a handbrake lever. To use another gate, click **Handbrake gate: click to set**, move the lever into the gate and Apply. The H-shifter then chooses no gears: with the manual gearbox on, the paddles shift, whatever **Shift with** says. It works only while driving and out of menus. Unit tested; not yet driven in game.
+- **New setting:** **Handbrake bind** (Mod Settings, Dryverpunk, Transmission), unset by default: one more input for the handbrake. Click the row, then press a wheel button, a gamepad button or trigger, or a key, and Apply. Bound to a gate of the H-shifter it works like a handbrake lever: that gate pulls it, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Unit tested; the row's first version was tried in game.
 
 ## v0.5.3-alpha.0 — Wheel data at speed, grip from the tires, a steering lock switch and a smoother manual gearbox (2026-12-10)
 

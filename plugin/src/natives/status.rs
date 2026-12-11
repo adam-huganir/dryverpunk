@@ -97,3 +97,16 @@ pub fn wheel_text() -> RedString {
 pub fn wheel_rotation() -> f32 {
     WHEEL_ROTATION.load()
 }
+
+/// The shift mode in use (`gearbox.shift_mode`: 0 shifter, 1 paddles, 2 both), which is
+/// paddles on a motorcycle and with the handbrake bind on an H-shifter gate.
+static SHIFT_MODE: AtomicI32 = AtomicI32::new(2);
+
+pub fn set_shift_mode(mode: i32) {
+    SHIFT_MODE.store(mode, Ordering::Relaxed);
+}
+
+/// `Dryverpunk_ShiftMode() -> Int32`: the shift mode in use, for the CET window.
+pub fn shift_mode() -> i32 {
+    SHIFT_MODE.load(Ordering::Relaxed)
+}
