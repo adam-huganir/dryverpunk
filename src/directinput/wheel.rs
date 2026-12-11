@@ -12,7 +12,7 @@ use super::{
     DIPROP_AUTOCENTER_ID, DIPROP_RANGE_ID, DeviceInfo, direct_input, enumerate, header,
     make_diprop, read_state_reacquired, set_data_format,
 };
-use crate::ffb::Waveform;
+use crate::ffb::{Side, Waveform};
 use crate::input::{AXIS_MAX, AXIS_MIN, State};
 use crate::profile::{self, WheelProfile};
 
@@ -54,9 +54,9 @@ pub struct Wheel {
     /// Spring, damper, friction (in [`Condition::ALL`] order); `None` if the device refused
     /// to create one. With the coefficient last sent, to skip unchanged updates.
     conditions: [Option<(IDirectInputEffect, i32)>; 3],
-    /// The vibration's periodic effects, one per [`Waveform`] (by its number), each with the
-    /// magnitude and period last sent; `None` if not created. One plays at a time.
-    vibration: [Option<(IDirectInputEffect, (u32, u32))>; 2],
+    /// The vibration's periodic effects, one per [`Waveform`] (by its number), each with what
+    /// was last sent; `None` if not created. One plays at a time.
+    vibration: [Option<(IDirectInputEffect, Periodic)>; 2],
     // Keeps DirectInput alive as long as the device.
     _di: IDirectInput8W,
 }
@@ -83,12 +83,31 @@ fn create_condition(device: &IDirectInputDevice8W, kind: Condition) -> Result<ID
 }
 
 /// A sine on the X axis with `magnitude` (0..`DI_FFNOMINALMAX`) and `period` (microseconds).
-fn periodic_params(magnitude: u32, period: u32) -> DIPERIODIC {
+/// A periodic effect's magnitude, period (µs) and phase (hundredths of a degree), in
+/// DirectInput units.
+type Periodic = (u32, u32, u32);
+
+fn periodic_params(magnitude: u32, period: u32, phase: u32) -> DIPERIODIC {
     DIPERIODIC {
         dwMagnitude: magnitude,
         lOffset: 0,
-        dwPhase: 0,
+        dwPhase: phase,
         dwPeriod: period,
+    }
+}
+
+/// A periodic effect at phase 0 swings to the positive DirectInput side first (left on the
+/// G923, whose force sign is −1); half a period in (180°, in hundredths) it swings the other
+/// way. Measured with `task probe:slots` on the G923 (triangle, 2026-12-11).
+const HALF_PERIOD_PHASE: u32 = 18_000;
+
+/// The periodic effect's phase (hundredths of a degree) whose first swing pulls to `side`, on a
+/// wheel with `force_sign` (our force convention times it is the DirectInput sign).
+fn first_pull_phase(side: Side, force_sign: f32) -> u32 {
+    if (side == Side::Right) == (force_sign > 0.0) {
+        0
+    } else {
+        HALF_PERIOD_PHASE
     }
 }
 
@@ -200,10 +219,10 @@ impl Wheel {
                 .map(|effect| (effect, 0));
         }
         for (slot, guid) in wheel.vibration.iter_mut().zip([GUID_Sine, GUID_SawtoothUp]) {
-            let mut periodic = periodic_params(0, 50_000);
+            let mut periodic = periodic_params(0, 50_000, 0);
             *slot = create_effect(&wheel.device, &guid, &mut periodic)
                 .ok()
-                .map(|effect| (effect, (0, 50_000)));
+                .map(|effect| (effect, (0, 50_000, 0)));
         }
         Ok(wheel)
     }
@@ -254,11 +273,17 @@ impl Wheel {
     /// Set the vibration: `magnitude` 0..1 of the device maximum (clamped) at `frequency` Hz,
     /// as a `waveform`, on that shape's effect; the other shapes' effects go silent. A shape
     /// the device refused plays on the sine. Only sent to the device when it changes.
+    ///
+    /// `first_pull`: the side the wave's first swing pulls to, through the force sign
+    /// ([`HALF_PERIOD_PHASE`]). It takes effect when the vibration starts from silence or its
+    /// shape or side changes: the effect is restarted at that phase then, so the first pull is
+    /// always on that side; strength and frequency changes don't restart it.
     pub fn set_vibration(
         &mut self,
         magnitude: f32,
         frequency: f32,
         waveform: Waveform,
+        first_pull: Side,
     ) -> Result<()> {
         let wanted = waveform as usize;
         let playing = if self.vibration[wanted].is_some() {
@@ -268,26 +293,34 @@ impl Wheel {
         };
         let magnitude = (magnitude.clamp(0.0, 1.0) * DI_FFNOMINALMAX as f32) as u32;
         let period = (1_000_000.0 / frequency.clamp(1.0, 500.0)) as u32;
+        let phase = first_pull_phase(first_pull, self.force_sign);
         for (i, slot) in self.vibration.iter_mut().enumerate() {
             let Some((effect, last)) = slot else { continue };
-            let (magnitude, period) = if i == playing {
-                (magnitude, period)
+            let (magnitude, period, phase) = if i == playing {
+                (magnitude, period, phase)
             } else {
-                (0, last.1)
+                (0, last.1, last.2)
             };
             // Unchanged, or both zero (the period doesn't matter then).
-            if (magnitude, period) == *last || (magnitude == 0 && last.0 == 0) {
+            if (magnitude, period, phase) == *last || (magnitude == 0 && last.0 == 0) {
                 continue;
             }
-            let mut periodic = periodic_params(magnitude, period);
+            // Starting from silence, or on the other side: restart at the phase.
+            let restart = magnitude > 0 && (last.0 == 0 || phase != last.2);
+            let mut periodic = periodic_params(magnitude, period, phase);
             let mut params = DIEFFECT {
                 dwSize: size_of::<DIEFFECT>() as u32,
                 cbTypeSpecificParams: size_of::<DIPERIODIC>() as u32,
                 lpvTypeSpecificParams: &mut periodic as *mut _ as *mut c_void,
                 ..Default::default()
             };
-            unsafe { effect.SetParameters(&mut params, DIEP_TYPESPECIFICPARAMS)? };
-            *last = (magnitude, period);
+            let flags = if restart {
+                DIEP_TYPESPECIFICPARAMS | DIEP_START
+            } else {
+                DIEP_TYPESPECIFICPARAMS
+            };
+            unsafe { effect.SetParameters(&mut params, flags)? };
+            *last = (magnitude, period, phase);
         }
         Ok(())
     }
@@ -323,7 +356,7 @@ impl Wheel {
             }
             for (effect, last) in self.vibration.iter_mut().flatten() {
                 let _ = effect.Start(1, 0);
-                *last = (u32::MAX, 0);
+                *last = (u32::MAX, 0, 0);
             }
         }
         self.last_magnitude = None;
@@ -390,5 +423,20 @@ impl Drop for Wheel {
             let _ = self.device.SendForceFeedbackCommand(DISFFC_STOPALL);
             let _ = self.device.Unacquire();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HALF_PERIOD_PHASE, Side, first_pull_phase};
+
+    #[test]
+    fn the_first_pull_follows_the_force_sign() {
+        // G923 (force sign -1): phase 0 goes left, half a period in goes right.
+        assert_eq!(first_pull_phase(Side::Left, -1.0), 0);
+        assert_eq!(first_pull_phase(Side::Right, -1.0), HALF_PERIOD_PHASE);
+        // A wheel with the DirectInput sign: the other way round.
+        assert_eq!(first_pull_phase(Side::Right, 1.0), 0);
+        assert_eq!(first_pull_phase(Side::Left, 1.0), HALF_PERIOD_PHASE);
     }
 }

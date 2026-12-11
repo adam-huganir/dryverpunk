@@ -276,7 +276,12 @@ fn run(window: HWND) {
                 w.set_condition(Condition::Spring, shaped.spring)?;
                 w.set_condition(Condition::Damper, shaped.damper)?;
                 w.set_condition(Condition::Friction, shaped.friction)?;
-                w.set_vibration(shaped.vibration, shaped.vibration_hz, shaped.waveform)
+                w.set_vibration(
+                    shaped.vibration,
+                    shaped.vibration_hz,
+                    shaped.waveform,
+                    shaped.first_pull,
+                )
             };
             let sent_at = Instant::now();
             if let Err(e) = send() {

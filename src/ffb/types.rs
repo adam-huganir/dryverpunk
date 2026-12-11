@@ -56,6 +56,18 @@ impl Waveform {
     pub const NAMES: [&'static str; 2] = ["sine", "saw_up"];
 }
 
+/// The side a vibration's first swing pulls the rim to, in our force convention (positive
+/// pushes right). At low frequencies the first pull is felt, so each cue starts its wave on a
+/// chosen side ([`Cue::first_pull`]); the wheel turns it into the periodic effect's phase
+/// (`directinput::Wheel::set_vibration`), since the effect's direction is ignored for periodic
+/// effects (G923).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Side {
+    Left,
+    #[default]
+    Right,
+}
+
 impl Cue {
     /// The wave this cue plays.
     pub fn waveform(self) -> Waveform {
@@ -69,6 +81,23 @@ impl Cue {
             | Cue::Shift
             | Cue::Engine => Waveform::Sine,
             Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
+        }
+    }
+
+    /// The side this cue's first swing pulls to when it starts ([`Side`]).
+    pub fn first_pull(self) -> Side {
+        match self {
+            Cue::None
+            | Cue::FrontBuzz
+            | Cue::RearRumble
+            | Cue::Wheelspin
+            | Cue::Thump
+            | Cue::Stall
+            | Cue::Limiter
+            | Cue::Road
+            | Cue::Shift
+            | Cue::Engine
+            | Cue::Crank => Side::Right,
         }
     }
 }
@@ -317,9 +346,11 @@ pub struct Output {
     /// an impact thump when that's stronger.
     pub vibration: f32,
     pub vibration_hz: f32,
-    /// Which cue `vibration` is (None when nothing plays), and its wave.
+    /// Which cue `vibration` is (None when nothing plays), its wave and the side its first
+    /// swing pulls to.
     pub cue: Cue,
     pub waveform: Waveform,
+    pub first_pull: Side,
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
@@ -385,6 +416,7 @@ impl From<Shaped> for Output {
             vibration_hz: 0.0,
             cue: Cue::None,
             waveform: Waveform::Sine,
+            first_pull: Side::Right,
             road: 0.0,
             surface: 0.0,
             impact: 0.0,
@@ -434,6 +466,7 @@ impl Output {
         self.vibration = s.vibration;
         self.vibration_hz = s.vibration_hz;
         self.waveform = s.waveform;
+        self.first_pull = s.first_pull;
         self.cue = s.cue;
         self.spring = s.spring;
         self.damper = s.damper;
