@@ -63,7 +63,7 @@ pub struct Gearbox {
     /// The engine, off after a stall until started again (`gearbox::Engine`); kept while
     /// nothing is written (alt-tab), started again by [`Gearbox::reset_engine`].
     engine: Engine,
-    /// Stalled (the engine is off) this tick: no throttle, no engine FFB.
+    /// Stalling or stalled this tick (`gearbox::Engine`): no gear, no throttle, no engine FFB.
     pub stalled: bool,
     /// The FFB plays the stall shudder as the engine stalls, and the crank while the starter
     /// turns.
@@ -297,7 +297,7 @@ impl Gearbox {
             forward,
             &mut self.last_gear,
             was_holding,
-            self.engine.off(),
+            self.engine.off() || self.engine.stalling(),
             input,
         );
         // The gear that is in, or goes in when the clutch comes out, and the engine speed it
@@ -340,7 +340,7 @@ impl Gearbox {
             let free = d.clutch_in || d.selected.is_none();
             let auto = auto_start(input.strict_clutch, input.throttle);
             self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
-            self.shudder = self.engine.shudder(now);
+            self.shudder = self.engine.shudder();
             self.crank = self.engine.cranking();
         }
         self.stalled = ok && d.stalled;
@@ -464,14 +464,21 @@ impl Gearbox {
             None => {}
         }
         if self.stalled {
-            status += match self.engine.cause() {
-                Some(StallCause::Lug) => "  STALLED (too slow for the gear)",
-                Some(StallCause::Stop) => "  STALLED (stopped without the clutch)",
-                Some(StallCause::WrongWay) => "  STALLED (rolling against the gear)",
-                Some(StallCause::NoClutch) => "  STALLED (shifted without the clutch)",
-                None => "  STALLED",
+            status += if self.engine.stalling() {
+                "  STALLING"
+            } else {
+                "  STALLED"
             };
-            status += if self.engine.cranking() {
+            status += match self.engine.cause() {
+                Some(StallCause::Lug) => " (too slow for the gear)",
+                Some(StallCause::Stop) => " (stopped without the clutch)",
+                Some(StallCause::WrongWay) => " (rolling against the gear)",
+                Some(StallCause::NoClutch) => " (shifted without the clutch)",
+                None => "",
+            };
+            status += if self.engine.stalling() {
+                ": clutch in or neutral to save it"
+            } else if self.engine.cranking() {
                 ", starting"
             } else if self.engine.off() && input.strict_clutch {
                 ": clutch in or neutral, then start"
