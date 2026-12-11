@@ -27,6 +27,10 @@
 //! `--period=0.5` (or `--period 0.5`) that share of a period (half: the first swing only); it
 //! is stopped only `--allowance-ms` (default 100) after that, since the wheel starts it a
 //! little late and stopping it on time cut short periods (11 Hz and up) before they played.
+//!
+//! `--no-exit` keeps the wheel once the effects are done, with nothing playing, until Esc or
+//! Ctrl+C: handing it back to Windows recenters the rim, which hides how a short effect left
+//! it.
 
 mod common;
 
@@ -208,6 +212,18 @@ fn period_count() -> Option<f32> {
     }
 }
 
+/// With `--no-exit`, keep the wheel (nothing playing) until Esc or Ctrl+C, so handing it back to
+/// Windows, which recenters the rim, waits.
+fn hold_until_quit() {
+    if !std::env::args().any(|a| a == "--no-exit") || common::quit() {
+        return;
+    }
+    println!("holding the wheel with nothing playing; Esc releases it");
+    while !common::quit() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// The periodic effect named `shape`.
 fn shape_guid(shape: &str) -> Option<GUID> {
     Some(match shape {
@@ -370,7 +386,9 @@ fn main() -> Result<()> {
                 .unwrap_or(100),
         );
         let periods = period_count().map(|n| (n, allowance));
-        return sequence(&wheel, &seq, magnitude, step, hold, solo, periods);
+        let result = sequence(&wheel, &seq, magnitude, step, hold, solo, periods);
+        hold_until_quit();
+        return result;
     }
     if let Some(count) = arg("--steps").and_then(|v| v.parse::<usize>().ok()) {
         let magnitude = arg("--magnitude")
@@ -388,7 +406,9 @@ fn main() -> Result<()> {
         );
         let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
         println!("opened {}; Esc stops", wheel.info().name);
-        return steps(&wheel, count, magnitude, step, hold);
+        let result = steps(&wheel, count, magnitude, step, hold);
+        hold_until_quit();
+        return result;
     }
     let max: usize = arg("--max").and_then(|v| v.parse().ok()).unwrap_or(64);
     let magnitude: f32 = arg("--magnitude")
@@ -505,6 +525,7 @@ fn main() -> Result<()> {
         }
     }
     drop(effects);
+    hold_until_quit();
     drop(wheel);
     println!("released");
     Ok(())
