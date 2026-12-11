@@ -2,6 +2,8 @@
 
 ## 2026-12-11
 
+- **Update** Confirmed on the shipped build (owner): a stalled car stopped on a hill stays held in neutral until restarted (the game parks a stopped car with its engine off). Left as is for this release; known issue in the CHANGELOG, follow-up in [#65](https://github.com/adam-huganir/dryverpunk/issues/65) ([09](tasks/09-manual-gearbox.md#real-stall)).
+
 - **Update** Tried keeping the gear engaged while stalled (locked transmission, route 1; owner in game, reverted): no push from a stop, no drag rolling, and a car stopped on a hill stays held even in neutral until restarted ([09](tasks/09-manual-gearbox.md#real-stall)).
 
 - **Update** A lug stall is saved during the shudder once its gear stops lugging, so a paddle downshift catches it ([09](tasks/09-manual-gearbox.md#real-stall), owner's request; `Engine::update`). Unit tested; listed on [In-game checks](contributing/in-game-checks.md). Passed in game (owner) and off the list: the strict clutch start, shift and stop, the game's engine, wrong way, and alt-tab and cars. Only the throttle start on a wheel without a start button is left from the real stall.
