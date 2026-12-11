@@ -726,6 +726,11 @@ impl Probe {
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
+        // Driving out of menus, the settings page is gone: a row left listening or under the
+        // pointer would keep the gate from pulling, or let a middle click unset it.
+        if !t.menu && game::player_vehicle::driving() {
+            natives::input::end_bind_row();
+        }
         // The H-shifter handbrake gate: the bind reads the wheel alone and keeps only a gate.
         let bind =
             input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(map.shifter);
@@ -739,6 +744,7 @@ impl Probe {
             natives::input::listening_handbrake_bind(),
         );
         let captured = captured.filter(|b| b.takes_shifter(map.shifter));
+        natives::input::end_timed_out_listen(env);
         // A middle click with the pointer on the bind's row unsets it.
         let middle = t.window_focused && window::down(VIRTUAL_KEY(0x04));
         if middle && !self.middle_held && natives::input::handbrake_bind_hovered() {

@@ -67,6 +67,25 @@ public func Setup(entry: ref<ConfigVar>, isPreGame: Bool) -> Void {
     this.RegisterToCallback(n"OnHoverOut", this, n"OnDryverpunkBindHoverOut");
 }
 
+// The page closing takes the row down: stop listening and forget the pointer, so the gate pulls
+// again at once and a later middle click unsets nothing.
+@if(ModuleExists("ModSettingsModule"))
+@addMethod(SettingsSelectorController)
+protected cb func OnUninitialize() -> Bool {
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if IsDefined(holder) {
+        if holder.listening == this {
+            holder.listening = null;
+            Dryverpunk_ListenHandbrakeBind(false);
+        }
+        if holder.hovered == this {
+            holder.hovered = null;
+            Dryverpunk_HoverHandbrakeBind(false);
+        }
+    }
+    return false;
+}
+
 // End any typing into the row and take the keyboard from its input, so a key pressed to bind
 // isn't also typed into the text.
 @if(ModuleExists("ModSettingsModule"))
@@ -199,6 +218,23 @@ public func DryverpunkSettings_HandbrakeBindUnset() -> Bool {
         row.DryverpunkSetBind(configVar.GetDefaultValue());
     }
     return true;
+}
+
+// Called by the plugin when the row stopped listening on its timeout: the label comes back.
+@if(ModuleExists("ModSettingsModule"))
+public func DryverpunkSettings_HandbrakeBindStopped() -> Bool {
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if !IsDefined(holder) || !IsDefined(holder.listening) {
+        return false;
+    }
+    holder.listening.DryverpunkShowListening(false);
+    holder.listening = null;
+    return true;
+}
+
+@if(!ModuleExists("ModSettingsModule"))
+public func DryverpunkSettings_HandbrakeBindStopped() -> Bool {
+    return false;
 }
 
 @if(!ModuleExists("ModSettingsModule"))

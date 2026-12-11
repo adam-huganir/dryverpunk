@@ -24,6 +24,8 @@ static LISTEN_BIND: Mutex<Option<Instant>> = Mutex::new(None);
 /// The row stops listening after this, so a row clicked and left doesn't keep the bind from
 /// pulling.
 const LISTEN_FOR: Duration = Duration::from_secs(30);
+/// The row stopped listening on [`LISTEN_FOR`], and the page isn't told yet.
+static LISTEN_TIMED_OUT: AtomicBool = AtomicBool::new(false);
 /// The pointer is over the handbrake bind row (a middle click there unsets it).
 static BIND_ROW_HOVERED: AtomicBool = AtomicBool::new(false);
 
@@ -31,6 +33,28 @@ static BIND_ROW_HOVERED: AtomicBool = AtomicBool::new(false);
 /// wants the next input pressed, or stopped listening (`false`).
 pub fn listen_handbrake_bind(on: bool) {
     *LISTEN_BIND.lock().unwrap_or_else(|e| e.into_inner()) = on.then(Instant::now);
+    LISTEN_TIMED_OUT.store(false, Ordering::Relaxed);
+}
+
+/// The settings page is gone: stop listening (the page isn't told, it's closed) and forget the
+/// pointer over the row.
+pub fn end_bind_row() {
+    *LISTEN_BIND.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    BIND_ROW_HOVERED.store(false, Ordering::Relaxed);
+}
+
+/// If the row stopped listening on its timeout, tell the page, so the row's label stops asking
+/// for the gate.
+pub fn end_timed_out_listen(env: &SdkEnv) {
+    if !LISTEN_TIMED_OUT.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    if let Err(e) = call!("DryverpunkSettings_HandbrakeBindStopped;" () -> bool) {
+        warn!(
+            env,
+            "handbrake bind row: timeout not passed to the page ({e})"
+        );
+    }
 }
 
 /// Whether the handbrake bind row is listening (for at most [`LISTEN_FOR`]).
@@ -38,6 +62,7 @@ pub fn listening_handbrake_bind() -> bool {
     let mut since = LISTEN_BIND.lock().unwrap_or_else(|e| e.into_inner());
     if since.is_some_and(|t| t.elapsed() > LISTEN_FOR) {
         *since = None;
+        LISTEN_TIMED_OUT.store(true, Ordering::Relaxed);
     }
     since.is_some()
 }
