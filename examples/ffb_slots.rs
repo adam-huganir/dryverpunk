@@ -15,9 +15,11 @@
 //! (`--magnitude` each, default 0.05 here, at most 0.1), to feel whether they add up, then
 //! holds and releases.
 //!
-//! `--seq sine@40,square@40` adds the listed effects the same way, one per `--step-ms`
-//! (shapes: sine, square, triangle, sawup, sawdown; `--magnitude` each, default 0.05).
-//! With `--solo` each plays alone for `--step-ms`, then stops for `--gap-ms` (default 1000).
+//! `--seq 'sine@0.5:15hz,saw@10hz'` adds the listed effects the same way, one per `--step-ms`.
+//! Each item is `<shape>@[<magnitude>:]<frequency>[hz]`: shapes sine, square, triangle, sawup
+//! (or saw), sawdown; the magnitude is a share of full scale, at most 1, and without one the
+//! item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
+//! then stops for `--gap-ms` (default 1000).
 
 mod common;
 
@@ -184,13 +186,37 @@ fn shape_guid(shape: &str) -> Option<GUID> {
         "sine" => GUID_Sine,
         "square" => GUID_Square,
         "triangle" => GUID_Triangle,
-        "sawup" => GUID_SawtoothUp,
+        "sawup" | "saw" => GUID_SawtoothUp,
         "sawdown" => GUID_SawtoothDown,
         _ => return None,
     })
 }
 
-/// Add the effects in `seq` (`shape@hz`, comma-separated) one per `step`, then hold.
+/// One `--seq` item, `<shape>@[<magnitude>:]<frequency>[hz]`: the shape, its magnitude
+/// (`None` for the `--magnitude` default) and its frequency. `None` if it doesn't parse, the
+/// frequency isn't above 0 or the magnitude is outside 0..=1.
+fn parse_item(item: &str) -> Option<(&str, Option<f32>, f32)> {
+    let (shape, rest) = item.trim().split_once('@')?;
+    let (magnitude, hz) = match rest.split_once(':') {
+        Some((m, hz)) => (Some(m.trim().parse::<f32>().ok()?), hz),
+        None => (None, rest),
+    };
+    let hz = hz.trim();
+    let hz = hz
+        .strip_suffix("hz")
+        .or_else(|| hz.strip_suffix("Hz"))
+        .unwrap_or(hz)
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|hz| *hz > 0.0)?;
+    if magnitude.is_some_and(|m| !(0.0..=1.0).contains(&m)) {
+        return None;
+    }
+    Some((shape.trim(), magnitude, hz))
+}
+
+/// Add the effects in `seq` (comma-separated [`parse_item`]s) one per `step`, then hold.
 fn sequence(
     wheel: &Wheel,
     seq: &str,
@@ -200,23 +226,26 @@ fn sequence(
     solo_gap: Option<Duration>,
 ) -> Result<()> {
     let device = wheel.device();
-    let magnitude_di = (magnitude.clamp(0.0, 0.1) * DI_FFNOMINALMAX as f32) as u32;
-    let items: Vec<(String, GUID, f32)> = seq
-        .split(',')
-        .filter_map(|item| {
-            let (shape, hz) = item.trim().split_once('@')?;
-            let hz: f32 = hz.parse().ok()?;
-            Some((format!("{shape} {hz} Hz"), shape_guid(shape)?, hz))
-        })
-        .collect();
+    let mut items: Vec<(String, GUID, f32, f32)> = Vec::new();
+    for item in seq.split(',') {
+        let parsed = parse_item(item).and_then(|(shape, m, hz)| {
+            let m = m.unwrap_or(magnitude).clamp(0.0, 1.0);
+            Some((format!("{shape} {m} at {hz} Hz"), shape_guid(shape)?, m, hz))
+        });
+        match parsed {
+            Some(p) => items.push(p),
+            None => println!("skipped {item:?} (use <shape>@[<magnitude>:]<frequency>[hz])"),
+        }
+    }
     if items.is_empty() {
-        println!("no valid items in --seq {seq:?} (use shape@hz,...)");
+        println!("no valid items in --seq {seq:?}");
         return Ok(());
     }
     let start = Instant::now();
     let mut effects = Vec::new();
     let mut names = Vec::new();
-    for (name, guid, hz) in &items {
+    for (name, guid, m, hz) in &items {
+        let magnitude_di = (m * DI_FFNOMINALMAX as f32) as u32;
         let effect = create_periodic(device, guid, magnitude_di, (1_000_000.0 / hz) as u32)?;
         unsafe {
             effect.Download()?;
@@ -427,4 +456,21 @@ fn main() -> Result<()> {
     drop(wheel);
     println!("released");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_item;
+
+    #[test]
+    fn items_take_an_optional_magnitude_and_hz_suffix() {
+        assert_eq!(parse_item("sine@0.5:15hz"), Some(("sine", Some(0.5), 15.0)));
+        assert_eq!(parse_item(" saw@10hz"), Some(("saw", None, 10.0)));
+        assert_eq!(parse_item("square@40"), Some(("square", None, 40.0)));
+        assert_eq!(parse_item("sine@0.2:8 Hz"), Some(("sine", Some(0.2), 8.0)));
+        assert_eq!(parse_item("sine@1.5:10"), None);
+        assert_eq!(parse_item("sine@0hz"), None);
+        assert_eq!(parse_item("sine"), None);
+        assert_eq!(parse_item("sine@x:10"), None);
+    }
 }
