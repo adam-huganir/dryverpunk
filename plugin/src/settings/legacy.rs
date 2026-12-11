@@ -17,8 +17,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
+use crate::log::{info, warn};
 use red4ext_rs::SdkEnv;
-use red4ext_rs::log::{info, warn};
 
 use super::{Page, SCHEMA};
 use crate::paths;

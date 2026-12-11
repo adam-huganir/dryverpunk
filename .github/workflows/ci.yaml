@@ -37,6 +37,12 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag
+
+      # The tests write target/drvp-fixture.drvp; the Python decoder must read it back.
+      - name: Decoder self-test
+        run: uv run --quiet scripts/drvp_decode.py --self-test target/drvp-fixture.drvp
+
       - name: Build plugin
         run: cargo build --release -p dryverpunk-plugin --locked
 

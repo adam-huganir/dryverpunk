@@ -4,16 +4,16 @@
 //! the values of one [`Tick`].
 
 mod mapping;
+mod recording;
 
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
-use dryverpunk_core::telemetry_export::dump_format::game_action;
 use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
-use red4ext_rs::log::{info, warn};
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
@@ -101,13 +101,17 @@ struct Probe {
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
     /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
-    keys_held: [bool; 3],
+    keys_held: [bool; 4],
     ffb: ffb::Ffb,
-    /// The game's handbrake is held through the pad (the wheel's button or the lever), while
-    /// focused and driving.
+    /// The game's handbrake is held through the pad (the wheel's button, the lever or the
+    /// H-shifter's handbrake gate), while focused and driving.
     handbrake: bool,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
+    /// The handbrake bind, and what its Mod Settings row listens for (`input/handbrake_bind.rs`).
+    handbrake_bind: input::handbrake_bind::HandbrakeBind,
+    /// The middle mouse button was down last tick (a middle click on the bind's row unsets it).
+    middle_held: bool,
     pedals: input::pedals::Pedals,
     /// The paddles' sequential gear.
     paddles: gearbox::Sequential,
@@ -147,18 +151,23 @@ struct Probe {
     vr: vr::VrBridge,
     /// Outbound UDP telemetry stream (Forza Data Out).
     exporter: telemetry_export::Exporter,
-    /// Per-drive binary telemetry file recorder (`debug.telemetry_dump`).
-    recorder: telemetry_export::Recorder,
+    /// Per-drive `.drvp` recording (`debug.telemetry_dump`, or the record key).
+    recorder: recording::Recording,
+    /// The record key started a recording of this drive.
+    manual_record: bool,
     /// Settle gate for capturing the game's input in `.drvp` dumps.
     input_gate: InputGate,
-    /// Dryverpunk hotkeys that acted since the last dump capture (`game_action` bits).
-    hotkey_presses: u16,
-    /// Game actions and hotkeys seen since the recorder last took a frame, so a tap shorter
-    /// than the dump interval still lands in one.
+    /// Game actions seen since the recorder last took a frame, so a tap shorter than the frame
+    /// interval still lands in one.
     actions_latch: u16,
     /// Derived local-space acceleration for outbound telemetry.
     accel: telemetry_export::AccelTracker,
     last_export_tick: Instant,
+    /// When this game tick started, the time since the last one started, and how long the
+    /// last one took, for recordings.
+    tick_started: Option<Instant>,
+    tick_gap: Option<Duration>,
+    tick_cost: Option<Duration>,
     export_distance_m: f32,
     export_vehicle: usize,
     /// The last `player_updates` count seen by the export and when it changed: the pause menu
@@ -241,7 +250,7 @@ struct Tick {
     /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
     paddle_shift: bool,
     /// `gearbox.shift_mode` for this vehicle: 0 shifter, 1 paddles, 2 both. Always paddles on
-    /// a motorcycle (a sequential gearbox).
+    /// a motorcycle (a sequential gearbox) and with the H-shifter as a handbrake.
     shift_mode: i32,
     /// A menu, photo mode, slowed time or a VR menu (`pause_signals`): the FFB gate closes.
     paused: bool,
@@ -264,10 +273,12 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             device: device::snapshot(),
-            keys_held: [false; 3],
+            keys_held: [false; 4],
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
+            handbrake_bind: input::handbrake_bind::HandbrakeBind::default(),
+            middle_held: false,
             pedals: input::pedals::Pedals::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
@@ -287,12 +298,15 @@ impl Probe {
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
-            recorder: telemetry_export::Recorder::new(),
+            recorder: recording::Recording::default(),
+            manual_record: false,
             input_gate: InputGate::default(),
-            hotkey_presses: 0,
             actions_latch: 0,
             accel: telemetry_export::AccelTracker::default(),
             last_export_tick: Instant::now(),
+            tick_started: None,
+            tick_gap: None,
+            tick_cost: None,
             export_distance_m: 0.0,
             export_vehicle: 0,
             export_player_updates: 0,
@@ -354,7 +368,15 @@ impl Probe {
         Pedals { throttle, brake }
     }
 
+    /// One game tick, timed for recordings.
     fn update(&mut self, env: &SdkEnv) {
+        let started = Instant::now();
+        self.tick_gap = self.tick_started.replace(started).map(|t| started - t);
+        self.tick_body(env);
+        self.tick_cost = Some(started.elapsed());
+    }
+
+    fn tick_body(&mut self, env: &SdkEnv) {
         let settings = settings::get();
         self.ticks += 1;
         self.ticks_since_report += 1;
@@ -399,7 +421,16 @@ impl Probe {
         );
 
         let manual = car::manual_gearbox();
-        let shift_mode = if bike { 1 } else { settings.shift_mode };
+        // With the handbrake bind on an H-shifter gate the H-shifter chooses no gears, so only
+        // the paddles shift.
+        let bind_takes_shifter =
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).takes_shifter(map.shifter);
+        let shift_mode = if bike || bind_takes_shifter {
+            1
+        } else {
+            settings.shift_mode
+        };
+        status::set_shift_mode(shift_mode);
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
             paddle_shift: manual && shift_mode != 0,
@@ -424,7 +455,7 @@ impl Probe {
         let (paused, menu) = self.pause_signals(env, &t.vr);
         (t.paused, t.menu) = (paused, menu);
         self.car_physics(env, &mut t);
-        let (ffb_out, conditions) = self.ffb(&t, paused);
+        let (ffb_out, conditions, target) = self.ffb(&t, paused);
 
         set_steer(t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s)));
         if t.input.is_none() {
@@ -434,16 +465,16 @@ impl Probe {
         self.gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
-        self.export_telemetry(env, &t, &ffb_out, &conditions, pad);
+        self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
         self.memscan(&t);
         self.inject(&t);
         self.report(env, &t, &ffb_out, pad);
     }
 
     /// The Keys group, on each press. Keys need the game's own window in front, even in VR, so
-    /// keys typed in another app never reach Dryverpunk. Record counts presses for the CET mod,
-    /// which toggles the CSV and sets the memory scan to match (debug tools only); the FFB key
-    /// is the kill switch. Returns whether the gearbox key was pressed: it's handled with the
+    /// keys typed in another app never reach Dryverpunk. Record starts or stops a `.drvp`
+    /// recording of this drive, with the memory scan (debug tools only); the FFB key is the
+    /// kill switch. Returns whether the gearbox key was pressed: it's handled with the
     /// wheel's toggle button ([`Probe::toggles`]).
     fn keys(&mut self, settings: &Settings, window_focused: bool) -> bool {
         let key = |code: i32| window_focused && code > 0 && window::down(VIRTUAL_KEY(code as u16));
@@ -451,24 +482,21 @@ impl Probe {
             settings.debug && key(settings.key_record),
             key(settings.key_ffb_kill),
             key(settings.key_gearbox_toggle),
+            settings.debug && key(settings.key_mark),
         ];
-        let pressed: [bool; 3] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
+        let pressed: [bool; 4] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
         self.keys_held = keys;
-        let bits = [
-            game_action::DRYVERPUNK_RECORD,
-            game_action::DRYVERPUNK_FFB_KILL,
-            game_action::DRYVERPUNK_GEARBOX_TOGGLE,
-        ];
-        // Recorded when the key acts: the gearbox key only toggles with `general.enabled` on
-        // (`toggles`).
-        let acts = [true, true, settings.enabled];
-        for ((bit, on), acts) in bits.into_iter().zip(pressed).zip(acts) {
+        // A marker in the open recording when a key acts: the gearbox key only toggles with
+        // `general.enabled` on (`toggles`).
+        let labels = ["record_key", "ffb_kill_key", "gearbox_key", "mark_key"];
+        let acts = [true, true, settings.enabled, true];
+        for ((label, on), acts) in labels.into_iter().zip(pressed).zip(acts) {
             if on && acts {
-                self.hotkey_presses |= bit;
+                natives::recording::marker(label);
             }
         }
         if pressed[0] {
-            status::count_record_press();
+            natives::recording::request_record_toggle();
         }
         if pressed[1] {
             device::toggle_kill();
@@ -526,6 +554,7 @@ impl Probe {
         if settings.enabled {
             if toggles.0 && !self.toggles_held.0 {
                 device::toggle_kill();
+                natives::recording::marker("ffb_button");
             }
             let button = toggles.1 && !self.toggles_held.1;
             if button || gearbox_key {
@@ -569,7 +598,7 @@ impl Probe {
         (menu || slowed, menu)
     }
 
-    /// The car's physics from memory (`game/wheel_phys.rs`): the CSV values and the chassis
+    /// The car's physics from memory (`game/wheel_phys.rs`): the recorded values and the chassis
     /// state the FFB uses this tick, and the linear branch's `c0(speed)` taper cancellation.
     /// First, whether VR Port's road curve is held off.
     fn car_physics(&mut self, env: &SdkEnv, t: &mut Tick) {
@@ -606,8 +635,8 @@ impl Probe {
 
     /// The frame's FFB: the conditions, the effects (the device thread gates and shapes them
     /// and sends them to the wheel at its own rate, device.rs), and the output with the device
-    /// thread's latest result for the CSV.
-    fn ffb(&mut self, t: &Tick, paused: bool) -> (ffb::Output, ffb::Conditions) {
+    /// thread's latest result.
+    fn ffb(&mut self, t: &Tick, paused: bool) -> (ffb::Output, ffb::Conditions, ffb::Target) {
         let (settings, map) = (&t.settings, &t.map);
         let chassis = game::wheel_phys::chassis();
         let conditions = ffb::Conditions {
@@ -689,27 +718,62 @@ impl Probe {
         let (mut out, target) = self.ffb.effects(0.0, &conditions);
         device::publish(device::Frame {
             target,
+            cue_levels: out.cue_levels,
+            cue_raw: out.cue_raw,
             force_sign: map.force_sign,
             steer_axis: map.steer_axis,
             rate: settings.ffb_device_rate,
-            debug: settings.debug,
             vr_focused: t.vr_focused,
             ffb_on: settings.ffb_on,
         });
         if let Some(shaped) = &self.device.shaped {
-            out.apply(shaped);
+            // The device thread's latest result was shaped from the last frame's target. Its
+            // vibration is this frame's target at the same fade, as the device thread will play
+            // it within a tick, so the played cue lines up with this frame's cue levels.
+            let mut shaped = *shaped;
+            shaped.play(&target);
+            out.apply(&shaped);
         }
         telemetry::set_ffb_values(&out);
-        (out, conditions)
+        (out, conditions, target)
     }
 
-    /// The wheel's buttons and D-pad, and the external handbrake lever, as pad buttons
-    /// (`input/pad_buttons.rs`), while focused. The paddles shift gears with the manual gearbox
+    /// The wheel's buttons and D-pad, the external handbrake lever and the H-shifter's handbrake
+    /// gate, as pad buttons (`input/pad_buttons.rs`), while focused. The H-shifter's gate
+    /// counts only while driving and out of menus, where A isn't the handbrake. The paddles shift gears with the manual gearbox
     /// (unless it's set to the H-shifter only), and are the bumpers otherwise and in menus. With the pad
     /// buttons off, only the handbrake still goes through. Returns the pad buttons.
     fn pad_buttons(&mut self, env: &SdkEnv, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let lever = self.lever.update(env, self.window, settings);
+        // Driving out of menus, the settings page is gone: a row left listening or under the
+        // pointer would keep the gate from pulling, or let a middle click unset it.
+        if !t.menu && game::player_vehicle::driving() {
+            natives::input::end_bind_row();
+        }
+        // The H-shifter handbrake gate: the bind reads the wheel alone and keeps only a gate.
+        let bind =
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(map.shifter);
+        let (bind_held, captured) = self.handbrake_bind.update(
+            bind,
+            &input::handbrake_bind::Held {
+                wheel: t.input.as_ref().map(|s| &s.buttons[..]),
+                pad: 0,
+                key: &|_| false,
+            },
+            natives::input::listening_handbrake_bind(),
+        );
+        let captured = captured.filter(|b| b.takes_shifter(map.shifter));
+        natives::input::end_timed_out_listen(env);
+        // A middle click with the pointer on the bind's row unsets it.
+        let middle = t.window_focused && window::down(VIRTUAL_KEY(0x04));
+        if middle && !self.middle_held && natives::input::handbrake_bind_hovered() {
+            natives::input::set_handbrake_bind(env, input::handbrake_bind::UNSET, false);
+        } else if let Some(new) = captured {
+            natives::input::set_handbrake_bind(env, &new.text(), true);
+        }
+        self.middle_held = middle;
+        let shifter = bind_held && !t.menu && game::player_vehicle::driving();
         let pad = match &t.input {
             Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
                 state,
@@ -724,7 +788,7 @@ impl Probe {
                     bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu))
                         .then_some((map.upshift_button, map.downshift_button)),
                 },
-                lever,
+                lever || shifter,
             ),
             _ => 0,
         };
@@ -967,6 +1031,7 @@ impl Probe {
         t: &Tick,
         ffb_out: &ffb::Output,
         conditions: &ffb::Conditions,
+        target: &ffb::Target,
         pad: u16,
     ) {
         let now = Instant::now();
@@ -979,7 +1044,17 @@ impl Probe {
             Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => Some(cfg),
             _ => None,
         };
-        let dump_on = t.settings.debug && t.settings.debug_telemetry_dump;
+        // The record key (or the CET window's button) starts and stops a recording of this
+        // drive with the debug tools on, whatever `debug.telemetry_dump` says; the memory scan
+        // follows it.
+        if natives::recording::take_record_toggle() && t.settings.debug {
+            self.manual_record = !self.manual_record;
+            telemetry::memscan_set(self.manual_record);
+        }
+        if self.manual_record && (t.vehicle == 0 || !t.settings.debug) {
+            self.manual_record = false;
+        }
+        let dump_on = t.settings.debug && (t.settings.debug_telemetry_dump || self.manual_record);
         if udp_config.is_none() {
             self.exporter.reset();
         }
@@ -1157,12 +1232,10 @@ impl Probe {
 
         let game_input = game::input_hook::take_game_input();
         let (game_input, game_actions) = if input_captured {
-            self.actions_latch |=
-                natives::input::take_game_actions() | std::mem::take(&mut self.hotkey_presses);
+            self.actions_latch |= natives::input::take_game_actions();
             (game_input, self.actions_latch)
         } else {
             natives::input::clear();
-            self.hotkey_presses = 0;
             self.actions_latch = 0;
             (None, 0)
         };
@@ -1179,8 +1252,8 @@ impl Probe {
                     }
                 };
                 (
-                    telemetry_export::dump_format::pack_buttons(&state.buttons),
-                    telemetry_export::dump_format::pack_axes(&state.axes),
+                    telemetry_export::frame::pack_buttons(&state.buttons),
+                    telemetry_export::frame::pack_axes(&state.axes),
                     (state.pov & 0xFFFF) as u16,
                     sg,
                 )
@@ -1203,8 +1276,7 @@ impl Probe {
         let (xinput_real_pad, xinput_pad) = input::xinput::real_state();
         let (xinput_rumble_l, xinput_rumble_r) = input::xinput::rumble_raw();
 
-        let frame = telemetry_export::DumpFrame {
-            sample,
+        let frame = telemetry_export::Frame {
             window_focused: t.window_focused,
             input_captured,
             game_input_valid: game_input.is_some(),
@@ -1213,8 +1285,55 @@ impl Probe {
             ext_handbrake_active: self.lever.is_on(),
             ffb_gate: ffb_out.gate as u8,
             shifter_gear,
+            manual_gearbox: Hud::Manual.get() > 0.5,
+            tick_gap_ms: self.tick_gap.map_or(f32::NAN, |d| d.as_secs_f32() * 1000.0),
+            tick_cost_ms: self
+                .tick_cost
+                .map_or(f32::NAN, |d| d.as_secs_f32() * 1000.0),
+            device_rate: self.device.rate,
+            device_busy: self.device.busy,
+            device_write_max_ms: self.device.write_max_ms,
+            gearbox_active: self.gearbox.active,
+            gearbox_shifter: gear_code(self.gearbox.shifter),
+            gearbox_selected: gear_code(self.gearbox.decision.map(|d| d.selected.unwrap_or(-1))),
+            gearbox_target: gear_code(self.gearbox.decision.map(|d| d.target)),
+            gearbox_engaged: gear_code(self.gearbox.decision.map(|d| d.engaged)),
+            gearbox_game_target: gear_code(self.gearbox.game_gears.map(|g| g.0)),
+            gearbox_game_engaged: gear_code(self.gearbox.game_gears.map(|g| g.1)),
+            gearbox_clutch_in: self.gearbox.decision.is_some_and(|d| d.clutch_in),
+            gearbox_auto_clutch: self.gearbox.decision.is_some_and(|d| d.auto_clutch),
+            gearbox_holding: self.gearbox.holding,
+            gearbox_shudder: self.gearbox.shudder,
+            gearbox_refused: gearbox::Refused::code(self.gearbox.refused),
+            gearbox_cut_throttle: self.gearbox.cut_throttle,
+            gearbox_throttle_scale: self.gearbox.throttle_scale,
+            gearbox_lift: self.gearbox.lifted,
+            gearbox_preseat: self.gearbox.preseat,
+            gearbox_matched_rpm: self.gearbox.matched_rpm.unwrap_or(f32::NAN),
+            gearbox_free_rpm: self.gearbox.free_rpm.unwrap_or(f32::NAN),
+            gearbox_last_forward: gear_code(Some(self.gearbox.last_forward)),
+            gearbox_status: self.gearbox.status.clone(),
+            handbrake_held: Hud::Handbrake.get() > 0.5,
+            paddles: [
+                Hud::UpshiftPaddle.get() > 0.5,
+                Hud::DownshiftPaddle.get() > 0.5,
+            ],
+            autodrive: Hud::Autodrive.get(),
+            rotation_deg: Hud::RotationDeg.get(),
+            steer_range_deg: Hud::SteerRangeDeg.get(),
+            full_lock_deg: Hud::FullLockDeg.get(),
+            follow_deg: Hud::FollowDeg.get(),
+            handbrake_lever: Hud::Lever.get(),
             ffb_fade: ffb_out.fade,
             ffb_force: ffb_out.force,
+            ffb_requested: ffb_out.requested,
+            ffb_unclipped: ffb_out.unclipped,
+            ffb_slip_angle: ffb_out.slip_angle,
+            ffb_grip_use: ffb_out.grip_use,
+            ffb_rear_slip: ffb_out.rear_slip,
+            ffb_oversteer: ffb_out.oversteer,
+            ffb_surface: ffb_out.surface,
+            ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
             ffb_impact: ffb_out.impact,
             ffb_soft_lock: ffb_out.soft_lock,
@@ -1225,25 +1344,39 @@ impl Probe {
             ffb_friction: ffb_out.friction,
             ffb_vibration: ffb_out.vibration,
             ffb_vibration_hz: ffb_out.vibration_hz,
-            ffb_cues: ffb_out.cue_levels,
+            ffb_front_buzz: ffb_out.cue_levels.front_buzz,
+            ffb_rear_rumble: ffb_out.cue_levels.rear_rumble,
+            ffb_wheelspin: ffb_out.cue_levels.wheelspin,
+            ffb_thump: ffb_out.cue_levels.thump,
+            ffb_road: ffb_out.cue_levels.road,
+            ffb_stall: ffb_out.cue_levels.stall,
+            ffb_engine: ffb_out.cue_levels.engine,
+            ffb_shift: ffb_out.cue_levels.shift,
+            ffb_limiter: ffb_out.cue_levels.limiter,
+            ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
+            ffb_hz: ffb_out.cue_hz.to_array(),
+            ffb_raw: ffb_out.cue_raw.to_array(),
+            ffb_wave: ffb::CueLevels::CUES.map(|c| c.waveform() as u8),
+            ffb_waveform: ffb_out.waveform as u8,
             wheel_buttons,
             wheel_axes,
             wheel_pov,
             pad_buttons: pad,
             xinput_buttons: xinput_pad.buttons,
-            xinput_lt: xinput_pad.left_trigger,
-            xinput_rt: xinput_pad.right_trigger,
-            xinput_lx: xinput_pad.thumb_lx,
-            xinput_ly: xinput_pad.thumb_ly,
-            xinput_rx: xinput_pad.thumb_rx,
-            xinput_ry: xinput_pad.thumb_ry,
-            xinput_rumble_l,
-            xinput_rumble_r,
+            xinput_trigger: [xinput_pad.left_trigger, xinput_pad.right_trigger],
+            xinput_stick: [
+                xinput_pad.thumb_lx,
+                xinput_pad.thumb_ly,
+                xinput_pad.thumb_rx,
+                xinput_pad.thumb_ry,
+            ],
+            xinput_rumble: [xinput_rumble_l, xinput_rumble_r],
             ext_pedal_axes,
             game_accelerate,
             game_decelerate,
             game_turn,
             game_actions,
+            ..telemetry_export::Frame::from_sample(&sample)
         };
 
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
@@ -1259,6 +1392,7 @@ impl Probe {
             metadata_ready,
             &out_dir,
             now,
+            || telemetry_export::Model::new(conditions, target, ffb_out),
             |started_unix| {
                 let (gear_min_speeds_mps, gear_max_speeds_mps, gear_max_rpms) = car::gear_tables();
                 let devices = env_scan::devices().iter().map(device_summary).collect();
@@ -1331,17 +1465,17 @@ impl Probe {
         ) {
             log_dump(env, &done);
         }
+        self.recorder.settings(&t.settings);
         if self.recorder.frames_taken() != frames_taken {
             self.actions_latch = 0;
         }
     }
 
-    /// Stop capturing the game's input for dumps: the settle delay starts over and every
-    /// latched action or hotkey is dropped.
+    /// Stop capturing the game's input for recordings: the settle delay starts over and every
+    /// latched action is dropped.
     fn close_input_capture(&mut self, now: Instant) {
         self.input_gate.allow(false, now);
         natives::input::clear();
-        self.hotkey_presses = 0;
         self.actions_latch = 0;
     }
 
@@ -1437,7 +1571,7 @@ impl Probe {
             Some((i, _)) => format!("{} ({:04X}:{:04X}, {})", i.name, i.vid, i.pid, map.profile),
             None => "no wheel".into(),
         };
-        // Short: the per-effect values are in the CSV, the wheel, pedals and car values in the
+        // Short: the per-effect values are in `.drvp` recordings, the wheel, pedals and car values in the
         // export telemetry window, and the raw axes and buttons in the log.
         let mut text = format!(
             "{device}\n{:.0} frames/s, device {:.0}/s ({:.0}% busy)  focused {focused}{}",
@@ -1462,12 +1596,18 @@ impl Probe {
             InputMode::Off => String::new(),
             InputMode::Direct => format!(": {}", game::input_hook::status()),
         };
+        let bind = input::handbrake_bind::text(
+            input::handbrake_bind::Bind::parse(&settings.handbrake_bind).on_shifter(t.map.shifter),
+            t.map.shifter,
+            natives::input::listening_handbrake_bind(),
+        );
         text += &format!(
-            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  |  pedals {}",
+            "\ninput {}{path}  |  pad {}  |  handbrake {}  lever {}  bind {}  |  pedals {}",
             t.mode.name(),
             pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
             self.lever.text(settings),
+            bind,
             self.pedals.text(settings),
         );
         text += &format!("\nxinput {}", input::xinput::status());
@@ -1519,6 +1659,11 @@ impl Probe {
     }
 }
 
+/// A gear for a recording's `i8` channel: −1 neutral, 0 reverse, 1..; −2 for none.
+fn gear_code(gear: Option<i32>) -> i8 {
+    gear.map_or(-2, |g| g.clamp(-2, 127) as i8)
+}
+
 fn axes_text(state: &State) -> String {
     let axes: Vec<String> = state
         .axes
@@ -1535,18 +1680,22 @@ fn buttons_text(state: &State) -> String {
 
 /// Log a closed `.drvp` capture: saved, or cut short by a write error.
 fn log_dump(env: &SdkEnv, done: &telemetry_export::FinishedDump) {
+    let t = &done.totals;
     match &done.error {
         None => info!(
             env,
-            "telemetry dump saved ({} pkts, {} bytes): {}",
-            done.packets,
-            done.bytes,
+            "telemetry dump saved ({} frames, {} rows, {} events, {} dropped, {} bytes): {}",
+            done.frames,
+            t.total_rows(),
+            t.events,
+            t.dropped,
+            t.bytes,
             done.path.display()
         ),
         Some(err) => warn!(
             env,
-            "telemetry dump stopped by an error after {} pkts ({}): {}",
-            done.packets,
+            "telemetry dump stopped by an error after {} frames ({}): {}",
+            done.frames,
             err,
             done.path.display()
         ),

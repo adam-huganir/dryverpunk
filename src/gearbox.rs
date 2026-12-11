@@ -109,6 +109,20 @@ pub enum Refused {
     NoClutch,
 }
 
+impl Refused {
+    /// Names for recordings, by [`Refused::code`]: 0 is none.
+    pub const NAMES: [&'static str; 3] = ["none", "over_rev", "no_clutch"];
+
+    /// The recording's number for `refused` (0 none).
+    pub fn code(refused: Option<Refused>) -> u8 {
+        match refused {
+            None => 0,
+            Some(Refused::OverRev) => 1,
+            Some(Refused::NoClutch) => 2,
+        }
+    }
+}
+
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
 /// can't select reverse.
 const PADDLE_REVERSE_SPEED: f32 = 1.0;

@@ -1,5 +1,5 @@
-//! Debug values for the CET mod's CSV and window: the FFB's last tick, the car physics read
-//! from memory, and the memory scan's requests, status and pokes.
+//! Debug values for the CET mod's window: the FFB's last tick, and the memory scan's requests,
+//! status and pokes.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -11,7 +11,7 @@ use super::hud::Hud;
 use crate::atomic::AtomicF32;
 use crate::game;
 
-/// `Dryverpunk_Ffb` indices, the last FFB tick's values. Read by the CET mod for the CSV; its
+/// `Dryverpunk_Ffb` indices, the last FFB tick's values. Read by the CET mod's window; its
 /// copy is `plugin_bridge.lua`'s `Plugin.FFB`, which a test checks.
 #[derive(Clone, Copy)]
 enum FfbValue {
@@ -115,25 +115,6 @@ pub fn ffb_value(index: i32) -> f32 {
         .map_or(f32::NAN, AtomicF32::load)
 }
 
-/// `Dryverpunk_PhysNames() -> String`: the CSV column names of the physics readout
-/// (`game/wheel_phys.rs`), comma-separated, in `Dryverpunk_Phys` index order.
-pub fn phys_names() -> RedString {
-    RedString::from(game::wheel_phys::names().as_str())
-}
-
-/// `Dryverpunk_Phys(index: Int32) -> Float`: one physics readout value (NaN if unreadable).
-pub fn phys_value(index: i32) -> f32 {
-    usize::try_from(index).map_or(f32::NAN, game::wheel_phys::value)
-}
-
-/// `Dryverpunk_PhysSurface(wheel: Int32) -> String`: the surface under a wheel (its
-/// physics material name), or "" when unknown.
-pub fn phys_surface(wheel: i32) -> RedString {
-    let name =
-        usize::try_from(wheel).map_or_else(|_| String::new(), game::wheel_phys::surface_name);
-    RedString::from(name.as_str())
-}
-
 /// Memory scan (`game/memscan.rs`) requests from CET, handled on the next plugin tick: a toggle,
 /// a wanted state (-1 none, 0 stopped, 1 recording), and parsed poke commands.
 static MEMSCAN_TOGGLE: AtomicBool = AtomicBool::new(false);
@@ -166,7 +147,8 @@ pub fn memscan_toggle() {
 }
 
 /// `Dryverpunk_MemscanSet(on: Bool)`: start or stop a memory scan recording (next tick) unless
-/// it's already in that state. F6 uses it to keep the scan in step with the CSV.
+/// it's already in that state. The record key uses it to keep the scan in step with the
+/// recording.
 pub fn memscan_set(on: bool) {
     MEMSCAN_SET.store(i32::from(on), Ordering::Relaxed);
 }

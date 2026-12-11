@@ -12,12 +12,12 @@ publish = false
 workspace = true
 
 [workspace]
-members = ["plugin"]
+members = ["plugin", "overlay"]
 resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
 [workspace.package]
-version = "0.5.3-alpha.0"
+version = "0.6.0-alpha.0"
 edition = "2024"
 # rust-toolchain.toml pins the exact compiler; red4ext-rs needs at least this.
 rust-version = "1.95"
@@ -41,6 +41,7 @@ opt-level = 2
 opt-level = 2
 
 [workspace.dependencies]
+miniz_oxide = "0.9.1"
 windows = { version = "0.101.0", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
@@ -58,4 +59,5 @@ windows = { version = "0.101.0", features = [
 ] }
 
 [dependencies]
+miniz_oxide = { workspace = true }
 windows = { workspace = true }

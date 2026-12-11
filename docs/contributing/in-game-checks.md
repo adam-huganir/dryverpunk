@@ -14,7 +14,7 @@ generated:
 From PR #19 (`ca5d77e`, 2026-12-03). See [task 4](../tasks/04-xinput-steering-linearity.md) and [Settings](../using/settings.md).
 
 - [ ] **Taper cancellation with wheel disabled.** Set `general.enabled` to off and drive with a pad or keyboard at highway speed (`input.mode` was removed 2026-12-04; with `general.enabled` off, `steer_taper` is also off so vanilla behavior applies). Verify steering behaves cleanly with no stutter or stuck lock when toggling `general.enabled` off and back on.
-- [ ] **CSV `maxWheelTurnDeg`.** Record with F6 at highway speed. The `maxWheelTurnDeg` column should stay at the car's own value and not change with speed.
+- [ ] **Recorded `maxWheelTurnDeg`.** Record with F6 at highway speed. The `phys` stream's `maxWheelTurnDeg` channel (`task telemetry:decode -- --format csv --stream phys`) should stay at the car's own value and not change with speed.
 
 # VR (CyberpunkVR Port)
 
@@ -66,7 +66,7 @@ From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `s
 
 From [task 10's wheel load range](../tasks/10-wheel-physics.md#wheel-load-range) (2026-12-08): `plausible()` checks each wheel's load (0 to m·g) instead of the sum. Unit tested; the drives in game used the earlier 8 m·g limit on the sum.
 
-- [ ] **Data holds under downforce.** On the Semimaru (or another car with a lot of downforce) past 65 km/h up to top speed, the wheel data stays: the CET debug window or the CSV shows chassis values, not the no-data path. It drops only in the air or mid-crash.
+- [ ] **Data holds under downforce.** On the Semimaru (or another car with a lot of downforce) past 65 km/h up to top speed, the wheel data stays: the CET debug window or the `.drvp` recording's `phys` stream shows chassis values, not the no-data path. It drops only in the air or mid-crash.
 - [ ] **Landings.** After a jump, the wheel data comes back as the car lands.
 
 # Manual gearbox: shifts without wheelspin
@@ -102,3 +102,19 @@ From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is
 
 - [ ] **Off leaves the car alone.** With `steer.linear_lock` off, drive past 100 km/h: the plugin log has no `linear steering speed-taper compensation active` line, and the car's steering lock shrinks with speed as without Dryverpunk. Turn it on again while driving: the line appears and the lock is full again.
 - [ ] **Crash check.** On a PC that shows the `Cyberpunk2077.exe+0x2FB6A8` crash: several drives with the setting off, accelerating hard as in the crashed sessions. No crash with it off and the crash back with it on points at the patch.
+
+# .drvp v3 recordings
+
+From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-alpha.0, 2026-12-10): one self-describing recording replaces the `DRVL` v2 file, the CET CSV and the device trace ([format](../design/drvp-format.md)). Unit tests, a Rust-written fixture the Python decoder reads, and the telemetry probe only.
+
+- [ ] **Per-drive recording.** With `debug.enabled` and `debug.telemetry_dump` on, drive about two minutes and step out. The plugin log has `telemetry dump saved (... 0 dropped ...)`, and `task telemetry:decode` lists the `frame`, `phys`, `device` and `cet` streams with rows. Note the file's bytes per second on the [format page](../design/drvp-format.md#size).
+- [ ] **Record key.** With `debug.telemetry_dump` off, press F6 in a car: the debug window's button reads "Stop recording" and the memory scan runs; press F6 again: the file closes and decodes. Stepping out also closes it.
+- [ ] **Device stream.** Turn the rim fast: the `device` stream (`--stream device`) has rows at the device rate (`ffb.device_rate`, 500/s by default) through the turn.
+- [ ] **CET stream.** The `cet` stream has the blackboard and derived values (`bb SpeedValue`, `forward speed`...), and its text columns decode as text. The debug window's export telemetry pedals and wheel still move.
+- [ ] **Events.** Change a setting mid-drive, press Pause twice and the Mark key (`keys.mark`, bind it first): the summary lists `setting` and `marker` events, and `log` events for the plugin's log lines (the FFB kill).
+- [ ] **Cut short.** Kill the game mid-drive (Task Manager): the file decodes up to about the last second, and the summary says it was cut short.
+- [ ] **Gearbox and model.** With the manual gearbox on, shift through the gears, then `--stream frame` shows `gearbox_selected`, `gearbox_engaged` and `gearbox_game_engaged` following the shifts and `gearbox_status` reading as in the debug window; `--stream ffb_model` has rows with `chassis` 1 and the car's mass.
+- [ ] **Timing.** The summary's Game Ticks gap matches the game's frame rate, and Device Ticks shows a tick gap near `1000 / ffb.device_rate` ms with 0 failed.
+- [ ] **Recordings section.** After a drive, the debug window shows the last recording's name and size (", recording" while one is open). **Show in folder** opens Explorer with it selected; **Make bug report zip** opens Explorer with `dryverpunk-report-<unix>.zip` selected, which Windows opens and holds the recording and the plugin log. With the game in exclusive fullscreen, note what happens.
+- [ ] **Played cue on the same frame.** Drive through slides, bumps and shifts, then check `--stream frame`: each `ffb_played_<cue>` is at most its `ffb_<cue>` (a cue no longer plays one frame after its level drops to 0), and `ffb_cue` changes on the same row as the cue levels. The wheel's vibration feels as before.
+- [ ] **Frame time.** The plugin's frame-time cost (debug window status) with a recording open is about what it is without one.

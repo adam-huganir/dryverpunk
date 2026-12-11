@@ -137,6 +137,10 @@ settings! {
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
 
+    Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
+        "handbrake.bind", "Transmission", "H-shifter handbrake gate",
+        "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
+
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
         "In-game panel while driving, in the bottom right of the screen left of the weapon panel: the top row (the game's autodrive wheel icon turning with the rim, the indicator lights and the gear) and the sections below.";
@@ -193,16 +197,16 @@ settings! {
         "Moves the VR dash HUD from the car's mount, in meters (positive = forward, toward the windshield).";
 
     Main telemetry_enabled: Bool = false,
-        "telemetry.enabled", "Telemetry out", "Enable UDP telemetry",
+        "telemetry.enabled", "Telemetry/Data Out (Forza)", "Enable UDP telemetry",
         "Stream live vehicle telemetry over UDP to external dashboard apps (Stryder-IT SIM Dashboard, SimHub) or debug receivers.";
     Main [telemetry_enabled] telemetry_protocol: Choice { "forza_dash", "forza_horizon" } = 0,
-        "telemetry.protocol", "Telemetry out", "UDP telemetry protocol",
+        "telemetry.protocol", "Telemetry/Data Out (Forza)", "UDP telemetry protocol",
         "forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet.";
     Main [telemetry_enabled] telemetry_target: Text { 64 } = "127.0.0.1:5300",
-        "telemetry.target", "Telemetry out", "Target address (IP:port)",
+        "telemetry.target", "Telemetry/Data Out (Forza)", "Target address (IP:port)",
         "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
     Main [telemetry_enabled] telemetry_rate_hz: Int { 10, 120 } = 60,
-        "telemetry.rate_hz", "Telemetry out", "Send rate (Hz)",
+        "telemetry.rate_hz", "Telemetry/Data Out (Forza)", "Send rate (Hz)",
         "Maximum telemetry packets per second (10-120; Forza games send around 60 Hz).";
 
     // ── Page 2: Dryverpunk: Advanced ────────────────────────────────────────────────────────────
@@ -405,11 +409,14 @@ settings! {
 
     Advanced debug: Bool = false,
         "debug.enabled", "Debug", "Debug tools",
-        "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
+        "Developer tools: recording (the Record key below, F6 by default: a .drvp recording of the drive and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.";
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
-        "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).";
+        "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
     Advanced [debug] key_record: Key = 0x75,
         "keys.record", "Debug", "Record (debug tools)",
-        "Starts or stops recording: the telemetry CSV and the memory scan together. Only with Debug tools on above. Default F6.";
+        "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.";
+    Advanced [debug] key_mark: Key = 0,
+        "keys.mark", "Debug", "Mark (debug tools)",
+        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.";
 }

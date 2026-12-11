@@ -461,7 +461,7 @@ pub mod editor {
             Ok(()) => {
                 ed.saved.insert(car, mount);
                 ed.edits.remove(&car);
-                red4ext_rs::log::info!(
+                crate::log::info!(
                     env,
                     "VR dash mount saved to {SOURCE_TABLE}: {}",
                     super::format_line(&record, &mount)
@@ -469,7 +469,7 @@ pub mod editor {
                 "saved".to_owned()
             }
             Err(e) => {
-                red4ext_rs::log::warn!(env, "VR dash mount not saved to {SOURCE_TABLE}: {e}");
+                crate::log::warn!(env, "VR dash mount not saved to {SOURCE_TABLE}: {e}");
                 format!("not saved: {e}")
             }
         }

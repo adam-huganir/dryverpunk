@@ -23,7 +23,7 @@
 
 use std::time::{Duration, Instant};
 
-use red4ext_rs::log::info;
+use crate::log::info;
 use red4ext_rs::types::{CName, EntityId, IScriptable, RedArray, RedString, Ref};
 use red4ext_rs::{NativeRepr, SdkEnv, call};
 use red4ext_rs_bindings::{Entity, IComponent, InkWidget};
@@ -291,7 +291,7 @@ fn dash_call_failed(native: &str, error: &impl std::fmt::Display) {
     let line = format!("{native} failed: {error}");
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     if !seen.contains(&line) {
-        red4ext_rs::log::warn!(
+        crate::log::warn!(
             <crate::Dryverpunk as red4ext_rs::PluginOps>::env(),
             "VR dash HUD: {line}"
         );

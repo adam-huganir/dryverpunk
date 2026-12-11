@@ -99,6 +99,15 @@ public class DryverpunkSettings extends ScriptableService {
     public let strict_clutch: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.displayName", "H-shifter handbrake gate")
+    @runtimeProperty("ModSettings.description", "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.")
+    @runtimeProperty("ModSettings.maxLength", "32")
+    public let handbrake_bind: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "0")
@@ -257,7 +266,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let vr_hud_forward: Float = 0.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Enable UDP telemetry")
@@ -265,7 +274,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_enabled: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -274,7 +283,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_protocol: DryverpunkTelemetryProtocol = DryverpunkTelemetryProtocol.forza_dash;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -284,7 +293,7 @@ public class DryverpunkSettings extends ScriptableService {
     public let telemetry_target: String = "127.0.0.1:5300";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Telemetry out")
+    @runtimeProperty("ModSettings.category", "Telemetry/Data Out (Forza)")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
@@ -328,6 +337,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "gearbox.manual=" + ToString(this.gearbox_manual) + "\n";
         text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
         text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
+        text = text + "handbrake.bind=" + this.handbrake_bind + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";
@@ -965,7 +975,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Debug tools")
-    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: the CSV and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
+    @runtimeProperty("ModSettings.description", "Developer tools: recording (the Record key below, F6 by default: a .drvp recording of the drive and the memory scan together), the memory scan and poke, the method dump, plugin status, drive model and export telemetry in the CET Dryverpunk debug window (shown while the CET overlay is open), and the triage and wheel preset files. Off, none of them run or write files.")
     public let debug: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -974,7 +984,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Record telemetry binary per drive")
-    @runtimeProperty("ModSettings.description", "Only with Debug tools on above. Automatically saves a compact binary troubleshooting capture (telemetry-<unix>.drvp in the CET mod folder) while driving and closes it on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, all 16 FFB effect channels, and allowlisted driving/menu keys (only while actively driving with the game focused).")
+    @runtimeProperty("ModSettings.description", "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).")
     public let debug_telemetry_dump: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -983,8 +993,17 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Record (debug tools)")
-    @runtimeProperty("ModSettings.description", "Starts or stops recording: the telemetry CSV and the memory scan together. Only with Debug tools on above. Default F6.")
+    @runtimeProperty("ModSettings.description", "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6.")
     public let key_record: EInputKey = EInputKey.IK_F6;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.dependency", "debug")
+    @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
+    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unbound by default.")
+    public let key_mark: EInputKey = EInputKey.IK_None;
 
     // Whether Mod Settings is there and this registered with it.
     private let registered: Bool;
@@ -1077,6 +1096,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "debug.enabled=" + ToString(this.debug) + "\n";
         text = text + "debug.telemetry_dump=" + ToString(this.debug_telemetry_dump) + "\n";
         text = text + "keys.record=" + ToString(EnumInt(this.key_record)) + "\n";
+        text = text + "keys.mark=" + ToString(EnumInt(this.key_mark)) + "\n";
         // Errors are in the plugin's log.
         Dryverpunk_SetNativeSettings(text);
     }

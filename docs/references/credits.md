@@ -23,6 +23,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | [red4ext-rs-bindings](https://github.com/jac3km4/red4ext-rs-bindings) (jac3km4) | MIT | Generated RTTI types; used for the `GameObject` and `VehicleObject` handle types, and `BikeObject` (`vehicleBikeBaseObject`) for the motorcycle check | `plugin/` (git dependency, pinned to commit `2150067`, the patch 2.5 update) |
 | [RED4ext.SDK](https://github.com/wopss/RED4ext.SDK) (WopsS) | MIT | C++ SDK that red4ext-rs builds and binds | Via red4ext-rs (submodule) |
 | [windows-rs](https://github.com/microsoft/windows-rs) (Microsoft) | MIT or Apache-2.0 (dual; the repo reports Apache-2.0) | DirectInput8, Win32 windows and keyboard, module lookup | `src/directinput/`, `plugin/src/`, `examples/ffb_probe.rs` |
+| [miniz_oxide](https://github.com/Frommi/miniz_oxide) (Frommi and contributors) | MIT or Zlib or Apache-2.0 | Deflates the `.drvp` recording's row blocks ([format](../design/drvp-format.md)) | `src/drvp/` (`miniz_oxide` 0.9) |
 | [winresource](https://github.com/BenjaminRi/winresource) (BenjaminRi) | MIT | Build time only: compiles the Windows version resource (file properties) into the DLL; none of its code ships | `plugin/build.rs` (build dependency `0.1.34`) |
 | Other crates | Various | Transitive dependencies | Generate the full list with `cargo tree` / `cargo about` before release |
 
@@ -63,6 +64,18 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | Wheel ID tables and layouts: [librecorsa wheel hardware reference](https://docs.librecorsa.org/porting/wheel-hardware/), the Linux kernel's [`hid-ids.h`](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-ids.h), [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Controller:Logitech_G920_and_G29) controller pages, [usb.ids](https://fossies.org/linux/systemd/hwdb.d/usb.ids), [MOZA-Racing/directInput_demo](https://github.com/MOZA-Racing/directInput_demo), [mikispike/DiRT5-MOZA-R5-Native-FFB-Fix](https://github.com/mikispike/DiRT5-MOZA-R5-Native-FFB-Fix), [fenbyra/MW05-MOZA-DirectDrive](https://github.com/fenbyra/MW05-MOZA-DirectDrive) | Facts only (librecorsa docs and PCGamingWiki: site terms; kernel: GPL-2.0; usb.ids: GPL-2.0 or BSD-3-Clause; Moza demo: MIT; the two Moza mods: not checked). No code copied | Product IDs (Logitech G920, G29, G923 PlayStation, G25, G27; Moza R3–R21 bases V1 and V2), the Logitech DirectInput axis and button layouts (G29 / G923 PlayStation shifter 12–17 with reverse 18, PlayStation face buttons, G25 / G27 clutch on slider 1), and for Moza: steering on X with plain DirectInput constant force, the "first person" device type, throttle Z and brake Rz, and the ES wheel paddles 12 / 13. Collected 2026-12-05; every fact with its source is on [Wheel references](wheels.md) and [Wheel source materials](wheel-sources.md) | `src/profile/logitech.rs`, `src/profile/moza.rs`, `DeviceInfo::wheel_type` in `src/directinput/mod.rs` |
 | LMUFFB / FFB-HUB | Proprietary freeware (closed source since 2026-04-11; forbids derivative works) | Nothing used; deliberately excluded | — |
 | Gemini research write-up "Finding Cyberpunk 2077 Wheel Angles" (provided by the user, 2026-11-24) | n/a | Pointed to the Immersive Driving and Moza repos; its claims were checked against the source before use | Leads for task 4 |
+
+# The overlay tool (`overlay/`, not part of the mod)
+
+The [FFB video overlay](../design/ffb/overlay.md) renderer, a separate command-line program. None of it goes into the plugin or the mod's download.
+
+| Project | License | Used for |
+| --- | --- | --- |
+| [resvg](https://github.com/linebender/resvg) (with usvg, tiny-skia and fontdb, Linebender) | Apache-2.0 OR MIT | Rasterizes each overlay frame's SVG (crate `0.51.0`, text and system fonts only) |
+| [clap](https://github.com/clap-rs/clap) | MIT OR Apache-2.0 | The command line (crate `4.6`) |
+| [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | The overlay's own JSON recording format, and reading ffprobe's output |
+| [FFmpeg](https://ffmpeg.org/) | LGPL-2.1+ / GPL-2.0+ depending on the build | Run as a separate program the user installs (`ffmpeg`, `ffprobe` on the PATH), never linked or shipped: encodes ProRes 4444 or PNGs, and burns the overlay onto footage |
+| [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch) (Cadson Demak) and [Inter](https://github.com/rsms/inter) (Rasmus Andersson) | SIL Open Font License 1.1 | Named first in the overlay's font list and used when installed or passed with `--fonts`; not shipped. Otherwise the system's Segoe UI or Arial draws the text |
 
 # Tools and formats used to build the project (not shipped in the plugin)
 
