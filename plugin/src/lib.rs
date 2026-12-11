@@ -32,6 +32,7 @@ mod input;
 mod log;
 mod natives;
 mod paths;
+mod report;
 mod rev_lights;
 mod settings;
 mod tick;

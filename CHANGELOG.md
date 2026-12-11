@@ -8,6 +8,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Record key (F6, Debug tools):** now records a `.drvp` of the drive you're in, even with **Record telemetry binary per drive** off.
 - **Recordings for the FFB video overlay:** each vibration's requested and played strength, frequency and wave shape, and the force before clipping.
 - **More in recordings:** the manual gearbox's decisions, everything the force feedback model worked from, and timing for the game and the wheel's updates, so stutters and gearbox problems can be traced.
+- **Finding the recording:** the Dryverpunk debug window (CET overlay) shows the last recording, with **Show in folder** and **Make bug report zip**, which puts the recording and the plugin log in one zip ready to drag into a GitHub issue.
 - **New setting:** **Mark** (Dryverpunk: Advanced, Debug, unbound): adds a marker to the recording, for example where the problem happens.
 
 ## v0.5.4-alpha.0 — H-shifter handbrake gate (2026-12-10)

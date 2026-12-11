@@ -326,6 +326,23 @@ function Telemetry.dump()
 end
 
 -- Controls for the Dryverpunk debug window (window.lua draws the window around them).
+-- Recordings: the newest file, shown in Explorer or zipped with the plugin log for a bug report
+-- (docs/using/reporting-a-bug.md), so nobody has to search the game folder for them.
+function Telemetry.drawRecordings()
+    local last = Plugin.lastRecording() or ""
+    ImGui.Text("Last recording: " .. (last ~= "" and last or "none yet"))
+    if last == "" then return end
+    if ImGui.Button("Show in folder") then state.message = Plugin.showLastRecording() end
+    ImGui.SameLine()
+    if ImGui.Button("Make bug report zip") then state.message = Plugin.makeBugReport() end
+    if ImGui.IsItemHovered() then
+        ImGui.SetTooltip(
+            "Zips the last recording and the plugin log, then opens Explorer with the zip selected:\n"
+                .. "drag it into the GitHub issue. Explorer takes the focus (exclusive fullscreen minimizes the game)."
+        )
+    end
+end
+
 -- No value table: the dashboard values are in the export telemetry window, and everything
 -- else is in `.drvp` recordings.
 function Telemetry.drawControls()
@@ -340,6 +357,7 @@ function Telemetry.drawControls()
     ImGui.SameLine()
     -- Takes effect from the next recording: a file's columns are fixed when it opens.
     state.showBlackboard = ImGui.Checkbox("Record all blackboard entries", state.showBlackboard)
+    Telemetry.drawRecordings()
     MemscanUi.draw(VehicleData.wheelFindLines(), state.inVehicle)
     if state.message then ImGui.Text(state.message) end
     if not state.inVehicle then return end

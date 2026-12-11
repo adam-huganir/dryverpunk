@@ -124,6 +124,17 @@ end
 function Plugin.logRow(values)
     return try(function() return Game.Dryverpunk_LogRow(values) end)
 end
+-- The newest recording ("name (size)", "" none); show it in Explorer; zip it with the newest
+-- plugin log for a bug report and show the zip. The last two return what happened.
+function Plugin.lastRecording()
+    return try(function() return Game.Dryverpunk_LastRecording() end)
+end
+function Plugin.showLastRecording()
+    return try(function() return Game.Dryverpunk_ShowLastRecording() end)
+end
+function Plugin.makeBugReport()
+    return try(function() return Game.Dryverpunk_MakeBugReport() end)
+end
 
 -- What the plugin reads.
 function Plugin.steer()

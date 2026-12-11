@@ -13,8 +13,8 @@ generated:
 
 1. Open **Mod Settings → Dryverpunk: Advanced → Debug** and turn on **Debug tools** and **Record telemetry binary per drive**.
 2. Close the menus, get in a car, reproduce the bug cleanly (for example, trying to shift into Reverse when Reverse isn't working), then **exit the car** so the capture saves.
-3. Find the newest `telemetry-<unix>.drvp` in `<Cyberpunk 2077>\bin\x64\plugins\cyber_engine_tweaks\mods\dryverpunk\` and the newest `dryverpunk_plugin-*.log` in `<Cyberpunk 2077>\red4ext\logs\`.
-4. **Zip** the `.drvp` file (GitHub won't accept raw `.drvp` uploads) and attach it to a [Bug report](https://github.com/adam-huganir/dryverpunk/issues/new?template=bug.yaml) along with the end of the plugin log.
+3. Open the CET overlay, and in the **Dryverpunk debug** window's Recordings section press **Make bug report zip**. Explorer opens with `dryverpunk-report-<unix>.zip` selected: the last recording and the plugin log together.
+4. Drag that zip into a [Bug report](https://github.com/adam-huganir/dryverpunk/issues/new?template=bug.yaml).
 5. Turn **Debug tools** (or **Record telemetry binary per drive**) back off when you're done so normal drives don't keep saving capture files.
 
 # 1. Enable the telemetry dump
@@ -49,9 +49,16 @@ A focused, 10–30 second drive is much easier to diagnose than a 20-minute sess
    - **Paddles:** While stopped, pull the downshift paddle past 1st and Neutral, hold or tap it a couple of times, and press the throttle briefly.
 5. **Exit the vehicle.** Stepping out of the car automatically flushes and closes the `.drvp` file. Wait 1–2 seconds before closing the game or switching windows.
 
-# 3. Find the telemetry file and plugin log
+# 3. Get the recording and plugin log
 
-Open your **Cyberpunk 2077 install folder** (the folder that contains `bin`, `r6`, and `red4ext`):
+**The quick way:** open the CET overlay (still in the game). The **Dryverpunk debug** window's Recordings section shows the last recording's name and size, with two buttons:
+
+- **Make bug report zip** puts the last recording and the newest plugin log into `dryverpunk-report-<unix>.zip` (next to the recordings), then opens Explorer with the zip selected, ready to drag into GitHub. Then skip ahead to step 5, item 2.
+- **Show in folder** opens Explorer with the last recording selected.
+
+Explorer comes to the front, so the game loses focus; in exclusive fullscreen the game minimizes. The default borderless window just stays behind Explorer.
+
+**By hand,** if you can't use CET: open your **Cyberpunk 2077 install folder** (the folder that contains `bin`, `r6`, and `red4ext`):
 
 - **Steam default:** `C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077\`
 - **GOG Galaxy default:** `C:\Program Files (x86)\GOG Galaxy\Games\Cyberpunk 2077\`
@@ -75,7 +82,7 @@ The `.drvp` capture is designed for troubleshooting bug reports without leaking 
 
 # 5. Upload it to a GitHub bug report
 
-1. **Compress the `.drvp` file into a `.zip`:**
+1. **Compress the `.drvp` file into a `.zip`** (skip this if you used **Make bug report zip**):
    GitHub issue forms don't allow raw `.drvp` file attachments. In Windows Explorer, right-click your `telemetry-<unix>.drvp` file:
    - **Windows 11:** **Compress to... → ZIP file**
    - **Windows 10:** **Send to → Compressed (zipped) folder**
@@ -88,8 +95,8 @@ The `.drvp` capture is designed for troubleshooting bug reports without leaking 
    - **Game version**, **Wheel and pedals**, **VR**, and **Settings changed from the defaults.**
    - **Plugin log:** Paste the end of the newest `red4ext\logs\dryverpunk_plugin-*.log`.
 4. **Attach the `.zip` file:**
-   Drag `telemetry-<unix>.zip` directly into the **What happened** text box (or click **"Paste, drop, or click to add files"** at the bottom of the box). Wait for GitHub to finish uploading and replace the upload indicator with a Markdown file link, then click **Create**.
+   Drag `dryverpunk-report-<unix>.zip` (or your own `telemetry-<unix>.zip`) directly into the **What happened** text box (or click **"Paste, drop, or click to add files"** at the bottom of the box). Wait for GitHub to finish uploading and replace the upload indicator with a Markdown file link, then click **Create**.
 
 # 6. Turn the dump off afterward
 
-When you finish recording your bug report, open **Mod Settings → Dryverpunk: Advanced → Debug** and turn **Record telemetry binary per drive** (or **Debug tools**) back **off**. Otherwise Dryverpunk will keep writing a new `.drvp` file every time you drive a car. You can delete old `telemetry-*.drvp` files from `bin\x64\plugins\cyber_engine_tweaks\mods\dryverpunk\` whenever you no longer need them.
+When you finish recording your bug report, open **Mod Settings → Dryverpunk: Advanced → Debug** and turn **Record telemetry binary per drive** (or **Debug tools**) back **off**. Otherwise Dryverpunk will keep writing a new `.drvp` file every time you drive a car. You can delete old `telemetry-*.drvp` and `dryverpunk-report-*.zip` files from `bin\x64\plugins\cyber_engine_tweaks\mods\dryverpunk\` whenever you no longer need them.

@@ -33,6 +33,18 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_RecordingId", recording::recording_id)),
         GlobalExport(global!(c"Dryverpunk_LogSchema", recording::log_schema)),
         GlobalExport(global!(c"Dryverpunk_LogRow", recording::log_row)),
+        GlobalExport(global!(
+            c"Dryverpunk_LastRecording",
+            recording::last_recording
+        )),
+        GlobalExport(global!(
+            c"Dryverpunk_ShowLastRecording",
+            recording::show_last_recording
+        )),
+        GlobalExport(global!(
+            c"Dryverpunk_MakeBugReport",
+            recording::make_bug_report
+        )),
         GlobalExport(global!(c"Dryverpunk_InputMode", settings::get_input_mode)),
         GlobalExport(global!(c"Dryverpunk_Setting", settings::setting)),
         GlobalExport(global!(

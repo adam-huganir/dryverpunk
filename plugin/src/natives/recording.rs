@@ -89,6 +89,60 @@ pub fn set_open(file: Option<(u32, &Sink)>) {
     });
 }
 
+/// How often the Recordings section's file line is looked up again (it is drawn every frame).
+const LAST_RECORDING_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// `Dryverpunk_LastRecording() -> String`: the newest recording's name and size, and whether
+/// it is being recorded; "" when there is none. For the CET debug window's Recordings section.
+pub fn last_recording() -> RedString {
+    static CACHE: Mutex<Option<(std::time::Instant, String)>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    if cache
+        .as_ref()
+        .is_none_or(|(at, _)| now.duration_since(*at) >= LAST_RECORDING_EVERY)
+    {
+        let text = crate::report::last_recording().map_or_else(String::new, |path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let kb = std::fs::metadata(&path).map_or(0, |m| m.len().div_ceil(1024));
+            let open = if recording_id() != 0 {
+                ", recording"
+            } else {
+                ""
+            };
+            format!("{name} ({kb} KB{open})")
+        });
+        *cache = Some((now, text));
+    }
+    RedString::from(cache.as_ref().map_or("", |(_, text)| text.as_str()))
+}
+
+/// `Dryverpunk_ShowLastRecording() -> String`: open Explorer with the newest recording
+/// selected; what happened, for the window.
+pub fn show_last_recording() -> RedString {
+    let message = match crate::report::last_recording() {
+        None => "no recording yet: record a drive first".to_string(),
+        Some(path) => match crate::report::reveal(&path) {
+            Ok(()) => format!("shown in Explorer: {}", path.display()),
+            Err(e) => e,
+        },
+    };
+    RedString::from(message.as_str())
+}
+
+/// `Dryverpunk_MakeBugReport() -> String`: zip the newest recording and plugin log, and open
+/// Explorer with the zip selected; what happened, for the window.
+pub fn make_bug_report() -> RedString {
+    let message = match crate::report::make() {
+        Ok(path) => match crate::report::reveal(&path) {
+            Ok(()) => format!("bug report zip shown in Explorer: {}", path.display()),
+            Err(e) => format!("bug report zip written to {} ({e})", path.display()),
+        },
+        Err(e) => e,
+    };
+    RedString::from(message.as_str())
+}
+
 /// Record a plugin log line, if a file is open.
 pub fn log_event(level: Level, msg: &str) {
     // Nothing in this module logs while holding the lock, so this can't wait on itself.
