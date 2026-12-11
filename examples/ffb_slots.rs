@@ -16,8 +16,9 @@
 //! holds and releases.
 //!
 //! `--seq 'sine@0.5:15hz,saw@10hz'` adds the listed effects the same way, one per `--step-ms`.
-//! Each item is `<shape>@[<magnitude>:]<frequency>[hz]`: shapes sine, square, triangle, sawup
-//! (or saw), sawdown; the magnitude is a share of full scale, at most 1, and without one the
+//! Each item is `[-]<shape>@[<magnitude>:]<frequency>[hz]`: shapes sine, square, triangle,
+//! sawup (or saw), sawdown; a leading `-` mirrors the wave (the effect's direction −1 on the
+//! axis, so `-triangle` swings the other way first and `-sawup` plays like sawdown); the magnitude is a share of full scale, at most 1, and without one the
 //! item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
 //! then stops for `--gap-ms` (default 1000). With `--period` each plays a single period (the
 //! effect's own duration, one cycle at its frequency) in place of `--step-ms`; it is stopped
@@ -81,17 +82,18 @@ fn create_sine(
     magnitude: u32,
     period_us: u32,
 ) -> Result<IDirectInputEffect> {
-    create_periodic(device, &GUID_Sine, magnitude, period_us, INFINITE)
+    create_periodic(device, &GUID_Sine, magnitude, period_us, INFINITE, 1)
 }
 
 /// Create a periodic effect of the shape `guid` on X that plays for `duration_us` (`INFINITE`
-/// for no end), not yet downloaded or started.
+/// for no end), not yet downloaded or started. `direction` is +1, or −1 to mirror the wave.
 fn create_periodic(
     device: &IDirectInputDevice8W,
     guid: &GUID,
     magnitude: u32,
     period_us: u32,
     duration_us: u32,
+    direction: i32,
 ) -> Result<IDirectInputEffect> {
     let mut sine = DIPERIODIC {
         dwMagnitude: magnitude,
@@ -100,7 +102,7 @@ fn create_periodic(
         dwPeriod: period_us,
     };
     let mut axes = [0u32];
-    let mut directions = [1i32];
+    let mut directions = [direction];
     let mut params = DIEFFECT {
         dwSize: size_of::<DIEFFECT>() as u32,
         dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
@@ -197,9 +199,9 @@ fn shape_guid(shape: &str) -> Option<GUID> {
     })
 }
 
-/// One `--seq` item, `<shape>@[<magnitude>:]<frequency>[hz]`: the shape, its magnitude
-/// (`None` for the `--magnitude` default) and its frequency. `None` if it doesn't parse, the
-/// frequency isn't above 0 or the magnitude is outside 0..=1.
+/// One `--seq` item, `[-]<shape>@[<magnitude>:]<frequency>[hz]`: the shape (with its `-` if
+/// mirrored), its magnitude (`None` for the `--magnitude` default) and its frequency. `None` if
+/// it doesn't parse, the frequency isn't above 0 or the magnitude is outside 0..=1.
 fn parse_item(item: &str) -> Option<(&str, Option<f32>, f32)> {
     let (shape, rest) = item.trim().split_once('@')?;
     let (magnitude, hz) = match rest.split_once(':') {
@@ -234,11 +236,16 @@ fn sequence(
     one_period: Option<Duration>,
 ) -> Result<()> {
     let device = wheel.device();
-    let mut items: Vec<(String, GUID, f32, f32)> = Vec::new();
+    let mut items: Vec<(String, GUID, f32, f32, i32)> = Vec::new();
     for item in seq.split(',') {
         let parsed = parse_item(item).and_then(|(shape, m, hz)| {
             let m = m.unwrap_or(magnitude).clamp(0.0, 1.0);
-            Some((format!("{shape} {m} at {hz} Hz"), shape_guid(shape)?, m, hz))
+            let (name, direction) = match shape.strip_prefix('-') {
+                Some(name) => (name, -1),
+                None => (shape, 1),
+            };
+            let guid = shape_guid(name)?;
+            Some((format!("{shape} {m} at {hz} Hz"), guid, m, hz, direction))
         });
         match parsed {
             Some(p) => items.push(p),
@@ -252,7 +259,7 @@ fn sequence(
     let start = Instant::now();
     let mut effects = Vec::new();
     let mut names = Vec::new();
-    for (name, guid, m, hz) in &items {
+    for (name, guid, m, hz, direction) in &items {
         let magnitude_di = (m * DI_FFNOMINALMAX as f32) as u32;
         let period_us = (1_000_000.0 / hz) as u32;
         let duration_us = if one_period.is_some() {
@@ -260,7 +267,14 @@ fn sequence(
         } else {
             INFINITE
         };
-        let effect = create_periodic(device, guid, magnitude_di, period_us, duration_us)?;
+        let effect = create_periodic(
+            device,
+            guid,
+            magnitude_di,
+            period_us,
+            duration_us,
+            *direction,
+        )?;
         unsafe {
             effect.Download()?;
             effect.Start(1, 0)?;
@@ -497,5 +511,9 @@ mod tests {
         assert_eq!(parse_item("sine@0hz"), None);
         assert_eq!(parse_item("sine"), None);
         assert_eq!(parse_item("sine@x:10"), None);
+        assert_eq!(
+            parse_item("-triangle@0.3:8hz"),
+            Some(("-triangle", Some(0.3), 8.0))
+        );
     }
 }
