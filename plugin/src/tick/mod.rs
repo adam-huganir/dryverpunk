@@ -124,6 +124,8 @@ struct Probe {
     h_lever: gearbox::Lever,
     clutch_pedal: gearbox::ClutchPedal,
     clutch_shift: gearbox::ClutchToShift,
+    /// A stamp of the gear table last written to the log.
+    gear_table_logged: u64,
     clutch_shift_for: usize,
     /// The car, manual gearbox and paddle-shift state the gearbox start belongs to; when any
     /// changes the paddles start again from neutral (or the game's gear while driving), and
@@ -286,6 +288,7 @@ impl Probe {
             h_lever: gearbox::Lever::default(),
             clutch_pedal: gearbox::ClutchPedal::default(),
             clutch_shift: gearbox::ClutchToShift::default(),
+            gear_table_logged: 0,
             clutch_shift_for: 0,
             paddles_for: (0, false, false),
             lever_start: gearbox::LeverStart::default(),
@@ -807,7 +810,7 @@ impl Probe {
         let (settings, map) = (&t.settings, &t.map);
         if self.paddles_for != (t.vehicle, t.manual, t.paddle_shift) {
             self.paddles_for = (t.vehicle, t.manual, t.paddle_shift);
-            self.paddles = gearbox::Sequential::default();
+            self.paddles.restart();
             self.high_gears = gearbox::HighGears::default();
             self.high_last = gearbox::SettledGear::default();
             self.lever_start.reset();
@@ -855,12 +858,38 @@ impl Probe {
             .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
             .collect();
         // Borrowed (no copy each tick) and released right after the gearbox update.
+        let min_rpms = car::GEAR_MIN_RPMS.lock().unwrap_or_else(|e| e.into_inner());
         let min_speeds = car::GEAR_MIN_SPEEDS
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let max_speeds = car::GEAR_MAX_SPEEDS
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        // Once per gear table: what the gearbox works from, for reports.
+        let table = [
+            &min_speeds[..],
+            &max_speeds[..],
+            &min_rpms[..],
+            &max_rpms[..],
+        ];
+        let stamp = table
+            .iter()
+            .flat_map(|values| values.iter())
+            .fold(table[1].len() as u64, |stamp, value| {
+                stamp.rotate_left(5) ^ u64::from(value.to_bits())
+            });
+        if stamp != self.gear_table_logged && !max_speeds.is_empty() {
+            self.gear_table_logged = stamp;
+            let (idle, max) = car::rpm_range();
+            info!(
+                Dryverpunk::env(),
+                "gear table: min speed {:?} m/s, max speed {:?} m/s, min rpm {:?}, max rpm {:?}; engine {idle:.0} to {max:.0} rpm",
+                table[0],
+                table[1],
+                table[2],
+                table[3]
+            );
+        }
         let speeds = gearbox::GearSpeeds {
             min: &min_speeds,
             max: &max_speeds,
@@ -889,26 +918,26 @@ impl Probe {
             }
             // A downshift that would over-rev waits until the car is slow enough for it.
             let down = down
-                && !(settings.over_rev_guard
-                    && gearbox::downshift_waits(
-                        self.paddles.gear(),
-                        t.speed,
-                        &max_speeds,
-                        forward,
-                    ));
+                && !gearbox::downshift_waits(
+                    self.paddles.gear(),
+                    t.speed,
+                    &max_speeds,
+                    forward,
+                    settings.over_rev_guard,
+                );
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
             self.paddles.update(up, down, h, forward, t.speed)
         });
-        let refused = if settings.over_rev_guard
-            && gearbox::refuses_over_rev(
-                shifter,
-                self.gear_written,
-                self.gearbox.last_forward,
-                t.speed,
-                &max_speeds,
-                forward,
-            ) {
+        let refused = if gearbox::refuses_over_rev(
+            shifter,
+            self.gear_written,
+            self.gearbox.last_forward,
+            t.speed,
+            &max_speeds,
+            forward,
+            settings.over_rev_guard,
+        ) {
             Some(gearbox::Refused::OverRev)
         } else if no_clutch {
             Some(gearbox::Refused::NoClutch)
@@ -935,8 +964,12 @@ impl Probe {
                 .rev_match
                 .then(|| game::transmission::Revs {
                     rpm: t.refs.map_or(f32::NAN, |(_, rpm)| rpm),
-                    max_speeds: &max_speeds,
-                    max_rpms: &max_rpms,
+                    bands: gearbox::GearBands {
+                        min_speeds: &min_speeds,
+                        max_speeds: &max_speeds,
+                        min_rpms: &min_rpms,
+                        max_rpms: &max_rpms,
+                    },
                     range: car::rpm_range(),
                     settle: Duration::from_millis(
                         u64::try_from(settings.rev_match_ms).unwrap_or(0),
@@ -1524,8 +1557,10 @@ impl Probe {
             if self.gearbox.stalled {
                 values.throttle = 0.0;
             }
-            // Rev matching: cut, then back over a moment.
-            values.throttle *= self.gearbox.throttle_scale;
+            // Rev matching: cut, then back over a moment; and the blip that brings the engine
+            // up to a gear's speed while the gear is out.
+            values.throttle =
+                (values.throttle * self.gearbox.throttle_scale).max(self.gearbox.blip);
             if self.gearbox.active {
                 (values.throttle, values.brake) = gearbox::route_pedals(
                     values.throttle,

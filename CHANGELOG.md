@@ -2,6 +2,16 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.6.1-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-12)
+
+- **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from the clutch, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
+- **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
+- **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers. With the throttle held, a hard brake no longer takes the gear out. After the stop the gear waits for the engine to fall to its speed, so the car isn't pushed forward.
+- **Over-rev ceiling:** even with the over-rev guard off, a gear no longer goes in above 1.5 times its top speed (1st at motorway speed could throw the car).
+- **Leaving reverse:** the up paddle takes the car out of reverse at any speed.
+- **Known problem:** on motorcycles, downshifts can still lock the rear wheel.
+- **For bug reports:** the plugin log has each car's gear table (`gear table:`).
+
 ## v0.6.0-alpha.0 — H-shifter handbrake gate and debug recordings in one file (2026-12-11)
 
 - **New setting:** **H-shifter handbrake gate** (Mod Settings, Dryverpunk, Transmission), unset by default: use the H-shifter as a handbrake lever. Click the row, move the lever into the gate you want, and Apply. That gate pulls the handbrake, neutral or any other gate releases it, and the paddles shift gears whatever **Shift with** says. Middle click on the row unsets it. It works only while driving and out of menus. Tried in game.

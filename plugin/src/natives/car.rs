@@ -110,6 +110,17 @@ pub fn set_gear_max_rpms(rpms: RedString) {
     *GEAR_MAX_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
 }
 
+/// Each forward gear's engine speed at its minimum speed, RPM, 1st first (TweakDB
+/// `minEngineRPM`; NaN if unknown): with the other three, the line each gear's engine speed
+/// follows (`gearbox::matched_rpm`).
+pub static GEAR_MIN_RPMS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
+
+/// `Dryverpunk_SetGearMinRpms(rpms: String)`: semicolon-separated, 1st first, from the car's
+/// TweakDB gear table (`minEngineRPM`); pushed each tick.
+pub fn set_gear_min_rpms(rpms: RedString) {
+    *GEAR_MIN_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
+}
+
 /// The current car's display name and TweakDB record ID from CET, tagged with the vehicle
 /// generation they were pushed for.
 struct VehicleInfo {

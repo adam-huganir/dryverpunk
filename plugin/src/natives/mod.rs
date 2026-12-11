@@ -90,6 +90,10 @@ pub fn exports() -> impl Exportable {
             car::set_gear_max_rpms
         )),
         GlobalExport(global!(
+            c"Dryverpunk_SetGearMinRpms",
+            car::set_gear_min_rpms
+        )),
+        GlobalExport(global!(
             c"Dryverpunk_SetGearMaxSpeeds",
             car::set_gear_max_speeds
         )),
