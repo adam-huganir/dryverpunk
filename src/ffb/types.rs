@@ -37,6 +37,38 @@ impl Cue {
     ];
 }
 
+/// The shape of a vibration's wave on the wheel's periodic effect. Recordings carry the names
+/// in their schema, so a new shape needs no format change; the wheel
+/// (`directinput::Wheel::set_vibration`) has to play each one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Waveform {
+    #[default]
+    Sine = 0,
+}
+
+impl Waveform {
+    /// Each shape's name, by number, for recordings.
+    pub const NAMES: [&'static str; 1] = ["sine"];
+}
+
+impl Cue {
+    /// The wave this cue plays.
+    pub fn waveform(self) -> Waveform {
+        match self {
+            Cue::None
+            | Cue::FrontBuzz
+            | Cue::RearRumble
+            | Cue::Wheelspin
+            | Cue::Thump
+            | Cue::Stall
+            | Cue::Limiter
+            | Cue::Road
+            | Cue::Shift
+            | Cue::Engine => Waveform::Sine,
+        }
+    }
+}
+
 /// A switchable FFB category, for testing effects one at a time (settings `ffb.fx.*`).
 /// The discriminant is the bit in `Conditions::enabled`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -173,6 +205,18 @@ pub struct CueLevels {
 }
 
 impl CueLevels {
+    /// The cues, in [`CueLevels::to_array`] order.
+    pub const CUES: [Cue; 9] = [
+        Cue::FrontBuzz,
+        Cue::RearRumble,
+        Cue::Wheelspin,
+        Cue::Thump,
+        Cue::Road,
+        Cue::Stall,
+        Cue::Engine,
+        Cue::Shift,
+        Cue::Limiter,
+    ];
     /// The cues' names, in [`CueLevels::to_array`] order.
     pub const NAMES: [&'static str; 9] = [
         "front_buzz",
@@ -240,8 +284,9 @@ pub struct Output {
     /// an impact thump when that's stronger.
     pub vibration: f32,
     pub vibration_hz: f32,
-    /// Which cue `vibration` is (None when nothing plays).
+    /// Which cue `vibration` is (None when nothing plays), and its wave.
     pub cue: Cue,
+    pub waveform: Waveform,
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
@@ -303,6 +348,7 @@ impl From<Shaped> for Output {
             vibration: 0.0,
             vibration_hz: 0.0,
             cue: Cue::None,
+            waveform: Waveform::Sine,
             road: 0.0,
             surface: 0.0,
             impact: 0.0,
@@ -350,6 +396,7 @@ impl Output {
         self.impact = s.impact;
         self.vibration = s.vibration;
         self.vibration_hz = s.vibration_hz;
+        self.waveform = s.waveform;
         self.cue = s.cue;
         self.spring = s.spring;
         self.damper = s.damper;

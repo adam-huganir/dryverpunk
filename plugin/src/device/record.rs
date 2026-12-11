@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use dryverpunk_core::drvp::{Handle, Sink, Stream, Ty, enumeration, q16, qs16};
-use dryverpunk_core::ffb::{Cue, Gate, Shaped};
+use dryverpunk_core::ffb::{Cue, Gate, Shaped, Waveform};
 
 use super::Frame;
 
@@ -47,6 +47,8 @@ dryverpunk_core::drvp_stream! {
         vibration: f32 = q16(0.0, 1.0), "";
         vibration_hz: f32 = Ty::F32, "Hz";
         cue: u8 = cue(), "";
+        /// The wave the vibration plays.
+        waveform: u8 = enumeration(&Waveform::NAMES), "";
         fade: f32 = q16(0.0, 1.0), "";
         gate: u8 = gate(), "";
         /// The game window (or the VR session) has focus.
@@ -88,6 +90,7 @@ pub fn record(now: Instant, f: &Frame, position: Option<f32>, shaped: &Shaped, f
         vibration: shaped.vibration,
         vibration_hz: shaped.vibration_hz,
         cue: shaped.cue as u8,
+        waveform: shaped.waveform as u8,
         fade: shaped.fade,
         gate: shaped.gate as u8,
         focused,

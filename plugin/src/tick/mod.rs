@@ -1304,6 +1304,8 @@ impl Probe {
             ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
+            ffb_wave: ffb::CueLevels::CUES.map(|c| c.waveform() as u8),
+            ffb_waveform: ffb_out.waveform as u8,
             wheel_buttons,
             wheel_axes,
             wheel_pov,

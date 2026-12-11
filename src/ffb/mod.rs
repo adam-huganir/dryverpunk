@@ -32,7 +32,7 @@ pub use aligning::{mass_weight, rear_slide};
 pub use road::{SURFACE_UNKNOWN, surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
-pub use types::{Category, Conditions, Cue, CueLevels, Output, Target};
+pub use types::{Category, Conditions, Cue, CueLevels, Output, Target, Waveform};
 
 use aligning::{TireWeight, YawRate};
 use impact::Impacts;

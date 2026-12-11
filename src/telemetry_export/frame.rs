@@ -6,7 +6,7 @@
 //! file, so nothing else changes.
 
 use crate::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
-use crate::ffb::{Cue, CueLevels, Gate};
+use crate::ffb::{Cue, CueLevels, Gate, Waveform};
 
 use super::Sample;
 
@@ -108,6 +108,8 @@ crate::drvp_stream! {
         flat_tires: u8 = Ty::U8, "";
         /// The vibration cue playing.
         ffb_cue: u8 = cue(), "";
+        /// The wave the vibration plays.
+        ffb_waveform: u8 = enumeration(&Waveform::NAMES), "";
         /// What gates the force feedback.
         ffb_gate: u8 = gate(), "";
         /// Game/gearbox gear: -1 neutral, 0 reverse, 1.. forward.
@@ -226,6 +228,8 @@ crate::drvp_stream! {
         ffb_played: [f32; 9] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
         ffb_hz: [f32; 9] = q16_step(0.1), "Hz", CueLevels::NAMES;
+        /// Each vibration cue's wave.
+        ffb_wave: [u8; 9] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.
@@ -333,13 +337,17 @@ mod tests {
         let mut named = Cue::NAMES[1..].to_vec();
         named.sort_unstable();
         assert_eq!(cues, named);
+        assert_eq!(
+            CueLevels::CUES.map(|c| Cue::NAMES[c as usize]),
+            CueLevels::NAMES
+        );
         // Only the playing cue reads its level.
         let played = CueLevels::playing(Cue::Thump, 0.3).to_array();
         assert_eq!(played, [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0]);
         assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 9]);
         let s = Frame::schema();
         for cue in CueLevels::NAMES {
-            for prefix in ["ffb_played_", "ffb_hz_"] {
+            for prefix in ["ffb_played_", "ffb_hz_", "ffb_wave_"] {
                 let name = format!("{prefix}{cue}");
                 assert!(s.channels.iter().any(|c| c.name == name), "{name}");
             }
