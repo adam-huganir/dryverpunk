@@ -1016,7 +1016,9 @@ impl Probe {
         let env = Dryverpunk::env();
         match (was, now) {
             (Running, Stalling) => info!(env, "engine stalling ({cause})"),
-            (Stalling, Running) => info!(env, "engine saved by the clutch or neutral"),
+            (Stalling, Running) => {
+                info!(env, "engine saved (clutch, neutral or a gear that pulls)")
+            }
             (Stalling, Off) => info!(env, "engine off ({cause})"),
             (Off, Cranking) => info!(env, "engine cranking"),
             (Cranking, Off) => info!(env, "starter stopped, engine still off ({cause})"),

@@ -22,7 +22,8 @@
 //! and in any gear with the clutch out while the car rolls the other way over
 //! `WRONG_WAY_SPEED` (1st rolling backward, R rolling forward). First it stalls for
 //! `STALL_SHUDDER`: the FFB plays a shudder, no gear is engaged (no push) and the throttle
-//! gives nothing, and the clutch in or neutral saves it. Then it is off until started: it
+//! gives nothing, and the clutch in or neutral saves it, as does a downshift to a gear that
+//! doesn't lug at this speed (the paddles). Then it is off until started: it
 //! starts again with the clutch in or no gear selected and the start input, after the starter
 //! turns for `CRANK` (the crank plays meanwhile). Without strict
 //! clutch the throttle alone starts it too ([`auto_start`]), and the gear then becomes the
@@ -1017,7 +1018,8 @@ impl Engine {
     }
 
     /// The engine is stalling: for `STALL_SHUDDER` from the stall, before it is off. The
-    /// clutch in or neutral meanwhile saves it ([`Engine::update`]).
+    /// clutch in, neutral or (for a lug) a gear that pulls meanwhile saves it
+    /// ([`Engine::update`]).
     pub fn stalling(&self) -> bool {
         self.off.is_some_and(|o| !o.dead)
     }
@@ -1048,7 +1050,8 @@ impl Engine {
     ///
     /// Running, a stall starts it stalling ([`Engine::stalling`]): for `STALL_SHUDDER` the
     /// shudder plays, and `free` saves it (running again, as a real engine caught by the
-    /// clutch). After that it is off. Off, the start input with `free`, or `auto` from
+    /// clutch), as does a lug stall's gear no longer lugging (a downshift: `stall` is none).
+    /// After that it is off. Off, the start input with `free`, or `auto` from
     /// `AUTO_START_DELAY` after the stall began, turns the starter, and the engine runs once it
     /// has turned for `CRANK`; losing what turned it (`free`, or `auto` for the throttle) stops
     /// the starter. Returns `Some(by_throttle)` on the tick the engine starts.
@@ -1070,7 +1073,9 @@ impl Engine {
             return None;
         };
         if !off.dead {
-            if free {
+            // A lug ends with a gear that pulls at this speed (a downshift): saved too.
+            let unlugged = off.cause == StallCause::Lug && stall.is_none();
+            if free || unlugged {
                 self.off = None;
             } else if now.saturating_duration_since(off.at) >= STALL_SHUDDER {
                 off.dead = true;
@@ -1137,8 +1142,9 @@ mod engine_tests {
     fn stalled(cause: StallCause, t0: Instant) -> (Engine, Instant) {
         let mut e = Engine::default();
         e.update(Some(cause), false, false, false, t0);
+        // The cause holds through the shudder (a lug with no downshift).
         let t = t0 + STALL_SHUDDER;
-        e.update(None, false, false, false, t);
+        e.update(Some(cause), false, false, false, t);
         assert!(e.off());
         (e, t)
     }
@@ -1153,9 +1159,21 @@ mod engine_tests {
         assert!(e.stalling() && e.shudder() && !e.off());
         assert_eq!(e.state(), EngineState::Stalling);
         assert_eq!(e.cause(), Some(StallCause::Lug));
-        e.update(None, false, false, false, t0 + STALL_SHUDDER - ms(1));
+        e.update(
+            Some(StallCause::Lug),
+            false,
+            false,
+            false,
+            t0 + STALL_SHUDDER - ms(1),
+        );
         assert!(e.stalling());
-        e.update(None, false, false, false, t0 + STALL_SHUDDER);
+        e.update(
+            Some(StallCause::Lug),
+            false,
+            false,
+            false,
+            t0 + STALL_SHUDDER,
+        );
         assert!(e.off() && !e.stalling() && !e.shudder());
     }
 
@@ -1166,6 +1184,17 @@ mod engine_tests {
         e.update(Some(StallCause::NoClutch), false, false, false, t0);
         e.update(None, true, false, false, t0 + ms(500));
         assert!(!e.stalling() && !e.off() && !e.shudder());
+        // A lug: a gear that pulls (a downshift) saves it too; another cause doesn't end that way.
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Lug), false, false, false, t0);
+        e.update(Some(StallCause::Lug), false, false, false, t0 + ms(300));
+        assert!(e.stalling());
+        e.update(None, false, false, false, t0 + ms(400));
+        assert_eq!(e.state(), EngineState::Running);
+        let mut e = Engine::default();
+        e.update(Some(StallCause::NoClutch), false, false, false, t0);
+        e.update(None, false, false, false, t0 + ms(400));
+        assert!(e.stalling());
         // Too late: off already, the clutch only lets the starter turn.
         let (mut e, t) = stalled(StallCause::Lug, t0);
         e.update(None, true, false, false, t + ms(100));

@@ -93,12 +93,7 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 
 From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested.
 
-- [ ] **Start needs the clutch** (strict clutch on). In gear with the clutch out, the dial does nothing. Letting the clutch out while it cranks stops the starter.
-- [ ] **The game's engine.** While stalled, the game's engine is off (sound, RPM, dash) and the car rolls freely; once started, the throttle drives again. Switching the manual gearbox off while stalled turns the engine back on. If `TurnEngineOn` fails, the CET window shows the error.
-- [ ] **Wrong way.** Roll backward down a slope over 1 m/s, select 1st and let the clutch out: the engine stalls, and the car isn't pulled forward. R rolling forward does the same.
-- [ ] **Strict clutch shift.** With `gearbox.strict_clutch` (and `gearbox.clutch_to_shift` off), shift 3rd to 4th with the H-shifter without the clutch: the engine stalls with the stall shudder (no grind buzz), status `STALLED (shifted without the clutch)`. With the clutch, or a quick dip just before the lever arrives, it shifts. With revs that fit (rolling in neutral, blip the throttle to the next gear's revs, then slot it in without the clutch) it shifts too, with or without strict clutch. The paddles still shift without it.
-- [ ] **Strict clutch stop.** With `gearbox.strict_clutch`, brake to a stop in gear without the clutch: it stalls, the brake holds the car, and it stays stalled after letting go of the brake.
-- [ ] **Alt-tab and cars.** Alt-tab while stalled: still stalled on return. Get out and back in, or into another car: the engine runs.
+- [ ] **A downshift saves a lug.** With the paddles, upshift to a gear too high for the speed: the shudder starts. Downshift before it ends: the shudder stops and the lower gear pulls, with no start needed (log `engine saved (clutch, neutral or a gear that pulls)`).
 - [ ] **Throttle start** (a wheel whose profile has no start button, such as a G29, with `keys.engine_start` unbound). With the clutch in, the throttle past half starts the engine.
 
 # Grip from the tires
