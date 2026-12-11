@@ -1,9 +1,9 @@
-// The handbrake bind's row on the Dryverpunk page (plugin/src/input/handbrake_bind.rs), set like a
-// key binding: click the row and it listens; the plugin reads the wheel, a real gamepad and the
-// keyboard and writes the next input pressed into the row (DryverpunkSettings_HandbrakeBindCaptured),
-// where Apply saves it with the rest of the page. Click again to stop listening. A middle click on
-// the row unsets it (the plugin sees the button while the pointer is over the row:
-// DryverpunkSettings_HandbrakeBindUnset), and so does the row's own reset, to the default.
+// The H-shifter handbrake gate's row on the Dryverpunk page (plugin/src/input/handbrake_bind.rs),
+// set like a key binding: click the row and it listens, its label asking for the gate; the plugin
+// writes the next H-shifter gate the lever goes into into the row
+// (DryverpunkSettings_HandbrakeBindCaptured), where Apply saves it with the rest of the page. Click
+// again to stop listening. A middle click on the row unsets it (the plugin sees the button while the
+// pointer is over the row: DryverpunkSettings_HandbrakeBindUnset).
 //
 // The row is Mod Settings' text row: the game's SettingsSelectorController with a
 // ModStngsTextRowController attached, which starts typing on a click that isn't handled yet. The
@@ -19,6 +19,8 @@ native func Dryverpunk_HoverHandbrakeBind(on: Bool) -> Void;
 public class DryverpunkHandbrakeBindRow extends ScriptableService {
     public let listening: wref<SettingsSelectorController>;
     public let hovered: wref<SettingsSelectorController>;
+    // The listening row's label, put back when it stops.
+    public let label: String;
 
     public static func Get() -> ref<DryverpunkHandbrakeBindRow> {
         return GameInstance.GetScriptableServiceContainer().GetService(n"DryverpunkHandbrakeBindRow") as DryverpunkHandbrakeBindRow;
@@ -80,18 +82,20 @@ public func DryverpunkStopTyping() -> Void {
     }
 }
 
-// Show the prompt in place of the text while listening, or the text again.
+// Ask for the gate in the row's label while listening, or put the label back. (The text row
+// hides its own placeholder, and the box keeps showing the gate set now.)
 @if(ModuleExists("ModSettingsModule"))
 @addMethod(SettingsSelectorController)
 public func DryverpunkShowListening(on: Bool) -> Void {
-    let input = this.DryverpunkBindWidget(n"layout/container/text_input");
-    let prompt = this.DryverpunkBindWidget(n"layout/container/placeholder") as inkText;
-    if IsDefined(prompt) {
-        prompt.SetText("Move the H-shifter into the gate");
-        prompt.SetVisible(on);
+    let holder = DryverpunkHandbrakeBindRow.Get();
+    if !IsDefined(holder) {
+        return;
     }
-    if IsDefined(input) {
-        input.SetVisible(!on);
+    if on {
+        holder.label = inkTextRef.GetText(this.m_LabelText);
+        inkTextRef.SetText(this.m_LabelText, "Move the H-shifter into the gate");
+    } else if NotEquals(holder.label, "") {
+        inkTextRef.SetText(this.m_LabelText, holder.label);
     }
 }
 
