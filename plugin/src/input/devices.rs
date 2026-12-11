@@ -23,6 +23,7 @@ use red4ext_rs::{PluginOps, SdkEnv};
 use windows::Win32::Foundation::HWND;
 
 use super::bind::DeviceId;
+use super::latch::Latch;
 
 /// How often a missing device is looked for.
 const SEARCH_EVERY: Duration = Duration::from_secs(5);
@@ -40,6 +41,8 @@ struct Shared {
     listening: bool,
     wheel: Option<DeviceId>,
     states: Vec<(DeviceId, State)>,
+    /// Each open device's buttons read down since the game tick last took the states.
+    latched: Vec<(DeviceId, Latch)>,
     /// The open devices, and while listening the listed ones.
     infos: Vec<DeviceInfo>,
 }
@@ -84,6 +87,12 @@ impl Devices {
             s.listening = listening;
             s.wheel = wheel;
             self.states.clone_from(&s.states);
+            // A brief pulse between two ticks still counts (`latch.rs`).
+            for (id, state) in &mut self.states {
+                if let Some((_, latch)) = s.latched.iter_mut().find(|(l, _)| l == id) {
+                    latch.take(state);
+                }
+            }
             self.infos.clone_from(&s.infos);
         });
     }
@@ -267,6 +276,18 @@ fn run(window: HWND) {
         }
         let busy = !open.is_empty();
         with_shared(|s| {
+            s.latched
+                .retain(|(id, _)| states.iter().any(|(d, _)| d == id));
+            for (id, state) in &states {
+                match s.latched.iter_mut().find(|(l, _)| l == id) {
+                    Some((_, latch)) => latch.add(state),
+                    None => {
+                        let mut latch = Latch::default();
+                        latch.add(state);
+                        s.latched.push((*id, latch));
+                    }
+                }
+            }
             s.states = states;
             s.infos = infos;
         });

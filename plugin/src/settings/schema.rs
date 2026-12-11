@@ -164,7 +164,7 @@ settings! {
         "The clutch pedal brakes too (the harder-pressed of the two counts), for pedal sets where the clutch is the softer pedal. The manual gearbox then sees no clutch.";
     Main pad_buttons: Bool = true,
         "input.pad_buttons", "Wheel preferences", "Wheel buttons as pad buttons",
-        "The wheel's buttons and D-pad reach the game as Xbox controller 0's buttons, so the game's gamepad controls apply: A handbrake, X horn, B exit (hold), D-pad dialogue choices, and so on.";
+        "The Game actions binds (the wheel's A, B, X, Y, D-pad, ... by default) reach the game as Xbox controller 0's buttons, so the game's gamepad controls apply: X horn, B exit (hold), D-pad left lights, and so on. Off: only the handbrake still goes through.";
     Main game_rumble: Bool = false,
         "input.game_rumble", "Wheel preferences", "Pass the game's controller rumble",
         "Off: the game's rumble for Xbox controller 0 is dropped. The G923 (Xbox edition) can receive it and turn the rim by itself while driving. Turn on only to feel rumble on a separate gamepad.";
@@ -175,6 +175,12 @@ settings! {
     Main bind_gearbox_toggle: Bind { ACTION, "Press the gearbox on/off input" } = PROFILE,
         "controls.gearbox_toggle", "Controls", "Manual gearbox on/off",
         "Each press turns the manual gearbox (Transmission group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Profile: the wheel profile's button (the G923's -). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_hud_toggle: Bind { ACTION, "Press the HUD on/off input" } = UNSET,
+        "controls.hud_toggle", "Controls", "HUD on/off",
+        "Each press shows or hides Dryverpunk's HUD (HUD: Show the HUD). A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_strict_clutch_toggle: Bind { ACTION, "Press the strict clutch on/off input" } = UNSET,
+        "controls.strict_clutch_toggle", "Controls", "Strict clutch on/off",
+        "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
     Main bind_handbrake: Bind { ACTION, "Press the handbrake input" } = PROFILE,
         "controls.handbrake", "Controls", "Handbrake",
         "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
@@ -190,6 +196,83 @@ settings! {
     Main bind_seq_down: Bind { ACTION, "Pull the sequential shifter down" } = UNSET,
         "controls.seq_down", "Controls", "Sequential shifter down",
         "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it. Middle click on it unsets it.";
+
+    Main bind_vehicle_engine: Bind { ACTION, "Press the input for Engine on/off" } = UNSET,
+        "vehicle.engine", "Vehicle", "Engine on/off",
+        "Turns the engine of the car you drive off, or on again. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_horn: Bind { ACTION, "Press the input for Horn" } = UNSET,
+        "vehicle.horn", "Vehicle", "Horn",
+        "Sounds the horn while held, straight on the car (not the pad's X). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_headlights: Bind { ACTION, "Press the input for Headlights" } = UNSET,
+        "vehicle.headlights", "Vehicle", "Headlights",
+        "Each press steps the headlights off, on, high beams, as the game's lights button does. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_high_beams: Bind { ACTION, "Press the input for High beams on/off" } = UNSET,
+        "vehicle.high_beams", "Vehicle", "High beams on/off",
+        "Switches between high beams and normal headlights. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_blinker_left: Bind { ACTION, "Press the input for Left blinker" } = UNSET,
+        "vehicle.blinker_left", "Vehicle", "Left blinker",
+        "Each press turns the left blinker on or off (the game has no blinker control of its own). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_blinker_right: Bind { ACTION, "Press the input for Right blinker" } = UNSET,
+        "vehicle.blinker_right", "Vehicle", "Right blinker",
+        "Each press turns the right blinker on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_hazards: Bind { ACTION, "Press the input for Hazard lights" } = UNSET,
+        "vehicle.hazards", "Vehicle", "Hazard lights",
+        "Each press turns both blinkers on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_interior_light: Bind { ACTION, "Press the input for Interior light" } = UNSET,
+        "vehicle.interior_light", "Vehicle", "Interior light",
+        "Each press turns the cabin light on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_utility_light: Bind { ACTION, "Press the input for Utility light" } = UNSET,
+        "vehicle.utility_light", "Vehicle", "Utility light",
+        "Each press turns the car's utility light on or off, on cars that have one. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_radio: Bind { ACTION, "Press the input for Radio on/off" } = UNSET,
+        "vehicle.radio", "Vehicle", "Radio on/off",
+        "Turns the car radio on or off, straight on the car (not the pad's RB). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_radio_next: Bind { ACTION, "Press the input for Next radio station" } = UNSET,
+        "vehicle.radio_next", "Vehicle", "Next radio station",
+        "Each press tunes the car radio to the next station. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+
+    Main bind_pad_a: Bind { ACTION, "Press the input for the pad's A button" } = PROFILE,
+        "pad.a", "Game actions", "A button (handbrake in the car; confirm)",
+        "Pad A: the handbrake in the car (also the Handbrake row), confirm and dialogue choice 3 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_b: Bind { ACTION, "Press the input for the pad's B button" } = PROFILE,
+        "pad.b", "Game actions", "B button (exit the car, held; back)",
+        "Pad B: exit the vehicle (hold) in the car, back / cancel in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_x: Bind { ACTION, "Press the input for the pad's X button" } = PROFILE,
+        "pad.x", "Game actions", "X button (horn in the car; reload, dialogue)",
+        "Pad X: the game's horn in the car (or bind Horn under Vehicle), reload and dialogue choice 1 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_y: Bind { ACTION, "Press the input for the pad's Y button" } = PROFILE,
+        "pad.y", "Game actions", "Y button (draw a weapon in the car)",
+        "Pad Y: draw a weapon (driver combat) in the car, the weapon wheel elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_rb: Bind { ACTION, "Press the input for the pad's RB" } = PROFILE,
+        "pad.rb", "Game actions", "RB (radio in the car; next tab)",
+        "Pad RB: the game's radio in the car (or bind Radio under Vehicle; also the upshift paddle while the paddles don't shift gears), next tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_lb: Bind { ACTION, "Press the input for the pad's LB" } = PROFILE,
+        "pad.lb", "Game actions", "LB (aim in the car; previous tab)",
+        "Pad LB: aim in driver combat (also the downshift paddle while the paddles don't shift gears), previous tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_ls: Bind { ACTION, "Press the input for the pad's Left stick press" } = PROFILE,
+        "pad.ls", "Game actions", "Left stick press (autodrive, camera reset)",
+        "Pad left stick press: autodrive and the camera reset in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_rs: Bind { ACTION, "Press the input for the pad's Right stick press" } = PROFILE,
+        "pad.rs", "Game actions", "Right stick press (reverse camera)",
+        "Pad right stick press: the reverse camera in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_menu: Bind { ACTION, "Press the input for the pad's Menu button" } = PROFILE,
+        "pad.menu", "Game actions", "Menu button (map, hub)",
+        "Pad Menu (Start): the hub menu and map. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_view: Bind { ACTION, "Press the input for the pad's View button" } = PROFILE,
+        "pad.view", "Game actions", "View button (pause menu)",
+        "Pad View (Back): the pause menu. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_left: Bind { ACTION, "Press the input for the pad's D-pad left" } = PROFILE,
+        "pad.dpad_left", "Game actions", "D-pad left (lights, siren in the car)",
+        "Pad D-pad left: the game's lights cycle (or siren) in the car (or bind Headlights under Vehicle), and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_right: Bind { ACTION, "Press the input for the pad's D-pad right" } = PROFILE,
+        "pad.dpad_right", "Game actions", "D-pad right (camera in the car)",
+        "Pad D-pad right: the camera view in the car, and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_up: Bind { ACTION, "Press the input for the pad's D-pad up" } = PROFILE,
+        "pad.dpad_up", "Game actions", "D-pad up (healing item)",
+        "Pad D-pad up: a healing item, dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
+    Main bind_pad_dpad_down: Bind { ACTION, "Press the input for the pad's D-pad down" } = PROFILE,
+        "pad.dpad_down", "Game actions", "D-pad down (phone)",
+        "Pad D-pad down: the phone (answer / reject), dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.";
 
     Main vr_enabled: Bool = true,
         "vr.enabled", "VR", "CyberpunkVR Port compatibility",

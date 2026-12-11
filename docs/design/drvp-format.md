@@ -85,7 +85,7 @@ A row stream's rows are buffered and written as a block each second or every 409
 | `cet` | rows | each CET update | What only the CET mod reads ([task 5](../tasks/05-vehicle-telemetry.md)): the vehicle blackboard, script getters, motion it derives. Its columns are fixed when the file opens (numbers as `f32`, text as `str`). |
 | `log` | events | | Every plugin log line while the file is open: `level` (info, warn, error), `msg` |
 | `setting` | events | | A setting changed during the drive: `key`, `value` (sanitized like the metadata) |
-| `marker` | events | | A Dryverpunk action acted (`record_key`: the Record bind, `ffb_kill_key`: Pause, `ffb_button`: the FFB on/off bind, `gearbox_key`: the gearbox on/off bind) or the Mark bind (`debug.mark`) was pressed, to line the recording up with a video |
+| `marker` | events | | A Dryverpunk action acted (`record_key`: the Record bind, `ffb_kill_key`: Pause, `ffb_button`: the FFB on/off bind, `gearbox_key`: the gearbox on/off bind, `hud_key`: the HUD on/off bind, `strict_clutch_key`: the strict clutch on/off bind, `vehicle_<action>`: a Vehicle bind pressed, such as `vehicle_horn`) or the Mark bind (`debug.mark`) was pressed, to line the recording up with a video |
 
 The plugin's game thread and device thread hand rows to a writer thread, which does the coding, compression and disk writes. Past 16 MiB waiting, new rows and events are dropped and counted (the End chunk and `log_dump`'s line in the plugin log).
 

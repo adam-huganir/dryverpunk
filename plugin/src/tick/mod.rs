@@ -106,7 +106,9 @@ struct Probe {
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
     /// The actions held last tick (they act on a press): [`Action`].
-    actions_held: [bool; 5],
+    actions_held: [bool; ACTIONS],
+    /// The Vehicle binds held last tick (`mapping::VEHICLE_ACTIONS`).
+    vehicle_held: [bool; 11],
     ffb: ffb::Ffb,
     /// The game's handbrake is held through the pad (its bind, the lever or the H-shifter's
     /// handbrake gate), while focused and driving.
@@ -117,6 +119,10 @@ struct Probe {
     listener: input::bind::Listener,
     /// The middle mouse button was down last tick (a middle click on a bind's row resets it).
     middle_held: bool,
+    /// The input just bound on a row, as its binds read it, until it's let go: a button
+    /// pressed to bind a row is still down once the row stops listening, and mustn't then
+    /// act (B going back a screen and closing the page before Apply).
+    just_bound: Option<Bind>,
     /// The devices binds read besides the wheel (`input/devices.rs`).
     devices: input::devices::Devices,
     /// The paddles' sequential gear.
@@ -248,6 +254,8 @@ struct Tick {
     devices: Vec<(DeviceId, State)>,
     /// What a listening bind row takes, if one listens.
     listening: Option<Accepts>,
+    /// The input just bound on a row and not yet let go (`Probe::just_bound`).
+    just_bound: Option<Bind>,
     mode: InputMode,
     /// Riding a motorcycle.
     bike: bool,
@@ -281,7 +289,12 @@ enum Action {
     Mark,
     FfbToggle,
     GearboxToggle,
+    HudToggle,
+    StrictClutchToggle,
 }
+
+/// How many [`Action`]s there are.
+const ACTIONS: usize = 7;
 
 /// A button bind's button number, for recordings (its device aside).
 fn button_index(bind: Bind) -> Option<usize> {
@@ -319,9 +332,10 @@ impl Tick {
     }
 
     /// Whether an action's bind is held: only while focused, and never while a bind's row
-    /// listens (its input is being bound, not used).
+    /// listens (its input is being bound, not used) or for the input just bound until it's
+    /// let go.
     fn held(&self, bind: Bind) -> bool {
-        if !self.focused || self.listening.is_some() {
+        if !self.focused || self.listening.is_some() || self.just_bound == Some(bind) {
             return false;
         }
         let key = key_down(self.window_focused);
@@ -355,12 +369,14 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             device: device::snapshot(),
-            actions_held: [false; 5],
+            actions_held: [false; ACTIONS],
+            vehicle_held: [false; 11],
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
             listener: input::bind::Listener::default(),
             middle_held: false,
+            just_bound: None,
             devices: input::devices::Devices::default(),
             paddles: gearbox::Sequential::default(),
             high_gears: gearbox::HighGears::default(),
@@ -541,6 +557,7 @@ impl Probe {
             wheel_id,
             devices,
             listening,
+            just_bound: self.just_bound,
             bike,
             speed: game::player_vehicle::speed(),
             vehicle: game::player_vehicle::player_vehicle_ptr(),
@@ -552,6 +569,7 @@ impl Probe {
         let (paused, menu) = self.pause_signals(env, &t.vr);
         (t.paused, t.menu) = (paused, menu);
         self.actions(env, &t);
+        self.vehicle_actions(env, &t);
         self.listen(env, &t);
         self.car_physics(env, &mut t);
         let (ffb_out, conditions, target) = self.ffb(&t, paused);
@@ -583,8 +601,10 @@ impl Probe {
             settings.debug && t.held(map.mark),
             settings.enabled && t.held(map.ffb_toggle),
             settings.enabled && t.held(map.gearbox_toggle),
+            settings.enabled && t.held(map.hud_toggle),
+            settings.enabled && settings.gearbox_manual && t.held(map.strict_clutch_toggle),
         ];
-        let pressed: [bool; 5] = std::array::from_fn(|i| held[i] && !self.actions_held[i]);
+        let pressed: [bool; ACTIONS] = std::array::from_fn(|i| held[i] && !self.actions_held[i]);
         self.actions_held = held;
         let on = |a: Action| pressed[a as usize];
         for (action, label) in [
@@ -592,6 +612,8 @@ impl Probe {
             (Action::Kill, "ffb_kill_key"),
             (Action::FfbToggle, "ffb_button"),
             (Action::GearboxToggle, "gearbox_key"),
+            (Action::HudToggle, "hud_key"),
+            (Action::StrictClutchToggle, "strict_clutch_key"),
             (Action::Mark, "mark_key"),
         ] {
             if on(action) {
@@ -614,6 +636,37 @@ impl Probe {
                 map.gearbox_toggle.text()
             );
         }
+        if on(Action::HudToggle) {
+            settings::apply(&format!("hud.wheel={}", u8::from(!settings.hud_wheel)));
+        }
+        if on(Action::StrictClutchToggle) {
+            let strict = !settings.strict_clutch;
+            settings::apply(&format!("gearbox.strict_clutch={}", u8::from(strict)));
+            info!(
+                env,
+                "strict clutch {} ({})",
+                if strict { "on" } else { "off" },
+                map.strict_clutch_toggle.text()
+            );
+        }
+    }
+
+    /// The Vehicle binds: each press and release goes to the car the player drives (horn,
+    /// lights, engine, radio; `redscript/dryverpunk/vehicle_actions.reds`), while driving, out
+    /// of menus and with Dryverpunk on. A bind held when that ends is released, so the horn
+    /// stops.
+    fn vehicle_actions(&mut self, env: &SdkEnv, t: &Tick) {
+        let active = t.settings.enabled && !t.menu && game::player_vehicle::driving();
+        for (i, bind) in t.map.vehicle.iter().enumerate() {
+            let held = active && t.held(*bind);
+            if held != self.vehicle_held[i] {
+                self.vehicle_held[i] = held;
+                natives::input::vehicle_action(env, mapping::VEHICLE_ACTIONS[i], held);
+                if held {
+                    natives::recording::marker(&format!("vehicle_{}", mapping::VEHICLE_ACTIONS[i]));
+                }
+            }
+        }
     }
 
     /// A bind's row listening on the Mod Settings page: the input pressed or moved goes into the
@@ -624,6 +677,9 @@ impl Probe {
             natives::input::end_bind_row();
         }
         let key = key_down(t.window_focused);
+        if self.just_bound.is_some_and(|b| !b.held(&t.inputs(&key))) {
+            self.just_bound = None;
+        }
         let captured = self
             .listener
             .update(&t.inputs(&key), t.listening, t.wheel_id)
@@ -645,6 +701,7 @@ impl Probe {
                 _ => None,
             };
             natives::input::set_bind(env, &bind.text_named(name.as_deref()));
+            self.just_bound = Some(bind.resolve(None, t.wheel_id));
         }
         self.middle_held = middle;
     }
@@ -842,8 +899,9 @@ impl Probe {
         (out, conditions, target)
     }
 
-    /// The wheel's buttons and D-pad, and the handbrake (its bind, the external lever and the
-    /// H-shifter's handbrake gate), as pad buttons (`input/pad_buttons.rs`), while focused. The
+    /// The Game actions binds, and the handbrake (its bind, the external lever and the
+    /// H-shifter's handbrake gate), as pad buttons (`input/pad_buttons.rs`), while focused and
+    /// while no bind's row listens (so B pressed to bind it doesn't also go back). The
     /// H-shifter's gate counts only while driving and out of menus, where A isn't the
     /// handbrake. The paddles shift gears with the manual gearbox (unless it's set to the
     /// H-shifter only), and are the bumpers otherwise and in menus. With the pad buttons off,
@@ -855,24 +913,26 @@ impl Probe {
             .lever
             .update(map.lever, &t.inputs(&none), settings.lever_on_at);
         let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
-        let pad = match &t.input {
-            Some(state) if t.focused && settings.enabled => input::pad_buttons::from_wheel(
-                state,
-                &input::pad_buttons::PadMap {
-                    pass: if settings.pad_buttons {
-                        map.pad_buttons
-                    } else {
-                        &[]
-                    },
-                    dpad: settings.pad_buttons,
-                    handbrake: t.held(map.handbrake) || lever || gate,
-                    bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu))
-                        .then(|| (t.held(map.upshift), t.held(map.downshift))),
-                },
-            ),
-            _ => 0,
+        let actions = if settings.pad_buttons {
+            map.pad_inputs()
+                .filter(|&(bind, _)| t.held(bind))
+                .fold(0, |bits, (_, bit)| bits | bit)
+        } else {
+            0
         };
-        if t.input.is_some() && settings.enabled {
+        let pad = if t.focused && settings.enabled {
+            input::pad_buttons::bits(&input::pad_buttons::PadMap {
+                actions,
+                handbrake: t.held(map.handbrake) || lever || gate,
+                bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu))
+                    .then(|| (t.held(map.upshift), t.held(map.downshift))),
+            })
+        } else {
+            0
+        };
+        // With no wheel read, controller 0 still carries the pad binds on keys and other
+        // devices; with none of those either it's left to the real pad, or none.
+        if settings.enabled && (t.input.is_some() || map.pad_off_wheel()) {
             input::xinput::publish_buttons(pad);
         } else {
             input::xinput::deactivate_buttons();

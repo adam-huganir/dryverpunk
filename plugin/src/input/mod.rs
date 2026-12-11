@@ -4,5 +4,6 @@
 pub mod bind;
 pub mod devices;
 pub mod handbrake;
+pub mod latch;
 pub mod pad_buttons;
 pub mod xinput;

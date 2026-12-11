@@ -3,11 +3,62 @@
 //! command, which change with CyberpunkVR Port's cabin lock.
 
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
+use dryverpunk_core::pad;
 use dryverpunk_core::profile::{self, Shifter, WheelProfile};
 use dryverpunk_core::steering;
 
 use crate::input::bind::{self, Accepts, Axis, Bind, DeviceId, Input, Inputs, Source};
 use crate::settings::Settings;
+
+/// The pad buttons of the Game actions rows (`pad.*`), in the order of [`Mapping::pad`].
+pub const PAD_ROWS: [u16; 14] = [
+    pad::A,
+    pad::B,
+    pad::X,
+    pad::Y,
+    pad::RIGHT_SHOULDER,
+    pad::LEFT_SHOULDER,
+    pad::LEFT_THUMB,
+    pad::RIGHT_THUMB,
+    pad::START,
+    pad::BACK,
+    pad::DPAD_LEFT,
+    pad::DPAD_RIGHT,
+    pad::DPAD_UP,
+    pad::DPAD_DOWN,
+];
+
+/// The Vehicle binds' actions (`vehicle.*`), in the order of [`Mapping::vehicle`]: the names
+/// `DryverpunkVehicle_Act` takes (`redscript/dryverpunk/vehicle_actions.reds`).
+pub const VEHICLE_ACTIONS: [&str; 11] = [
+    "engine",
+    "horn",
+    "headlights",
+    "high_beams",
+    "blinker_left",
+    "blinker_right",
+    "hazards",
+    "interior_light",
+    "utility_light",
+    "radio",
+    "radio_next",
+];
+
+/// The profile's input for a pad button: the wheel's POV direction for the D-pad, else the
+/// first wheel button its table (`WheelProfile::pad_buttons`) passes to it (the others count
+/// too, through [`Mapping::pad_inputs`]).
+fn profile_pad(p: &WheelProfile, bit: u16) -> Bind {
+    const DPAD: u16 = pad::DPAD_UP | pad::DPAD_DOWN | pad::DPAD_LEFT | pad::DPAD_RIGHT;
+    if bit & DPAD != 0 {
+        return Bind::Button(Source::Wheel, Input::Pov(bit));
+    }
+    p.pad_buttons
+        .iter()
+        .find(|&&(_, b)| b == bit)
+        .map_or(Bind::Unset, |&(n, _)| {
+            Bind::Button(Source::Wheel, Input::Button(n))
+        })
+}
 
 /// Smallest `wheel.rotation_deg` taken as an override; below it the profile's rotation is used.
 const MIN_ROTATION_DEG: f32 = 90.0;
@@ -42,10 +93,20 @@ pub struct Mapping {
     pub seq_down: Bind,
     pub ffb_toggle: Bind,
     pub gearbox_toggle: Bind,
+    pub hud_toggle: Bind,
+    pub strict_clutch_toggle: Bind,
     pub record: Bind,
     pub mark: Bind,
-    /// Wheel buttons passed to the pad as they are (the profile's).
-    pub pad_buttons: &'static [(usize, u16)],
+    /// The Game actions binds, each with the pad button it presses ([`PAD_ROWS`]).
+    pub pad: [(Bind, u16); 14],
+    /// The profile's wheel button to pad button table (`WheelProfile::pad_buttons`): a row at
+    /// Profile also takes every other wheel button the table gives its pad button (the
+    /// G923's accept button as A, next to A itself).
+    pad_table: &'static [(usize, u16)],
+    /// The pad buttons whose Game actions row is at Profile.
+    pad_profile: u16,
+    /// The Vehicle binds, in the order of [`VEHICLE_ACTIONS`].
+    pub vehicle: [Bind; 11],
     /// Wheel position (fraction of the half rotation, each way) for the car's full lock:
     /// `steer.range_deg` over the rotation (540 / 900 = 0.6, ±270°). Also the soft-lock wall
     /// while `general.enabled` injects the wheel.
@@ -128,7 +189,69 @@ impl Mapping {
             gearbox_toggle: action(&s.bind_gearbox_toggle, p.gearbox_toggle_button),
             record: action(&s.bind_record, None),
             mark: action(&s.bind_mark, None),
-            pad_buttons: p.pad_buttons,
+            hud_toggle: action(&s.bind_hud_toggle, None),
+            strict_clutch_toggle: action(&s.bind_strict_clutch_toggle, None),
+            vehicle: [
+                &s.bind_vehicle_engine,
+                &s.bind_vehicle_horn,
+                &s.bind_vehicle_headlights,
+                &s.bind_vehicle_high_beams,
+                &s.bind_vehicle_blinker_left,
+                &s.bind_vehicle_blinker_right,
+                &s.bind_vehicle_hazards,
+                &s.bind_vehicle_interior_light,
+                &s.bind_vehicle_utility_light,
+                &s.bind_vehicle_radio,
+                &s.bind_vehicle_radio_next,
+            ]
+            .map(|text| action(text, None)),
+            pad: {
+                let rows = [
+                    &s.bind_pad_a,
+                    &s.bind_pad_b,
+                    &s.bind_pad_x,
+                    &s.bind_pad_y,
+                    &s.bind_pad_rb,
+                    &s.bind_pad_lb,
+                    &s.bind_pad_ls,
+                    &s.bind_pad_rs,
+                    &s.bind_pad_menu,
+                    &s.bind_pad_view,
+                    &s.bind_pad_dpad_left,
+                    &s.bind_pad_dpad_right,
+                    &s.bind_pad_dpad_up,
+                    &s.bind_pad_dpad_down,
+                ];
+                std::array::from_fn(|i| {
+                    let bit = PAD_ROWS[i];
+                    let bind = match parse(rows[i], Accepts::ACTION) {
+                        Bind::Profile => profile_pad(p, bit),
+                        b => b.resolve(None, wheel),
+                    };
+                    (bind, bit)
+                })
+            },
+            pad_table: p.pad_buttons,
+            pad_profile: PAD_ROWS
+                .iter()
+                .zip([
+                    &s.bind_pad_a,
+                    &s.bind_pad_b,
+                    &s.bind_pad_x,
+                    &s.bind_pad_y,
+                    &s.bind_pad_rb,
+                    &s.bind_pad_lb,
+                    &s.bind_pad_ls,
+                    &s.bind_pad_rs,
+                    &s.bind_pad_menu,
+                    &s.bind_pad_view,
+                    &s.bind_pad_dpad_left,
+                    &s.bind_pad_dpad_right,
+                    &s.bind_pad_dpad_up,
+                    &s.bind_pad_dpad_down,
+                ])
+                .filter(|(_, text)| parse(text, Accepts::ACTION) == Bind::Profile)
+                .fold(0, |bits, (&bit, _)| bits | bit),
             steer_range: (s.steer_range_deg / rotation_deg).clamp(0.05, 1.0),
         }
     }
@@ -162,6 +285,27 @@ impl Mapping {
             .any(|a| a.source != Source::Wheel)
     }
 
+    /// Every input that presses a pad button, with that button: the Game actions binds, and
+    /// for a row at Profile every wheel button the profile's table gives its pad button.
+    pub fn pad_inputs(&self) -> impl Iterator<Item = (Bind, u16)> + '_ {
+        let table = self
+            .pad_table
+            .iter()
+            .filter(|&&(_, bit)| self.pad_profile & bit != 0)
+            .map(|&(n, bit)| (Bind::Button(Source::Wheel, Input::Button(n)), bit));
+        self.pad.iter().copied().chain(table)
+    }
+
+    /// A pad bind (a Game actions row or the handbrake) is on a key or a device other than
+    /// the wheel, so controller 0 carries something with no wheel read.
+    pub fn pad_off_wheel(&self) -> bool {
+        self.pad
+            .iter()
+            .map(|(b, _)| *b)
+            .chain([self.handbrake, self.lever, self.gate])
+            .any(|b| matches!(b, Bind::Key(_)) || b.source().is_some_and(|s| s != Source::Wheel))
+    }
+
     /// The devices the binds read besides the wheel.
     pub fn devices(&self) -> Vec<DeviceId> {
         let binds = [
@@ -174,12 +318,16 @@ impl Mapping {
             self.seq_down,
             self.ffb_toggle,
             self.gearbox_toggle,
+            self.hud_toggle,
+            self.strict_clutch_toggle,
             self.record,
             self.mark,
         ];
         let pedals = self.pedals();
         let sources = binds
             .iter()
+            .chain(self.pad.iter().map(|(b, _)| b))
+            .chain(self.vehicle.iter())
             .filter_map(|b| b.source())
             .chain(pedals.iter().flatten().map(|a| a.source))
             .chain(self.shifter.map(|(s, _)| s));
@@ -309,6 +457,79 @@ mod tests {
         vid: 0x0EB7,
         pid: 0x1839,
     };
+
+    fn pad_row(map: &Mapping, bit: u16) -> Bind {
+        map.pad.iter().find(|&&(_, b)| b == bit).unwrap().0
+    }
+
+    #[test]
+    fn the_script_knows_every_vehicle_action() {
+        let script = include_str!("../../../redscript/dryverpunk/vehicle_actions.reds");
+        for action in VEHICLE_ACTIONS {
+            assert!(
+                script.contains(&format!("case \"{action}\":"))
+                    || script.contains(&format!("Equals(action, \"{action}\")")),
+                "{action} isn't handled in vehicle_actions.reds"
+            );
+        }
+    }
+
+    #[test]
+    fn game_actions_default_to_the_profile() {
+        let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
+        let wheel = |n| Bind::Button(Source::Wheel, Input::Button(n));
+        assert_eq!(pad_row(&map, pad::A), wheel(0));
+        assert_eq!(pad_row(&map, pad::X), wheel(2));
+        assert_eq!(pad_row(&map, pad::RIGHT_SHOULDER), wheel(10));
+        assert_eq!(pad_row(&map, pad::LEFT_SHOULDER), Bind::Unset);
+        assert_eq!(
+            pad_row(&map, pad::DPAD_LEFT),
+            Bind::Button(Source::Wheel, Input::Pov(pad::DPAD_LEFT))
+        );
+        // PlayStation layout: Circle (2) is B, Square (1) is X.
+        let map = Mapping::resolve(&profile::G29, &Settings::default(), None);
+        assert_eq!(pad_row(&map, pad::B), wheel(2));
+        assert_eq!(pad_row(&map, pad::X), wheel(1));
+        // At Profile, A takes the G923's accept button (22) too.
+        let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
+        assert!(
+            map.pad_inputs()
+                .any(|(b, bit)| bit == pad::A && b == wheel(22))
+        );
+        assert!(!map.pad_off_wheel());
+        // No profile buttons: only the D-pad.
+        let map = Mapping::resolve(&profile::GENERIC, &Settings::default(), None);
+        assert_eq!(pad_row(&map, pad::X), Bind::Unset);
+    }
+
+    #[test]
+    fn game_actions_take_any_input() {
+        let s = Settings {
+            bind_pad_x: "D-input: Box (1234:5678) button 3".into(),
+            bind_pad_b: "Unset (Click to bind)".into(),
+            bind_pad_dpad_left: "Key: L".into(),
+            ..Default::default()
+        };
+        let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+        let bx = DeviceId {
+            vid: 0x1234,
+            pid: 0x5678,
+        };
+        assert_eq!(
+            pad_row(&map, pad::X),
+            Bind::Button(Source::Device(bx), Input::Button(3))
+        );
+        assert_eq!(pad_row(&map, pad::B), Bind::Unset);
+        assert_eq!(map.vehicle, [Bind::Unset; 11]);
+        // Rebound rows take only their bind, not the profile's other buttons.
+        assert!(
+            !map.pad_inputs()
+                .any(|(b, bit)| bit == pad::X && b != pad_row(&map, pad::X))
+        );
+        assert!(map.pad_off_wheel());
+        assert_eq!(pad_row(&map, pad::DPAD_LEFT), Bind::Key(0x4C));
+        assert_eq!(map.devices(), vec![bx]);
+    }
 
     fn on_wheel(index: usize, positive: bool) -> Axis {
         Axis {

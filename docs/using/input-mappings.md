@@ -21,7 +21,23 @@ Decided 2026-11-30. A wheel button can reach the game in three ways:
 
 **B is the main path**, in every input mode (the buttons are separate from the injected axes). **C** only where B can't: the gears (the H-shifter and the paddles, [task 9](../tasks/09-manual-gearbox.md)), and later the mod's own controls. **A** only as a fallback for keyboard-only actions, if any are added.
 
-How it works (`plugin/src/input/pad_buttons.rs`): each tick, while the game is focused, the held wheel buttons become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
+How it works (`plugin/src/input/pad_buttons.rs`): each pad button is a bind row in the **Game actions** group (`pad.*`, [Settings](settings.md); since 2026-12-11, before that a fixed list in each wheel profile), labelled with its button and what it does. Its default, Profile, is the wheel's own button for it (`WheelProfile::pad_buttons`, and the wheel's D-pad), so the table below holds unless rebound; a row can also take a button on another device or a key, or be unset. Each tick, while the game is focused and no bind's row listens, the held rows become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
+
+# Vehicle binds
+
+The **Vehicle** rows (`vehicle.*`, [Settings](settings.md); 2026-12-11) are path **C** for the car's own controls: each calls the game's vehicle functions from redscript (`redscript/dryverpunk/vehicle_actions.reds`, `DryverpunkVehicle_Act`, called by the plugin on each press and release), so they don't depend on the pad layout or its context and can do what no pad button does:
+
+| Row | Game call |
+| --- | --- |
+| Engine on/off | `VehicleObject.TurnEngineOn(!IsEngineTurnedOn())` |
+| Horn (held) | `VehicleObject.ToggleHorn(down)` |
+| Headlights | `vehicleControllerPS.CycleHeadLightMode(true)`: off, on, high beams |
+| High beams on/off | the same cycle until `GetHeadLightMode()` is `HighBeams`, or back to `On` |
+| Left / right blinker, hazards | `vehicleController.ToggleLights(on, LeftBlinker / RightBlinker)`, flashed by a timer (`DelaySystem.DelayCallback`, 0.35 s each way, about 1.4 flashes a second) while the player drives that car; one set at a time |
+| Interior light, utility light | `vehicleController.ToggleLights(on, Interior / Utility)` |
+| Radio on/off, next station | `VehicleObject.ToggleRadioReceiver(!IsRadioReceiverActive())`, `NextRadioReceiverStation()` |
+
+They act only while driving the car, out of menus. The plugin log has a line for each press with what the script did, such as `vehicle action: high_beams: headlights high beams`. The light toggles' state is kept per car by the script (`DryverpunkVehicleLights`); the game keeps none for them. They start unset, since the wheel's buttons are Game actions by default; a Vehicle bind on a button the pad also passes acts twice (the horn) or cycles twice (the lights) until that Game actions row is unset. None of them is tried in game yet; the calls come from [NativeDB](../references/game-api/nativedb.md#vehicle-lights).
 
 # G923 buttons
 
@@ -53,7 +69,7 @@ The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputCo
 
 - **Radio:** the in-car radio is RB, which the paddles take over with the manual gearbox, so the Xbox button is RB too (2026-11-30). Windows Game Bar may also open on the Xbox button; turn its controller shortcut off if it does.
 - **Other mod controls** (FFB strength, recenter): only the dial turns are left free. More would need a shift layer (hold one button to give the others a second action).
-- **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click, so a poll per game frame can miss one; mapping them needs buffered input or a latch between polls.
+- **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click. The device thread latches every button read down until the game tick takes it (2026-12-11, `plugin/src/input/latch.rs`), so a click bound to anything counts once; untried in game.
 - **Keyboard-only actions:** quick save (F5) has no pad binding outside the pause menu.
 - **Bike lean** is on the left stick's Y axis, which the wheel doesn't drive.
 - **Aiming and the map cursor** need a stick or the mouse.

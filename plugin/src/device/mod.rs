@@ -33,6 +33,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
+use crate::input::latch::Latch;
 use crate::rev_lights;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
@@ -105,11 +106,14 @@ const EMPTY: Snapshot = Snapshot {
 struct Shared {
     frame: Option<Frame>,
     snapshot: Snapshot,
+    /// The wheel's buttons read down since the game tick last took a snapshot.
+    latched: Latch,
 }
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared {
     frame: None,
     snapshot: EMPTY,
+    latched: Latch::ZERO,
 });
 /// The thread should keep running.
 static RUN: AtomicBool = AtomicBool::new(false);
@@ -153,6 +157,7 @@ pub fn stop() {
     let mut shared = shared();
     shared.frame = None;
     shared.snapshot = EMPTY;
+    shared.latched = Latch::ZERO;
 }
 
 /// Hand over this game frame's force target.
@@ -160,9 +165,15 @@ pub fn publish(frame: Frame) {
     shared().frame = Some(frame);
 }
 
-/// The wheel and its latest state.
+/// The wheel and its latest state, with every button pressed since the last snapshot held
+/// (`input/latch.rs`), so a brief pulse such as a dial click isn't missed.
 pub fn snapshot() -> Snapshot {
-    shared().snapshot.clone()
+    let mut shared = shared();
+    let mut snapshot = shared.snapshot.clone();
+    if let Some(state) = snapshot.input.as_mut() {
+        shared.latched.take(state);
+    }
+    snapshot
 }
 
 pub fn toggle_kill() {
@@ -324,6 +335,9 @@ fn run(window: HWND) {
         }
         {
             let mut shared = shared();
+            if let Some(state) = &input {
+                shared.latched.add(state);
+            }
             let s = &mut shared.snapshot;
             s.input = input;
             s.shaped = Some(shaped);

@@ -145,6 +145,25 @@ pub fn clear() {
     TAPPED.store(0, Ordering::Relaxed);
 }
 
+/// A Vehicle bind (`vehicle.*`) was pressed (`down`) or released: act on the car the player
+/// drives (`DryverpunkVehicle_Act`, `redscript/dryverpunk/vehicle_actions.reds`), and log
+/// what the script reports it did (`headlights high beams`, `blinker 1`, ...). Game thread
+/// only.
+pub fn vehicle_action(env: &SdkEnv, action: &str, down: bool) {
+    match call!("DryverpunkVehicle_Act;StringBool" (RedString::from(action), down) -> RedString) {
+        Ok(done) if done.is_empty() => info!(env, "vehicle action: {action}, but no car driven"),
+        Ok(done) => {
+            if down {
+                info!(env, "vehicle action: {action}: {done}");
+            }
+        }
+        Err(e) => warn!(
+            env,
+            "vehicle action: {action} not passed to the script ({e})"
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
