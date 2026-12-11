@@ -32,6 +32,12 @@ const REV_SEAT: Duration = Duration::from_millis(300);
 /// speed is written first: the game takes the gear at the last speed written while the gear
 /// was out (idle after a free rev off the throttle), and follows writes only while it is out.
 const REV_PRESEAT: Duration = Duration::from_millis(80);
+/// With the throttle closed (at most `REV_FALL_THROTTLE`) a gear waits this long for an
+/// engine over its speed to fall to it. After 80 ms a Semimaru released from a 16 m/s² stop
+/// took 3rd with the engine 17 to 22 points over and was pushed 0.6 to 1.3 m/s faster; the
+/// engine falls about 40 points a second (G29, 2026-12-11).
+const REV_FALL: Duration = Duration::from_millis(500);
+const REV_FALL_THROTTLE: f32 = 0.1;
 /// With a gear selected and the clutch in, the throttle is cut while the engine is over the
 /// gear's speed for this long at most: an upshift takes less, and past it the driver is
 /// holding the clutch down and the engine is theirs to rev.
@@ -281,10 +287,13 @@ impl Gearbox {
                 .and_then(|g| matched_rpm(g, input.speed, &r.bands, r.range))
         });
         self.track_rpm(revs);
-        // A gear coming in from neutral or the clutch: its engine speed first (`REV_PRESEAT`).
+        // A gear coming in from neutral or the clutch, or a lower gear taken straight from a
+        // higher one (the paddles): its engine speed first (`REV_PRESEAT`).
         self.preseat = false;
+        let from_out = self.last_engaged == Some(-1);
+        let down = self.last_engaged.is_some_and(|g| g > d.engaged);
         match (revs, matched) {
-            (Some(r), Some(m)) if d.engaged >= 1 && self.last_engaged == Some(-1) => {
+            (Some(r), Some(m)) if d.engaged >= 1 && (from_out || down) => {
                 let now = Instant::now();
                 let error = rev_error(r.rpm, m, r.range);
                 if self.seat_since.is_none() {
@@ -294,8 +303,12 @@ impl Gearbox {
                 // Under the gear's speed: as long as the blip gets (none when it isn't far
                 // under: the gear's own tug is light). What the blip hasn't made up by the
                 // end is engine braking.
+                // Over it with the pedals off (a hard stop the engine hasn't fallen from
+                // yet): until the engine has fallen to it (`REV_FALL`).
                 let wait = if error < 0.0 {
                     self.blip_wait
+                } else if input.throttle.is_nan() || input.throttle <= REV_FALL_THROTTLE {
+                    REV_FALL
                 } else {
                     REV_PRESEAT
                 };
