@@ -885,6 +885,9 @@ struct Off {
 
 /// Without strict clutch, the throttle past this starts a stalled engine ([`auto_start`]).
 const AUTO_START_THROTTLE: f32 = 0.1;
+/// The throttle starts a stalled engine only this long after the stall, so a stall with the
+/// throttle still down (flooring it into a wall) is felt before the engine comes back.
+pub const AUTO_START_DELAY: Duration = Duration::from_millis(1500);
 
 /// Without strict clutch, any throttle starts a stalled engine, whatever the clutch and the
 /// gear (module doc). NaN (pedal not seen yet) doesn't.
@@ -941,7 +944,8 @@ impl Engine {
     /// One tick. `stall`: what stalls the engine this tick ([`Decision::stall`]); `free`: the
     /// clutch is in or no gear is selected, so the starter may turn; `start`: the start input
     /// this tick; `auto`: the throttle starts it ([`auto_start`]). Running, a stall turns it
-    /// off. Off, the start input with `free`, or `auto`, turns the starter, and the engine runs
+    /// off. Off, the start input with `free`, or `auto` from `AUTO_START_DELAY` after the
+    /// stall, turns the starter, and the engine runs
     /// once it has turned for `CRANK`; losing what turned it (`free`, or `auto` for the
     /// throttle) stops the starter. Returns `Some(by_throttle)` on the tick the engine starts.
     pub fn update(
@@ -969,7 +973,9 @@ impl Engine {
                 return Some(by_throttle);
             }
             Some(_) => {}
-            None if auto => off.cranking = Some((now, true)),
+            None if auto && now.saturating_duration_since(off.at) >= AUTO_START_DELAY => {
+                off.cranking = Some((now, true));
+            }
             None if free && start => off.cranking = Some((now, false)),
             None => {}
         }
@@ -990,8 +996,8 @@ mod engine_tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        CRANK, Engine, GearSpeeds, Inputs, STALL_SHUDDER, StallCause, auto_start, decide,
-        gear_for_speed,
+        AUTO_START_DELAY, CRANK, Engine, GearSpeeds, Inputs, STALL_SHUDDER, StallCause, auto_start,
+        decide, gear_for_speed,
     };
     use crate::input::Gear;
 
@@ -1080,13 +1086,14 @@ mod engine_tests {
         let t0 = Instant::now();
         let mut e = Engine::default();
         e.update(Some(StallCause::Lug), false, false, false, t0);
+        // The throttle still down from before the stall: nothing until the delay.
+        e.update(None, false, false, true, t0 + AUTO_START_DELAY - ms(1));
+        assert!(!e.cranking());
         // In gear, clutch out: the throttle turns the starter.
-        assert_eq!(e.update(None, false, false, true, t0 + ms(100)), None);
+        let t1 = t0 + AUTO_START_DELAY;
+        assert_eq!(e.update(None, false, false, true, t1), None);
         assert!(e.cranking());
-        assert_eq!(
-            e.update(None, false, false, true, t0 + ms(100) + CRANK),
-            Some(true)
-        );
+        assert_eq!(e.update(None, false, false, true, t1 + CRANK), Some(true));
         assert!(!e.off());
     }
 
@@ -1095,14 +1102,22 @@ mod engine_tests {
         let t0 = Instant::now();
         let mut e = Engine::default();
         e.update(Some(StallCause::Lug), false, false, false, t0);
-        e.update(None, true, false, true, t0 + ms(100));
+        let t1 = t0 + AUTO_START_DELAY;
+        e.update(None, true, false, true, t1);
+        assert!(e.cranking());
         // The clutch is in, but the throttle turned it: lifting stops it.
-        e.update(None, true, false, false, t0 + ms(200));
+        e.update(None, true, false, false, t1 + ms(100));
         assert!(!e.cranking());
-        // The start button with the clutch in starts it as before, not by the throttle.
-        e.update(None, true, true, false, t0 + ms(300));
+    }
+
+    #[test]
+    fn the_start_button_needs_no_delay() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Lug), false, false, false, t0);
+        e.update(None, true, true, false, t0 + ms(100));
         assert_eq!(
-            e.update(None, true, false, false, t0 + ms(300) + CRANK),
+            e.update(None, true, false, false, t0 + ms(100) + CRANK),
             Some(false)
         );
     }
