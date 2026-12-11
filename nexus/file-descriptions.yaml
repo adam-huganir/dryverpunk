@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.7.0-alpha.0": >-
+  Manual gearbox: a stall keeps the engine off until you start it: the throttle restarts it in
+  the gear for your speed, or with strict clutch, clutch in and the G923's dial clockwise
+  (breaking: a stall no longer ends when the gear comes out).
+
 "0.6.0-alpha.0": >-
   New setting: H-shifter handbrake gate (move the lever into a gate to hold the handbrake).
   Debug recordings are one small .drvp file per drive with much more in it (breaking: old files

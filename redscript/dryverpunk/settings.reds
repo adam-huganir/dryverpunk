@@ -95,7 +95,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "gearbox_manual")
     @runtimeProperty("ModSettings.displayName", "Strict clutch")
-    @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.")
+    @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls, so does moving the H-shifter into a gear without it (unless the engine is within 5% of the speed that gear needs), and a gear stalls below its full minimum speed instead of the stall share of it. A stalled engine starts again with the clutch in or neutral and the start button.")
     public let strict_clutch: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -193,6 +193,14 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off")
     @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Transmission group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.")
     public let key_gearbox_toggle: EInputKey = EInputKey.IK_None;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Keys")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "2")
+    @runtimeProperty("ModSettings.displayName", "Start the engine")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral, like the wheel's start button (the G923's dial turned clockwise). With neither bound, pressing the throttle starts it. Unbound by default.")
+    public let key_engine_start: EInputKey = EInputKey.IK_None;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "VR")
@@ -348,6 +356,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "input.game_rumble=" + ToString(this.game_rumble) + "\n";
         text = text + "keys.ffb_kill=" + ToString(EnumInt(this.key_ffb_kill)) + "\n";
         text = text + "keys.gearbox_toggle=" + ToString(EnumInt(this.key_gearbox_toggle)) + "\n";
+        text = text + "keys.engine_start=" + ToString(EnumInt(this.key_engine_start)) + "\n";
         text = text + "vr.enabled=" + ToString(this.vr_enabled) + "\n";
         text = text + "vr.match_cabin_lock=" + ToString(this.vr_match_cabin_lock) + "\n";
         text = text + "vr.hide_hud=" + ToString(this.vr_hide_hud) + "\n";
@@ -542,7 +551,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).")
     public let clutch_to_shift: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -637,8 +646,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "11")
-    @runtimeProperty("ModSettings.displayName", "Stall shudder")
-    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+    @runtimeProperty("ModSettings.displayName", "Stall shudder and starter")
+    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time. Also the starter's crank after a stall.")
     public let fx_stall: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -844,6 +853,17 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.max", "128")
     @runtimeProperty("ModSettings.step", "1")
     public let gearbox_toggle_button: Int32 = 0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Custom wheel overrides")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "17")
+    @runtimeProperty("ModSettings.displayName", "Engine start button (0 = profile)")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral. The G923's dial turned clockwise. On this page every number is 1 higher than in the plugin log.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "128")
+    @runtimeProperty("ModSettings.step", "1")
+    public let engine_start_button: Int32 = 0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Separate pedals")
@@ -1081,6 +1101,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "wheel.downshift_button=" + ToString(this.downshift_button - 1) + "\n";
         text = text + "wheel.ffb_toggle_button=" + ToString(this.ffb_toggle_button - 1) + "\n";
         text = text + "wheel.gearbox_toggle_button=" + ToString(this.gearbox_toggle_button - 1) + "\n";
+        text = text + "wheel.engine_start_button=" + ToString(this.engine_start_button - 1) + "\n";
         text = text + "pedals.enabled=" + ToString(this.pedals_enabled) + "\n";
         text = text + "pedals.vid=" + ToString(this.pedals_vid) + "\n";
         text = text + "pedals.pid=" + ToString(this.pedals_pid) + "\n";

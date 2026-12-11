@@ -67,6 +67,9 @@ pub struct WheelProfile {
     pub ffb_toggle_button: Option<usize>,
     /// Toggles the manual gearbox (the `gearbox.manual` setting).
     pub gearbox_toggle_button: Option<usize>,
+    /// Starts the engine after a stall with the manual gearbox (with the clutch in or in
+    /// neutral). Read as presses counted by the device thread, so a dial's brief pulse counts.
+    pub engine_start_button: Option<usize>,
     /// Wheel buttons passed to the virtual Xbox pad as they are (wheel button, pad button).
     /// The D-pad (POV hat) always goes to the pad's D-pad.
     pub pad_buttons: &'static [(usize, u16)],
@@ -97,6 +100,7 @@ pub const GENERIC: WheelProfile = WheelProfile {
     downshift_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &[],
     rev_lights: RevLights::None,
 };

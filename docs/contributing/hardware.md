@@ -40,7 +40,7 @@ With the device attached and the game closed:
    - `steer_axis`, `throttle_axis`, `brake_axis`, `clutch_axis`: indices into the DirectInput axis order X, Y, Z, Rx, Ry, Rz, slider 0, slider 1 (`AXIS_NAMES` in `src/profile/mod.rs`);
    - `pedals_released_at_max`: true when the pedals read +max when released (most standalone pedals read the low end);
    - `shifter`: `Some(Shifter { reverse, first_gear })`, the H-shifter's reverse button and its 1st gear button; gears 2–6 are the five buttons after 1st (`State::gear` in `src/input.rs`). Reverse can come before the gears (G923 Xbox: 11, then 12–17) or after them (G29: 12–17, then 18);
-   - `handbrake_button`, `upshift_button`, `downshift_button`, `ffb_toggle_button`, `gearbox_toggle_button`;
+   - `handbrake_button`, `upshift_button`, `downshift_button`, `ffb_toggle_button`, `gearbox_toggle_button`, `engine_start_button`;
    - `pad_buttons`: wheel button to Xbox pad button pairs ([Input mappings](../using/input-mappings.md)); the D-pad always passes through;
    - `rev_lights`: `RevLights::LogitechEscape` for a wheel the Logitech driver lights, else `RevLights::None`.
 2. Add the constant to `PROFILES` in `src/profile/mod.rs`. Exact product matches go before their vendor's `Products::Any` profile: the first match wins (`known`), and a test checks the order.

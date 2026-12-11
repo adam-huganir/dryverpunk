@@ -49,6 +49,8 @@ pub const G923: WheelProfile = WheelProfile {
     downshift_button: Some(5),
     ffb_toggle_button: Some(18),
     gearbox_toggle_button: Some(19),
+    // The dial turned clockwise, like a key.
+    engine_start_button: Some(20),
     pad_buttons: &G923_PAD,
     rev_lights: RevLights::LogitechEscape,
 };
@@ -76,6 +78,7 @@ pub const G920: WheelProfile = WheelProfile {
     handbrake_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &G920_PAD,
     ..G923
 };
@@ -112,6 +115,8 @@ pub const G29: WheelProfile = WheelProfile {
     // + and −.
     ffb_toggle_button: Some(19),
     gearbox_toggle_button: Some(20),
+    // The dial's buttons aren't measured.
+    engine_start_button: None,
     pad_buttons: &PLAYSTATION_PAD,
     ..G923
 };
@@ -128,6 +133,7 @@ pub const G25_G27: WheelProfile = WheelProfile {
     handbrake_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &[],
     ..G923
 };

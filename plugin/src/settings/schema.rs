@@ -135,7 +135,7 @@ settings! {
         "Manual gearbox only. Paddles step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
-        "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
+        "No automatic clutch: braking to a stop in gear without the clutch stalls, so does moving the H-shifter into a gear without it (unless the engine is within 5% of the speed that gear needs), and a gear stalls below its full minimum speed instead of the stall share of it. A stalled engine starts again with the clutch in or neutral and the start button.";
 
     Main handbrake_bind: Text { 32 } = "Unset (Click to bind)",
         "handbrake.bind", "Transmission", "H-shifter handbrake gate",
@@ -173,6 +173,9 @@ settings! {
     Main key_gearbox_toggle: Key = 0,
         "keys.gearbox_toggle", "Keys", "Manual gearbox on/off",
         "Each press turns the manual gearbox (Transmission group) on or off, like the wheel's gearbox button. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Unbound by default.";
+    Main key_engine_start: Key = 0,
+        "keys.engine_start", "Keys", "Start the engine",
+        "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral, like the wheel's start button (the G923's dial turned clockwise). With neither bound, pressing the throttle starts it. Unbound by default.";
 
     Main vr_enabled: Bool = true,
         "vr.enabled", "VR", "CyberpunkVR Port compatibility",
@@ -265,7 +268,7 @@ settings! {
         "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
-        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
+        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
@@ -301,8 +304,8 @@ settings! {
         "ffb.fx.road", "Force feedback effects", "Road texture",
         "On/off, for testing effects one at a time.";
     Advanced fx_stall: Bool = true,
-        "ffb.fx.stall", "Force feedback effects", "Stall shudder",
-        "On/off, for testing effects one at a time.";
+        "ffb.fx.stall", "Force feedback effects", "Stall shudder and starter",
+        "On/off, for testing effects one at a time. Also the starter's crank after a stall.";
     Advanced fx_engine: Bool = true,
         "ffb.fx.engine", "Force feedback effects", "Engine buzz",
         "On/off, for testing effects one at a time.";
@@ -367,6 +370,9 @@ settings! {
     Advanced gearbox_toggle_button: Int { -1, 127 } = -1,
         "wheel.gearbox_toggle_button", "Custom wheel overrides", "Manual gearbox on/off button (-1 = profile)",
         "Each press turns the manual gearbox (Transmission group on the Dryverpunk page) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. The G923's - button.";
+    Advanced engine_start_button: Int { -1, 127 } = -1,
+        "wheel.engine_start_button", "Custom wheel overrides", "Engine start button (-1 = profile)",
+        "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral. The G923's dial turned clockwise.";
 
     Advanced pedals_enabled: Bool = false,
         "pedals.enabled", "Separate pedals", "Pedals on their own device",

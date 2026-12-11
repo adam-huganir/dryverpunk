@@ -79,6 +79,9 @@ fn rate_hz(choice: i32) -> u32 {
 pub struct Snapshot {
     pub device: Option<(DeviceInfo, &'static WheelProfile)>,
     pub input: Option<State>,
+    /// Presses per button, counted at the device rate, so a press shorter than a game frame
+    /// (the G923 dial's pulse) still shows as a change between two snapshots. Wraps.
+    pub presses: [u32; 128],
     pub shaped: Option<Shaped>,
     /// Device ticks per second, over the last second.
     pub rate: f32,
@@ -93,6 +96,7 @@ pub struct Snapshot {
 const EMPTY: Snapshot = Snapshot {
     device: None,
     input: None,
+    presses: [0; 128],
     shaped: None,
     rate: 0.0,
     busy: 0.0,
@@ -185,6 +189,8 @@ fn run(window: HWND) {
     let mut hz = DEFAULT_RATE;
     let mut next = Instant::now();
     let mut last_tick: Option<Instant> = None;
+    let mut held = [false; 128];
+    let mut presses = [0_u32; 128];
 
     while RUN.load(Ordering::SeqCst) {
         let now = Instant::now();
@@ -270,7 +276,12 @@ fn run(window: HWND) {
                 w.set_condition(Condition::Spring, shaped.spring)?;
                 w.set_condition(Condition::Damper, shaped.damper)?;
                 w.set_condition(Condition::Friction, shaped.friction)?;
-                w.set_vibration(shaped.vibration, shaped.vibration_hz, shaped.waveform)
+                w.set_vibration(
+                    shaped.vibration,
+                    shaped.vibration_hz,
+                    shaped.waveform,
+                    shaped.first_pull,
+                )
             };
             let sent_at = Instant::now();
             if let Err(e) = send() {
@@ -320,10 +331,18 @@ fn run(window: HWND) {
             (ticks, last_report) = (0, Instant::now());
             (busy_time, write_max) = (Duration::ZERO, Duration::ZERO);
         }
+        let now_held = input.as_ref().map_or([false; 128], |s: &State| s.buttons);
+        for ((count, &was), &is) in presses.iter_mut().zip(&held).zip(&now_held) {
+            if is && !was {
+                *count = count.wrapping_add(1);
+            }
+        }
+        held = now_held;
         {
             let mut shared = shared();
             let s = &mut shared.snapshot;
             s.input = input;
+            s.presses = presses;
             s.shaped = Some(shaped);
             s.rate = rate;
             s.busy = busy;

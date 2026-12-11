@@ -30,11 +30,14 @@ const ROAD_HZ: f32 = 30.0;
 /// Flat tires are noisier: the road texture and wheelspin vibrations are this much stronger
 /// with any tire flat.
 pub(super) const FLAT_NOISE: f32 = 1.4;
-/// Stalled engine (manual gearbox): a steady low shudder until the driver shifts down.
-pub(super) const STALL_VIB: f32 = 0.25;
-const STALL_HZ: f32 = 8.0;
-/// Rev limiter: RPM fraction where the shudder starts (steady, like the stall's, at a higher
-/// frequency), its strength and frequency. Just below where cars sit at the limiter.
+/// Stalled engine (manual gearbox): a slow sawtooth shudder as it dies, and the starter's
+/// faster, lighter one while it cranks (both [`Cue::waveform`] saw).
+pub(super) const STALL_VIB: f32 = 0.3;
+const STALL_HZ: f32 = 5.0;
+pub(super) const CRANK_VIB: f32 = 0.2;
+const CRANK_HZ: f32 = 8.0;
+/// Rev limiter: RPM fraction where the shudder starts (steady, a sawtooth like the stall's, at a
+/// higher frequency), its strength and frequency. Just below where cars sit at the limiter.
 const LIMITER_START: f32 = 0.93;
 pub(super) const LIMITER_VIB: f32 = 0.2;
 pub(super) const LIMITER_HZ: f32 = 18.0;
@@ -99,6 +102,7 @@ pub(super) fn cue_hz(rpm_fraction: Option<f32>) -> CueLevels {
         engine: engine_buzz(rpm_fraction.unwrap_or(0.0)).1,
         shift: SHIFT_HZ,
         limiter: LIMITER_HZ,
+        crank: CRANK_HZ,
     }
 }
 
@@ -109,6 +113,7 @@ pub(super) struct Cues {
     pub spin: f32,
     pub thump: f32,
     pub stall: f32,
+    pub crank: f32,
     pub limiter: f32,
     pub road: f32,
     pub shift: f32,
@@ -128,6 +133,7 @@ impl Cues {
             (self.spin, SPIN_HZ, Cue::Wheelspin),
             (self.thump, THUMP_HZ, Cue::Thump),
             (self.stall, STALL_HZ, Cue::Stall),
+            (self.crank, CRANK_HZ, Cue::Crank),
             (self.limiter, LIMITER_HZ, Cue::Limiter),
             (if slipping { 0.0 } else { self.road }, ROAD_HZ, Cue::Road),
             (self.shift, SHIFT_HZ, Cue::Shift),

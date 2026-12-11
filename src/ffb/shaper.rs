@@ -11,7 +11,7 @@
 use std::time::{Duration, Instant};
 
 use super::safety::{Gate, Safety};
-use super::types::{Cue, Target, Waveform};
+use super::types::{Cue, Side, Target, Waveform};
 use super::vibration::FRONT_VIB_HZ;
 
 /// Time to fade from zero to full force after the gate opens.
@@ -98,8 +98,9 @@ pub struct Shaped {
     pub vibration: f32,
     pub vibration_hz: f32,
     pub cue: Cue,
-    /// The wave the vibration plays.
+    /// The wave the vibration plays, and the side its first swing pulls to.
     pub waveform: Waveform,
+    pub first_pull: Side,
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
@@ -117,6 +118,7 @@ impl Shaped {
             Cue::None
         };
         self.waveform = t.cue.waveform();
+        self.first_pull = t.cue.first_pull();
     }
 
     /// Zero everything, with `gate` saying why.
@@ -137,6 +139,7 @@ impl Shaped {
             vibration_hz: FRONT_VIB_HZ,
             cue: Cue::None,
             waveform: Waveform::Sine,
+            first_pull: Side::Right,
             spring: 0.0,
             damper: 0.0,
             friction: 0.0,

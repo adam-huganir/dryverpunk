@@ -3,8 +3,8 @@
 //!
 //!     task probe:slots [-- --max N --magnitude M --hold-ms MS]
 //!
-//! Opens the wheel like the plugin (constant force, spring, damper, friction and one sine:
-//! five effects), lists the effect types the device reports, then keeps adding sine effects
+//! Opens the wheel like the plugin (constant force, spring, damper, friction, a sine and a
+//! sawtooth: six effects), lists the effect types the device reports, then keeps adding sine effects
 //! (`--magnitude`, default 0.005 of full scale each, so the sum stays small) until the
 //! device refuses one or `--max` (default 64) is reached. Each new effect is created,
 //! downloaded and started separately, so the step that fails shows; then every added effect
@@ -15,9 +15,22 @@
 //! (`--magnitude` each, default 0.05 here, at most 0.1), to feel whether they add up, then
 //! holds and releases.
 //!
-//! `--seq sine@40,square@40` adds the listed effects the same way, one per `--step-ms`
-//! (shapes: sine, square, triangle, sawup, sawdown; `--magnitude` each, default 0.05).
-//! With `--solo` each plays alone for `--step-ms`, then stops for `--gap-ms` (default 1000).
+//! `--seq 'sine@0.5:15hz,saw@10hz'` adds the listed effects the same way, one per `--step-ms`.
+//! Each item is `[-]<shape>@[<magnitude>:]<frequency>[hz]`: shapes sine, square, triangle,
+//! sawup (or saw), sawdown; a leading `-` starts the wave half a period in (phase 180°), so
+//! a single period of `-triangle`, `-sine` or `-square` swings the other way first (a
+//! sawtooth only moves its ramp: use sawup and sawdown). The G923 ignores the effect's
+//! direction on periodic effects, so −1 there doesn't mirror them. The magnitude is a share of
+//! full scale, at most 1, and without one the item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
+//! then stops for `--gap-ms` (default 1000). With `--period` each plays a single period (the
+//! effect's own duration, one cycle at its frequency) in place of `--step-ms`, and with
+//! `--period=0.5` (or `--period 0.5`) that share of a period (half: the first swing only); it
+//! is stopped only `--allowance-ms` (default 100) after that, since the wheel starts it a
+//! little late and stopping it on time cut short periods (11 Hz and up) before they played.
+//!
+//! `--no-exit` keeps the wheel once the effects are done, with nothing playing, until Esc or
+//! Ctrl+C: handing it back to Windows recenters the rim, which hides how a short effect left
+//! it.
 
 mod common;
 
@@ -76,20 +89,24 @@ fn create_sine(
     magnitude: u32,
     period_us: u32,
 ) -> Result<IDirectInputEffect> {
-    create_periodic(device, &GUID_Sine, magnitude, period_us)
+    create_periodic(device, &GUID_Sine, magnitude, period_us, INFINITE, 0)
 }
 
-/// Create an infinite periodic effect of the shape `guid` on X, not yet downloaded or started.
+/// Create a periodic effect of the shape `guid` on X that plays for `duration_us` (`INFINITE`
+/// for no end), not yet downloaded or started, starting `phase` hundredths of a degree into
+/// its period (0..36000).
 fn create_periodic(
     device: &IDirectInputDevice8W,
     guid: &GUID,
     magnitude: u32,
     period_us: u32,
+    duration_us: u32,
+    phase: u32,
 ) -> Result<IDirectInputEffect> {
     let mut sine = DIPERIODIC {
         dwMagnitude: magnitude,
         lOffset: 0,
-        dwPhase: 0,
+        dwPhase: phase,
         dwPeriod: period_us,
     };
     let mut axes = [0u32];
@@ -97,7 +114,7 @@ fn create_periodic(
     let mut params = DIEFFECT {
         dwSize: size_of::<DIEFFECT>() as u32,
         dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
-        dwDuration: INFINITE,
+        dwDuration: duration_us,
         dwGain: DI_FFNOMINALMAX,
         dwTriggerButton: DIEB_NOTRIGGER,
         cAxes: 1,
@@ -178,19 +195,74 @@ fn steps(
     Ok(())
 }
 
+/// `--period`: how many periods each `--seq` item plays, from `--period=N` or `--period N`,
+/// else 1; `None` without the option (or with a count that isn't above 0).
+fn period_count() -> Option<f32> {
+    let args: Vec<String> = std::env::args().collect();
+    let i = args
+        .iter()
+        .position(|a| a == "--period" || a.starts_with("--period="))?;
+    let value = match args[i].strip_prefix("--period=") {
+        Some(v) => Some(v.to_string()),
+        None => args.get(i + 1).filter(|v| !v.starts_with("--")).cloned(),
+    };
+    match value {
+        Some(v) => v.parse::<f32>().ok().filter(|n| *n > 0.0),
+        None => Some(1.0),
+    }
+}
+
+/// With `--no-exit`, keep the wheel (nothing playing) until Esc or Ctrl+C, so handing it back to
+/// Windows, which recenters the rim, waits.
+fn hold_until_quit() {
+    if !std::env::args().any(|a| a == "--no-exit") || common::quit() {
+        return;
+    }
+    println!("holding the wheel with nothing playing; Esc releases it");
+    while !common::quit() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// The periodic effect named `shape`.
 fn shape_guid(shape: &str) -> Option<GUID> {
     Some(match shape {
         "sine" => GUID_Sine,
         "square" => GUID_Square,
         "triangle" => GUID_Triangle,
-        "sawup" => GUID_SawtoothUp,
+        "sawup" | "saw" => GUID_SawtoothUp,
         "sawdown" => GUID_SawtoothDown,
         _ => return None,
     })
 }
 
-/// Add the effects in `seq` (`shape@hz`, comma-separated) one per `step`, then hold.
+/// One `--seq` item, `[-]<shape>@[<magnitude>:]<frequency>[hz]`: the shape (with its `-` if
+/// mirrored), its magnitude (`None` for the `--magnitude` default) and its frequency. `None` if
+/// it doesn't parse, the frequency isn't above 0 or the magnitude is outside 0..=1.
+fn parse_item(item: &str) -> Option<(&str, Option<f32>, f32)> {
+    let (shape, rest) = item.trim().split_once('@')?;
+    let (magnitude, hz) = match rest.split_once(':') {
+        Some((m, hz)) => (Some(m.trim().parse::<f32>().ok()?), hz),
+        None => (None, rest),
+    };
+    let hz = hz.trim();
+    let hz = hz
+        .strip_suffix("hz")
+        .or_else(|| hz.strip_suffix("Hz"))
+        .unwrap_or(hz)
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|hz| *hz > 0.0)?;
+    if magnitude.is_some_and(|m| !(0.0..=1.0).contains(&m)) {
+        return None;
+    }
+    Some((shape.trim(), magnitude, hz))
+}
+
+/// Add the effects in `seq` (comma-separated [`parse_item`]s) one per `step`, then hold. With
+/// `periods` (how many periods, and the allowance) each plays that many periods, and the next
+/// comes that long plus the allowance later, in place of `step`.
 fn sequence(
     wheel: &Wheel,
     seq: &str,
@@ -198,26 +270,41 @@ fn sequence(
     step: Duration,
     hold: Duration,
     solo_gap: Option<Duration>,
+    periods: Option<(f32, Duration)>,
 ) -> Result<()> {
     let device = wheel.device();
-    let magnitude_di = (magnitude.clamp(0.0, 0.1) * DI_FFNOMINALMAX as f32) as u32;
-    let items: Vec<(String, GUID, f32)> = seq
-        .split(',')
-        .filter_map(|item| {
-            let (shape, hz) = item.trim().split_once('@')?;
-            let hz: f32 = hz.parse().ok()?;
-            Some((format!("{shape} {hz} Hz"), shape_guid(shape)?, hz))
-        })
-        .collect();
+    let mut items: Vec<(String, GUID, f32, f32, u32)> = Vec::new();
+    for item in seq.split(',') {
+        let parsed = parse_item(item).and_then(|(shape, m, hz)| {
+            let m = m.unwrap_or(magnitude).clamp(0.0, 1.0);
+            // Half a period in: 180 degrees, in hundredths.
+            let (name, phase) = match shape.strip_prefix('-') {
+                Some(name) => (name, 18_000),
+                None => (shape, 0),
+            };
+            let guid = shape_guid(name)?;
+            Some((format!("{shape} {m} at {hz} Hz"), guid, m, hz, phase))
+        });
+        match parsed {
+            Some(p) => items.push(p),
+            None => println!("skipped {item:?} (use <shape>@[<magnitude>:]<frequency>[hz])"),
+        }
+    }
     if items.is_empty() {
-        println!("no valid items in --seq {seq:?} (use shape@hz,...)");
+        println!("no valid items in --seq {seq:?}");
         return Ok(());
     }
     let start = Instant::now();
     let mut effects = Vec::new();
     let mut names = Vec::new();
-    for (name, guid, hz) in &items {
-        let effect = create_periodic(device, guid, magnitude_di, (1_000_000.0 / hz) as u32)?;
+    for (name, guid, m, hz, phase) in &items {
+        let magnitude_di = (m * DI_FFNOMINALMAX as f32) as u32;
+        let period_us = (1_000_000.0 / hz) as u32;
+        let duration_us = match periods {
+            Some((n, _)) => (period_us as f32 * n).max(1.0) as u32,
+            None => INFINITE,
+        };
+        let effect = create_periodic(device, guid, magnitude_di, period_us, duration_us, *phase)?;
         unsafe {
             effect.Download()?;
             effect.Start(1, 0)?;
@@ -232,12 +319,16 @@ fn sequence(
             start.elapsed().as_secs_f32(),
             names.join(" + ")
         );
+        let step = match periods {
+            Some((_, allowance)) => Duration::from_micros(u64::from(duration_us)) + allowance,
+            None => step,
+        };
         let until = Instant::now() + step;
         while Instant::now() < until {
             if common::quit() {
                 return Ok(());
             }
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(1));
         }
         if let Some(gap) = solo_gap {
             unsafe {
@@ -289,7 +380,15 @@ fn main() -> Result<()> {
         let solo = std::env::args().any(|a| a == "--solo").then(|| {
             Duration::from_millis(arg("--gap-ms").and_then(|v| v.parse().ok()).unwrap_or(1000))
         });
-        return sequence(&wheel, &seq, magnitude, step, hold, solo);
+        let allowance = Duration::from_millis(
+            arg("--allowance-ms")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(100),
+        );
+        let periods = period_count().map(|n| (n, allowance));
+        let result = sequence(&wheel, &seq, magnitude, step, hold, solo, periods);
+        hold_until_quit();
+        return result;
     }
     if let Some(count) = arg("--steps").and_then(|v| v.parse::<usize>().ok()) {
         let magnitude = arg("--magnitude")
@@ -307,7 +406,9 @@ fn main() -> Result<()> {
         );
         let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
         println!("opened {}; Esc stops", wheel.info().name);
-        return steps(&wheel, count, magnitude, step, hold);
+        let result = steps(&wheel, count, magnitude, step, hold);
+        hold_until_quit();
+        return result;
     }
     let max: usize = arg("--max").and_then(|v| v.parse().ok()).unwrap_or(64);
     let magnitude: f32 = arg("--magnitude")
@@ -323,7 +424,7 @@ fn main() -> Result<()> {
     let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
     let device = wheel.device();
     println!(
-        "opened {} ({:04X}:{:04X}); the plugin's own 5 effects are running; Esc stops",
+        "opened {} ({:04X}:{:04X}); the plugin's own 6 effects are running; Esc stops",
         wheel.info().name,
         wheel.info().vid,
         wheel.info().pid
@@ -400,9 +501,9 @@ fn main() -> Result<()> {
         .map(|_| format!("0x{state:08X}"))
         .unwrap_or_else(|e| hr_name(e.code()));
     println!(
-        "\nadded {added} sines on top of the plugin's 5: {} effects total; \
+        "\nadded {added} sines on top of the plugin's 6: {} effects total; \
          reported playing: {}/{added}{}",
-        added + 5,
+        added + 6,
         added - not_playing.len(),
         if not_playing.is_empty() {
             String::new()
@@ -424,7 +525,29 @@ fn main() -> Result<()> {
         }
     }
     drop(effects);
+    hold_until_quit();
     drop(wheel);
     println!("released");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_item;
+
+    #[test]
+    fn items_take_an_optional_magnitude_and_hz_suffix() {
+        assert_eq!(parse_item("sine@0.5:15hz"), Some(("sine", Some(0.5), 15.0)));
+        assert_eq!(parse_item(" saw@10hz"), Some(("saw", None, 10.0)));
+        assert_eq!(parse_item("square@40"), Some(("square", None, 40.0)));
+        assert_eq!(parse_item("sine@0.2:8 Hz"), Some(("sine", Some(0.2), 8.0)));
+        assert_eq!(parse_item("sine@1.5:10"), None);
+        assert_eq!(parse_item("sine@0hz"), None);
+        assert_eq!(parse_item("sine"), None);
+        assert_eq!(parse_item("sine@x:10"), None);
+        assert_eq!(
+            parse_item("-triangle@0.3:8hz"),
+            Some(("-triangle", Some(0.3), 8.0))
+        );
+    }
 }

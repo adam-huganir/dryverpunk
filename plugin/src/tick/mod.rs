@@ -38,6 +38,11 @@ const SLOWED_TIME: f32 = 0.95;
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
 /// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
 const ADOPT_GEAR_SPEED: f32 = 1.0;
+/// With no engine start button or key bound, the throttle past this starts the engine.
+const START_THROTTLE: f32 = 0.5;
+/// A button's press count rising by less than this since the last tick is a press; more is a
+/// reset of the counts (the device thread stopped), not presses.
+const MAX_PRESSES_PER_TICK: u32 = 1000;
 
 #[derive(Default)]
 struct InputGate {
@@ -100,8 +105,13 @@ struct Probe {
     rate: f32,
     /// The device thread's wheel and latest state, taken each frame (device.rs).
     device: device::Snapshot,
-    /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle.
-    keys_held: [bool; 4],
+    /// The Keys group's keys held last tick: record, FFB kill, gearbox toggle, mark, engine
+    /// start.
+    keys_held: [bool; 5],
+    /// The engine start key was pressed this tick.
+    start_key: bool,
+    /// The device's button press counts at the last tick (`device::Snapshot::presses`).
+    presses_seen: [u32; 128],
     ffb: ffb::Ffb,
     /// The game's handbrake is held through the pad (the wheel's button, the lever or the
     /// H-shifter's handbrake gate), while focused and driving.
@@ -142,6 +152,8 @@ struct Probe {
     gearbox: game::transmission::Gearbox,
     /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
     gear_written: Option<i32>,
+    /// The engine's state last tick, to log its changes.
+    engine_state: gearbox::EngineState,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
     /// The pause signals last logged (time system, photo mode, menu, slowed, VR menu): logged
@@ -273,7 +285,9 @@ impl Probe {
             last_report: Instant::now(),
             rate: 0.0,
             device: device::snapshot(),
-            keys_held: [false; 4],
+            keys_held: [false; 5],
+            start_key: false,
+            presses_seen: [0; 128],
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
@@ -294,6 +308,7 @@ impl Probe {
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
             gear_written: None,
+            engine_state: gearbox::EngineState::Running,
             pedal_seen: [false; 3],
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
@@ -474,8 +489,9 @@ impl Probe {
     /// The Keys group, on each press. Keys need the game's own window in front, even in VR, so
     /// keys typed in another app never reach Dryverpunk. Record starts or stops a `.drvp`
     /// recording of this drive, with the memory scan (debug tools only); the FFB key is the
-    /// kill switch. Returns whether the gearbox key was pressed: it's handled with the
-    /// wheel's toggle button ([`Probe::toggles`]).
+    /// kill switch; the engine start key is kept for the gearbox (`start_key`). Returns
+    /// whether the gearbox key was pressed: it's handled with the wheel's toggle button
+    /// ([`Probe::toggles`]).
     fn keys(&mut self, settings: &Settings, window_focused: bool) -> bool {
         let key = |code: i32| window_focused && code > 0 && window::down(VIRTUAL_KEY(code as u16));
         let keys = [
@@ -483,9 +499,11 @@ impl Probe {
             key(settings.key_ffb_kill),
             key(settings.key_gearbox_toggle),
             settings.debug && key(settings.key_mark),
+            key(settings.key_engine_start),
         ];
-        let pressed: [bool; 4] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
+        let pressed: [bool; 5] = std::array::from_fn(|i| keys[i] && !self.keys_held[i]);
         self.keys_held = keys;
+        self.start_key = pressed[4];
         // A marker in the open recording when a key acts: the gearbox key only toggles with
         // `general.enabled` on (`toggles`).
         let labels = ["record_key", "ffb_kill_key", "gearbox_key", "mark_key"];
@@ -687,7 +705,10 @@ impl Probe {
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
-            stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
+            // With strict clutch a shift without it stalls: the stall shudder, not the grind.
+            stall_shudder: self.gearbox.shudder
+                || !settings.strict_clutch && self.clutch_shift.grinding(Instant::now()),
+            crank: self.gearbox.crank,
             // The gear: the one the manual gearbox wrote last tick, else the
             // blackboard's (the blackboard only follows our writes while the automatic is
             // blocked). The RPM from the blackboard. Both via CET, when fresh.
@@ -807,6 +828,8 @@ impl Probe {
         let (settings, map) = (&t.settings, &t.map);
         if self.paddles_for != (t.vehicle, t.manual, t.paddle_shift) {
             self.paddles_for = (t.vehicle, t.manual, t.paddle_shift);
+            // Each car, and the manual gearbox switched on or off, starts with the engine on.
+            self.gearbox.reset_engine();
             self.paddles = gearbox::Sequential::default();
             self.high_gears = gearbox::HighGears::default();
             self.high_last = gearbox::SettledGear::default();
@@ -841,16 +864,6 @@ impl Probe {
             .input
             .as_ref()
             .map(|s| self.h_lever.update(map.gear(s), now));
-        let no_clutch = lever.is_some_and(|lever| {
-            self.clutch_shift.update(
-                lever,
-                clutch_in,
-                settings.clutch_to_shift && t.shift_mode != 1,
-                t.paddle_shift && (up || down),
-                t.manual,
-                now,
-            )
-        });
         let max_rpms: Vec<f32> = (1..=forward)
             .map(|g| car::gear_max_rpm(g).unwrap_or(f32::NAN))
             .collect();
@@ -861,6 +874,25 @@ impl Probe {
         let max_speeds = car::GEAR_MAX_SPEEDS
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let no_clutch = lever.is_some_and(|lever| {
+            let revs_fit = gearbox::revs_fit(
+                lever,
+                t.refs.map_or(f32::NAN, |(_, rpm)| rpm),
+                t.speed,
+                &max_speeds,
+                &max_rpms,
+                car::rpm_range(),
+            );
+            self.clutch_shift.update(
+                lever,
+                clutch_in,
+                revs_fit,
+                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
+                t.paddle_shift && (up || down),
+                t.manual,
+                now,
+            )
+        });
         let speeds = gearbox::GearSpeeds {
             min: &min_speeds,
             max: &max_speeds,
@@ -870,6 +902,14 @@ impl Probe {
                 settings.stall_share
             },
         };
+        // The throttle started a stalled engine last tick (without strict clutch): the gear for
+        // the speed, the paddles go on from it and the H-shifter is ignored until it moves.
+        if self.gearbox.auto_started {
+            let gear = gearbox::gear_for_speed(t.speed, forward, &speeds);
+            self.paddles.adopt(gear);
+            self.start_gear = gear;
+            self.lever_start.reset();
+        }
         let shifter = lever.map(|lever| {
             // Ignored until it moves in a new car or after switching on.
             let moved = self.lever_start.update(lever);
@@ -900,6 +940,21 @@ impl Probe {
             // "both": the H-shifter's moves set the gear too.
             self.paddles.update(up, down, h, forward, t.speed)
         });
+        // Engine start: a press of the wheel's start button (counted by the device thread, so
+        // the dial's short pulse counts) or of its key; with neither bound, the throttle.
+        let presses = self.device.presses;
+        let button_start = map.engine_start_button.is_some_and(|b| {
+            presses
+                .get(b)
+                .zip(self.presses_seen.get(b))
+                .is_some_and(|(n, seen)| (1..MAX_PRESSES_PER_TICK).contains(&n.wrapping_sub(*seen)))
+        });
+        self.presses_seen = presses;
+        let start = if map.engine_start_button.is_none() && settings.key_engine_start <= 0 {
+            pedal(0) > START_THROTTLE
+        } else {
+            t.focused && button_start || self.start_key
+        };
         let refused = if settings.over_rev_guard
             && gearbox::refuses_over_rev(
                 shifter,
@@ -918,6 +973,7 @@ impl Probe {
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
             t.vehicle,
+            start,
             &gearbox::Inputs {
                 shifter,
                 clutch_in,
@@ -945,6 +1001,34 @@ impl Probe {
                 })
                 .as_ref(),
         );
+        self.log_engine();
+    }
+
+    /// Log the engine's state changes (stalling, saved, off, cranking, started).
+    fn log_engine(&mut self) {
+        use gearbox::EngineState::{Cranking, Off, Running, Stalling};
+        let (was, now) = (self.engine_state, self.gearbox.engine_state());
+        if was == now {
+            return;
+        }
+        self.engine_state = now;
+        let cause = self.gearbox.stall_cause().map_or("none", |c| c.name());
+        let env = Dryverpunk::env();
+        match (was, now) {
+            (Running, Stalling) => info!(env, "engine stalling ({cause})"),
+            (Stalling, Running) => {
+                info!(env, "engine saved (clutch, neutral or a gear that pulls)")
+            }
+            (Stalling, Off) => info!(env, "engine off ({cause})"),
+            (Off, Cranking) => info!(env, "engine cranking"),
+            (Cranking, Off) => info!(env, "starter stopped, engine still off ({cause})"),
+            (Cranking, Running) if self.gearbox.auto_started => {
+                info!(env, "engine started (throttle)")
+            }
+            (Cranking, Running) => info!(env, "engine started (start input)"),
+            (_, Running) => info!(env, "engine running again (gearbox reset)"),
+            (was, now) => info!(env, "engine {} -> {}", was.name(), now.name()),
+        }
     }
 
     /// The HUD widgets (hud.reds).
@@ -960,7 +1044,9 @@ impl Probe {
             .or(conditions.gear)
             .map(|g| g as f32)));
         Hud::Manual.set(flag(car::manual_gearbox()));
-        Hud::Stalled.set(flag(self.gearbox.stalled));
+        // The engine off, also while the gearbox doesn't write (alt-tab): the CET mod turns the
+        // game's engine off and on with it.
+        Hud::Stalled.set(flag(self.gearbox.engine_off()));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.refs.map(|(_, rpm)| rpm)));
         let position = t.input.as_ref().map(|s| map.steer(s));
@@ -1304,6 +1390,8 @@ impl Probe {
             gearbox_auto_clutch: self.gearbox.decision.is_some_and(|d| d.auto_clutch),
             gearbox_holding: self.gearbox.holding,
             gearbox_shudder: self.gearbox.shudder,
+            gearbox_engine: self.gearbox.engine_state() as u8,
+            gearbox_stall_cause: gearbox::StallCause::code(self.gearbox.stall_cause()),
             gearbox_refused: gearbox::Refused::code(self.gearbox.refused),
             gearbox_cut_throttle: self.gearbox.cut_throttle,
             gearbox_throttle_scale: self.gearbox.throttle_scale,
@@ -1353,6 +1441,7 @@ impl Probe {
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
+            ffb_crank: ffb_out.cue_levels.crank,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
             ffb_raw: ffb_out.cue_raw.to_array(),

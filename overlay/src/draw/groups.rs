@@ -57,7 +57,7 @@ pub const VIB_GROUPS: [VibGroup; 5] = [
     VibGroup {
         name: "Engine",
         color: "#a48bff",
-        cues: &[Cue::Engine, Cue::Limiter, Cue::Stall],
+        cues: &[Cue::Engine, Cue::Limiter, Cue::Stall, Cue::Crank],
     },
     VibGroup {
         name: "Shift",

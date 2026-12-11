@@ -89,6 +89,13 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 - [ ] **Motorcycle.** With **Shift with** on the H-shifter, a motorcycle still shifts with the paddles, and the lever does nothing on it.
 - [ ] **Another car.** After 6th in one car, get into a 7-speed car and move the lever to "1" at speed: 1st (or refused), never 7th, until 6th has been in on this car.
 
+# Manual gearbox: real stall
+
+From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested.
+
+- [ ] **A downshift saves a lug.** With the paddles, upshift to a gear too high for the speed: the shudder starts. Downshift before it ends: the shudder stops and the lower gear pulls, with no start needed (log `engine saved (clutch, neutral or a gear that pulls)`).
+- [ ] **Throttle start** (a wheel whose profile has no start button, such as a G29, with `keys.engine_start` unbound). With the clutch in, the throttle past half starts the engine.
+
 # Grip from the tires
 
 From [08.1 version 4](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires) (2026-12-05). Unit tested.
