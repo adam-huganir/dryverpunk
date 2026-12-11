@@ -28,7 +28,7 @@ A profile (`src/profile/`, `WheelProfile`, one file per vendor) holds what diffe
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
 | FFB toggle, [manual gearbox](../../tasks/09-manual-gearbox.md) toggle | 18 (+), 19 (−) | none |
-| Pad pass-through ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
+| Game actions defaults ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
 | Rev lights | Logitech driver escape | none |
 
 Unverified profiles, from the [Wheel references](../../references/wheels.md) (the force sign is the first thing to check on each, see [Adding hardware support](../../contributing/hardware.md#measure-the-device)):

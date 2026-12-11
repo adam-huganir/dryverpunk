@@ -9,6 +9,16 @@ generated:
   at: 2026-12-03
 ---
 
+# Bindable actions
+
+From [task 13](../tasks/13-bindable-actions.md) (2026-12-11): the game's pad actions as Game actions binds, the HUD and strict clutch toggles, and latched button pulses. Unit tests and a redscript compile pass only.
+
+- [ ] **Defaults unchanged.** On the G923 with every Game actions row at Profile: X honks, D-pad left lights, B held exits, the Xbox button the radio, LS autodrive, and A, B and the D-pad still work in menus.
+- [ ] **Rebinding.** Bind **X button** to another wheel button or a key: it honks, and wheel X no longer does. Unset **B button**: wheel B does nothing, in menus too. Binding B on any row no longer goes back a screen while listening.
+- [ ] **Toggles.** **HUD on/off** shows and hides the HUD once per press; **Strict clutch on/off** flips it with the manual gearbox on (plugin log `strict clutch on/off`) and does nothing with it off.
+- [ ] **Vehicle binds.** Bind each Vehicle row (unset the matching Game actions row first, for X, D-pad left and RB) and drive: Engine on/off stops and starts the engine; Horn sounds while held and stops on release (and when opening a menu while holding it); Headlights steps off, on, high beams; High beams flips between high and normal (the plugin log names the mode reached, and the dashboard's light icon is full for high beams, half for on; the first try looked the same as on, in one car); each blinker and the hazards flash about 1.4 times a second and stop again, one set at a time, and stop when leaving the car; Interior and Utility light toggle (utility only on cars that have one); Radio on/off and Next station work. The plugin log says `vehicle action: ...` for each.
+- [ ] **Dial clicks.** Bind a toggle to the G923's dial turn (button 20 or 21): each click toggles once, quick clicks included.
+
 # Device binds
 
 From [task 12](../tasks/12-device-binds.md) (2026-12-11): every override, the handbrake lever, the pedals and the actions are binds set by pressing the input ([Binds](../using/settings.md#binds)). Unit tests and a redscript compile pass only.

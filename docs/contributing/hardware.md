@@ -41,7 +41,7 @@ With the device attached and the game closed:
    - `pedals_released_at_max`: true when the pedals read +max when released (most standalone pedals read the low end);
    - `shifter`: `Some(Shifter { reverse, first_gear })`, the H-shifter's reverse button and its 1st gear button; gears 2–6 are the five buttons after 1st (`State::gear` in `src/input.rs`). Reverse can come before the gears (G923 Xbox: 11, then 12–17) or after them (G29: 12–17, then 18);
    - `handbrake_button`, `upshift_button`, `downshift_button`, `ffb_toggle_button`, `gearbox_toggle_button`;
-   - `pad_buttons`: wheel button to Xbox pad button pairs ([Input mappings](../using/input-mappings.md)); the D-pad always passes through;
+   - `pad_buttons`: wheel button to Xbox pad button pairs, the Profile values of the Game actions binds ([Input mappings](../using/input-mappings.md)); the D-pad rows default to the wheel's D-pad;
    - `rev_lights`: `RevLights::LogitechEscape` for a wheel the Logitech driver lights, else `RevLights::None`.
 2. Add the constant to `PROFILES` in `src/profile/mod.rs`. Exact product matches go before their vendor's `Products::Any` profile: the first match wins (`known`), and a test checks the order.
 3. Use `Products::Any` only for a vendor whose ID covers nothing the profile would misread. Moza's VID also covers its pedals, shifters and handbrakes, and Simagic's (`0483`, STMicroelectronics) other vendors' devices, so list their product IDs.
@@ -65,7 +65,7 @@ An input Dryverpunk should act on, from any device:
 
 1. A `Bind { ACTION, "Press the ... input" }` entry in `plugin/src/settings/schema.rs` (`Accepts` in `plugin/src/input/bind.rs` says what its row takes), then `task settings:reds`; the `settings_reds_is_current` test fails until it's run. See [Adding a setting](../using/settings.md#adding-a-setting).
 2. Resolve it in `Mapping::resolve` (`plugin/src/tick/mapping.rs`; a profile button if the profile has one), and list it in `Mapping::devices` so its device is opened.
-3. Read it in the tick with `Tick::held` (`plugin/src/tick/mod.rs`), which reads it only while focused and not while a row listens; an action that acts on a press goes in `Probe::actions`.
+3. Read it in the tick with `Tick::held` (`plugin/src/tick/mod.rs`), which reads it only while focused and not while a row listens; an action that acts on a press goes in `Probe::actions` (the `Action` enum and `ACTIONS`). A game action that is a pad button is a `pad.*` row in the Game actions group instead, with its button in `PAD_ROWS` (`plugin/src/tick/mapping.rs`), read by `Probe::pad_buttons`.
 4. Add it to the [Settings](../using/settings.md) table.
 
 # Report a wheel that isn't supported yet
