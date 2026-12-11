@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
-use dryverpunk_core::telemetry_export::dump_format::game_action;
+use dryverpunk_core::telemetry_export::frame::game_action;
 use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
 use red4ext_rs::log::{info, warn};
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
@@ -1223,8 +1223,8 @@ impl Probe {
                     }
                 };
                 (
-                    telemetry_export::dump_format::pack_buttons(&state.buttons),
-                    telemetry_export::dump_format::pack_axes(&state.axes),
+                    telemetry_export::frame::pack_buttons(&state.buttons),
+                    telemetry_export::frame::pack_axes(&state.axes),
                     (state.pov & 0xFFFF) as u16,
                     sg,
                 )
@@ -1247,8 +1247,7 @@ impl Probe {
         let (xinput_real_pad, xinput_pad) = input::xinput::real_state();
         let (xinput_rumble_l, xinput_rumble_r) = input::xinput::rumble_raw();
 
-        let frame = telemetry_export::DumpFrame {
-            sample,
+        let frame = telemetry_export::Frame {
             window_focused: t.window_focused,
             input_captured,
             game_input_valid: game_input.is_some(),
@@ -1269,25 +1268,34 @@ impl Probe {
             ffb_friction: ffb_out.friction,
             ffb_vibration: ffb_out.vibration,
             ffb_vibration_hz: ffb_out.vibration_hz,
-            ffb_cues: ffb_out.cue_levels,
+            ffb_front_buzz: ffb_out.cue_levels.front_buzz,
+            ffb_rear_rumble: ffb_out.cue_levels.rear_rumble,
+            ffb_wheelspin: ffb_out.cue_levels.wheelspin,
+            ffb_thump: ffb_out.cue_levels.thump,
+            ffb_road: ffb_out.cue_levels.road,
+            ffb_stall: ffb_out.cue_levels.stall,
+            ffb_engine: ffb_out.cue_levels.engine,
+            ffb_shift: ffb_out.cue_levels.shift,
+            ffb_limiter: ffb_out.cue_levels.limiter,
             wheel_buttons,
             wheel_axes,
             wheel_pov,
             pad_buttons: pad,
             xinput_buttons: xinput_pad.buttons,
-            xinput_lt: xinput_pad.left_trigger,
-            xinput_rt: xinput_pad.right_trigger,
-            xinput_lx: xinput_pad.thumb_lx,
-            xinput_ly: xinput_pad.thumb_ly,
-            xinput_rx: xinput_pad.thumb_rx,
-            xinput_ry: xinput_pad.thumb_ry,
-            xinput_rumble_l,
-            xinput_rumble_r,
+            xinput_trigger: [xinput_pad.left_trigger, xinput_pad.right_trigger],
+            xinput_stick: [
+                xinput_pad.thumb_lx,
+                xinput_pad.thumb_ly,
+                xinput_pad.thumb_rx,
+                xinput_pad.thumb_ry,
+            ],
+            xinput_rumble: [xinput_rumble_l, xinput_rumble_r],
             ext_pedal_axes,
             game_accelerate,
             game_decelerate,
             game_turn,
             game_actions,
+            ..telemetry_export::Frame::from_sample(&sample)
         };
 
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
@@ -1585,18 +1593,22 @@ fn buttons_text(state: &State) -> String {
 
 /// Log a closed `.drvp` capture: saved, or cut short by a write error.
 fn log_dump(env: &SdkEnv, done: &telemetry_export::FinishedDump) {
+    let t = &done.totals;
     match &done.error {
         None => info!(
             env,
-            "telemetry dump saved ({} pkts, {} bytes): {}",
-            done.packets,
-            done.bytes,
+            "telemetry dump saved ({} frames, {} rows, {} events, {} dropped, {} bytes): {}",
+            done.frames,
+            t.total_rows(),
+            t.events,
+            t.dropped,
+            t.bytes,
             done.path.display()
         ),
         Some(err) => warn!(
             env,
-            "telemetry dump stopped by an error after {} pkts ({}): {}",
-            done.packets,
+            "telemetry dump stopped by an error after {} frames ({}): {}",
+            done.frames,
             err,
             done.path.display()
         ),

@@ -25,6 +25,17 @@ pub enum Gate {
 }
 
 impl Gate {
+    /// Each gate's short name, by number (`Gate::Paused as usize`), for recordings.
+    pub const NAMES: [&'static str; 7] = [
+        "open",
+        "no_wheel",
+        "unfocused",
+        "not_driving",
+        "watchdog",
+        "killed",
+        "paused",
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             Gate::Open => "open",

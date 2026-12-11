@@ -11,7 +11,7 @@ use red4ext_rs::log::{info, warn};
 use red4ext_rs::types::RedString;
 use red4ext_rs::{SdkEnv, call};
 
-use dryverpunk_core::telemetry_export::dump_format::game_action;
+use dryverpunk_core::telemetry_export::frame::game_action;
 
 /// Actions held now.
 static HELD: AtomicU16 = AtomicU16::new(0);

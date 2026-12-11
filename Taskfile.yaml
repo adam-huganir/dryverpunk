@@ -29,7 +29,7 @@ tasks:
       - uv run --quiet scripts/memscan.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
   telemetry:decode:
-    desc: "Decode the newest (or given) .drvp binary telemetry capture into summary/json/jsonl/csv (pass -- --format json|jsonl|csv [file])"
+    desc: "Decode the newest (or given) .drvp recording into summary/json/jsonl/csv (pass -- --format json|jsonl|csv [--stream NAME] [file])"
     cmds:
       - uv run --quiet scripts/drvp_decode.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
@@ -86,6 +86,7 @@ tasks:
       - cargo fmt --all --check
       - cargo clippy --workspace --all-targets --locked -- -D warnings
       - cargo test --workspace --locked
+      - uv run --quiet scripts/drvp_decode.py --self-test target/drvp-fixture.drvp
       - task: lint
 
   lint:

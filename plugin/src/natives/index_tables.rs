@@ -1,7 +1,7 @@
 //! The scripts' copies of the `Dryverpunk_Hud` and `Dryverpunk_Ffb` indices match the plugin's
 //! [`Hud`](super::hud::Hud) and `FfbValue` enums: the redscript `DryverpunkHudValue` enum
 //! (`natives.reds`) and the CET mod's `Plugin.HUD` and `Plugin.FFB` tables (`plugin_bridge.lua`).
-//! The input listener's action list (`input_actions.reds`) matches `dump_format::game_action`.
+//! The input listener's action list (`input_actions.reds`) matches `telemetry_export::frame::game_action`.
 
 const HUD_RS: &str = include_str!("hud.rs");
 const TELEMETRY_RS: &str = include_str!("telemetry.rs");
@@ -94,7 +94,7 @@ fn ffb_indices_match_the_scripts() {
 
 #[test]
 fn game_actions_match_the_script() {
-    use dryverpunk_core::telemetry_export::dump_format::game_action;
+    use dryverpunk_core::telemetry_export::frame::game_action;
 
     let names: Vec<String> = block(INPUT_ACTIONS_REDS, "return [", "];")
         .into_iter()

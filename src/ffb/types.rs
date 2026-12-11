@@ -21,6 +21,22 @@ pub enum Cue {
     Engine,
 }
 
+impl Cue {
+    /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
+    pub const NAMES: [&'static str; 10] = [
+        "none",
+        "front_buzz",
+        "rear_rumble",
+        "wheelspin",
+        "thump",
+        "stall",
+        "limiter",
+        "road",
+        "shift",
+        "engine",
+    ];
+}
+
 /// A switchable FFB category, for testing effects one at a time (settings `ffb.fx.*`).
 /// The discriminant is the bit in `Conditions::enabled`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

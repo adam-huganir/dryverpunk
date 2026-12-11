@@ -594,6 +594,69 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// Writes `target/drvp-fixture.drvp`, which `scripts/drvp_decode.py --self-test` checks
+    /// (`task check`): every channel type, strings and events.
+    #[test]
+    fn writes_the_decoder_fixture() {
+        use crate::drvp::{bits16, enumeration, qs16};
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/drvp-fixture.drvp");
+        let session = Session::create(&path).unwrap();
+        let sink = session.sink().clone();
+        let mut s = Schema::rows("fixture", "Every channel type");
+        s.add("flag", Ty::Bool, "", "")
+            .add("count", Ty::U8, "", "")
+            .add("neg", Ty::I32, "", "")
+            .add("big", Ty::U32, "", "")
+            .add("x", Ty::F32, "m", "")
+            .add("unit", q16(0.0, 1.0), "", "")
+            .add("signed", qs16(1.0), "", "")
+            .add("maybe", q16(0.0, 1.0), "", "")
+            .add("mode", enumeration(&["a", "b", "c"]), "", "")
+            .add(
+                "mask",
+                bits16(&[
+                    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p",
+                ]),
+                "",
+                "",
+            )
+            .add("surface", Ty::Str, "", "");
+        let h = sink.register(&s);
+        let mut log = Schema::events("log", "");
+        log.add("level", enumeration(&["info", "warn"]), "", "")
+            .add("msg", Ty::Str, "", "");
+        let log = sink.register(&log);
+        sink.meta("{\"fixture\":true}".into());
+        for i in 0..300i64 {
+            sink.row(&h, |w| {
+                w.bool(i % 3 == 0);
+                w.int(i % 256);
+                w.int(-i);
+                w.int(i * 100_000);
+                w.f32(i as f32 * 0.25);
+                w.f32((i % 11) as f32 / 10.0);
+                w.f32(if i % 2 == 1 { -0.5 } else { 0.5 });
+                w.f32(if i % 7 == 0 { f32::NAN } else { 0.3 });
+                w.int(i % 3);
+                w.int(1 << (i % 16));
+                w.str(if i < 150 { "asphalt" } else { "gravel" });
+            });
+            if i == 10 {
+                sink.event(&log, |w| {
+                    w.int(0);
+                    w.str("hello");
+                });
+            }
+        }
+        sink.event(&log, |w| {
+            w.int(1);
+            w.str("w\u{f6}rld");
+        });
+        let (totals, err) = session.close();
+        assert!(err.is_none());
+        assert_eq!(totals.rows, [("fixture".to_owned(), 300)]);
+    }
+
     #[test]
     fn a_cut_file_reads_to_its_last_whole_chunk() {
         let path = temp_path("cut");
