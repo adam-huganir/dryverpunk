@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::drvp::{Handle, Sink, Stream, Ty, enumeration, q16, qs16};
-use dryverpunk_core::ffb::{Cue, Gate, Shaped, Waveform};
+use dryverpunk_core::ffb::{Cue, CueLevels, Gate, Shaped, Waveform};
 
 use super::Frame;
 
@@ -49,6 +49,10 @@ dryverpunk_core::drvp_stream! {
         cue: u8 = cue(), "";
         /// The wave the vibration plays.
         waveform: u8 = enumeration(&Waveform::NAMES), "";
+        /// Every vibration cue's level from the game frame in use, and the same before its
+        /// `ffb.fx.*` switch: each game frame's values, even those the `frame` stream skips.
+        level: [f32; 9] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        raw: [f32; 9] = q16(0.0, 1.0), "", CueLevels::NAMES;
         fade: f32 = q16(0.0, 1.0), "";
         gate: u8 = gate(), "";
         /// The game window (or the VR session) has focus.
@@ -116,6 +120,8 @@ pub fn record(
         vibration_hz: shaped.vibration_hz,
         cue: shaped.cue as u8,
         waveform: shaped.waveform as u8,
+        level: f.cue_levels.to_array(),
+        raw: f.cue_raw.to_array(),
         fade: shaped.fade,
         gate: shaped.gate as u8,
         focused,
@@ -136,6 +142,8 @@ mod tests {
     fn device_schema_is_compact() {
         let s = Device::schema();
         assert_eq!(s.name, "device");
-        assert!(s.row_len() <= 64, "{} bytes", s.row_len());
+        // Rows are compressed on disk, and the cue levels change only with each game frame;
+        // this only catches a runaway channel.
+        assert!(s.row_len() <= 128, "{} bytes", s.row_len());
     }
 }

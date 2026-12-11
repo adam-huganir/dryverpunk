@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use crate::log::{error, info, warn};
 use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
-use dryverpunk_core::ffb::{Gate, Shaped, Shaper, Target};
+use dryverpunk_core::ffb::{CueLevels, Gate, Shaped, Shaper, Target};
 use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::{RevLights, WheelProfile};
 use red4ext_rs::PluginOps;
@@ -48,6 +48,11 @@ const STOP_WAIT: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy)]
 pub struct Frame {
     pub target: Target,
+    /// Every vibration cue's level this frame, with and without its switch: only for
+    /// recordings (`record.rs`), which see each game frame here even when the `frame` stream
+    /// skips some.
+    pub cue_levels: CueLevels,
+    pub cue_raw: CueLevels,
     /// The profile's force sign, possibly flipped by a setting.
     pub force_sign: f32,
     /// Index in `State::axes` of the steering axis, for the soft lock.

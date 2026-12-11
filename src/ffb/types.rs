@@ -210,7 +210,8 @@ impl Conditions {
 
 /// One value per vibration cue: in [`Output::cue_levels`] each candidate's triggered magnitude
 /// (`0..1`, after its category switch and settings, before single-cue arbitration picks the
-/// strongest cue to play on the sine motor), in [`Output::cue_hz`] its frequency.
+/// strongest cue to play on the sine motor), in [`Output::cue_raw`] the same before the switch,
+/// in [`Output::cue_hz`] its frequency.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CueLevels {
     pub front_buzz: f32,
@@ -351,6 +352,9 @@ pub struct Output {
     pub friction: f32,
     /// Triggered magnitude of every individual vibration cue candidate before arbitration.
     pub cue_levels: CueLevels,
+    /// Each cue's level as `cue_levels` but whatever its `ffb.fx.*` switch says: what it would
+    /// ask for switched on.
+    pub cue_raw: CueLevels,
     /// Each cue's frequency, Hz, as it would play this frame.
     pub cue_hz: CueLevels,
 }
@@ -393,6 +397,7 @@ impl From<Shaped> for Output {
             damper: 0.0,
             friction: 0.0,
             cue_levels: CueLevels::default(),
+            cue_raw: CueLevels::default(),
             cue_hz: CueLevels::default(),
         };
         out.apply(&s);

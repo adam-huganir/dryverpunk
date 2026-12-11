@@ -718,6 +718,8 @@ impl Probe {
         let (mut out, target) = self.ffb.effects(0.0, &conditions);
         device::publish(device::Frame {
             target,
+            cue_levels: out.cue_levels,
+            cue_raw: out.cue_raw,
             force_sign: map.force_sign,
             steer_axis: map.steer_axis,
             rate: settings.ffb_device_rate,
@@ -1348,6 +1350,7 @@ impl Probe {
             ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
+            ffb_raw: ffb_out.cue_raw.to_array(),
             ffb_wave: ffb::CueLevels::CUES.map(|c| c.waveform() as u8),
             ffb_waveform: ffb_out.waveform as u8,
             wheel_buttons,

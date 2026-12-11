@@ -270,6 +270,9 @@ crate::drvp_stream! {
         ffb_engine: f32 = q16(0.0, UNIT), "";
         ffb_shift: f32 = q16(0.0, UNIT), "";
         ffb_limiter: f32 = q16(0.0, UNIT), "";
+        /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
+        /// channels read 0 for a switched-off cue).
+        ffb_raw: [f32; 9] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// What each vibration cue played after the arbitration and the fade: the playing
         /// cue's strength, zero for the others.
         ffb_played: [f32; 9] = q16(0.0, UNIT), "", CueLevels::NAMES;

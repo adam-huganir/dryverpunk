@@ -101,9 +101,9 @@ impl Ffb {
             None => in_air,
         };
         self.impacts.update(c.motion, in_air, dt);
-        let shift = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt)
-            * c.shift_kick
-            * level(Category::Shift);
+        // Before its switch, like every cue's raw level below.
+        let shift_raw = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt) * c.shift_kick;
+        let shift = shift_raw * level(Category::Shift);
         let (bumps, surface) = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
         let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
         let road = bumps.max(surface) * noise;
@@ -128,41 +128,44 @@ impl Ffb {
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
         let wheelspin = vibration::wheelspin(wheel_slip, c.throttle, in_air);
-        let cues = Cues {
-            front: vibration::front_buzz(corner.grip_use) * level(Category::FrontBuzz),
-            rear: REAR_VIB * corner.oversteer.abs() * level(Category::RearRumble),
-            spin: SPIN_VIB * wheelspin * level(Category::Wheelspin) * noise,
-            thump: self.impacts.thump * level(Category::Thump),
-            stall: if c.stall_shudder {
-                STALL_VIB * level(Category::Stall)
-            } else {
+        // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
+        // with the switch.
+        let cue_raw = CueLevels {
+            front_buzz: vibration::front_buzz(corner.grip_use),
+            rear_rumble: REAR_VIB * corner.oversteer.abs(),
+            wheelspin: SPIN_VIB * wheelspin * noise,
+            thump: self.impacts.thump,
+            road: ROAD_VIB * road,
+            stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
+            engine: if c.stalled {
                 0.0
-            },
-            limiter: vibration::limiter(c.stalled, c.rpm_fraction) * level(Category::Limiter),
-            road: if on(Category::Road) {
-                ROAD_VIB * road
             } else {
-                0.0
+                c.rpm_fraction
+                    .map_or(0.0, |rpm| vibration::engine_buzz(rpm).0 * c.engine_buzz)
             },
-            shift,
-        };
-        let engine_candidate = if !c.stalled {
-            c.rpm_fraction.map_or(0.0, |rpm| {
-                vibration::engine_buzz(rpm).0 * c.engine_buzz * level(Category::Engine)
-            })
-        } else {
-            0.0
+            shift: shift_raw,
+            limiter: vibration::limiter(c.stalled, c.rpm_fraction),
         };
         let cue_levels = CueLevels {
-            front_buzz: cues.front,
-            rear_rumble: cues.rear,
-            wheelspin: cues.spin,
-            thump: cues.thump,
-            road: cues.road,
-            stall: cues.stall,
-            engine: engine_candidate,
-            shift: cues.shift,
-            limiter: cues.limiter,
+            front_buzz: cue_raw.front_buzz * level(Category::FrontBuzz),
+            rear_rumble: cue_raw.rear_rumble * level(Category::RearRumble),
+            wheelspin: cue_raw.wheelspin * level(Category::Wheelspin),
+            thump: cue_raw.thump * level(Category::Thump),
+            road: cue_raw.road * level(Category::Road),
+            stall: cue_raw.stall * level(Category::Stall),
+            engine: cue_raw.engine * level(Category::Engine),
+            shift,
+            limiter: cue_raw.limiter * level(Category::Limiter),
+        };
+        let cues = Cues {
+            front: cue_levels.front_buzz,
+            rear: cue_levels.rear_rumble,
+            spin: cue_levels.wheelspin,
+            thump: cue_levels.thump,
+            stall: cue_levels.stall,
+            limiter: cue_levels.limiter,
+            road: cue_levels.road,
+            shift,
         };
         let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
             cues.strongest(),
@@ -217,6 +220,7 @@ impl Ffb {
             wheelspin: wheelspin * level(Category::Wheelspin),
             yaw_rate: yaw_rate.to_degrees(),
             cue_levels,
+            cue_raw,
             cue_hz: vibration::cue_hz(c.rpm_fraction),
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
@@ -503,6 +507,20 @@ mod tests {
             out = shaper.shape(&t, Some(step * 49.0), true, true, now);
         }
         assert!(out.speed_damper.abs() < 0.01);
+    }
+
+    #[test]
+    fn a_switched_off_cue_keeps_its_raw_level() {
+        let off = Conditions {
+            enabled: Category::ALL_ON & !Category::Engine.bit(),
+            ..engine_conditions(2)
+        };
+        let (out, _) = Ffb::new().effects(0.0, &off);
+        assert_eq!(out.cue_levels.engine, 0.0);
+        assert!(out.cue_raw.engine > 0.0, "{:?}", out.cue_raw);
+        // Switched on, the two agree.
+        let (on, _) = Ffb::new().effects(0.0, &engine_conditions(2));
+        assert_eq!(on.cue_levels.engine, on.cue_raw.engine);
     }
 
     #[test]
