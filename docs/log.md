@@ -2,6 +2,8 @@
 
 ## 2026-12-11
 
+- **Update** [In-game checks](contributing/in-game-checks.md): the throttle start in the gear for the speed (strict clutch off) and the 1.5 s throttle start delay passed in game (owner) and are off the list.
+
 - **Update** Vibration cues start on a chosen side ([08.8](tasks/08-ffb/08.8-engine-drivetrain.md), owner's request: at low frequencies the first pull is felt): `ffb::Side`, `Cue::first_pull` (right for every cue for now), and `Wheel::set_vibration` restarts the periodic effect at phase 0 or 180° when a cue starts or its shape or side changes, through the force sign. On the [G923](using/hardware/g923.md) phase 0 swings left first and the direction is ignored for periodic effects (probe, owner). Unit tested (`first_pull_phase`); listed on [In-game checks](contributing/in-game-checks.md).
 
 - **Update** [Task 9](tasks/09-manual-gearbox.md#real-stall), [08.8](tasks/08-ffb/08.8-engine-drivetrain.md): the stall shudder and the starter's crank, picked by the owner with `task probe:slots`: a rising sawtooth for both, the shudder 0.3 at 5 Hz for 1 s, the crank 0.2 at 8 Hz for the 0.5 s the starter turns (was 0.6 s). New FFB cue `crank` (under `ffb.fx.stall`, now labeled "Stall shudder and starter") and waveform `saw_up`; the wheel creates a sawtooth effect beside the sine and plays each cue's shape on its own effect. Recordings gain the `crank` cue channels and `ffb_model.crank` ([format](design/drvp-format.md) channels are named from the cue list); the overlay draws it in the Engine group; the HUD names it "Starter". The rev limiter shudder (0.2, 18 Hz) is a rising sawtooth too, at the owner's request. Unit tested; listed on [In-game checks](contributing/in-game-checks.md).
