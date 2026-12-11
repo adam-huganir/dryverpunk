@@ -2,6 +2,7 @@
 //! extension picks it. A new capture format adds a module here and nothing else changes.
 
 mod cet_csv;
+mod drvp;
 mod json;
 
 use std::path::Path;
@@ -17,10 +18,11 @@ pub fn load(path: &Path) -> Result<Recording, String> {
     let mut recording = match ext.as_str() {
         "json" => json::load(path)?,
         "csv" => cet_csv::load(path)?,
+        "drvp" => drvp::load(path)?,
         _ => {
             return Err(format!(
-                "{}: unknown recording format (expected .json, the overlay's own format, or .csv, \
-                 the CET mod's telemetry CSV)",
+                "{}: unknown recording format (expected .drvp, the plugin's recording, .json, the \
+                 overlay's own format, or .csv, the CET mod's telemetry CSV)",
                 path.display()
             ));
         }

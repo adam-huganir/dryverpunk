@@ -26,22 +26,6 @@ fn cue_from_number(n: f32) -> Option<Cue> {
     }
 }
 
-/// A cue's frequency before the recording has played it (the model's fixed frequencies, or a
-/// middle value for the ones that vary).
-fn default_hz(cue: Cue) -> f32 {
-    match cue {
-        Cue::FrontSlip => 40.0,
-        Cue::RearSlide => 15.0,
-        Cue::Wheelspin => 25.0,
-        Cue::Thump => 10.0,
-        Cue::Road => 30.0,
-        Cue::Stall => 10.0,
-        Cue::Engine => 40.0,
-        Cue::Limiter => 18.0,
-        Cue::Shift => 12.0,
-    }
-}
-
 pub fn load(path: &Path) -> Result<Recording, String> {
     let err = |e: csv::Error| format!("{}: {e}", path.display());
     let mut reader = csv::Reader::from_path(path).map_err(err)?;
@@ -61,7 +45,7 @@ pub fn load(path: &Path) -> Result<Recording, String> {
 
     let mut meta = Meta::default();
     let mut frames = Vec::new();
-    let mut last_hz: Vec<f32> = Cue::ALL.iter().map(|&c| default_hz(c)).collect();
+    let mut last_hz: Vec<f32> = Cue::ALL.iter().map(|&c| c.default_hz()).collect();
     let mut t0 = None;
     for row in reader.records() {
         let row = row.map_err(err)?;

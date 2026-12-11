@@ -60,15 +60,16 @@ Vibration strengths are drawn on a square-root scale so weak ones still show; th
 `overlay/` (`dryverpunk-overlay`), run through `task overlay`. It needs `ffmpeg` and `ffprobe` on the PATH.
 
 ```
-task overlay -- drive.csv --still 53.7 -o look.png
-task overlay -- drive.csv -o overlay.mov
-task overlay -- drive.csv -o frames/%05d.png --from 40 --to 70
-task overlay -- drive.csv --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
+task overlay -- drive.drvp --still 53.7 -o look.png
+task overlay -- drive.drvp -o overlay.mov
+task overlay -- drive.drvp -o frames/%05d.png --from 40 --to 70
+task overlay -- drive.drvp --burn gameplay.mp4 --sync 3.2 -o with-overlay.mp4
+task overlay -- drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 ```
 
 - **For a video editor:** a `.mov` is ProRes 4444 with alpha at the panel's size; place it on a track above the footage. `--fps` sets its frame rate (60 by default); `--from` and `--to` pick part of the recording.
 - **Burned in:** `--burn` takes the footage's frame rate, length and height (the panel scales to height / 1080 unless `--scale` is given), draws the panel `--margin` px (40 at 1080p) from the bottom-left corner, copies the audio and encodes with x264 at `--crf` 18.
-- **Sync:** `--offset` is the recording time at the footage's first frame, in seconds; negative when the recording starts later. Video frame *n* shows recording time `offset + n / fps`; outside the recording the overlay is transparent.
+- **Sync:** video frame *n* shows recording time `offset + n / fps`; outside the recording the overlay is transparent. Either give `--offset`, the recording time at the footage's first frame in seconds (negative when the recording starts later), or press the mark key while recording and give `--sync`, the footage time at which the press shows (a sound or a visible action), so the tool works out the offset. `--mark N` picks the Nth press; the tool lists the marks' times when it starts.
 - **Timing:** recordings have one row per game frame at uneven intervals. Each video frame blends the two rows around it, holds the gear and flags, and keeps the strongest impact since the previous video frame so a one-frame jolt isn't lost.
 - **Fonts:** the text asks for Chakra Petch, then Inter, then Segoe UI or Arial. `--fonts DIR` adds a folder of font files.
 
@@ -76,12 +77,28 @@ task overlay -- drive.csv --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 
 The tool draws from its own recording model (`overlay/src/recording.rs`): one frame per recorded game frame with every value it draws, each defaulting to zero when a source doesn't have it. One module per format in `overlay/src/input/` converts into it, picked by file extension:
 
+- **`.drvp`:** the plugin's recording ([`.drvp` v3](../drvp-format.md)), read with the core crate's own chunk and block decoding (`overlay/src/input/drvp.rs`). The values come from the `frame` stream, found by channel name in the file's schema, so a channel the file lacks reads as zero, and so does NaN. Times are seconds since the file opened. The mark key's `marker` events (`mark_key`) are the sync marks. Recordings from before v3 don't load.
 - **`.json`:** the model itself, for any converter to write.
-- **`.csv`:** the CET mod's telemetry CSV, columns by name. It records only the vibration cue that played, so a cue's `played` is its strength while it was the one playing, and its frequency is the last it played at.
-- **`.drvp`:** not yet. The v3 format is being rebuilt as named channels with a schema, plus events; its reader maps channel names onto the model, a `marker` event can set `sync`, and the `device` stream can supply the delivered force at the device rate.
+- **`.csv`:** the CET mod's telemetry CSV, columns by name.
+
+The `frame` channels the overlay reads:
+
+| Overlay value | Channel |
+| --- | --- |
+| Speed, RPM, gear | `speed` (absolute), `rpm`, `gear` |
+| Rim angle | `steer_deg` |
+| Steering range | `steer_range_deg` (first row above zero) |
+| FFB gate open | `ffb_gate` reads `open` |
+| Delivered, clipped | `ffb_force`, `ffb_clipped` |
+| Requested total | `ffb_requested` plus centering, speed damper, soft lock and impact |
+| Force parts | `ffb_aligning`, `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer`, `ffb_centering`, `ffb_speed_damper`, `ffb_soft_lock`, `ffb_impact` |
+| Wheel conditions | `ffb_spring`, `ffb_damper`, `ffb_friction` |
+| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's label in the `ffb_cue` enum (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `stall`, `limiter`, `road`, `shift`, `engine`) |
+| A cue's played strength and frequency | `ffb_<cue>_played` and `ffb_<cue>_hz` |
+
+The plugin doesn't record `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer` or the per-cue `_played` and `_hz` channels yet. Until a file has `_played` channels, only the cue named by `ffb_cue` plays, at `ffb_vibration`, and a cue's frequency is the last `ffb_vibration_hz` it played at. The CSV has the same limit. The `device` stream (the force at the device rate) isn't read yet.
 
 # Assumptions to replace with data
 
-- **Played vibration strength.** Once vibrations mix, the recording should carry each cue's strength as played after headroom; the overlay then shows the real squeeze. From the CSV, `played` means "the one cue playing".
-- **Total requested force.** From the CSV it's `ffb requested` plus the device-stage parts, an approximation of the force asked for before clipping.
-- **Sync.** Only `--offset` for now.
+- **Played vibration strength.** Once vibrations mix, the recording should carry each cue's strength as played after headroom (`ffb_<cue>_played`); the overlay then shows the real squeeze. Until then `played` means "the one cue playing".
+- **Total requested force.** It's `ffb_requested` plus the device-stage parts, an approximation of the force asked for before clipping.

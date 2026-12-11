@@ -24,11 +24,13 @@ use crate::timeline::Timeline;
 /// Examples:
 ///   dryverpunk-overlay drive.csv --still 53.7 -o look.png
 ///   dryverpunk-overlay drive.csv -o overlay.mov
-///   dryverpunk-overlay drive.csv --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
+///   dryverpunk-overlay drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
+///   dryverpunk-overlay drive.drvp --burn gameplay.mp4 --sync 3.2 -o with-overlay.mp4
 #[derive(Parser)]
 #[command(verbatim_doc_comment)]
 struct Args {
-    /// The recording: `.json` (the overlay's own format) or `.csv` (the CET mod's telemetry CSV).
+    /// The recording: `.drvp` (the plugin's recording), `.json` (the overlay's own format) or
+    /// `.csv` (the CET mod's telemetry CSV).
     input: PathBuf,
     /// Where to write: a `.mov` (ProRes 4444 with alpha), a PNG pattern such as `frames/%05d.png`,
     /// a `.png` with `--still`, or the finished video with `--burn`.
@@ -42,8 +44,20 @@ struct Args {
     still: Option<f64>,
     /// Recording time, seconds, at the start of the footage (with `--burn`). Negative when the
     /// recording starts after the footage.
-    #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
+    #[arg(
+        long,
+        default_value_t = 0.0,
+        allow_hyphen_values = true,
+        conflicts_with = "sync"
+    )]
     offset: f64,
+    /// Footage time, seconds, at which the mark key was pressed (with `--burn`): lines that
+    /// press up with the recording's mark, which sets `--offset`.
+    #[arg(long)]
+    sync: Option<f64>,
+    /// Which mark `--sync` means, counting from 1.
+    #[arg(long, default_value_t = 1, requires = "sync")]
+    mark: usize,
     /// Frames per second, without `--burn`.
     #[arg(long, default_value_t = 60.0)]
     fps: f64,
@@ -86,14 +100,38 @@ fn run(args: Args) -> Result<(), String> {
     let layout = Layout {
         strip: !args.no_strip,
     };
+    let marks = &timeline.recording.meta.marks;
     eprintln!(
-        "{}: {} frames, {:.1} s, {} impacts, {} gear changes",
+        "{}: {} frames, {:.1} s, {} impacts, {} gear changes, marks at [{}] s",
         timeline.recording.meta.source,
         timeline.recording.frames.len(),
         timeline.end() - timeline.start(),
         timeline.hits.len(),
-        timeline.shifts.len()
+        timeline.shifts.len(),
+        marks
+            .iter()
+            .map(|t| format!("{t:.3}"))
+            .collect::<Vec<_>>()
+            .join(", ")
     );
+    // Recording time at the footage's first frame.
+    let offset = match args.sync {
+        Some(at) => {
+            let mark = args
+                .mark
+                .checked_sub(1)
+                .and_then(|i| marks.get(i))
+                .ok_or_else(|| {
+                    format!(
+                        "--sync: the recording has {} mark(s), no mark {}",
+                        marks.len(),
+                        args.mark
+                    )
+                })?;
+            mark - at
+        }
+        None => args.offset,
+    };
 
     if let Some(t) = args.still {
         let raster = Rasterizer::new(
@@ -148,7 +186,7 @@ fn run(args: Args) -> Result<(), String> {
         (
             output,
             info.fps,
-            args.offset,
+            offset,
             (info.duration * info.fps).round() as u64,
             scale,
         )

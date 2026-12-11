@@ -20,6 +20,9 @@ pub struct Meta {
     pub source: String,
     /// The wheel's steering range, rim degrees lock to lock. The soft lock sits at half of it.
     pub steer_range_deg: f32,
+    /// Recording times, seconds, of the mark key's presses, which line the recording up with
+    /// footage (`--sync`).
+    pub marks: Vec<f64>,
 }
 
 impl Default for Meta {
@@ -27,6 +30,7 @@ impl Default for Meta {
         Meta {
             source: String::new(),
             steer_range_deg: 540.0,
+            marks: Vec::new(),
         }
     }
 }
@@ -38,8 +42,6 @@ impl Default for Meta {
 pub struct Frame {
     /// Seconds from the start of the recording.
     pub t: f64,
-    /// The sync event (a key pressed while recording) fell on this frame.
-    pub sync: bool,
     /// The FFB gate was open (driving, focused, no menu).
     pub gate_open: bool,
     pub speed_kmh: f32,
@@ -110,7 +112,7 @@ pub struct Vibrations {
 }
 
 /// A vibration cue, for looping over [`Vibrations`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Cue {
     FrontSlip,
     RearSlide,
@@ -135,6 +137,22 @@ impl Cue {
         Cue::Limiter,
         Cue::Shift,
     ];
+
+    /// The cue's frequency before a recording has played it: the model's fixed frequencies, or
+    /// a middle value for the ones that vary.
+    pub fn default_hz(self) -> f32 {
+        match self {
+            Cue::FrontSlip => 40.0,
+            Cue::RearSlide => 15.0,
+            Cue::Wheelspin => 25.0,
+            Cue::Thump => 10.0,
+            Cue::Road => 30.0,
+            Cue::Stall => 10.0,
+            Cue::Engine => 40.0,
+            Cue::Limiter => 18.0,
+            Cue::Shift => 12.0,
+        }
+    }
 }
 
 impl Vibrations {
@@ -211,7 +229,6 @@ impl Frame {
         }
         Frame {
             t: self.t + (b.t - self.t) * f64::from(u),
-            sync: self.sync,
             gate_open: self.gate_open,
             speed_kmh: lerp(self.speed_kmh, b.speed_kmh, u),
             rpm: lerp(self.rpm, b.rpm, u),

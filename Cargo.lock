@@ -299,6 +299,7 @@ version = "0.5.4-alpha.0"
 dependencies = [
  "clap",
  "csv",
+ "dryverpunk",
  "resvg",
  "serde",
  "serde_json",
