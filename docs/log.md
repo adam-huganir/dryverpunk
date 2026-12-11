@@ -2,6 +2,8 @@
 
 ## 2026-12-10
 
+- **Update** [FFB video overlay](design/ffb/overlay.md): the renderer reads the new `frame` channels, each cue's `ffb_played_<cue>` and `ffb_hz_<cue>`, and `ffb_unclipped` as the force asked for, in place of the approximations it made from the playing cue and `ffb_requested`.
+
 - **Update** [FFB video overlay](design/ffb/overlay.md): the renderer no longer reads the CET telemetry CSV, which `.drvp` v3 replaces; `.drvp` and the overlay's own `.json` remain.
 
 - **Update** [FFB video overlay](design/ffb/overlay.md): the renderer reads `.drvp` v3 recordings (the `frame` stream by channel name, through the core crate's decoder), and `--sync` lines the mark key's press up with a footage time instead of a hand-measured `--offset`. Checked with a recording written by the plugin's own writer in a test; no v3 recording from the game yet. The overlay page lists the channels it reads, including the ones the plugin doesn't record yet.

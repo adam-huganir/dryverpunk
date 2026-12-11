@@ -70,7 +70,7 @@ task overlay -- drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 - **For a video editor:** a `.mov` is ProRes 4444 with alpha at the panel's size; place it on a track above the footage. `--fps` sets its frame rate (60 by default); `--from` and `--to` pick part of the recording.
 - **Burned in:** `--burn` takes the footage's frame rate, length and height (the panel scales to height / 1080 unless `--scale` is given), draws the panel `--margin` px (40 at 1080p) from the bottom-left corner, copies the audio and encodes with x264 at `--crf` 18.
 - **Sync:** video frame *n* shows recording time `offset + n / fps`; outside the recording the overlay is transparent. Either give `--offset`, the recording time at the footage's first frame in seconds (negative when the recording starts later), or press the mark key while recording and give `--sync`, the footage time at which the press shows (a sound or a visible action), so the tool works out the offset. `--mark N` picks the Nth press; the tool lists the marks' times when it starts.
-- **Timing:** recordings have one row per game frame at uneven intervals. Each video frame blends the two rows around it, holds the gear and flags, and keeps the strongest impact since the previous video frame so a one-frame jolt isn't lost.
+- **Timing:** recordings have one row per game frame at uneven intervals. Each video frame blends the two rows around it, holds the gear, the flags and the vibrations (one cue switches to another between rows, so a blend would show two playing), and keeps the strongest impact since the previous video frame so a one-frame jolt isn't lost.
 - **Fonts:** the text asks for Chakra Petch, then Inter, then Segoe UI or Arial. `--fonts DIR` adds a folder of font files.
 
 ## Input
@@ -89,15 +89,14 @@ The `frame` channels the overlay reads:
 | Steering range | `steer_range_deg` (first row above zero) |
 | FFB gate open | `ffb_gate` reads `open` |
 | Delivered, clipped | `ffb_force`, `ffb_clipped` |
-| Requested total | `ffb_requested` plus centering, speed damper, soft lock and impact |
+| Requested total | `ffb_unclipped`, the final force before its clamps to full scale |
 | Force parts | `ffb_aligning`, `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer`, `ffb_centering`, `ffb_speed_damper`, `ffb_soft_lock`, `ffb_impact` |
 | Wheel conditions | `ffb_spring`, `ffb_damper`, `ffb_friction` |
-| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's label in the `ffb_cue` enum (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `stall`, `limiter`, `road`, `shift`, `engine`) |
-| A cue's played strength and frequency | `ffb_<cue>_played` and `ffb_<cue>_hz` |
+| A cue's requested strength | `ffb_<cue>`, with `<cue>` the cue's name (`front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`) |
+| A cue's played strength and frequency | `ffb_played_<cue>` and `ffb_hz_<cue>`; a frequency of zero keeps the cue's last one |
 
-The plugin doesn't record `ffb_counter_steer`, `ffb_pull`, `ffb_heave`, `ffb_torque_steer` or the per-cue `_played` and `_hz` channels yet. Until a file has `_played` channels, only the cue named by `ffb_cue` plays, at `ffb_vibration`, and a cue's frequency is the last `ffb_vibration_hz` it played at. The `device` stream (the force at the device rate) isn't read yet.
+`ffb_counter_steer`, `ffb_pull`, `ffb_heave` and `ffb_torque_steer` come from force parts on other branches; until they're recorded they read as zero. The `device` stream (the force at the device rate) isn't read yet.
 
-# Assumptions to replace with data
+# Vibration mixing
 
-- **Played vibration strength.** Once vibrations mix, the recording should carry each cue's strength as played after headroom (`ffb_<cue>_played`); the overlay then shows the real squeeze. Until then `played` means "the one cue playing".
-- **Total requested force.** It's `ffb_requested` plus the device-stage parts, an approximation of the force asked for before clipping.
+Today one cue plays at a time, so `ffb_played_<cue>` is the playing cue's strength and zero for the others. Once vibrations mix, the same channels carry each cue's share after headroom, and the overlay shows the real squeeze with no change.

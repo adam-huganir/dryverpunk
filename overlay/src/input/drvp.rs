@@ -5,11 +5,9 @@
 //! turns the file's schemas into values. Channels are found by name, so a file without one
 //! reads it as zero (NaN, "not read", too). Times are seconds since the file opened.
 //!
-//! Vibrations: a cue's requested strength is `ffb_<cue>`, where `<cue>` is the cue's label in
-//! the schema's `ffb_cue` enum. When the file has `ffb_<cue>_played` channels, they give each
-//! cue's played strength and `ffb_<cue>_hz` its frequency; without them only the cue playing
-//! (`ffb_cue`) has a played strength (`ffb_vibration`), and a cue's frequency is the last one it
-//! played at (`ffb_vibration_hz`).
+//! Vibrations: a cue's requested strength is `ffb_<cue>`, its played strength `ffb_played_<cue>`
+//! and its frequency `ffb_hz_<cue>`, where `<cue>` is the cue's name in the plugin's `ffb::Cue`.
+//! A cue whose frequency reads zero keeps the last one it had.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,7 +22,7 @@ use crate::recording::{Cue, Frame, Meta, Recording};
 /// The marker label of the mark key, pressed to line a recording up with footage.
 const MARK_KEY: &str = "mark_key";
 
-/// Each cue and its label in the plugin's `ffb::Cue` enum.
+/// Each cue and its name in the plugin's `ffb::Cue`.
 const CUE_LABELS: [(Cue, &str); 9] = [
     (Cue::FrontSlip, "front_buzz"),
     (Cue::RearSlide, "rear_rumble"),
@@ -216,7 +214,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
             _ => Box::new(|_| None),
         }
     };
-    let (gate, cue) = (label("ffb_gate"), label("ffb_cue"));
+    let gate = label("ffb_gate");
     let [
         speed,
         rpm,
@@ -224,7 +222,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         rim,
         delivered,
         clipped,
-        requested,
+        unclipped,
         steer_range,
     ] = [
         "speed",
@@ -233,7 +231,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         "steer_deg",
         "ffb_force",
         "ffb_clipped",
-        "ffb_requested",
+        "ffb_unclipped",
         "steer_range_deg",
     ]
     .map(num);
@@ -259,26 +257,15 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         "ffb_impact",
     ]
     .map(num);
-    let [spring, damper, friction, vibration, vibration_hz] = [
-        "ffb_spring",
-        "ffb_damper",
-        "ffb_friction",
-        "ffb_vibration",
-        "ffb_vibration_hz",
-    ]
-    .map(num);
-    let per_cue_played = CUE_LABELS
-        .iter()
-        .any(|(_, l)| frame.channel(&format!("ffb_{l}_played")).is_some());
+    let [spring, damper, friction] = ["ffb_spring", "ffb_damper", "ffb_friction"].map(num);
     let cues: Vec<_> = CUE_LABELS
         .iter()
         .map(|&(c, l)| {
             (
                 c,
-                l,
                 num(&format!("ffb_{l}")),
-                num(&format!("ffb_{l}_played")),
-                num(&format!("ffb_{l}_hz")),
+                num(&format!("ffb_played_{l}")),
+                num(&format!("ffb_hz_{l}")),
             )
         })
         .collect();
@@ -312,28 +299,18 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         fo.speed_damper = speed_damper(row);
         fo.soft_lock = soft_lock(row);
         fo.impact = impact(row);
-        // `ffb_requested` is the tire forces; the device-stage parts are added after it.
-        f.requested = requested(row) + fo.centering + fo.speed_damper + fo.soft_lock + fo.impact;
+        f.requested = unclipped(row);
         f.conditions.spring = spring(row);
         f.conditions.damper = damper(row);
         f.conditions.friction = friction(row);
 
-        let playing = cue(row);
-        for (c, l, req, played, hz) in &cues {
+        for (c, req, played, hz) in &cues {
+            if hz(row) > 0.0 {
+                last_hz.insert(*c, hz(row));
+            }
             let v = f.vibrations.get_mut(*c);
             v.requested = req(row);
-            if per_cue_played {
-                v.played = played(row);
-                if hz(row) > 0.0 {
-                    last_hz.insert(*c, hz(row));
-                }
-            } else if playing.as_deref() == Some(*l) {
-                v.played = vibration(row);
-                v.requested = v.requested.max(v.played);
-                if vibration_hz(row) > 0.0 {
-                    last_hz.insert(*c, vibration_hz(row));
-                }
-            }
+            v.played = played(row);
             v.hz = last_hz[c];
         }
         frames.push(f);
@@ -380,12 +357,23 @@ mod tests {
                     steer_range_deg: 900.0,
                     ffb_force: 0.5,
                     ffb_clipped: i == 1,
-                    ffb_requested: 0.25,
+                    ffb_unclipped: 1.25,
                     ffb_impact: 0.5,
                     ffb_road: 0.4,
-                    ffb_cue: 7,
-                    ffb_vibration: 0.3,
-                    ffb_vibration_hz: 33.0,
+                    ffb_thump: 0.2,
+                    // `CueLevels` order: front_buzz, rear_rumble, wheelspin, thump, road, ...
+                    ffb_played: [0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0],
+                    ffb_hz: [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        if i == 2 { 0.0 } else { 33.0 },
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                    ],
                     ffb_spring: f32::NAN,
                     ..DrvpFrame::default()
                 },
@@ -408,14 +396,17 @@ mod tests {
         assert_eq!((f.gear, rec.frames[2].gear), (3, -1));
         assert_eq!(f.rim_deg, 90.0);
         assert!((f.delivered - 0.5).abs() < 1e-3 && f.clipped && !rec.frames[0].clipped);
-        assert!((f.requested - 0.75).abs() < 1e-3);
+        assert!((f.requested - 1.25).abs() < 1e-3);
         assert_eq!(f.conditions.spring, 0.0, "NaN reads as zero");
-        // Cue 7 is `road`: it alone plays, at its recorded frequency.
+        // Each cue by its name: road plays at its frequency, thump is asked for but squeezed out.
         let road = f.vibrations.get(Cue::Road);
         assert!((road.requested - 0.4).abs() < 1e-3 && (road.played - 0.3).abs() < 1e-3);
         assert!((road.hz - 33.0).abs() < 0.1);
-        assert_eq!(f.vibrations.get(Cue::Thump).played, 0.0);
-        assert_eq!(f.vibrations.get(Cue::Thump).hz, Cue::Thump.default_hz());
+        let thump = f.vibrations.get(Cue::Thump);
+        assert!((thump.requested - 0.2).abs() < 1e-3 && thump.played == 0.0);
+        assert_eq!(thump.hz, Cue::Thump.default_hz());
+        // A frequency that reads zero keeps the last one.
+        assert!((rec.frames[2].vibrations.get(Cue::Road).hz - 33.0).abs() < 0.1);
         // Only the mark key's marker counts, at its own time.
         assert_eq!(rec.meta.marks.len(), 1);
         assert!(rec.meta.marks[0] >= rec.frames[0].t);

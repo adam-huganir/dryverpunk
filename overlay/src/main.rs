@@ -141,7 +141,7 @@ fn run(args: Args) -> Result<(), String> {
         );
         let frame = timeline.at(t, 1.0 / args.fps).ok_or_else(|| {
             format!(
-                "{t} s is outside the recording ({:.1}–{:.1} s)",
+                "{t} s is outside the recording ({:.3}–{:.3} s)",
                 timeline.start(),
                 timeline.end()
             )

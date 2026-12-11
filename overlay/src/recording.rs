@@ -216,17 +216,11 @@ impl Conditions {
 }
 
 impl Frame {
-    /// The frame `u` (0..1) of the way from `self` to `b`: continuous values blend, discrete ones
-    /// (gear, flags) come from `self`, and the vibrations' frequencies too, so a cue doesn't sweep
-    /// through frequencies it never played.
+    /// The frame `u` (0..1) of the way from `self` to `b`: continuous values blend; discrete ones
+    /// (gear, flags) and the vibrations come from `self`. Vibrations switch from one cue to
+    /// another between frames, so a blend would show two cues playing where the wheel played one,
+    /// and frequencies it never played.
     pub fn lerp(&self, b: &Frame, u: f32) -> Frame {
-        let mut vibrations = self.vibrations;
-        for cue in Cue::ALL {
-            let (from, to) = (self.vibrations.get(cue), b.vibrations.get(cue));
-            let v = vibrations.get_mut(cue);
-            v.requested = lerp(from.requested, to.requested, u);
-            v.played = lerp(from.played, to.played, u);
-        }
         Frame {
             t: self.t + (b.t - self.t) * f64::from(u),
             gate_open: self.gate_open,
@@ -239,7 +233,36 @@ impl Frame {
             clipped: self.clipped,
             forces: self.forces.lerp(&b.forces, u),
             conditions: self.conditions.lerp(&b.conditions, u),
-            vibrations,
+            vibrations: self.vibrations,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lerp_holds_vibrations_across_a_cue_switch() {
+        let mut a = Frame::default();
+        a.vibrations.front_slip = Vibration {
+            requested: 0.15,
+            played: 0.15,
+            hz: 40.0,
+        };
+        let mut b = Frame {
+            t: 1.0,
+            delivered: 1.0,
+            ..Frame::default()
+        };
+        b.vibrations.thump = Vibration {
+            requested: 0.4,
+            played: 0.4,
+            hz: 10.0,
+        };
+        let mid = a.lerp(&b, 0.5);
+        assert_eq!(mid.delivered, 0.5);
+        assert_eq!(mid.vibrations.front_slip.played, 0.15);
+        assert_eq!(mid.vibrations.thump.played, 0.0);
     }
 }
