@@ -22,8 +22,10 @@
 //! and in any gear with the clutch out while the car rolls the other way over
 //! `WRONG_WAY_SPEED` (1st rolling backward, R rolling forward). A stalled engine stays off:
 //! no gear is engaged (no push), the throttle gives nothing, and the FFB plays a shudder for
-//! `STALL_SHUDDER`. It starts again only with the clutch in or no gear selected and the start
-//! input, after the starter turns for `CRANK` (the shudder plays meanwhile).
+//! `STALL_SHUDDER`. It starts again with the clutch in or no gear selected and the start
+//! input, after the starter turns for `CRANK` (the shudder plays meanwhile). Without strict
+//! clutch the throttle alone starts it too ([`auto_start`]), and the gear then becomes the
+//! one that fits the speed ([`gear_for_speed`]).
 //!
 //! Pedals ([`route_pedals`]): the game's inputs mean different things by direction:
 //! while it counts the car as reversing, decelerate drives backward and accelerate brakes. So
@@ -877,8 +879,47 @@ pub struct Engine {
 struct Off {
     cause: StallCause,
     at: Instant,
-    /// The starter has turned since then.
-    cranking: Option<Instant>,
+    /// The starter has turned since then, and whether the throttle turned it ([`auto_start`]).
+    cranking: Option<(Instant, bool)>,
+}
+
+/// Without strict clutch, the throttle past this starts a stalled engine ([`auto_start`]).
+const AUTO_START_THROTTLE: f32 = 0.1;
+
+/// Without strict clutch, any throttle starts a stalled engine, whatever the clutch and the
+/// gear (module doc). NaN (pedal not seen yet) doesn't.
+pub fn auto_start(strict_clutch: bool, throttle: f32) -> bool {
+    !strict_clutch && throttle > AUTO_START_THROTTLE
+}
+
+/// An engine started by the throttle ([`auto_start`]) takes the lowest forward gear with room
+/// under its top speed: at most this share of it.
+const AUTO_GEAR_HEADROOM: f32 = 0.8;
+
+/// The gear for the car's `speed` (m/s) after the throttle starts a stalled engine: R when
+/// rolling backward over `WRONG_WAY_SPEED`, else the lowest forward gear that doesn't stall at
+/// this speed (1st never does) and is under `AUTO_GEAR_HEADROOM` of its top speed; failing
+/// that the lowest that is under its top speed, else the top gear. An unknown speed is no
+/// limit.
+pub fn gear_for_speed(speed: f32, forward: i32, speeds: &GearSpeeds) -> Gear {
+    if speed < -WRONG_WAY_SPEED {
+        return Gear::Reverse;
+    }
+    let at = |v: &[f32], g: i32| {
+        usize::try_from(g - 1)
+            .ok()
+            .and_then(|i| v.get(i).copied())
+            .filter(|x| x.is_finite())
+    };
+    let v = speed.max(0.0);
+    let pulls = |g: i32| g == 1 || at(speeds.min, g).is_none_or(|m| v >= m * speeds.stall_share);
+    let under = |g: i32, share: f32| at(speeds.max, g).is_none_or(|m| v <= m * share);
+    let forward = forward.clamp(1, i32::from(u8::MAX));
+    let gear = (1..=forward)
+        .find(|&g| pulls(g) && under(g, AUTO_GEAR_HEADROOM))
+        .or_else(|| (1..=forward).find(|&g| pulls(g) && under(g, 1.0)))
+        .unwrap_or(forward);
+    Gear::Forward(u8::try_from(gear).unwrap_or(u8::MAX))
 }
 
 impl Engine {
@@ -899,27 +940,40 @@ impl Engine {
 
     /// One tick. `stall`: what stalls the engine this tick ([`Decision::stall`]); `free`: the
     /// clutch is in or no gear is selected, so the starter may turn; `start`: the start input
-    /// this tick. Running, a stall turns it off. Off, the start input with `free` turns the
-    /// starter, and the engine runs once it has turned for `CRANK` with `free` throughout;
-    /// losing `free` stops the starter.
-    pub fn update(&mut self, stall: Option<StallCause>, free: bool, start: bool, now: Instant) {
+    /// this tick; `auto`: the throttle starts it ([`auto_start`]). Running, a stall turns it
+    /// off. Off, the start input with `free`, or `auto`, turns the starter, and the engine runs
+    /// once it has turned for `CRANK`; losing what turned it (`free`, or `auto` for the
+    /// throttle) stops the starter. Returns `Some(by_throttle)` on the tick the engine starts.
+    pub fn update(
+        &mut self,
+        stall: Option<StallCause>,
+        free: bool,
+        start: bool,
+        auto: bool,
+        now: Instant,
+    ) -> Option<bool> {
         let Some(off) = &mut self.off else {
             self.off = stall.map(|cause| Off {
                 cause,
                 at: now,
                 cranking: None,
             });
-            return;
+            return None;
         };
-        if !free {
-            off.cranking = None;
-        } else if let Some(t) = off.cranking {
-            if now.saturating_duration_since(t) >= CRANK {
-                self.off = None;
+        match off.cranking {
+            Some((_, by_throttle)) if !(if by_throttle { auto } else { free }) => {
+                off.cranking = None;
             }
-        } else if start {
-            off.cranking = Some(now);
+            Some((t, by_throttle)) if now.saturating_duration_since(t) >= CRANK => {
+                self.off = None;
+                return Some(by_throttle);
+            }
+            Some(_) => {}
+            None if auto => off.cranking = Some((now, true)),
+            None if free && start => off.cranking = Some((now, false)),
+            None => {}
         }
+        None
     }
 
     /// The FFB plays the stall shudder: for `STALL_SHUDDER` after the stall, and while the
@@ -935,7 +989,10 @@ impl Engine {
 mod engine_tests {
     use std::time::{Duration, Instant};
 
-    use super::{CRANK, Engine, Inputs, STALL_SHUDDER, StallCause, decide};
+    use super::{
+        CRANK, Engine, GearSpeeds, Inputs, STALL_SHUDDER, StallCause, auto_start, decide,
+        gear_for_speed,
+    };
     use crate::input::Gear;
 
     const MIN: [f32; 3] = [1.4, 7.8, 12.0];
@@ -964,12 +1021,12 @@ mod engine_tests {
     fn a_stall_stays_off_through_the_clutch_neutral_and_a_lower_gear() {
         let t0 = Instant::now();
         let mut e = Engine::default();
-        e.update(Some(StallCause::Lug), false, false, t0);
+        e.update(Some(StallCause::Lug), false, false, false, t0);
         assert!(e.off());
         assert_eq!(e.cause(), Some(StallCause::Lug));
         // No stall any more (clutch in, neutral, 1st): still off without the start input.
-        e.update(None, true, false, t0 + ms(100));
-        e.update(None, false, false, t0 + ms(2000));
+        e.update(None, true, false, false, t0 + ms(100));
+        e.update(None, false, false, false, t0 + ms(2000));
         assert!(e.off());
     }
 
@@ -977,15 +1034,15 @@ mod engine_tests {
     fn it_starts_after_cranking_with_the_clutch_in_or_neutral() {
         let t0 = Instant::now();
         let mut e = Engine::default();
-        e.update(Some(StallCause::Stop), false, false, t0);
+        e.update(Some(StallCause::Stop), false, false, false, t0);
         // The start input in gear with the clutch out does nothing.
-        e.update(None, false, true, t0 + ms(100));
+        e.update(None, false, true, false, t0 + ms(100));
         assert!(!e.cranking());
-        e.update(None, true, true, t0 + ms(200));
+        e.update(None, true, true, false, t0 + ms(200));
         assert!(e.cranking());
-        e.update(None, true, false, t0 + ms(200) + CRANK - ms(1));
+        e.update(None, true, false, false, t0 + ms(200) + CRANK - ms(1));
         assert!(e.off());
-        e.update(None, true, false, t0 + ms(200) + CRANK);
+        e.update(None, true, false, false, t0 + ms(200) + CRANK);
         assert!(!e.off());
     }
 
@@ -993,12 +1050,12 @@ mod engine_tests {
     fn letting_the_clutch_out_stops_the_starter() {
         let t0 = Instant::now();
         let mut e = Engine::default();
-        e.update(Some(StallCause::Lug), false, false, t0);
-        e.update(None, true, true, t0 + ms(100));
-        e.update(None, false, false, t0 + ms(300));
+        e.update(Some(StallCause::Lug), false, false, false, t0);
+        e.update(None, true, true, false, t0 + ms(100));
+        e.update(None, false, false, false, t0 + ms(300));
         assert!(!e.cranking());
         // Back in: the start input has to come again.
-        e.update(None, true, false, t0 + ms(100) + CRANK * 2);
+        e.update(None, true, false, false, t0 + ms(100) + CRANK * 2);
         assert!(e.off() && !e.cranking());
     }
 
@@ -1007,11 +1064,74 @@ mod engine_tests {
         let t0 = Instant::now();
         let mut e = Engine::default();
         assert!(!e.shudder(t0));
-        e.update(Some(StallCause::Lug), false, false, t0);
+        e.update(Some(StallCause::Lug), false, false, false, t0);
         assert!(e.shudder(t0 + STALL_SHUDDER - ms(1)));
         assert!(!e.shudder(t0 + STALL_SHUDDER));
-        e.update(None, true, true, t0 + ms(1000));
+        e.update(None, true, true, false, t0 + ms(1000));
         assert!(e.shudder(t0 + ms(1100)));
+    }
+
+    #[test]
+    fn without_strict_clutch_the_throttle_starts_it_in_any_gear() {
+        assert!(auto_start(false, 0.3));
+        assert!(!auto_start(true, 0.3));
+        assert!(!auto_start(false, 0.05));
+        assert!(!auto_start(false, f32::NAN));
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Lug), false, false, false, t0);
+        // In gear, clutch out: the throttle turns the starter.
+        assert_eq!(e.update(None, false, false, true, t0 + ms(100)), None);
+        assert!(e.cranking());
+        assert_eq!(
+            e.update(None, false, false, true, t0 + ms(100) + CRANK),
+            Some(true)
+        );
+        assert!(!e.off());
+    }
+
+    #[test]
+    fn lifting_off_the_throttle_stops_its_starter() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Lug), false, false, false, t0);
+        e.update(None, true, false, true, t0 + ms(100));
+        // The clutch is in, but the throttle turned it: lifting stops it.
+        e.update(None, true, false, false, t0 + ms(200));
+        assert!(!e.cranking());
+        // The start button with the clutch in starts it as before, not by the throttle.
+        e.update(None, true, true, false, t0 + ms(300));
+        assert_eq!(
+            e.update(None, true, false, false, t0 + ms(300) + CRANK),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn the_gear_for_the_speed() {
+        // 1st 0-15 m/s, 2nd from 7.8 (stalls under 3.9) to 25, 3rd from 12 (6) to 40.
+        let speeds = GearSpeeds {
+            min: &[1.4, 7.8, 12.0],
+            max: &[15.0, 25.0, 40.0],
+            stall_share: 0.5,
+        };
+        assert_eq!(gear_for_speed(0.0, 3, &speeds), Gear::Forward(1));
+        assert_eq!(gear_for_speed(11.0, 3, &speeds), Gear::Forward(1));
+        // Over 0.8 of 1st's top speed: 2nd.
+        assert_eq!(gear_for_speed(13.0, 3, &speeds), Gear::Forward(2));
+        assert_eq!(gear_for_speed(30.0, 3, &speeds), Gear::Forward(3));
+        // Past every headroom: the lowest under its top speed; past them all, the top gear.
+        assert_eq!(gear_for_speed(38.0, 3, &speeds), Gear::Forward(3));
+        assert_eq!(gear_for_speed(50.0, 3, &speeds), Gear::Forward(3));
+        assert_eq!(gear_for_speed(-2.0, 3, &speeds), Gear::Reverse);
+        assert_eq!(gear_for_speed(-0.5, 3, &speeds), Gear::Forward(1));
+        // No gear table: 1st.
+        let none = GearSpeeds {
+            min: &[],
+            max: &[],
+            stall_share: 0.5,
+        };
+        assert_eq!(gear_for_speed(30.0, 6, &none), Gear::Forward(1));
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
     Decision, Engine, FreeRev, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused, ShiftLift,
-    StallCause, decide, matched_rpm, rev_error,
+    StallCause, auto_start, decide, matched_rpm, rev_error,
 };
 use dryverpunk_core::input::Gear;
 
@@ -67,6 +67,9 @@ pub struct Gearbox {
     pub stalled: bool,
     /// The FFB plays the stall shudder: as the engine stalls and while the starter turns.
     pub shudder: bool,
+    /// The throttle started the engine this tick (`gearbox::auto_start`): the caller sets the
+    /// gear for the speed (`gearbox::gear_for_speed`).
+    pub auto_started: bool,
     /// Reverse selected and written this tick: the throttle drives with decelerate.
     pub reverse: bool,
     /// The gear was written this tick (the pedals are routed, `gearbox::route_pedals`).
@@ -128,6 +131,7 @@ impl Default for Gearbox {
             engine: Engine::default(),
             stalled: false,
             shudder: false,
+            auto_started: false,
             reverse: false,
             active: false,
             holding: false,
@@ -232,6 +236,7 @@ impl Gearbox {
         self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
+        self.auto_started = false;
         self.reverse = false;
         self.active = false;
         self.decision = None;
@@ -329,7 +334,8 @@ impl Gearbox {
         if ok {
             let now = Instant::now();
             let free = d.clutch_in || d.selected.is_none();
-            self.engine.update(d.stall, free, start, now);
+            let auto = auto_start(input.strict_clutch, input.throttle);
+            self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
             self.shudder = self.engine.shudder(now);
         }
         self.stalled = ok && d.stalled;
@@ -460,8 +466,10 @@ impl Gearbox {
             };
             status += if self.engine.cranking() {
                 ", starting"
-            } else if self.engine.off() {
+            } else if self.engine.off() && input.strict_clutch {
                 ": clutch in or neutral, then start"
+            } else if self.engine.off() {
+                ": throttle to start"
             } else {
                 ""
             };

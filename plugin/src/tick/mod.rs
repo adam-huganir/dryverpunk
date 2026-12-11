@@ -887,6 +887,14 @@ impl Probe {
                 settings.stall_share
             },
         };
+        // The throttle started a stalled engine last tick (without strict clutch): the gear for
+        // the speed, the paddles go on from it and the H-shifter is ignored until it moves.
+        if self.gearbox.auto_started {
+            let gear = gearbox::gear_for_speed(t.speed, forward, &speeds);
+            self.paddles.adopt(gear);
+            self.start_gear = gear;
+            self.lever_start.reset();
+        }
         let shifter = lever.map(|lever| {
             // Ignored until it moves in a new car or after switching on.
             let moved = self.lever_start.update(lever);

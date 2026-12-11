@@ -8,9 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.7.0-alpha.0": >-
-  Manual gearbox: a stall now keeps the engine off until you start it again, with the clutch in
-  or in neutral: turn the G923's dial clockwise, or set a start button or key (breaking: a
-  stall no longer ends when the gear comes out).
+  Manual gearbox: a stall keeps the engine off until you start it: the throttle restarts it in
+  the gear for your speed, or with strict clutch, clutch in and the G923's dial clockwise
+  (breaking: a stall no longer ends when the gear comes out).
 
 "0.6.0-alpha.0": >-
   New setting: H-shifter handbrake gate (move the lever into a gate to hold the handbrake).
