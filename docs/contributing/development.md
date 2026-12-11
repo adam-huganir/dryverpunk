@@ -29,6 +29,7 @@ generated:
 | `src/steering.rs`, `src/car.rs` | Steering math (direct steering, the VR cabin lock, the autodrive follow) and the car state the plugin reads for the FFB (`Motion`, `Chassis`). |
 | `src/drvp/` | The [`.drvp` recording format](../design/drvp-format.md): schemas, the `drvp_stream!` macro, compressed column blocks, the writer thread (`Session`, `Sink`) and a minimal reader for tests. |
 | `src/telemetry_export/` | External UDP telemetry export ([Phase 6](../design/overview.md#roadmap)) and `.drvp` recordings: protocol-neutral `Sample`, local acceleration tracker, Forza Data Out UDP encoders (`forza.rs`: 311 B Car Dash and 324 B Horizon Dash), the `frame` stream (`frame.rs`), the recording's metadata (`metadata.rs`), the per-drive recorder (`recorder.rs`), and non-blocking rate-limited `Exporter` (`sender.rs`). |
+| `overlay/` | `dryverpunk-overlay`, a command-line tool that renders the [FFB video overlay](../design/ffb/overlay.md) from a recording, through ffmpeg: a ProRes 4444 `.mov` with alpha or PNGs for a video editor, or burned onto footage. The recording is read into the tool's own model (`recording.rs`) by one module per format (`input/`); the drawing (`draw/`) builds each frame as SVG, which resvg rasterizes (`raster.rs`). Not part of the mod. |
 | `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](../references/tools.md) `v0.11.2` and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
 | `plugin/build.rs` | Stamps the build version into the DLL ([Versions](#versions)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, and the module list. |
@@ -119,6 +120,7 @@ generated:
 | `task reds` | Compile the redscript against the game's scripts, Codeware and (when installed) Mod Settings, in `target/reds-check` |
 | `task nativedb` | Regenerate the [Vehicle API](../references/game-api/vehicle-api.md) and [Vehicle TweakDB records](../references/game-api/vehicle-tweakdb.md) pages from NativeDB's dump (downloads it; `-- --source DIR` uses local copies) |
 | `task memscan` | Rank a memory scan's offsets against a reference value (`-- --ref gear`; [Memory scan](../internals/memory-scan.md)) |
+| `task overlay` | Render the [FFB video overlay](../design/ffb/overlay.md) from a recording: `-- <recording> -o overlay.mov` (ProRes 4444 with alpha), `-o frames/%05d.png`, `--burn footage.mp4 --offset <s> -o out.mp4`, or `--still <s> -o look.png` to check one frame (needs ffmpeg on the PATH; `-- --help` for every option) |
 | `task telemetry:decode` | Decode a `.drvp` recording into a Markdown summary, or one stream's rows as JSON, JSONL or CSV (`-- --format json\|jsonl\|csv --stream frame\|phys\|device\|cet [file]`; [format](../design/drvp-format.md#decoding)) |
 | `task docs` | Build this wiki as a static site |
 | `task check` | Run the CI checks locally: `cargo fmt --check`, clippy with warnings as errors, the tests, and `task lint` |

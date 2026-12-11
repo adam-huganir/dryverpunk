@@ -65,6 +65,19 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), 
 | LMUFFB / FFB-HUB | Proprietary freeware (closed source since 2026-04-11; forbids derivative works) | Nothing used; deliberately excluded | — |
 | Gemini research write-up "Finding Cyberpunk 2077 Wheel Angles" (provided by the user, 2026-11-24) | n/a | Pointed to the Immersive Driving and Moza repos; its claims were checked against the source before use | Leads for task 4 |
 
+# The overlay tool (`overlay/`, not part of the mod)
+
+The [FFB video overlay](../design/ffb/overlay.md) renderer, a separate command-line program. None of it goes into the plugin or the mod's download.
+
+| Project | License | Used for |
+| --- | --- | --- |
+| [resvg](https://github.com/linebender/resvg) (with usvg, tiny-skia and fontdb, Linebender) | Apache-2.0 OR MIT | Rasterizes each overlay frame's SVG (crate `0.51.0`, text and system fonts only) |
+| [clap](https://github.com/clap-rs/clap) | MIT OR Apache-2.0 | The command line (crate `4.6`) |
+| [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | The overlay's own JSON recording format, and reading ffprobe's output |
+| [csv](https://github.com/BurntSushi/rust-csv) (BurntSushi) | Unlicense OR MIT | Reads the CET mod's telemetry CSV |
+| [FFmpeg](https://ffmpeg.org/) | LGPL-2.1+ / GPL-2.0+ depending on the build | Run as a separate program the user installs (`ffmpeg`, `ffprobe` on the PATH), never linked or shipped: encodes ProRes 4444 or PNGs, and burns the overlay onto footage |
+| [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch) (Cadson Demak) and [Inter](https://github.com/rsms/inter) (Rasmus Andersson) | SIL Open Font License 1.1 | Named first in the overlay's font list and used when installed or passed with `--fonts`; not shipped. Otherwise the system's Segoe UI or Arial draws the text |
+
 # Tools and formats used to build the project (not shipped in the plugin)
 
 | Project | License | Used for |

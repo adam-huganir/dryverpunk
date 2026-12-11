@@ -33,6 +33,11 @@ tasks:
     cmds:
       - uv run --quiet scripts/drvp_decode.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
+  overlay:
+    desc: "Render the FFB overlay from a recording as video: -- <recording> -o overlay.mov, --burn footage.mp4 -o out.mp4, or --still <s> -o look.png (-- --help for all options; needs ffmpeg)"
+    cmds:
+      - cargo run --release --quiet -p dryverpunk-overlay -- {{.CLI_ARGS}}
+
   probe:release:
     desc: "Release probe: the plugin's high-speed effects on the bench, released from +-60 degrees, parts switched off case by case (game closed, hands off the wheel)"
     cmds:

@@ -12,7 +12,7 @@ publish = false
 workspace = true
 
 [workspace]
-members = ["plugin"]
+members = ["plugin", "overlay"]
 resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
