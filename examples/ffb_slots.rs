@@ -19,7 +19,8 @@
 //! Each item is `<shape>@[<magnitude>:]<frequency>[hz]`: shapes sine, square, triangle, sawup
 //! (or saw), sawdown; the magnitude is a share of full scale, at most 1, and without one the
 //! item plays at `--magnitude` (default 0.05). With `--solo` each plays alone for `--step-ms`,
-//! then stops for `--gap-ms` (default 1000).
+//! then stops for `--gap-ms` (default 1000). With `--period` each plays a single period (the
+//! effect's own duration, one cycle at its frequency) in place of `--step-ms`.
 
 mod common;
 
@@ -78,15 +79,17 @@ fn create_sine(
     magnitude: u32,
     period_us: u32,
 ) -> Result<IDirectInputEffect> {
-    create_periodic(device, &GUID_Sine, magnitude, period_us)
+    create_periodic(device, &GUID_Sine, magnitude, period_us, INFINITE)
 }
 
-/// Create an infinite periodic effect of the shape `guid` on X, not yet downloaded or started.
+/// Create a periodic effect of the shape `guid` on X that plays for `duration_us` (`INFINITE`
+/// for no end), not yet downloaded or started.
 fn create_periodic(
     device: &IDirectInputDevice8W,
     guid: &GUID,
     magnitude: u32,
     period_us: u32,
+    duration_us: u32,
 ) -> Result<IDirectInputEffect> {
     let mut sine = DIPERIODIC {
         dwMagnitude: magnitude,
@@ -99,7 +102,7 @@ fn create_periodic(
     let mut params = DIEFFECT {
         dwSize: size_of::<DIEFFECT>() as u32,
         dwFlags: DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS,
-        dwDuration: INFINITE,
+        dwDuration: duration_us,
         dwGain: DI_FFNOMINALMAX,
         dwTriggerButton: DIEB_NOTRIGGER,
         cAxes: 1,
@@ -216,7 +219,8 @@ fn parse_item(item: &str) -> Option<(&str, Option<f32>, f32)> {
     Some((shape.trim(), magnitude, hz))
 }
 
-/// Add the effects in `seq` (comma-separated [`parse_item`]s) one per `step`, then hold.
+/// Add the effects in `seq` (comma-separated [`parse_item`]s) one per `step`, then hold. With
+/// `one_period` each plays a single period, and the next comes after it in place of `step`.
 fn sequence(
     wheel: &Wheel,
     seq: &str,
@@ -224,6 +228,7 @@ fn sequence(
     step: Duration,
     hold: Duration,
     solo_gap: Option<Duration>,
+    one_period: bool,
 ) -> Result<()> {
     let device = wheel.device();
     let mut items: Vec<(String, GUID, f32, f32)> = Vec::new();
@@ -246,7 +251,9 @@ fn sequence(
     let mut names = Vec::new();
     for (name, guid, m, hz) in &items {
         let magnitude_di = (m * DI_FFNOMINALMAX as f32) as u32;
-        let effect = create_periodic(device, guid, magnitude_di, (1_000_000.0 / hz) as u32)?;
+        let period_us = (1_000_000.0 / hz) as u32;
+        let duration_us = if one_period { period_us } else { INFINITE };
+        let effect = create_periodic(device, guid, magnitude_di, period_us, duration_us)?;
         unsafe {
             effect.Download()?;
             effect.Start(1, 0)?;
@@ -261,12 +268,17 @@ fn sequence(
             start.elapsed().as_secs_f32(),
             names.join(" + ")
         );
+        let step = if one_period {
+            Duration::from_micros(u64::from(period_us))
+        } else {
+            step
+        };
         let until = Instant::now() + step;
         while Instant::now() < until {
             if common::quit() {
                 return Ok(());
             }
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(1));
         }
         if let Some(gap) = solo_gap {
             unsafe {
@@ -318,7 +330,8 @@ fn main() -> Result<()> {
         let solo = std::env::args().any(|a| a == "--solo").then(|| {
             Duration::from_millis(arg("--gap-ms").and_then(|v| v.parse().ok()).unwrap_or(1000))
         });
-        return sequence(&wheel, &seq, magnitude, step, hold, solo);
+        let one_period = std::env::args().any(|a| a == "--period");
+        return sequence(&wheel, &seq, magnitude, step, hold, solo, one_period);
     }
     if let Some(count) = arg("--steps").and_then(|v| v.parse::<usize>().ok()) {
         let magnitude = arg("--magnitude")
