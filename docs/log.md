@@ -2,6 +2,8 @@
 
 ## 2026-12-11
 
+- **Update** [In-game checks](contributing/in-game-checks.md): passed in game (owner) and off the list: saved by the clutch, the lug stall latching, starting with the dial, the sawtooth stall, crank and limiter cues, and the first pull to the right. Still open: strict clutch (start, shift, stop), the game's engine, wrong way, alt-tab and cars, throttle start without a start button.
+
 - **Update** Stalls in recordings and the log ([09](tasks/09-manual-gearbox.md#real-stall), owner's request): `.drvp` frame channels `gearbox_engine` (`gearbox::EngineState`) and `gearbox_stall_cause` (`StallCause::NAMES`), and a plugin log line at each engine state change (`Tick::log_engine`). New channels only, so the format stays `.drvp` v3.
 
 - **Update** A stall now runs for the shudder's 1 s before the engine is off ([09](tasks/09-manual-gearbox.md#real-stall), owner's request): meanwhile the clutch in or neutral saves it (`Engine::stalling`), no gear is engaged, and the game's engine stays on until it is off. Status `STALLING (...)`. Unit tested; listed on [In-game checks](contributing/in-game-checks.md).

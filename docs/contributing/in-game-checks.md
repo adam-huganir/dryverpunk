@@ -93,11 +93,6 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 
 From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested.
 
-- [ ] **Saved by the clutch.** Pull away in 3rd without the clutch, and press the clutch (or pick neutral) while the shudder plays: the shudder stops and the engine runs (no start needed; status `STALLING (...)` until then). The same for a shift without the clutch with strict clutch. Wait out the shudder instead: it's stalled, and the game's engine turns off only then. The log (`task plugin:log`) shows `engine stalling (...)`, then `engine saved by the clutch or neutral` or `engine off (...)`.
-- [ ] **Lug stall latches.** Pull away in 3rd without the clutch: the rim shudders (a slow sawtooth) for about a second, then goes quiet; the status reads `STALLED (too slow for the gear): clutch in or neutral, then start`. Shifting to 1st doesn't restart it, and the throttle does nothing.
-- [ ] **Start with the dial.** Clutch in (or neutral), turn the G923's dial one click clockwise: the crank (a faster, lighter sawtooth) plays for about 0.5 s, then the engine runs and 1st pulls away. A single quick click is enough.
-- [ ] **Sawtooth on the wheel.** The stall shudder and the crank feel like the probe's `saw@0.3:5hz` and `saw@0.2:8hz`, the rev limiter shudder is a sawtooth too (18 Hz), and the other cues (road, engine buzz) still play their sine after them, with no sawtooth left running.
-- [ ] **First pull to the right.** Each stall, crank and rev-limiter shudder starts with a pull to the right (`Cue::first_pull`); the road and engine buzz don't knock when they come in.
 - [ ] **Start needs the clutch** (strict clutch on). In gear with the clutch out, the dial does nothing. Letting the clutch out while it cranks stops the starter.
 - [ ] **The game's engine.** While stalled, the game's engine is off (sound, RPM, dash) and the car rolls freely; once started, the throttle drives again. Switching the manual gearbox off while stalled turns the engine back on. If `TurnEngineOn` fails, the CET window shows the error.
 - [ ] **Wrong way.** Roll backward down a slope over 1 m/s, select 1st and let the clutch out: the engine stalls, and the car isn't pulled forward. R rolling forward does the same.
