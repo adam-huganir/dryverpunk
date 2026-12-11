@@ -28,8 +28,10 @@ dryverpunk_core::drvp_stream! {
         force: f32 = qs16(1.0), "";
         /// The game frame's requested force.
         requested: f32 = qs16(1.0), "";
-        /// Whether the force was clipped.
+        /// Whether the effects passed full scale before the gain.
         clipped: bool = Ty::Bool, "";
+        /// The force without its clamps to full scale.
+        unclipped: f32 = Ty::F32, "";
         soft_lock: f32 = qs16(1.0), "";
         /// High-speed centering pull.
         centering: f32 = qs16(1.0), "";
@@ -74,6 +76,7 @@ pub fn record(now: Instant, f: &Frame, position: Option<f32>, shaped: &Shaped, f
         force: shaped.force,
         requested: f.target.requested,
         clipped: shaped.clipped,
+        unclipped: shaped.unclipped,
         soft_lock: shaped.soft_lock,
         centering: shaped.centering,
         speed_damper: shaped.speed_damper,

@@ -6,7 +6,7 @@
 //! own modules.
 
 use super::impact::THUMP_HZ;
-use super::types::Cue;
+use super::types::{Cue, CueLevels};
 
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
 /// frequency; the rear rumble's strength and frequency.
@@ -85,6 +85,21 @@ pub(super) fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
         ENGINE_VIB.0 + (ENGINE_VIB.1 - ENGINE_VIB.0) * t,
         ENGINE_HZ.0 + (ENGINE_HZ.1 - ENGINE_HZ.0) * t,
     )
+}
+
+/// Each cue's frequency, Hz; the engine buzz's follows `rpm_fraction` (idle without one).
+pub(super) fn cue_hz(rpm_fraction: Option<f32>) -> CueLevels {
+    CueLevels {
+        front_buzz: FRONT_VIB_HZ,
+        rear_rumble: REAR_VIB_HZ,
+        wheelspin: SPIN_HZ,
+        thump: THUMP_HZ,
+        road: ROAD_HZ,
+        stall: STALL_HZ,
+        engine: engine_buzz(rpm_fraction.unwrap_or(0.0)).1,
+        shift: SHIFT_HZ,
+        limiter: LIMITER_HZ,
+    }
 }
 
 /// The cue strengths this frame, each after its switch (and the flat-tire noise).

@@ -85,6 +85,9 @@ pub struct Shaped {
     pub gate: Gate,
     pub fade: f32,
     pub clipped: bool,
+    /// `force` as it would be without its clamps to ±1: the frame's request in full, then the
+    /// lift, gain, fade, soft lock and impact (equal to `force` when nothing clips).
+    pub unclipped: f32,
     pub soft_lock: f32,
     pub centering: f32,
     pub speed_damper: f32,
@@ -105,6 +108,7 @@ impl Shaped {
     pub fn closed(gate: Gate) -> Self {
         Shaped {
             force: 0.0,
+            unclipped: 0.0,
             gate,
             fade: 0.0,
             clipped: false,
@@ -205,10 +209,11 @@ impl Shaper {
         let align_fade = 1.0 / (1.0 + (rim_speed / ALIGN_FADE_SPEED).powi(2));
         // Following the tires (autodrive): only the servo below, no aligning torque.
         let following = t.follow.zip(position);
-        let r = if t.requested.is_finite() && following.is_none() {
-            t.requested.clamp(-1.0, 1.0) * align_fade
+        let (r, cut) = if t.requested.is_finite() && following.is_none() {
+            let r = t.requested.clamp(-1.0, 1.0);
+            (r * align_fade, (t.requested - r) * align_fade)
         } else {
-            0.0
+            (0.0, 0.0)
         };
         // The frame's request is slew-limited (it steps at the frame rate); the centering,
         // from this device tick's position, isn't. The minimum-force lift then acts on their
@@ -237,12 +242,15 @@ impl Shaper {
         // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
         let impact = t.impact * fade;
         let force = (lifted * t.gain * fade + lock + impact).clamp(-1.0, 1.0);
+        // The same sum with nothing clamped: the lift is continuous past ±1.
+        let unclipped = shape(total + cut, t.min_force) * t.gain * fade + lock + impact;
         let vibration = t.vibration * fade;
         Shaped {
             force,
             gate,
             fade,
             clipped,
+            unclipped,
             soft_lock: lock,
             centering: center * t.gain * fade,
             speed_damper: drag * t.gain * fade,

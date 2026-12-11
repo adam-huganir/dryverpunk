@@ -6,7 +6,7 @@
 //! file, so nothing else changes.
 
 use crate::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
-use crate::ffb::{Cue, Gate};
+use crate::ffb::{Cue, CueLevels, Gate};
 
 use super::Sample;
 
@@ -91,7 +91,8 @@ crate::drvp_stream! {
         input_captured: bool = Ty::Bool, "";
         /// The `game_*` inputs were read from the game this tick.
         game_input_valid: bool = Ty::Bool, "";
-        /// The final force was clipped.
+        /// The effects passed full scale before the gain (so with a gain below 1 a clipped
+        /// force can read under full scale).
         ffb_clipped: bool = Ty::Bool, "";
         /// A real XInput controller 0 is connected.
         xinput_real_pad: bool = Ty::Bool, "";
@@ -180,8 +181,11 @@ crate::drvp_stream! {
         ffb_vibration: f32 = q16(0.0, UNIT), "";
         /// Final shaped wheel force.
         ffb_force: f32 = qs16(UNIT), "";
-        /// Total requested force before shaping and clipping (aligning plus extra).
+        /// The frame stage's requested force, before shaping and clipping (aligning plus extra).
         ffb_requested: f32 = Ty::F32, "";
+        /// The final force without its clamps to full scale: every part after the gain and
+        /// fade, as asked for (equal to `ffb_force` when nothing clips).
+        ffb_unclipped: f32 = Ty::F32, "";
         /// Front slip angle estimate (NaN when not computed).
         ffb_slip_angle: f32 = Ty::F32, "deg";
         /// Front grip in use against the grip window's peak.
@@ -217,6 +221,11 @@ crate::drvp_stream! {
         ffb_engine: f32 = q16(0.0, UNIT), "";
         ffb_shift: f32 = q16(0.0, UNIT), "";
         ffb_limiter: f32 = q16(0.0, UNIT), "";
+        /// What each vibration cue played after the arbitration and the fade: the playing
+        /// cue's strength, zero for the others.
+        ffb_played: [f32; 9] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        /// Each vibration cue's frequency this frame.
+        ffb_hz: [f32; 9] = q16_step(0.1), "Hz", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.
@@ -314,6 +323,27 @@ mod tests {
     fn name_tables_cover_every_value() {
         assert_eq!(Cue::Engine as usize + 1, Cue::NAMES.len());
         assert_eq!(Gate::Paused as usize + 1, Gate::NAMES.len());
+    }
+
+    #[test]
+    fn each_cue_has_its_played_level_and_frequency() {
+        // The same cues as `Cue`, by name.
+        let mut cues = CueLevels::NAMES.to_vec();
+        cues.sort_unstable();
+        let mut named = Cue::NAMES[1..].to_vec();
+        named.sort_unstable();
+        assert_eq!(cues, named);
+        // Only the playing cue reads its level.
+        let played = CueLevels::playing(Cue::Thump, 0.3).to_array();
+        assert_eq!(played, [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 9]);
+        let s = Frame::schema();
+        for cue in CueLevels::NAMES {
+            for prefix in ["ffb_played_", "ffb_hz_"] {
+                let name = format!("{prefix}{cue}");
+                assert!(s.channels.iter().any(|c| c.name == name), "{name}");
+            }
+        }
     }
 
     #[test]

@@ -432,6 +432,7 @@ def summarize(rec: Recording) -> dict[str, Any]:
             "ffb_gate_frames": counts("ffb_gate"),
             "ffb_cue_frames": counts("ffb_cue"),
             "ffb_force_peak": round(_peak(col("ffb_force")), 4),
+            "ffb_unclipped_peak": round(_peak(col("ffb_unclipped")), 4),
             "ffb_clipped_frames": sum(1 for v in col("ffb_clipped", False) if v),
             "ffb_effects": effects,
             "wheel_button_frames": dict(sorted(wheel_buttons.items(), key=lambda kv: int(kv[0]))),
@@ -647,8 +648,8 @@ def format_markdown(rec: Recording, sample_rows: int = 10, all_mods: bool = Fals
             "",
             "## Force Feedback Breakdown",
             (
-                f"- **Gate:** {s['ffb_gate_frames']} | **Peak output force:** {s['ffb_force_peak']:+.3f} | "
-                f"**Clipped:** {s['ffb_clipped_frames']} frames"
+                f"- **Gate:** {s['ffb_gate_frames']} | **Peak output force:** {s['ffb_force_peak']:+.3f} "
+                f"(unclipped {s['ffb_unclipped_peak']:+.3f}) | **Clipped:** {s['ffb_clipped_frames']} frames"
             ),
             f"- **Winning vibration cues:** {s['ffb_cue_frames']}",
             "| Effect | Active frames | Peak value |",

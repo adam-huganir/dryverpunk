@@ -217,6 +217,7 @@ impl Ffb {
             wheelspin: wheelspin * level(Category::Wheelspin),
             yaw_rate: yaw_rate.to_degrees(),
             cue_levels,
+            cue_hz: vibration::cue_hz(c.rpm_fraction),
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
         };
@@ -502,6 +503,40 @@ mod tests {
             out = shaper.shape(&t, Some(step * 49.0), true, true, now);
         }
         assert!(out.speed_damper.abs() < 0.01);
+    }
+
+    #[test]
+    fn unclipped_force_keeps_what_the_clamps_cut() {
+        let at = |requested: f32| {
+            let (_, t) = Ffb::new().effects(
+                requested,
+                &Conditions {
+                    speed: 5.0,
+                    ..engine_conditions(2)
+                },
+            );
+            let mut shaper = Shaper::new();
+            // One long tick: the slew limit reaches the request at once.
+            let t = Target {
+                at: Instant::now() + Duration::from_millis(300),
+                ..t
+            };
+            shaper.opened_at = Some(t.at - FADE_IN);
+            shaper.shape(&t, None, true, true, t.at)
+        };
+        // Within range: the same as the force.
+        let fits = at(0.5);
+        assert!(!fits.clipped);
+        assert!((fits.unclipped - fits.force).abs() < 1e-6, "{fits:?}");
+        // 1.5 at a gain of 0.8: the force stops at 0.8, the unclipped goes on.
+        let over = at(1.5);
+        assert!(over.clipped);
+        assert!((over.force - 0.8).abs() < 1e-4, "{}", over.force);
+        assert!(
+            (over.unclipped - (0.04 + 0.96 * 1.5) * 0.8).abs() < 1e-4,
+            "{}",
+            over.unclipped
+        );
     }
 
     #[test]
