@@ -1,9 +1,9 @@
-//! Input devices besides the wheel (separate pedals, a handbrake lever) and the wheel's buttons
-//! as Xbox pad buttons through the `XInputGetState` hook.
+//! Binds and the devices they read besides the wheel (separate pedals, a handbrake lever, a
+//! shifter), and the wheel's buttons as Xbox pad buttons through the `XInputGetState` hook.
 
-pub mod external_device;
+pub mod bind;
+pub mod devices;
 pub mod handbrake;
-pub mod handbrake_bind;
+pub mod latch;
 pub mod pad_buttons;
-pub mod pedals;
 pub mod xinput;

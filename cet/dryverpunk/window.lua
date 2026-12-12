@@ -95,13 +95,13 @@ local function buildSummary()
 
     if onOff("gearbox.manual") then
         -- The shift mode in use (gearbox.shift_mode, or paddles on a motorcycle and with the
-        -- handbrake bind on an H-shifter gate): 0 shifter, 1 paddles, 2 both.
+        -- handbrake gate on an H-shifter gate): 0 shifter, 1 paddles, 2 both.
         local how = ({ [0] = "H-shifter", [1] = "paddles", [2] = "H-shifter and paddles" })[Plugin.shiftMode()]
         table.insert(lines, "Gearbox: manual" .. (how and (" (" .. how .. ")") or ""))
     else
         table.insert(lines, "Gearbox: automatic")
     end
-    local bind = Plugin.setting("handbrake.bind")
+    local bind = Plugin.setting("handbrake.gate")
     if bind and bind:find(":") then table.insert(lines, "H-shifter handbrake gate: " .. bind) end
     return lines
 end

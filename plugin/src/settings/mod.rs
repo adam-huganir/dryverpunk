@@ -38,12 +38,17 @@ pub enum Kind {
     Bool,
     /// One of the names, stored as its index.
     Choice(&'static [&'static str]),
-    /// A keyboard key as its Windows virtual-key code, 0 for none. On the page it's an
-    /// `EInputKey` key binding, whose keyboard values are the same codes.
-    Key,
     /// Free-form text input (`String` field on the Mod Settings page, `ModSettings.maxLength`).
     Text {
         max_length: u32,
+    },
+    /// A bind (`input::bind`), kept as its text. On the page it's a text row that listens for
+    /// the input when clicked (`redscript/dryverpunk/bind_rows.reds`), asking with `prompt`.
+    Bind {
+        accepts: crate::input::bind::Accepts,
+        /// Only the page generator reads it.
+        #[cfg_attr(not(test), allow(dead_code))]
+        prompt: &'static str,
     },
 }
 
@@ -146,8 +151,6 @@ impl Settings {
             self.pad_buttons = false;
             self.hud_wheel = false;
             self.rev_lights_experimental = false;
-            self.lever_enabled = false;
-            self.pedals_enabled = false;
             self.vr_enabled = false;
             self.telemetry_enabled = false;
         }
@@ -244,8 +247,6 @@ mod tests {
     fn the_master_switch_turns_every_feature_off() {
         let mut s = Settings {
             gearbox_manual: true,
-            lever_enabled: true,
-            pedals_enabled: true,
             hud_wheel: true,
             rev_lights_experimental: true,
             telemetry_enabled: true,
@@ -256,9 +257,7 @@ mod tests {
         s.enabled = false;
         let e = s.clone().effective();
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
-        assert!(
-            !e.rev_lights_experimental && !e.lever_enabled && !e.pedals_enabled && !e.vr_enabled
-        );
+        assert!(!e.rev_lights_experimental && !e.vr_enabled);
         assert!(!e.telemetry_enabled);
         // A debug tool: stays as set.
         assert!(e.debug_telemetry_dump);
@@ -270,21 +269,18 @@ mod tests {
     }
 
     #[test]
-    fn keys_take_keyboard_codes_only() {
+    fn binds_keep_their_text_on_one_line() {
+        use crate::input::bind::{Bind, PROFILE, UNSET};
         let mut s = Settings::default();
-        assert_eq!(
-            (s.key_record, s.key_ffb_kill, s.key_gearbox_toggle),
-            (0x75, 0x13, 0)
-        );
+        assert_eq!(s.bind_upshift, PROFILE);
+        assert_eq!(s.bind_handbrake_lever, UNSET);
+        assert_eq!(Bind::parse(&s.bind_record), Bind::Key(0x75));
         apply_to(
             &mut s,
-            "keys.record=120\nkeys.ffb_kill=0\nkeys.gearbox_toggle=262",
+            "controls.upshift=D-input: Moza SGP (346E:0021) button 2\r\ndebug.record=Key: F9",
         );
-        // F9 binds; IK_None unbinds; a pad value (IK_Pad_Fake_LeftAxis) isn't a key.
-        assert_eq!(
-            (s.key_record, s.key_ffb_kill, s.key_gearbox_toggle),
-            (120, 0, 0)
-        );
+        assert_eq!(s.bind_upshift, "D-input: Moza SGP (346E:0021) button 2");
+        assert_eq!(Bind::parse(&s.bind_record), Bind::Key(0x78));
     }
 
     #[test]
@@ -326,13 +322,13 @@ mod tests {
         let mut s = Settings::default();
         let errors = apply_to(
             &mut s,
-            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ngearbox.shift_mode=paddles\nnope=1\nwheel.steer_axis=abc\n",
+            "ffb.gain=0,5\nsteer.range_deg=5000\nwheel.invert_force=1\ngearbox.shift_mode=paddles\nnope=1\ntelemetry.rate_hz=abc\n",
         );
         assert_eq!(s.ffb_gain, 0.5);
         assert_eq!(s.steer_range_deg, 3600.0);
         assert!(s.invert_force);
         assert_eq!(s.shift_mode, 1);
-        assert_eq!(s.steer_axis, -1);
+        assert_eq!(s.telemetry_rate_hz, 60);
         assert_eq!(errors.lines().count(), 2);
         assert!(errors.contains("nope"));
     }

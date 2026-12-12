@@ -2,7 +2,7 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.6.1-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-12)
+## v0.7.1-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-12)
 
 - **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from the clutch, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
 - **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
@@ -11,6 +11,17 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Leaving reverse:** the up paddle takes the car out of reverse at any speed.
 - **Known problem:** on motorcycles, downshifts can still lock the rear wheel.
 - **For bug reports:** the plugin log has each car's gear table (`gear table:`).
+
+## v0.7.0-alpha.0 — Every control is a bind, car controls and a USB sequential shifter (2026-12-11)
+
+- **Breaking, set your controls again:** every control is now a bind. On the Mod Settings pages, click a row and press the input: a wheel button, a button or D-pad direction on any game controller, a key, or for pedals and the steering the axis you move. The old key rows, button and axis numbers, pedal invert switches, separate pedal and handbrake VID/PID settings are gone, and your old values for them aren't carried over. With the defaults ("Profile") a G923 works as before. Middle click a row to put its default back.
+- **Any controller:** separate pedals, a handbrake lever, an H-shifter or a button box on its own USB port just work once a bind names them; no VID/PID to look up.
+- **New: USB sequential shifter** (Controls: Sequential shifter up / down). It shifts like the paddles, which keep working.
+- **New: car controls** (Dryverpunk, Vehicle group, unbound): engine on/off, horn, headlights, high beams, left and right blinkers, hazard lights, interior and utility light, radio on/off and next station. Blinkers, hazards and the interior and utility lights are new: the game has no control for them.
+- **Game actions:** the wheel buttons the game uses (A, B, X, Y, D-pad, ...) are bind rows too, so each can move to another button or a key, or be turned off. If you bind a car control to a wheel button, unset that button's Game actions row so it doesn't do both.
+- **New: HUD on/off and Strict clutch on/off** bind rows (Controls).
+- **Dial clicks count:** a quick turn of the G923's dial is never missed, so it can be bound to anything.
+- **Pause** stays the fixed force feedback kill key.
 
 ## v0.6.0-alpha.0 — H-shifter handbrake gate and debug recordings in one file (2026-12-11)
 

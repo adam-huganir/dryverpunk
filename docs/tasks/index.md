@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–11 came later (gearbox, wheel physics, HUD). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
+Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–13 came later (gearbox, wheel physics, HUD, binds, bindable actions). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
 
 # Tasks
 
@@ -16,3 +16,5 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–11
 - [Task 9: Manual gearbox](09-manual-gearbox.md) - Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal (or the paddles) choosing the gear through the transmission state found in memory? Pass.
 - [Task 10: Wheel physics from memory](10-wheel-physics.md) - Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory, using the layout in the Let There Be Flight SDK fork? Pass, with offsets corrected for 2.5.
 - [Task 11: HUD widgets](11-hud-widgets.md) - Can Dryverpunk draw its own in-game HUD widgets (steering wheel, tachometer, pedals, force feedback cue) with the game's UI system while driving? Partial; runs in game, later layout changes unseen.
+- [Task 12: Device binds](12-device-binds.md) - Can every input Dryverpunk reads be bound by pressing it, on any game controller, so separate pedals, handbrakes, shifters and button boxes work without VID/PID settings? Pending; unit tested, not tried in game.
+- [Task 13: Bindable actions](13-bindable-actions.md) - Can every game action a wheel button gives (horn, lights, exit, camera, radio, ...) be a bind, along with Dryverpunk's own toggles, and can a brief dial click always count? Pending; unit tested, not tried in game.
