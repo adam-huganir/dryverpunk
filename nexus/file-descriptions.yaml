@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.7.1-alpha.0": >-
+  Manual gearbox: downshifts get a throttle blip sized from each car's own gear data, so the
+  driven wheels no longer drag or lock; the automatic clutch stays open through a hard stop;
+  a gear no longer goes in above 1.5 times its top speed.
+
 "0.7.0-alpha.0": >-
   Every control is a bind: click a row in Mod Settings and press any wheel button, key or
   controller (pedals, shifter, button box). New car controls: blinkers, hazards, horn, lights,

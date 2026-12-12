@@ -12,8 +12,12 @@
 //! this is enabled): otherwise its shift attempts fight the writes and surge the car.
 //!
 //! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch
-//! while braking hard or braking near a stop (each gear holds a minimum speed, so a stop needs
-//! the clutch in). Strict clutch turns the automatic clutch off (below).
+//! while braking hard off the throttle, or braking near a stop or under the gear's stall speed
+//! (each gear holds a minimum speed, so a stop needs the clutch in). Opened by a hard brake it
+//! stays open until the brake is released, so a pedal hovering at the threshold doesn't flip
+//! the gear in and out. With the throttle held too (left-foot braking) the gear stays in. The game's own automatic also goes to neutral under hard braking: with a gear in, the
+//! engine falls to idle and locks the driven wheels. Strict clutch turns the automatic clutch
+//! off (below).
 //!
 //! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
 //! so a high gear would launch the car from a stop. Instead, in 2nd or higher with the clutch
@@ -58,7 +62,9 @@ use std::time::{Duration, Instant};
 
 use crate::input::Gear;
 
-/// Automatic clutch: brake pedal for a hard stop; brake pedal and speed (m/s) near a stop.
+/// Automatic clutch: brake pedal for a hard stop (it then stays open down to
+/// `CLUTCH_STOP_BRAKE`); brake pedal, and the speed (m/s) under which it acts in any gear (in
+/// a higher gear: under that gear's stall speed, if that is more).
 const CLUTCH_HARD_BRAKE: f32 = 0.6;
 const CLUTCH_STOP_BRAKE: f32 = 0.1;
 const CLUTCH_STOP_SPEED: f32 = 4.0;
@@ -101,8 +107,8 @@ pub struct Inputs<'a> {
 /// Why a selected gear stays out ([`Inputs::refused`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// It would over-rev the engine at this speed ([`refuses_over_rev`], setting
-    /// `gearbox.over_rev_guard`).
+    /// It would over-rev the engine at this speed ([`refuses_over_rev`]: the limits of
+    /// setting `gearbox.over_rev_guard`, or the ceiling without it).
     OverRev,
     /// The H-shifter moved into it without the clutch pedal ([`ClutchToShift`], setting
     /// `gearbox.clutch_to_shift`).
@@ -158,6 +164,16 @@ impl Sequential {
         self.gear = gear;
     }
 
+    /// Start again in neutral (another car, or the paddles switched on), keeping which
+    /// paddles are held: a paddle pressed before (to close the scanner, say) isn't a shift.
+    pub fn restart(&mut self) {
+        *self = Sequential {
+            up_held: self.up_held,
+            down_held: self.down_held,
+            ..Sequential::default()
+        };
+    }
+
     /// This tick's gear. `up`/`down`: the paddles held; `h`: the H-shifter's position, or
     /// `None` when it's ignored; `forward`: the car's forward gears; `speed` in m/s.
     pub fn update(
@@ -175,7 +191,7 @@ impl Sequential {
         }
         self.last_h = h;
         if up && !self.up_held {
-            self.gear = next_up(self.gear, forward, speed);
+            self.gear = next_up(self.gear, forward);
         }
         if down && !self.down_held {
             self.gear = next_down(self.gear, speed);
@@ -197,25 +213,43 @@ impl Sequential {
     }
 }
 
-/// The engine speed (RPM) forward gear `gear` turns at `speed` (m/s): the gear's top speed
-/// (TweakDB `maxSpeed`) is taken as its top engine speed (`maxEngineRPM`, else the engine's
-/// maximum), and the engine speed as proportional to the road speed below that. Within
-/// `idle..max`. `None` for reverse, neutral, or a gear whose top speed isn't known.
+/// A forward gear's speed and engine-speed band from the car's TweakDB gear table, 1st first
+/// in each slice: `minSpeed`/`maxSpeed` (m/s) and `minEngineRPM`/`maxEngineRPM`.
+#[derive(Clone, Copy, Default)]
+pub struct GearBands<'a> {
+    pub min_speeds: &'a [f32],
+    pub max_speeds: &'a [f32],
+    pub min_rpms: &'a [f32],
+    pub max_rpms: &'a [f32],
+}
+
+/// The engine speed (RPM) forward gear `gear` turns at `speed` (m/s), from the car's own gear
+/// table: a straight line from the gear's low end (`minSpeed`, `minEngineRPM`) to its top
+/// (`maxSpeed`, `maxEngineRPM`, else the engine's maximum), carried on past both ends. Each
+/// gear so has its own slope and offset: on the Type-66 Avenger 2nd coasts at 37% of the
+/// engine's range at its minimum speed, and 3rd would read 0% well above a standstill (G29,
+/// 2026-12-11). A gear whose band starts at a standstill (1st), or whose low end isn't known,
+/// runs from 0 RPM at a standstill to its top instead: the Avenger's 1st follows that line
+/// within a point, where its `minEngineRPM` at 0 m/s read 25 to 42 points high below
+/// 30 km/h and the blip pushed the car. That through-zero line read 14 points low for its
+/// 2nd at 45 km/h. Within `idle..max`. `None` for reverse, neutral, or a gear whose top
+/// speed isn't known.
 pub fn matched_rpm(
     gear: i32,
     speed: f32,
-    max_speeds: &[f32],
-    max_rpms: &[f32],
+    bands: &GearBands,
     (idle, max): (f32, f32),
 ) -> Option<f32> {
-    let top = top_speed(gear, max_speeds)?;
+    let top = top_speed(gear, bands.max_speeds)?;
     let i = usize::try_from(gear - 1).ok()?;
-    let top_rpm = max_rpms
-        .get(i)
-        .copied()
-        .filter(|r| r.is_finite() && *r > idle)
-        .unwrap_or(max);
-    Some((speed.abs() / top * top_rpm).clamp(idle, max))
+    let known = |values: &[f32]| values.get(i).copied().filter(|v| v.is_finite());
+    let top_rpm = known(bands.max_rpms).filter(|r| *r > idle).unwrap_or(max);
+    let (low, low_rpm) = known(bands.min_speeds)
+        .zip(known(bands.min_rpms))
+        .filter(|(low, low_rpm)| *low > 0.0 && *low < top && (0.0..top_rpm).contains(low_rpm))
+        .unwrap_or((0.0, 0.0));
+    let rpm = low_rpm + (speed.abs() - low) / (top - low) * (top_rpm - low_rpm);
+    Some(rpm.clamp(idle, max))
 }
 
 /// Forward gear `gear`'s top speed (TweakDB `maxSpeed`, m/s) from `max_speeds` (1st first);
@@ -231,14 +265,30 @@ pub fn top_speed(gear: i32, max_speeds: &[f32]) -> Option<f32> {
 /// above `OVER_REV_DOWN` times it, so it doesn't land on the limiter.
 const OVER_REV: f32 = 1.25;
 const OVER_REV_DOWN: f32 = 0.97;
+/// Without the over-rev guard (`gearbox.over_rev_guard` off) a gear still isn't taken above
+/// this many times its top speed: up to it the engine only sits on the limiter, but 1st at
+/// about twice its top speed threw the car into the air (G29 test, 2026-12-10).
+const OVER_REV_CEILING: f32 = 1.5;
 
-/// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s): more
-/// than [`OVER_REV`] times the gear's top speed (TweakDB `maxSpeed`), as 1st at motorway speed
-/// would, or [`OVER_REV_DOWN`] times for a `downshift` (from a higher gear). Never for the
-/// top gear of `forward` (the car may outrun it downhill), reverse, neutral, or a gear whose
-/// top speed isn't known.
-pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32, downshift: bool) -> bool {
-    let limit = if downshift { OVER_REV_DOWN } else { OVER_REV };
+/// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s). With the
+/// `guard` (setting `gearbox.over_rev_guard`): more than [`OVER_REV`] times the gear's top
+/// speed (TweakDB `maxSpeed`), as 1st at motorway speed would, or [`OVER_REV_DOWN`] times for
+/// a `downshift` (from a higher gear). Without it: more than [`OVER_REV_CEILING`] times it,
+/// either way. Never for the top gear of `forward` (the car may outrun it downhill), reverse,
+/// neutral, or a gear whose top speed isn't known.
+pub fn over_revs(
+    gear: i32,
+    speed: f32,
+    max_speeds: &[f32],
+    forward: i32,
+    downshift: bool,
+    guard: bool,
+) -> bool {
+    let limit = match (guard, downshift) {
+        (false, _) => OVER_REV_CEILING,
+        (true, true) => OVER_REV_DOWN,
+        (true, false) => OVER_REV,
+    };
     if gear < 1 || gear >= forward {
         return false;
     }
@@ -246,15 +296,22 @@ pub fn over_revs(gear: i32, speed: f32, max_speeds: &[f32], forward: i32, downsh
 }
 
 /// A paddle downshift from `current` waits: the gear below would over-rev at this speed
-/// (setting `gearbox.over_rev_guard`).
-pub fn downshift_waits(current: Gear, speed: f32, max_speeds: &[f32], forward: i32) -> bool {
+/// ([`over_revs`], with or without the `guard`).
+pub fn downshift_waits(
+    current: Gear,
+    speed: f32,
+    max_speeds: &[f32],
+    forward: i32,
+    guard: bool,
+) -> bool {
     matches!(current, Gear::Forward(n)
-        if over_revs(i32::from(n) - 1, speed, max_speeds, forward, true))
+        if over_revs(i32::from(n) - 1, speed, max_speeds, forward, true, guard))
 }
 
 /// The gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and would
 /// over-rev, so it stays out; one already in is kept. A gear below `last_forward` (the last
-/// forward gear engaged) is a downshift.
+/// forward gear engaged) is a downshift. `guard`: the over-rev guard's limits, or only the
+/// ceiling ([`over_revs`]).
 pub fn refuses_over_rev(
     shifter: Option<Gear>,
     written: Option<i32>,
@@ -262,12 +319,13 @@ pub fn refuses_over_rev(
     speed: f32,
     max_speeds: &[f32],
     forward: i32,
+    guard: bool,
 ) -> bool {
     match shifter {
         Some(Gear::Forward(n)) => {
             let gear = i32::from(n).min(forward);
             written != Some(gear)
-                && over_revs(gear, speed, max_speeds, forward, gear < last_forward)
+                && over_revs(gear, speed, max_speeds, forward, gear < last_forward, guard)
         }
         _ => false,
     }
@@ -289,40 +347,55 @@ pub fn rev_error(rpm: f32, matched: f32, (idle, max): (f32, f32)) -> f32 {
 /// Rev matching only above this speed (m/s): a launch from a stop is the driver's.
 pub const REV_MATCH_SPEED: f32 = 3.0;
 
-/// The throttle lift between H-shifter gears (setting `gearbox.rev_match`): from the moment
-/// the lever leaves a forward gear without the clutch pedal until the next gear is selected,
-/// the throttle is cut, so the engine doesn't rev up in neutral and spin the driven wheels as
-/// the next gear goes in. At most [`SHIFT_LIFT`]: past that the driver is sitting in neutral
-/// and gets the throttle back. Only above [`REV_MATCH_SPEED`].
+/// The throttle lift between gears (setting `gearbox.rev_match`): from the moment the shifter
+/// leaves a forward gear with the throttle held and without the clutch pedal, until the next
+/// gear is selected, the throttle is cut, so the engine doesn't rev up in neutral and spin the
+/// driven wheels as the next gear goes in. At most [`SHIFT_LIFT`]: past that the driver is
+/// sitting in neutral and gets the throttle back. Releasing the throttle ends it too, and so
+/// does pressing it further than it was when the shifter left the gear: a flat upshift holds
+/// the pedal steady, a blip before a downshift is a fresh press or a push. Only above
+/// [`REV_MATCH_SPEED`].
 #[derive(Default)]
 pub struct ShiftLift {
     /// The gear selected last tick (`None` in neutral, or before the first tick).
     last: Option<i32>,
-    left_at: Option<Instant>,
+    /// When the shifter left the gear, and the throttle then.
+    left_at: Option<(Instant, f32)>,
 }
 
 /// The longest throttle lift between gears.
 pub const SHIFT_LIFT: Duration = Duration::from_millis(500);
+/// Throttle pedal over this counts as held for the lift, and a rise by `LIFT_BLIP` over the
+/// pedal's position when the shifter left the gear is a blip.
+const LIFT_THROTTLE: f32 = 0.1;
+const LIFT_BLIP: f32 = 0.15;
 
 impl ShiftLift {
-    /// `selected`: the gear the shifter selects this tick (0 reverse, 1.., `None` neutral).
-    /// Returns whether the throttle is cut.
+    /// `selected`: the gear the shifter selects this tick (0 reverse, 1.., `None` neutral);
+    /// `throttle`: the pedal 0..1 (NaN, not seen yet, is released). Returns whether the
+    /// throttle is cut.
     pub fn update(
         &mut self,
         selected: Option<i32>,
         clutch_in: bool,
+        throttle: f32,
         speed: f32,
         now: Instant,
     ) -> bool {
         let left_forward = selected.is_none() && self.last.is_some_and(|g| g >= 1);
         self.last = selected;
-        if selected.is_some() || clutch_in || speed.abs() < REV_MATCH_SPEED {
+        // NaN compares false: released.
+        let held = throttle > LIFT_THROTTLE;
+        let blip = self
+            .left_at
+            .is_some_and(|(_, at_leaving)| throttle > at_leaving + LIFT_BLIP);
+        if selected.is_some() || clutch_in || !held || blip || speed.abs() < REV_MATCH_SPEED {
             self.left_at = None;
         } else if left_forward {
-            self.left_at = Some(now);
+            self.left_at = Some((now, throttle));
         }
         self.left_at
-            .is_some_and(|t| now.saturating_duration_since(t) < SHIFT_LIFT)
+            .is_some_and(|(t, _)| now.saturating_duration_since(t) < SHIFT_LIFT)
     }
 }
 
@@ -622,10 +695,11 @@ impl FreeRev {
     }
 }
 
-fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
+fn next_up(gear: Gear, forward: i32) -> Gear {
     match gear {
-        Gear::Reverse if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Neutral,
-        Gear::Reverse => Gear::Reverse,
+        // Out of reverse at any speed: neutral is always safe, and R creeps faster than
+        // `PADDLE_REVERSE_SPEED` on its own, so a speed limit here left the car stuck in R.
+        Gear::Reverse => Gear::Neutral,
         Gear::Neutral => Gear::Forward(1),
         Gear::Forward(n) if i32::from(n) < forward => Gear::Forward(n + 1),
         g => g,
@@ -690,11 +764,137 @@ fn holds(was_holding: bool, engaged: i32, braking: bool, speed: f32) -> bool {
         && (was_holding || speed.abs() < HOLD_SPEED)
 }
 
-/// The automatic clutch (module doc), without strict clutch: braking hard, or braking lightly
-/// or on the handbrake near a stop.
-fn clutch_assist(brake: f32, handbrake: bool, speed: f32) -> bool {
-    brake > CLUTCH_HARD_BRAKE
-        || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < CLUTCH_STOP_SPEED)
+/// The automatic clutch (module doc), without strict clutch. Braking hard (over
+/// `CLUTCH_HARD_BRAKE`) with the `throttle` released (under `LIFT_THROTTLE`) opens it at any
+/// speed and sets `latched`: it then stays open until the brake is back under
+/// `CLUTCH_STOP_BRAKE`. With the throttle held the gear stays in, as it does in a car: the
+/// brake is not a clutch. Braking or the handbrake also opens it under
+/// `CLUTCH_STOP_SPEED`, or under the selected gear's stall speed `stall` if that is more (so
+/// braking to a stop in a high gear doesn't stall first).
+fn clutch_assist(
+    latched: &mut bool,
+    brake: f32,
+    throttle: f32,
+    handbrake: bool,
+    speed: f32,
+    stall: Option<f32>,
+) -> bool {
+    // NaN (pedal not seen yet) counts as released.
+    if brake > CLUTCH_HARD_BRAKE {
+        *latched |= throttle.is_nan() || throttle <= LIFT_THROTTLE;
+    } else if brake.is_nan() || brake <= CLUTCH_STOP_BRAKE {
+        *latched = false;
+    }
+    let under = stall
+        .filter(|s| s.is_finite())
+        .map_or(CLUTCH_STOP_SPEED, |s| s.max(CLUTCH_STOP_SPEED));
+    *latched || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < under)
+}
+
+/// Where the engine will be `lead` seconds on if the throttle closes now: `error`
+/// ([`rev_error`], negative under the gear's speed) plus what it is still gaining at `rate`
+/// (share of its range per second). The engine keeps rising after the throttle closes: from
+/// idle it was gaining 2 to 3 ranges a second and ran on 20 to 30 points (G29, 2026-12-11).
+/// A falling engine is taken where it will be `FALL_LEAD` on, whatever the `lead`: after a
+/// hard stop the Avenger's engine falls 6 to 8 points per 0.1 s, and a gear let in 6 to 9
+/// under on it met an engine 10 to 13 under (slip −0.24 to −0.47).
+fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
+    if !rate.is_finite() {
+        error
+    } else if rate < 0.0 {
+        error + rate.max(-RATE_MAX) * FALL_LEAD
+    } else {
+        error + rate.min(RATE_MAX) * lead
+    }
+}
+
+/// Seconds ahead a falling engine is judged ([`coasted`]).
+const FALL_LEAD: f32 = 0.10;
+
+/// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes
+/// in. Full while the engine, with its run-on over `BLIP_LEAD`, would still end more than
+/// `BLIP_UNDER` under the gear's speed; and, nearer than that but still more than
+/// [`ENGAGE_UNDER`] under, a nudge until the engine is rising (`RISING`), sized from
+/// `NUDGE_MIN` at `ENGAGE_UNDER` to full at `BLIP_UNDER`: at full throttle an engine 12 to
+/// 15 under ran on 13 points and ended 6 to 9 over with the gear in, a small forward bump
+/// after every brake release. A gear let in on an engine
+/// sitting flat drags the driven wheels even a few points short (11 under: slip −0.35; 30 to
+/// 48 under at idle: −0.55 to −1.64), where one let in 20 to 30 under on a rising engine is
+/// smooth (−0.06 to +0.07; G29, 2026-12-11). None over the gear's speed or when the engine
+/// speed is unknown. A blip that ran until the engine read the gear's speed put the gear in
+/// 10 to 25 points over a moment later, which pushed the car forward with the pedals at 0; a
+/// part-throttle blip rose too slowly to get there in time. The game follows the throttle
+/// with the gear out but not an engine speed written while it is out (2026-12-10).
+pub fn blip_throttle(error: f32, rate: f32) -> f32 {
+    let far = coasted(error, rate, BLIP_LEAD) < -BLIP_UNDER;
+    // Where a falling engine is heading; the reading itself when it is flat or rising.
+    let near = coasted(error, rate.min(0.0), 0.0);
+    let flat = near < -ENGAGE_UNDER && (rate.is_nan() || rate < RISING);
+    if far {
+        1.0
+    } else if flat {
+        let share = (-near - ENGAGE_UNDER) / (BLIP_UNDER - ENGAGE_UNDER);
+        (NUDGE_MIN + share * (1.0 - NUDGE_MIN)).clamp(NUDGE_MIN, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// The least throttle that gets a flat engine rising.
+const NUDGE_MIN: f32 = 0.3;
+
+/// The blip ends where the engine's run-on will leave it this share of its range under the
+/// gear's speed.
+const BLIP_UNDER: f32 = 0.20;
+/// The engine counts as rising from this many ranges per second.
+const RISING: f32 = 0.5;
+
+/// Seconds of the engine's run-on counted when ending the blip, and when letting the gear in
+/// (about half of it happens after the gear is in).
+const BLIP_LEAD: f32 = 0.10;
+const ENGAGE_LEAD: f32 = 0.05;
+/// The fastest rise of the engine counted (ranges per second); a jump in the reading isn't.
+const RATE_MAX: f32 = 5.0;
+/// A gear coming in is aimed to meet the engine this share of its range under the gear's
+/// speed: a little under gives a light tug of engine braking, as a clutch let out without a
+/// blip does; over gives a push. The blip itself ends further under (`BLIP_UNDER`): ended at
+/// 0.10, gears that needed 32% and 42% from idle finished 10 points over (the run-on is about
+/// the same number of points whatever the gear needs). Nearer than this the gear goes
+/// straight in.
+pub const ENGAGE_UNDER: f32 = 0.10;
+
+/// How long (ms) a gear coming in waits for the blip at most, by how far under the gear's
+/// speed the engine was when it started (`shortfall`, a share of the engine's range):
+/// `BLIP_WAIT_MS.0` up to `BLIP_NEAR` under, growing to `.1` at `BLIP_FAR`. After 120 ms a
+/// gear 30 to 36 points short went in with a 3 to 4 m/s² tug, and a
+/// gear 60 points short went in with a 6 m/s² tug and rear slip −0.35, close to locking; a
+/// wait of 170 to 300 ms at the clutch was felt. The gear goes in sooner once the engine is
+/// near enough ([`engine_off_the_gears_speed`]). There is always a blip when the engine is
+/// more than [`ENGAGE_UNDER`] under: a gear let in 30 to 48 points short with the engine at
+/// idle and no throttle locked the driven wheels (slip −0.55 to −1.64; G29, 2026-12-11),
+/// where the same shortfall with the engine rising under a blip gave −0.06.
+pub fn blip_wait_ms(shortfall: f32) -> u64 {
+    if shortfall.is_nan() {
+        return 0;
+    }
+    let far = ((shortfall - BLIP_NEAR) / (BLIP_FAR - BLIP_NEAR)).clamp(0.0, 1.0);
+    let (near_ms, far_ms) = BLIP_WAIT_MS;
+    // In near_ms..=far_ms, so the cast is exact.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let ms = (near_ms + far * (far_ms - near_ms)).round() as u64;
+    ms
+}
+
+const BLIP_NEAR: f32 = 0.20;
+const BLIP_FAR: f32 = 0.60;
+const BLIP_WAIT_MS: (f32, f32) = (120.0, 250.0);
+
+/// A gear coming in waits for the engine (`game/transmission.rs`, `REV_PRESEAT`): `error`
+/// ([`rev_error`]) is more than [`REV_MATCH_MARGIN`] over the gear's speed, or the engine with
+/// its run-on over `ENGAGE_LEAD` at `rate` would still be more than [`ENGAGE_UNDER`] under
+/// it, or it is unknown.
+pub fn engine_off_the_gears_speed(error: f32, rate: f32) -> bool {
+    error.is_nan() || error > REV_MATCH_MARGIN || coasted(error, rate, ENGAGE_LEAD) < -ENGAGE_UNDER
 }
 
 /// Strict clutch's stop stall (module doc): gear `selected` in and the clutch out, braking
@@ -770,6 +970,7 @@ pub fn decide(
     shifter: Gear,
     forward: i32,
     last_gear: &mut i32,
+    brake_clutch: &mut bool,
     was_holding: bool,
     input: &Inputs,
 ) -> Decision {
@@ -786,8 +987,16 @@ pub fn decide(
     // Without strict clutch the handbrake near a stop disengages too, so it wins over
     // 1st; with strict clutch it stalls instead (module doc).
     let braking = input.brake > CLUTCH_STOP_BRAKE || input.handbrake;
-    let auto_clutch =
-        !input.strict_clutch && clutch_assist(input.brake, input.handbrake, input.speed);
+    let stall = selected.and_then(|g| stall_speed(g, input.min_speeds, input.stall_share()));
+    let assist = clutch_assist(
+        brake_clutch,
+        input.brake,
+        input.throttle,
+        input.handbrake,
+        input.speed,
+        stall,
+    );
+    let auto_clutch = !input.strict_clutch && assist;
     let clutch_in = input.clutch_in || auto_clutch;
     // Strict clutch: stopping in gear without the clutch stalls (module doc).
     let stopped_in_gear = input.strict_clutch
@@ -862,7 +1071,9 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
-    use super::{LeverStart, REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error};
+    use super::{
+        GearBands, LeverStart, REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error,
+    };
     use crate::input::Gear;
 
     /// Press and release one paddle; returns the gear after the press.
@@ -897,10 +1108,9 @@ mod paddle_tests {
         let mut s = Sequential::default();
         assert_eq!(tap(&mut s, false, None, 3.0), Gear::Neutral);
         assert_eq!(tap(&mut s, false, None, 0.2), Gear::Reverse);
-        // Down from R does nothing; up to N only near a stop.
+        // Down from R does nothing; up to N at any speed (R creeps on its own).
         assert_eq!(tap(&mut s, false, None, 0.0), Gear::Reverse);
-        assert_eq!(tap(&mut s, true, None, -2.0), Gear::Reverse);
-        assert_eq!(tap(&mut s, true, None, -0.5), Gear::Neutral);
+        assert_eq!(tap(&mut s, true, None, -2.0), Gear::Neutral);
     }
 
     #[test]
@@ -920,19 +1130,21 @@ mod paddle_tests {
     fn a_gear_that_would_over_rev_is_refused() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 1st (top 12 m/s) at 24 m/s; fine at 14.
-        assert!(over_revs(1, 24.4, &max, 4, false));
-        assert!(!over_revs(1, 14.0, &max, 4, false));
-        assert!(over_revs(2, -30.0, &max, 4, false));
+        assert!(over_revs(1, 24.4, &max, 4, false, true));
+        assert!(!over_revs(1, 14.0, &max, 4, false, true));
+        assert!(over_revs(2, -30.0, &max, 4, false, true));
         // Never the top gear, reverse, neutral or an unknown gear.
-        assert!(!over_revs(4, 80.0, &max, 4, false));
-        assert!(!over_revs(0, 80.0, &max, 4, false));
-        assert!(!over_revs(-1, 80.0, &max, 4, false));
-        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4, false));
-        assert!(!over_revs(3, 80.0, &[12.0], 4, false));
+        assert!(!over_revs(4, 80.0, &max, 4, false, true));
+        assert!(!over_revs(0, 80.0, &max, 4, false, true));
+        assert!(!over_revs(-1, 80.0, &max, 4, false, true));
+        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4, false, true));
+        assert!(!over_revs(3, 80.0, &[12.0], 4, false, true));
         // A downshift is refused sooner: 2nd (top 22 m/s) at 25 m/s.
-        assert!(over_revs(2, 25.0, &max, 4, true) && !over_revs(2, 25.0, &max, 4, false));
-        assert!(!over_revs(2, 21.0, &max, 4, true));
-        assert!(over_revs(2, 22.0, &max, 4, true));
+        assert!(
+            over_revs(2, 25.0, &max, 4, true, true) && !over_revs(2, 25.0, &max, 4, false, true)
+        );
+        assert!(!over_revs(2, 21.0, &max, 4, true, true));
+        assert!(over_revs(2, 22.0, &max, 4, true, true));
     }
 
     #[test]
@@ -946,6 +1158,17 @@ mod paddle_tests {
         // Released and pressed again: a shift.
         s.update(false, false, None, 5, 20.0);
         assert_eq!(s.update(true, false, None, 5, 20.0), Gear::Forward(4));
+    }
+
+    #[test]
+    fn a_paddle_held_across_a_restart_doesnt_shift() {
+        let mut s = Sequential::default();
+        assert_eq!(s.update(false, true, None, 5, 0.0), Gear::Reverse);
+        s.restart();
+        assert_eq!(s.update(false, true, None, 5, 0.0), Gear::Neutral);
+        // Released and pressed again: a shift.
+        s.update(false, false, None, 5, 0.0);
+        assert_eq!(s.update(false, true, None, 5, 0.0), Gear::Reverse);
     }
 
     #[test]
@@ -986,18 +1209,46 @@ mod paddle_tests {
         const RPM: [f32; 3] = [8000.0, 8000.0, f32::NAN];
         let range = (1000.0, 9000.0);
         // 2nd at half its top speed: half its top engine speed.
-        assert_eq!(matched_rpm(2, 15.0, &TOP, &RPM, range), Some(4000.0));
+        fn bands(max_speeds: &[f32]) -> GearBands<'_> {
+            GearBands {
+                max_speeds,
+                max_rpms: &RPM,
+                ..GearBands::default()
+            }
+        }
+        assert_eq!(matched_rpm(2, 15.0, &bands(&TOP), range), Some(4000.0));
         // Backward counts the same; under idle is idle; over the top is the engine's maximum.
-        assert_eq!(matched_rpm(2, -15.0, &TOP, &RPM, range), Some(4000.0));
-        assert_eq!(matched_rpm(2, 1.0, &TOP, &RPM, range), Some(1000.0));
-        assert_eq!(matched_rpm(1, 30.0, &TOP, &RPM, range), Some(9000.0));
+        assert_eq!(matched_rpm(2, -15.0, &bands(&TOP), range), Some(4000.0));
+        assert_eq!(matched_rpm(2, 1.0, &bands(&TOP), range), Some(1000.0));
+        assert_eq!(matched_rpm(1, 30.0, &bands(&TOP), range), Some(9000.0));
         // No top engine speed for the gear: the engine's maximum.
-        assert_eq!(matched_rpm(3, 22.5, &TOP, &RPM, range), Some(4500.0));
+        assert_eq!(matched_rpm(3, 22.5, &bands(&TOP), range), Some(4500.0));
         // Reverse, neutral and unknown gears have none.
-        assert_eq!(matched_rpm(0, 5.0, &TOP, &RPM, range), None);
-        assert_eq!(matched_rpm(-1, 5.0, &TOP, &RPM, range), None);
-        assert_eq!(matched_rpm(4, 5.0, &TOP, &RPM, range), None);
-        assert_eq!(matched_rpm(2, 5.0, &[15.0, f32::NAN], &RPM, range), None);
+        assert_eq!(matched_rpm(0, 5.0, &bands(&TOP), range), None);
+        assert_eq!(matched_rpm(-1, 5.0, &bands(&TOP), range), None);
+        assert_eq!(matched_rpm(4, 5.0, &bands(&TOP), range), None);
+        assert_eq!(matched_rpm(2, 5.0, &bands(&[15.0, f32::NAN]), range), None);
+        // With the gear's low end: a line from (10 m/s, 3000) to (30 m/s, 8000), carried on
+        // past both ends and kept within the engine's range.
+        let banded = GearBands {
+            min_speeds: &[0.0, 10.0],
+            max_speeds: &TOP,
+            min_rpms: &[1000.0, 3000.0],
+            max_rpms: &RPM,
+        };
+        assert_eq!(matched_rpm(2, 10.0, &banded, range), Some(3000.0));
+        assert_eq!(matched_rpm(2, 20.0, &banded, range), Some(5500.0));
+        assert_eq!(matched_rpm(2, 6.0, &banded, range), Some(2000.0));
+        assert_eq!(matched_rpm(2, 0.0, &banded, range), Some(1000.0));
+        assert_eq!(matched_rpm(2, 40.0, &banded, range), Some(9000.0));
+        // 1st's band starts at a standstill: from 0 RPM there, whatever its low engine speed.
+        assert_eq!(matched_rpm(1, 7.5, &banded, range), Some(4000.0));
+        // A low end that isn't below the top is ignored.
+        let bad = GearBands {
+            min_speeds: &[0.0, 30.0],
+            ..banded
+        };
+        assert_eq!(matched_rpm(2, 15.0, &bad, range), Some(4000.0));
         // Over by more than 5% of the range (400 here).
         assert!(rev_error(8500.0, 4000.0, range) > REV_MATCH_MARGIN);
         assert!(rev_error(4300.0, 4000.0, range) < REV_MATCH_MARGIN);
@@ -1013,14 +1264,92 @@ mod pedal_tests {
 
     #[test]
     fn clutch_assists_fire_on_brake_and_handbrake() {
+        let assist = |brake, handbrake, speed, stall| {
+            clutch_assist(&mut false, brake, 0.0, handbrake, speed, stall)
+        };
         // Hard braking anywhere.
-        assert!(clutch_assist(0.7, false, 10.0));
-        // Light braking or the handbrake only near a stop.
-        assert!(clutch_assist(0.2, false, 3.0));
-        assert!(clutch_assist(0.0, true, 3.0));
-        assert!(!clutch_assist(0.2, false, 5.0));
-        assert!(!clutch_assist(0.0, true, 5.0));
-        assert!(!clutch_assist(0.0, false, 0.0));
+        assert!(assist(0.7, false, 30.0, None));
+        // Lighter braking or the handbrake only near a stop.
+        assert!(assist(0.2, false, 3.0, None));
+        assert!(assist(0.0, true, 3.0, None));
+        assert!(!assist(0.2, false, 5.0, None));
+        assert!(!assist(0.0, true, 5.0, None));
+        assert!(!assist(0.0, false, 0.0, None));
+        // A high gear: from its stall speed (15 m/s here), not under a low gear's.
+        assert!(assist(0.2, false, 14.0, Some(15.0)));
+        assert!(!assist(0.2, false, 14.0, Some(2.0)));
+        assert!(assist(0.2, false, 3.0, Some(f32::NAN)));
+    }
+
+    #[test]
+    fn a_hard_brake_keeps_the_clutch_open_until_the_brake_is_released() {
+        let mut latched = false;
+        let mut assist = |brake| clutch_assist(&mut latched, brake, 0.0, false, 30.0, None);
+        assert!(!assist(0.5));
+        assert!(assist(0.7));
+        // Easing off across the threshold and back doesn't flip the gear in and out.
+        assert!(assist(0.55));
+        assert!(assist(0.65));
+        assert!(assist(0.2));
+        // Released: the gear comes back, and a light brake alone doesn't open it again.
+        assert!(!assist(0.05));
+        assert!(!assist(0.5));
+        assert!(assist(0.7));
+        assert!(!assist(f32::NAN));
+    }
+
+    #[test]
+    fn the_blip_ends_early_enough_for_the_engines_run_on() {
+        use super::{blip_throttle, engine_off_the_gears_speed};
+        // Engine flat: full until it is within 10% under, none from there, over, or unknown.
+        assert_eq!(blip_throttle(-0.6, 0.0), 1.0);
+        assert_eq!(blip_throttle(-0.25, 0.0), 1.0);
+        // Near and flat: a nudge, smaller the nearer.
+        assert!((blip_throttle(-0.15, 0.0) - 0.65).abs() < 1e-4);
+        assert!((blip_throttle(-0.11, 0.0) - 0.37).abs() < 1e-4);
+        assert_eq!(blip_throttle(-0.09, 0.0), 0.0);
+        // Falling: judged where it is heading. 6 under and falling 0.7 ranges a second is
+        // 13 under.
+        assert!((blip_throttle(-0.06, -0.7) - 0.51).abs() < 1e-4);
+        assert!(engine_off_the_gears_speed(-0.06, -0.7));
+        assert!(!engine_off_the_gears_speed(-0.06, 0.0));
+        // Rising and near: the run-on does the rest.
+        assert_eq!(blip_throttle(-0.15, 1.0), 0.0);
+        assert_eq!(blip_throttle(0.3, 0.0), 0.0);
+        assert_eq!(blip_throttle(f32::NAN, 0.0), 0.0);
+        // Climbing at 2.5 ranges a second it will gain 25 points: the blip ends 45 under.
+        assert_eq!(blip_throttle(-0.80, 2.5), 1.0);
+        assert_eq!(blip_throttle(-0.40, 2.5), 0.0);
+        // A falling engine or a bad rate counts as steady.
+        assert_eq!(blip_throttle(-0.6, -3.0), 1.0);
+        assert_eq!(blip_throttle(-0.6, f32::NAN), 1.0);
+        // The gear goes in a little under its speed, and earlier while the engine climbs.
+        assert!(!engine_off_the_gears_speed(-0.08, 0.0));
+        assert!(!engine_off_the_gears_speed(0.04, 0.0));
+        assert!(engine_off_the_gears_speed(-0.2, 0.0));
+        assert!(!engine_off_the_gears_speed(-0.2, 2.5));
+        assert!(engine_off_the_gears_speed(-0.3, 2.5));
+        // At most 120 ms up to 20 points short, 250 ms from 60 short.
+        assert_eq!(super::blip_wait_ms(0.15), 120);
+        assert_eq!(super::blip_wait_ms(0.40), 185);
+        assert_eq!(super::blip_wait_ms(0.9), 250);
+        assert_eq!(super::blip_wait_ms(f32::NAN), 0);
+        // Over the gear's speed, or unknown: it waits (briefly) either way.
+        assert!(engine_off_the_gears_speed(0.1, 0.0));
+        assert!(engine_off_the_gears_speed(f32::NAN, 0.0));
+    }
+
+    #[test]
+    fn a_hard_brake_with_the_throttle_held_keeps_the_gear() {
+        let mut latched = false;
+        // Left-foot braking, or the brake pressed during a shift: not a clutch.
+        assert!(!clutch_assist(&mut latched, 0.8, 0.5, false, 30.0, None));
+        // Off the throttle it opens, and stays open if the throttle comes back on the brake.
+        assert!(clutch_assist(&mut latched, 0.8, 0.0, false, 30.0, None));
+        assert!(clutch_assist(&mut latched, 0.8, 0.5, false, 30.0, None));
+        assert!(!clutch_assist(&mut latched, 0.0, 0.5, false, 30.0, None));
+        // Near a stop the brake opens it whatever the throttle.
+        assert!(clutch_assist(&mut latched, 0.3, 0.5, false, 2.0, None));
     }
 
     #[test]
@@ -1290,48 +1619,89 @@ mod shifter_tests {
     fn the_throttle_lifts_between_gears_without_the_clutch() {
         let t = Instant::now();
         let mut l = ShiftLift::default();
-        assert!(!l.update(Some(2), false, 20.0, t));
-        // The lever leaves 2nd: lifted until 3rd is selected.
-        assert!(l.update(None, false, 20.0, t + 10 * MS));
-        assert!(l.update(None, false, 20.0, t + 200 * MS));
-        assert!(!l.update(Some(3), false, 20.0, t + 300 * MS));
+        assert!(!l.update(Some(2), false, 1.0, 20.0, t));
+        // The lever leaves 2nd with the throttle held: lifted until 3rd is selected.
+        assert!(l.update(None, false, 1.0, 20.0, t + 10 * MS));
+        assert!(l.update(None, false, 1.0, 20.0, t + 200 * MS));
+        assert!(!l.update(Some(3), false, 1.0, 20.0, t + 300 * MS));
         // Sitting in neutral: the throttle comes back after the longest lift.
-        assert!(l.update(None, false, 20.0, t + 400 * MS));
-        assert!(!l.update(None, false, 20.0, t + 400 * MS + SHIFT_LIFT));
+        assert!(l.update(None, false, 1.0, 20.0, t + 400 * MS));
+        assert!(!l.update(None, false, 1.0, 20.0, t + 400 * MS + SHIFT_LIFT));
         // With the clutch pedal the throttle is the driver's; near a stop too; and leaving
         // reverse isn't a shift between forward gears.
-        assert!(!l.update(Some(3), false, 20.0, t + 2000 * MS));
-        assert!(!l.update(None, true, 20.0, t + 2010 * MS));
-        assert!(!l.update(None, false, 20.0, t + 2020 * MS));
-        assert!(!l.update(Some(1), false, 1.0, t + 3000 * MS));
-        assert!(!l.update(None, false, 1.0, t + 3010 * MS));
-        assert!(!l.update(Some(0), false, 5.0, t + 4000 * MS));
-        assert!(!l.update(None, false, 5.0, t + 4010 * MS));
+        assert!(!l.update(Some(3), false, 1.0, 20.0, t + 2000 * MS));
+        assert!(!l.update(None, true, 1.0, 20.0, t + 2010 * MS));
+        assert!(!l.update(None, false, 1.0, 20.0, t + 2020 * MS));
+        assert!(!l.update(Some(1), false, 1.0, 1.0, t + 3000 * MS));
+        assert!(!l.update(None, false, 1.0, 1.0, t + 3010 * MS));
+        assert!(!l.update(Some(0), false, 1.0, 5.0, t + 4000 * MS));
+        assert!(!l.update(None, false, 1.0, 5.0, t + 4010 * MS));
+        // A downshift blip: out of gear off the throttle, then a fresh press. Never cut.
+        assert!(!l.update(Some(4), false, 0.0, 20.0, t + 5000 * MS));
+        assert!(!l.update(None, false, 0.0, 20.0, t + 5010 * MS));
+        assert!(!l.update(None, false, 0.6, 20.0, t + 5100 * MS));
+        // Letting go of the throttle during a lift ends it; pressing again isn't cut.
+        assert!(!l.update(Some(4), false, 1.0, 20.0, t + 6000 * MS));
+        assert!(l.update(None, false, 1.0, 20.0, t + 6010 * MS));
+        assert!(!l.update(None, false, 0.0, 20.0, t + 6050 * MS));
+        assert!(!l.update(None, false, 0.8, 20.0, t + 6100 * MS));
+        // Out of gear at half throttle, then pushed further: a blip, not cut from there on.
+        assert!(!l.update(Some(3), false, 0.5, 20.0, t + 6500 * MS));
+        assert!(l.update(None, false, 0.5, 20.0, t + 6510 * MS));
+        assert!(l.update(None, false, 0.55, 20.0, t + 6520 * MS));
+        assert!(!l.update(None, false, 0.9, 20.0, t + 6550 * MS));
+        assert!(!l.update(None, false, 1.0, 20.0, t + 6600 * MS));
+        assert!(!l.update(Some(4), false, f32::NAN, 20.0, t + 7000 * MS));
+        assert!(!l.update(None, false, f32::NAN, 20.0, t + 7010 * MS));
     }
 
     #[test]
     fn over_rev_checks_for_the_paddles_and_the_lever() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 3rd at 25 m/s: 2nd (top 22) would land on the limiter, so the downshift waits.
-        assert!(downshift_waits(Gear::Forward(3), 25.0, &max, 4));
-        assert!(!downshift_waits(Gear::Forward(3), 20.0, &max, 4));
-        assert!(!downshift_waits(Gear::Neutral, 25.0, &max, 4));
+        assert!(downshift_waits(Gear::Forward(3), 25.0, &max, 4, true));
+        assert!(!downshift_waits(Gear::Forward(3), 20.0, &max, 4, true));
+        assert!(!downshift_waits(Gear::Neutral, 25.0, &max, 4, true));
         // The lever into 1st at 24 m/s is refused; a gear already in is kept.
         let first = Some(Gear::Forward(1));
-        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &max, 4));
-        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &max, 4));
+        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &max, 4, true));
+        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &max, 4, true));
         // 2nd at 25 m/s: refused as a downshift from 3rd, taken on the way up from 1st.
         let second = Some(Gear::Forward(2));
-        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &max, 4));
-        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &max, 4));
+        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &max, 4, true));
+        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &max, 4, true));
         assert!(!refuses_over_rev(
             Some(Gear::Neutral),
             Some(-1),
             3,
             80.0,
             &max,
-            4
+            4,
+            true
         ));
-        assert!(!refuses_over_rev(None, None, 3, 80.0, &max, 4));
+        assert!(!refuses_over_rev(None, None, 3, 80.0, &max, 4, true));
+    }
+
+    #[test]
+    fn without_the_guard_only_far_over_a_gears_top_speed_is_refused() {
+        let max = [12.0, 22.0, 33.0, 45.0];
+        let first = Some(Gear::Forward(1));
+        // 1st (top 12 m/s): taken up to 1.5 times its top speed, on the limiter; not above.
+        assert!(!refuses_over_rev(first, Some(-1), 3, 17.9, &max, 4, false));
+        assert!(refuses_over_rev(first, Some(-1), 3, 18.1, &max, 4, false));
+        // A gear already in is kept, and the top gear is never refused.
+        assert!(!refuses_over_rev(first, Some(1), 3, 30.0, &max, 4, false));
+        assert!(!refuses_over_rev(
+            Some(Gear::Forward(4)),
+            Some(-1),
+            3,
+            90.0,
+            &max,
+            4,
+            false
+        ));
+        // A downshift has the same ceiling, not the guard's 0.97: 2nd (top 22) from 3rd.
+        assert!(!downshift_waits(Gear::Forward(3), 25.0, &max, 4, false));
+        assert!(downshift_waits(Gear::Forward(3), 33.5, &max, 4, false));
     }
 }

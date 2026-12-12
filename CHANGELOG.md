@@ -2,6 +2,16 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.7.1-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-12)
+
+- **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from the clutch, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
+- **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
+- **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers. With the throttle held, a hard brake no longer takes the gear out. After the stop the gear waits for the engine to fall to its speed, so the car isn't pushed forward.
+- **Over-rev ceiling:** even with the over-rev guard off, a gear no longer goes in above 1.5 times its top speed (1st at motorway speed could throw the car).
+- **Leaving reverse:** the up paddle takes the car out of reverse at any speed.
+- **Known problem:** on motorcycles, downshifts can still lock the rear wheel.
+- **For bug reports:** the plugin log has each car's gear table (`gear table:`).
+
 ## v0.7.0-alpha.0 — Every control is a bind, car controls and a USB sequential shifter (2026-12-11)
 
 - **Breaking, set your controls again:** every control is now a bind. On the Mod Settings pages, click a row and press the input: a wheel button, a button or D-pad direction on any game controller, a key, or for pedals and the steering the axis you move. The old key rows, button and axis numbers, pedal invert switches, separate pedal and handbrake VID/PID settings are gone, and your old values for them aren't carried over. With the defaults ("Profile") a G923 works as before. Middle click a row to put its default back.
