@@ -40,6 +40,7 @@ Bug reports, wheel reports and pull requests are welcome. See [CONTRIBUTING.md](
 ## Contributors
 
 - [adam-huganir](https://github.com/adam-huganir)
+- [javah88-dev](https://github.com/javah88-dev) ([JavaH](https://forums.nexusmods.com/profile/511766-javah/) on Nexus Mods): wheel physics data, tire grip, the manual gearbox and G29 testing
 
 ## License
 
