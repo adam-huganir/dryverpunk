@@ -795,14 +795,21 @@ fn clutch_assist(
 /// ([`rev_error`], negative under the gear's speed) plus what it is still gaining at `rate`
 /// (share of its range per second). The engine keeps rising after the throttle closes: from
 /// idle it was gaining 2 to 3 ranges a second and ran on 20 to 30 points (G29, 2026-12-11).
+/// A falling engine is taken where it will be `FALL_LEAD` on, whatever the `lead`: after a
+/// hard stop the Avenger's engine falls 6 to 8 points per 0.1 s, and a gear let in 6 to 9
+/// under on it met an engine 10 to 13 under (slip −0.24 to −0.47).
 fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
-    let rate = if rate.is_finite() {
-        rate.clamp(0.0, RATE_MAX)
+    if !rate.is_finite() {
+        error
+    } else if rate < 0.0 {
+        error + rate.max(-RATE_MAX) * FALL_LEAD
     } else {
-        0.0
-    };
-    error + rate * lead
+        error + rate.min(RATE_MAX) * lead
+    }
 }
+
+/// Seconds ahead a falling engine is judged ([`coasted`]).
+const FALL_LEAD: f32 = 0.10;
 
 /// The throttle (0..1) that brings the engine up toward a gear's speed as the gear comes
 /// in. Full while the engine, with its run-on over `BLIP_LEAD`, would still end more than
@@ -820,11 +827,13 @@ fn coasted(error: f32, rate: f32, lead: f32) -> f32 {
 /// with the gear out but not an engine speed written while it is out (2026-12-10).
 pub fn blip_throttle(error: f32, rate: f32) -> f32 {
     let far = coasted(error, rate, BLIP_LEAD) < -BLIP_UNDER;
-    let flat = error < -ENGAGE_UNDER && (rate.is_nan() || rate < RISING);
+    // Where a falling engine is heading; the reading itself when it is flat or rising.
+    let near = coasted(error, rate.min(0.0), 0.0);
+    let flat = near < -ENGAGE_UNDER && (rate.is_nan() || rate < RISING);
     if far {
         1.0
     } else if flat {
-        let share = (-error - ENGAGE_UNDER) / (BLIP_UNDER - ENGAGE_UNDER);
+        let share = (-near - ENGAGE_UNDER) / (BLIP_UNDER - ENGAGE_UNDER);
         (NUDGE_MIN + share * (1.0 - NUDGE_MIN)).clamp(NUDGE_MIN, 1.0)
     } else {
         0.0
@@ -1299,6 +1308,11 @@ mod pedal_tests {
         assert!((blip_throttle(-0.15, 0.0) - 0.65).abs() < 1e-4);
         assert!((blip_throttle(-0.11, 0.0) - 0.37).abs() < 1e-4);
         assert_eq!(blip_throttle(-0.09, 0.0), 0.0);
+        // Falling: judged where it is heading. 6 under and falling 0.7 ranges a second is
+        // 13 under.
+        assert!((blip_throttle(-0.06, -0.7) - 0.51).abs() < 1e-4);
+        assert!(engine_off_the_gears_speed(-0.06, -0.7));
+        assert!(!engine_off_the_gears_speed(-0.06, 0.0));
         // Rising and near: the run-on does the rest.
         assert_eq!(blip_throttle(-0.15, 1.0), 0.0);
         assert_eq!(blip_throttle(0.3, 0.0), 0.0);

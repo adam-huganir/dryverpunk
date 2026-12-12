@@ -138,6 +138,9 @@ struct Probe {
     clutch_shift: gearbox::ClutchToShift,
     /// A stamp of the gear table last written to the log.
     gear_table_logged: u64,
+    /// The down paddle was held back last tick (the gear below would over-rev), for one log
+    /// line per press.
+    down_waited: bool,
     clutch_shift_for: usize,
     /// The car, manual gearbox and paddle-shift state the gearbox start belongs to; when any
     /// changes the paddles start again from neutral (or the game's gear while driving), and
@@ -387,6 +390,7 @@ impl Probe {
             clutch_pedal: gearbox::ClutchPedal::default(),
             clutch_shift: gearbox::ClutchToShift::default(),
             gear_table_logged: 0,
+            down_waited: false,
             clutch_shift_for: 0,
             paddles_for: (0, false, false),
             lever_start: gearbox::LeverStart::default(),
@@ -1054,14 +1058,22 @@ impl Probe {
                 return self.paddles.hold(up, down);
             }
             // A downshift that would over-rev waits until the car is slow enough for it.
-            let down = down
-                && !gearbox::downshift_waits(
+            let waits = down
+                && gearbox::downshift_waits(
                     self.paddles.gear(),
                     t.speed,
                     &max_speeds,
                     forward,
                     settings.over_rev_guard,
                 );
+            if waits && !self.down_waited {
+                info!(
+                    Dryverpunk::env(),
+                    "paddle downshift waits at {:.1} m/s: the gear below would over-rev", t.speed
+                );
+            }
+            self.down_waited = waits;
+            let down = down && !waits;
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
             self.paddles.update(up, down, h, forward, t.speed)
