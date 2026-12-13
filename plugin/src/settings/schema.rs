@@ -489,9 +489,12 @@ settings! {
     Advanced invert_force: Bool = false,
         "wheel.invert_force", "Custom wheel overrides", "Invert force direction",
         "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.";
-    Advanced wheel_min_force: Float { -0.01, 0.2 } = -0.01,
-        "wheel.min_force", "Custom wheel overrides", "Minimum force (below 0 = profile)",
-        "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight. Below 0 uses the wheel profile's: 0.04 on Logitech wheels, 0 on direct-drive bases and unknown wheels, where a lift feels like a notch at center.";
+    Advanced wheel_custom_min_force: Bool = false,
+        "wheel.custom_min_force", "Custom wheel overrides", "Custom minimum force",
+        "Off, the wheel profile's minimum force applies: 0.04 on Logitech's gear-driven wheels, which have a weak zone near center, and 0 on others, such as direct-drive bases, where a lift feels like a notch at center. On, Minimum force below sets it.";
+    Advanced [wheel_custom_min_force] wheel_min_force: Float { 0.0, 0.2 } = 0.0,
+        "wheel.min_force", "Custom wheel overrides", "Minimum force",
+        "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight. Used while Custom minimum force is on.";
     Advanced bind_steer: Bind { STEERING, "Turn the wheel to the right" } = PROFILE,
         "wheel.steer", "Custom wheel overrides", "Steering axis",
         "The wheel's steering axis; it has to be on the wheel, which the force feedback turns. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";

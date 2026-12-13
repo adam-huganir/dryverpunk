@@ -36,10 +36,10 @@ From [task 14](../tasks/14-car-controls.md) (2026-12-12). Unit tests and a redsc
 
 From [#72](https://github.com/adam-huganir/dryverpunk/issues/72) (2026-12-12): the minimum force per wheel profile, a wider centering curve, the parking weight and a soft-lock wall with a damper ([08.2](../tasks/08-ffb/08.2-centering.md), [08.3](../tasks/08-ffb/08.3-damping-friction.md), [08.4](../tasks/08-ffb/08.4-soft-lock.md), [08.9](../tasks/08-ffb/08.9-output-shaping.md)). Unit tests only.
 
-- [ ] **G923 center.** With `wheel.min_force` at its default (the profile's 0.04), on a straight at 20–30 m/s: the wheel still returns to center when let go, without a lazy drift or a swing (the centering now saturates at 90° instead of 40°). If it's lazy, try `ffb.centering` 1.5.
+- [ ] **G923 center.** With `wheel.custom_min_force` off (the profile's 0.04), on a straight at 20–30 m/s: the wheel still returns to center when let go, without a lazy drift or a swing (the centering now saturates at 90° instead of 40°). If it's lazy, try `ffb.centering` 1.5.
 - [ ] **G923 soft lock.** Stopped and at speed, turn past the steering range: a firm wall that doesn't bounce, and let go it returns inside the range without a throw. Compare `ffb.soft_lock` 1 and 0.5.
 - [ ] **Parking weight.** Stopped, compare `ffb.parking_weight` 0, 1 and 2: heavier each step, no stick or chatter at rest, and the same feel once rolling past 10 m/s.
-- [ ] **Direct-drive base** (Moza or other, with `wheel.min_force` at the profile's 0): no notch at center while driving, no snap at full lock when stopped, and the parking weight raises the weight when stopped.
+- [ ] **Direct-drive base** (Moza or other, with `wheel.custom_min_force` off: the profile's 0): no notch at center while driving, no snap at full lock when stopped, and the parking weight raises the weight when stopped.
 
 # Bindable actions
 
