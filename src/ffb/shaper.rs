@@ -5,8 +5,8 @@
 //! reaches the wheel.
 //!
 //! Shaping: clamp to ±1 (counted as clipping), lift small forces past the wheel's weak zone
-//! ([`shape`], setting `ffb.min_force`), limit the slew rate, then apply the master gain and
-//! the fade.
+//! ([`shape`], the wheel profile's or setting `wheel.min_force`), limit the slew rate, then
+//! apply the master gain and the fade.
 
 use std::time::{Duration, Instant};
 
@@ -17,19 +17,21 @@ use super::vibration::FRONT_VIB_HZ;
 /// Time to fade from zero to full force after the gate opens.
 pub const FADE_IN: Duration = Duration::from_millis(500);
 /// Requests up to this size ramp linearly from zero up to the lifted force (see [`shape`]),
-/// so the minimum force (setting `ffb.min_force`, `m` in the FFB model) has no step at
-/// center: ±0.01 of noise gives ±0.02 out.
+/// so the minimum force (the wheel profile's or setting `wheel.min_force`, `m` in the FFB
+/// model) has no step at center: ±0.01 of noise gives ±0.02 out.
 const MIN_FORCE_RAMP: f32 = 0.04;
 /// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
 const SLEW_PER_SECOND: f32 = 9.0;
 
-/// Degrees past the steering range to reach full wall force (OpenFFBoard: about 10°).
-const SOFT_LOCK_RAMP_DEG: f32 = 10.0;
-/// Wall force at the end of the ramp.
-const SOFT_LOCK_FORCE: f32 = 1.0;
+/// The wall's damper: force per rim degree per second past the lock (at full strength), so
+/// the wall soaks up the rim's speed instead of bouncing it back.
+const SOFT_LOCK_DAMPER: f32 = 0.004;
+/// Degrees past the lock over which the wall's damper comes in, so it doesn't step on at the
+/// edge when the rim arrives fast.
+const SOFT_LOCK_DAMPER_IN_DEG: f32 = 4.0;
 /// Rim angle (degrees from center) where the centering is at 76% (tanh 1) of its pull; it
-/// is close to linear inside that.
-const CENTER_SAT_DEG: f32 = 40.0;
+/// is close to linear inside that, and spread wide so the pull doesn't gather at center.
+const CENTER_SAT_DEG: f32 = 90.0;
 /// The high-speed damper's cap.
 const SPEED_DAMPER_MAX: f32 = 0.8;
 /// Rim speed (deg/s) at which the frame's request is halved; a quarter at twice that.
@@ -59,16 +61,26 @@ pub fn shape(t: f32, m: f32) -> f32 {
     t.signum() * v
 }
 
-/// Soft-lock force at wheel `position` (±1, right positive) with the wall at ±`lock`, on a
-/// wheel of `rotation_deg` lock to lock: zero inside, pushing back toward center past it.
-fn soft_lock(position: f32, lock: f32, rotation_deg: f32) -> f32 {
-    let past = position.abs() - lock;
-    if past <= 0.0 {
+/// Soft-lock force at wheel `position` (±1, right positive) turning at `rim_speed` (deg/s)
+/// with the wall at ±`lock`, on a wheel of `rotation_deg` lock to lock: zero inside; past it,
+/// a push back toward center rising to `strength` over `ramp_deg`, and a damper
+/// against the rim's motion either way, so it neither hits the wall at full force nor is
+/// thrown back off it. Capped at `strength`.
+fn soft_lock(
+    position: f32,
+    rim_speed: f32,
+    lock: f32,
+    rotation_deg: f32,
+    strength: f32,
+    ramp_deg: f32,
+) -> f32 {
+    let past_deg = (position.abs() - lock) * rotation_deg / 2.0;
+    if past_deg <= 0.0 {
         return 0.0;
     }
-    -position.signum()
-        * SOFT_LOCK_FORCE
-        * (past / (SOFT_LOCK_RAMP_DEG / (rotation_deg / 2.0))).min(1.0)
+    let push = -position.signum() * (past_deg / ramp_deg.max(1.0)).min(1.0);
+    let damp = -SOFT_LOCK_DAMPER * rim_speed * (past_deg / SOFT_LOCK_DAMPER_IN_DEG).min(1.0);
+    (strength * (push + damp)).clamp(-strength, strength)
 }
 
 /// High-speed centering for a wheel at `position` (±1 over the half rotation): a pull toward
@@ -253,7 +265,16 @@ impl Shaper {
         let lifted = shape(total.clamp(-1.0, 1.0), t.min_force);
 
         let lock = match (position, t.lock) {
-            (Some(position), Some(lock)) => soft_lock(position, lock, t.rotation_deg) * fade,
+            (Some(position), Some(lock)) => {
+                soft_lock(
+                    position,
+                    rim_speed,
+                    lock,
+                    t.rotation_deg,
+                    t.lock_strength,
+                    t.lock_ramp_deg,
+                ) * fade
+            }
             _ => 0.0,
         };
         // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
@@ -301,6 +322,31 @@ mod tests {
         // No minimum force: the request itself.
         assert_eq!(shape(0.02, 0.0), 0.02);
         assert_eq!(shape(-0.5, 0.0), -0.5);
+    }
+
+    #[test]
+    fn soft_lock_ramps_up_damps_and_is_capped() {
+        // A 900-degree wheel with the wall at 270 degrees (0.6).
+        let at = |deg: f32, speed: f32, strength: f32| {
+            soft_lock(deg / 450.0, speed, 0.6, 900.0, strength, 20.0)
+        };
+        // Inside: nothing, whatever the rim does.
+        assert_eq!(at(269.0, 500.0, 1.0), 0.0);
+        // Held still: half force half way up the ramp, full by its end, pushing back.
+        assert!((at(280.0, 0.0, 1.0) + 0.5).abs() < 1e-4);
+        assert!((at(-280.0, 0.0, 1.0) - 0.5).abs() < 1e-4);
+        assert!((at(300.0, 0.0, 1.0) + 1.0).abs() < 1e-4);
+        // The strength scales it.
+        assert!((at(300.0, 0.0, 0.4) + 0.4).abs() < 1e-4);
+        // Arriving fast: the damper adds to the push, but comes in gradually at the edge.
+        assert!(at(270.5, 300.0, 1.0).abs() < 0.2);
+        assert!(at(280.0, 100.0, 1.0) < at(280.0, 0.0, 1.0));
+        // Thrown back toward center: the damper holds against it.
+        assert!(at(280.0, -100.0, 1.0) > at(280.0, 0.0, 1.0));
+        // Never past the strength.
+        assert!((at(285.0, 1000.0, 0.5) + 0.5).abs() < 1e-4);
+        // A 10° ramp (the Logitech profiles') reaches the full wall twice as soon.
+        assert!((soft_lock(280.0 / 450.0, 0.0, 0.6, 900.0, 1.0, 10.0) + 1.0).abs() < 1e-4);
     }
 
     #[test]

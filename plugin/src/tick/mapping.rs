@@ -79,6 +79,11 @@ pub struct Mapping {
     /// The clutch pedal brakes too and isn't a clutch (`wheel.clutch_as_brake`).
     pub clutch_as_brake: bool,
     pub force_sign: f32,
+    /// Minimum force (`ffb::shape`): the profile's, or `wheel.min_force` while
+    /// `wheel.custom_min_force` is on.
+    pub min_force: f32,
+    /// The profile's soft-lock ramp, degrees.
+    pub soft_lock_ramp_deg: f32,
     /// The H-shifter, on the device its gates are read from.
     pub shifter: Option<(Source, Shifter)>,
     pub handbrake: Bind,
@@ -177,6 +182,12 @@ impl Mapping {
             clutch,
             clutch_as_brake: s.clutch_as_brake,
             force_sign: p.force_sign * flip,
+            min_force: if s.wheel_custom_min_force {
+                s.wheel_min_force
+            } else {
+                p.min_force
+            },
+            soft_lock_ramp_deg: p.soft_lock_ramp_deg,
             shifter,
             handbrake: action(&s.bind_handbrake, p.handbrake_button),
             lever: device_bind(&s.bind_handbrake_lever, Accepts::LEVER),
@@ -552,6 +563,7 @@ mod tests {
         assert_eq!(map.pedals_released_at_max(), [true; 3]);
         assert!(!map.separate_pedals());
         assert_eq!(map.force_sign, -1.0);
+        assert_eq!(map.min_force, 0.04);
         assert_eq!(
             map.handbrake,
             Bind::Button(Source::Wheel, Input::Button(22))
@@ -615,6 +627,28 @@ mod tests {
         );
         assert_eq!(map.upshift, Bind::Button(Source::Wheel, Input::Button(4)));
         assert_eq!(map.devices(), vec![sgp]);
+        // The minimum force: the profile's, else the setting's while its switch is on (0
+        // turns it off).
+        let min_force = |custom: Option<f32>, p: &'static WheelProfile| {
+            let s = Settings {
+                wheel_custom_min_force: custom.is_some(),
+                wheel_min_force: custom.unwrap_or(0.06),
+                ..Default::default()
+            };
+            Mapping::resolve(p, &s, None).min_force
+        };
+        assert_eq!(min_force(None, &profile::G923), 0.04);
+        assert_eq!(min_force(None, &profile::MOZA), 0.0);
+        assert_eq!(min_force(None, &profile::GENERIC), 0.0);
+        assert_eq!(min_force(Some(0.0), &profile::G923), 0.0);
+        assert_eq!(min_force(Some(0.06), &profile::MOZA), 0.06);
+        // The soft-lock ramp comes from the profile: steep on the Logitech gear drives.
+        let ramp = |p: &'static WheelProfile| {
+            Mapping::resolve(p, &Settings::default(), None).soft_lock_ramp_deg
+        };
+        assert_eq!(ramp(&profile::G923), 10.0);
+        assert_eq!(ramp(&profile::MOZA), 20.0);
+        assert_eq!(ramp(&profile::GENERIC), 20.0);
         // A slider left just above 0 still means the profile.
         let near_zero = Settings {
             wheel_rotation_deg: 0.4,

@@ -16,7 +16,7 @@ crate::drvp_stream! {
         enabled: u32 = bits32(&Category::NAMES), "";
         /// Master gain (`ffb.gain`).
         gain: f32 = Ty::F32, "";
-        /// Minimum force (`ffb.min_force`).
+        /// Minimum force (the wheel profile's or `wheel.min_force`).
         min_force: f32 = Ty::F32, "";
         /// The wheel's lock-to-lock rotation.
         rotation_deg: f32 = Ty::F32, "deg";

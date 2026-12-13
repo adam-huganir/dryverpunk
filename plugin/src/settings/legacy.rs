@@ -207,13 +207,13 @@ ffb_min_force = 0.05
 [DryverpunkSettings]
 enabled = true
 input_mode = 1
-ffb_min_force = 0.04
+ffb_mass_weight = 0.5
 telemetry_protocol = 0
 "#;
         let found = detect_legacy_keys(ini);
         assert_eq!(
             found,
-            vec!["input_mode", "ffb_min_force", "telemetry_protocol"]
+            vec!["input_mode", "ffb_mass_weight", "telemetry_protocol"]
         );
     }
 
@@ -223,7 +223,7 @@ telemetry_protocol = 0
         let ini = dir.join("user.ini");
         fs::write(
             &ini,
-            "[DryverpunkSettings]\nenabled = true\ntelemetry_enabled = false\ntelemetry_protocol = 0\n\n[DryverpunkAdvancedSettings]\nffb_min_force = 0.04\n",
+            "[DryverpunkSettings]\nenabled = true\ntelemetry_enabled = false\ntelemetry_protocol = 0\n\n[DryverpunkAdvancedSettings]\nffb_mass_weight = 0.5\n",
         )
         .unwrap();
         let res = inspect_and_backup(&ini);

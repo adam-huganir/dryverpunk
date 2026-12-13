@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.7.1-alpha.0": >-
+  Force feedback for direct-drive wheels: no notch at center, a damped wall at full lock with
+  a strength setting, and new Parking weight for steering weight when stopped. Breaking:
+  Minimum force moved to Custom wheel overrides behind a switch.
+
 "0.7.0-alpha.0": >-
   Every control is a bind: click a row in Mod Settings and press any wheel button, key or
   controller (pedals, shifter, button box). New car controls: blinkers, hazards, horn, lights,

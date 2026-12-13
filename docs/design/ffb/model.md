@@ -67,7 +67,7 @@ t = \min(|T|,\ 1) \qquad
 \text{out} \leftarrow \text{gain} \cdot \operatorname{slew\_limit}(\text{out},\ \text{out}_\text{prev},\ \text{slew})
 ```
 
-`m` is the deadband offset ([G923 center deadband](../../using/hardware/g923.md); setting `ffb.min_force`). Below `r` (0.04) the curve ramps linearly from zero, so it's continuous through center and tiny forces stay tiny. Until 2026-11-30 it was a step at `eps` = 0.01, which turned noise near center into ±0.05 steps ([08.9](../../tasks/08-ffb/08.9-output-shaping.md)).
+`m` is the deadband offset ([G923 center deadband](../../using/hardware/g923.md)): the wheel profile's (0.04 on Logitech wheels, 0 on others, which have no weak zone), or the setting `wheel.min_force`. Below `r` (0.04) the curve ramps linearly from zero, so it's continuous through center and tiny forces stay tiny. Until 2026-11-30 it was a step at `eps` = 0.01, which turned noise near center into ±0.05 steps ([08.9](../../tasks/08-ffb/08.9-output-shaping.md)).
 
 # Update rate
 
