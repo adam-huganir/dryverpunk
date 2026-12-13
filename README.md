@@ -40,6 +40,7 @@ Bug reports, wheel reports and pull requests are welcome. See [CONTRIBUTING.md](
 ## Contributors
 
 - [adam-huganir](https://github.com/adam-huganir)
+- [javah88-dev](https://github.com/javah88-dev)
 
 ## License
 
