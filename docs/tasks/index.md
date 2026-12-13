@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–13 came later (gearbox, wheel physics, HUD, binds, bindable actions). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
+Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–15 came later (gearbox, wheel physics, HUD, binds, bindable actions, car controls, bind gestures). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
 
 # Tasks
 
@@ -18,3 +18,5 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–13
 - [Task 11: HUD widgets](11-hud-widgets.md) - Can Dryverpunk draw its own in-game HUD widgets (steering wheel, tachometer, pedals, force feedback cue) with the game's UI system while driving? Partial; runs in game, later layout changes unseen.
 - [Task 12: Device binds](12-device-binds.md) - Can every input Dryverpunk reads be bound by pressing it, on any game controller, so separate pedals, handbrakes, shifters and button boxes work without VID/PID settings? Pending; unit tested, not tried in game.
 - [Task 13: Bindable actions](13-bindable-actions.md) - Can every game action a wheel button gives (horn, lights, exit, camera, radio, ...) be a bind, along with Dryverpunk's own toggles, and can a brief dial click always count? Pending; unit tested, not tried in game.
+- [Task 14: Car controls](14-car-controls.md) - Which of Enhanced Vehicle System's car controls can be Vehicle binds, and can the blinkers cancel themselves from the wheel angle? Pending; built and unit tested, not tried in game; the ignition stages wait for #66.
+- [Task 15: Tap, hold, double tap and the modifier](15-bind-gestures.md) - Can one button do several actions (tap, hold, double tap, a modifier's layer) without breaking the game's own holds, and can the radio volume and Crystal Coat be binds? Pending; unit tested, not tried in game.

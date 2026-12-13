@@ -13,6 +13,11 @@
 //!   is pressed (or the wheel turns right), `-` if it falls;
 //! - `Key: Space`: a keyboard key.
 //!
+//! An action's bind ([`Trigger`]) can carry a kind before it, set by the gesture made while the
+//! row listens (`gesture.rs`): `Hold: ...` (held past `controls.hold_ms`), `Double: ...`
+//! (tapped twice within `controls.double_tap_ms`), and `Mod + ...` in front of either or of a
+//! plain bind (pressed while the modifier, `controls.modifier`, is held).
+//!
 //! The device's name is only for reading: [`Bind::parse`] goes by the IDs. A device with the
 //! wheel's IDs is read from the wheel (the device thread holds it); any other is opened next to it
 //! (`devices.rs`).
@@ -28,8 +33,8 @@ use dryverpunk_core::profile::AXIS_NAMES;
 pub const PROFILE: &str = "Profile (Click to bind)";
 /// No bind.
 pub const UNSET: &str = "Unset (Click to bind)";
-/// The longest bind text.
-pub const MAX_TEXT: u32 = 64;
+/// The longest bind text: a device's bind with both of a [`Trigger`]'s prefixes fits.
+pub const MAX_TEXT: u32 = 80;
 /// The longest device name a bind's text keeps.
 const MAX_NAME: usize = 24;
 
@@ -142,9 +147,10 @@ impl Axis {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Bind {
     /// Nothing (also any text that isn't a bind).
+    #[default]
     Unset,
     /// The wheel profile's button or axis; [`Bind::resolve`] turns it into one.
     Profile,
@@ -167,8 +173,12 @@ impl Accepts {
     pub const WHEEL: Accepts = Accepts(16);
     /// Only an H-shifter gate (the handbrake gate).
     pub const GATE: Accepts = Accepts(32);
-    /// An action: a button, a POV direction or a key.
-    pub const ACTION: Accepts = Accepts(1 | 2 | 4);
+    /// A [`Trigger`] with a kind: the row binds holds, double taps and the modifier's layer.
+    pub const GESTURE: Accepts = Accepts(64);
+    /// An action: a button, a POV direction or a key, with any [`Kind`] and the modifier.
+    pub const ACTION: Accepts = Accepts(1 | 2 | 4 | 64);
+    /// The modifier itself: a button, a POV direction or a key, plain.
+    pub const MODIFIER: Accepts = Accepts(1 | 2 | 4);
     /// A handbrake lever: an axis, or a button for levers in button mode.
     pub const LEVER: Accepts = Accepts(8 | 1);
     /// A pedal: an axis.
@@ -493,6 +503,107 @@ impl Bind {
     }
 }
 
+/// How an action's input acts (docs/using/input-mappings.md#tap-hold-double-tap-and-the-modifier).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// While it's held; a tap instead if the same input also has a hold or a double tap.
+    Press,
+    /// Once held past the hold time, until it's let go.
+    Hold,
+    /// The second of two taps within the double-tap window.
+    Double,
+}
+
+/// An action's bind: its input, how that input acts, and whether it's in the modifier's layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trigger {
+    pub input: Bind,
+    pub kind: Kind,
+    /// Pressed while the modifier is held (`controls.modifier`).
+    pub modded: bool,
+}
+
+const MOD_PREFIX: &str = "Mod + ";
+
+/// `text` without the case-insensitive `prefix` (and the spaces after it), if it starts with it.
+fn strip_prefix_ci<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = text.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| text[prefix.len()..].trim_start())
+}
+
+impl Trigger {
+    /// A plain press of `input`.
+    pub const fn press(input: Bind) -> Self {
+        Trigger {
+            input,
+            kind: Kind::Press,
+            modded: false,
+        }
+    }
+
+    /// The trigger in `text`; a bind with no prefix is a plain press.
+    pub fn parse(text: &str) -> Self {
+        let text = text.trim();
+        let (modded, text) =
+            match strip_prefix_ci(text, "mod +").or_else(|| strip_prefix_ci(text, "mod+")) {
+                Some(rest) => (true, rest),
+                None => (false, text),
+            };
+        let (kind, text) = if let Some(rest) = strip_prefix_ci(text, "hold:") {
+            (Kind::Hold, rest)
+        } else if let Some(rest) = strip_prefix_ci(text, "double:") {
+            (Kind::Double, rest)
+        } else {
+            (Kind::Press, text)
+        };
+        Trigger {
+            input: Bind::parse(text),
+            kind,
+            modded,
+        }
+    }
+
+    /// The text the row shows and the setting keeps, naming the device `name`. An unset or
+    /// profile bind has no prefix but its kind.
+    pub fn text_named(self, name: Option<&str>) -> String {
+        let kind = match self.kind {
+            Kind::Press => "",
+            Kind::Hold => "Hold: ",
+            Kind::Double => "Double: ",
+        };
+        let modded = if self.modded { MOD_PREFIX } else { "" };
+        match self.input {
+            Bind::Unset => UNSET.into(),
+            input => format!("{modded}{kind}{}", input.text_named(name)),
+        }
+    }
+
+    /// The text without the device's name.
+    pub fn text(self) -> String {
+        self.text_named(None)
+    }
+
+    /// Whether the row takes it: its input, and a kind or the modifier only where the row binds
+    /// gestures.
+    pub fn fits(self, accepts: Accepts) -> bool {
+        self.input.fits(accepts) && (self.plain() || accepts.has(Accepts::GESTURE))
+    }
+
+    /// A plain press, no kind and not in the modifier's layer.
+    pub fn plain(self) -> bool {
+        self.kind == Kind::Press && !self.modded
+    }
+
+    /// The trigger as it's read: its input resolved ([`Bind::resolve`]).
+    pub fn resolve(self, profile: Option<usize>, wheel: Option<DeviceId>) -> Self {
+        Trigger {
+            input: self.input.resolve(profile, wheel),
+            ..self
+        }
+    }
+}
+
 /// The H-shifter's gear; `None` while its device isn't read.
 pub fn gear(shifter: Option<(Source, Shifter)>, i: &Inputs) -> Option<Gear> {
     match shifter {
@@ -732,6 +843,50 @@ mod tests {
         assert_eq!(Bind::parse("Axis: (346E:0021) Y"), Bind::Unset);
         assert_eq!(Bind::parse("4th gear"), Bind::Unset);
         assert_eq!(Bind::parse(""), Bind::Unset);
+    }
+
+    #[test]
+    fn triggers_carry_their_kind_in_the_text() {
+        let input = Bind::Button(Source::Device(G923), Input::Button(15));
+        for kind in [Kind::Press, Kind::Hold, Kind::Double] {
+            for modded in [false, true] {
+                let t = Trigger {
+                    input,
+                    kind,
+                    modded,
+                };
+                assert_eq!(Trigger::parse(&t.text()), t, "{}", t.text());
+                let named = t.text_named(Some("Wheel (SGP) Shifter, a very long name indeed"));
+                assert_eq!(Trigger::parse(&named), t, "{named}");
+                assert!(named.len() <= MAX_TEXT as usize, "{named}");
+                assert!(t.fits(Accepts::ACTION));
+                assert_eq!(t.fits(Accepts::MODIFIER), t.plain());
+            }
+        }
+        assert_eq!(
+            Trigger {
+                input,
+                kind: Kind::Double,
+                modded: true
+            }
+            .text_named(Some("G923")),
+            "Mod + Double: D-input: G923 (046D:C26E) button 15"
+        );
+        // A bind with no prefix is a plain press, so saved binds read as before.
+        assert_eq!(
+            Trigger::parse("D-input: G923 (046D:C26E) button 15"),
+            Trigger::press(input)
+        );
+        assert_eq!(
+            Trigger::parse(" mod+hold:key: h"),
+            Trigger {
+                input: Bind::Key(0x48),
+                kind: Kind::Hold,
+                modded: true
+            }
+        );
+        assert_eq!(Trigger::press(Bind::Unset).text(), UNSET);
+        assert_eq!(Trigger::parse(PROFILE), Trigger::press(Bind::Profile));
     }
 
     #[test]

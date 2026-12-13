@@ -1,5 +1,10 @@
 # Dryverpunk wiki log
 
+## 2026-12-12
+
+- **Creation** [Task 15: Tap, hold, double tap and the modifier](tasks/15-bind-gestures.md) ([#73](https://github.com/adam-huganir/dryverpunk/issues/73); owner: one hold time, the gesture made while binding sets the kind, a double tap added): action binds carry `Hold:`, `Double:` and `Mod + ` prefixes (`plugin/src/input/gesture.rs`), new settings `controls.modifier`, `controls.hold_ms` and `controls.double_tap_ms`, and Vehicle binds `vehicle.radio_volume_up`, `vehicle.radio_volume_down`, `vehicle.crystal_coat` and `vehicle.crystal_coat_toggle`, found in the decompiled 2.5 scripts ([Input mappings](using/input-mappings.md#tap-hold-double-tap-and-the-modifier), [Settings](using/settings.md#binds)). Saved binds read as before. Unit tested and redscript compiled; [in-game checks](contributing/in-game-checks.md#bind-gestures) pending.
+- **Creation** [Task 14: Car controls](tasks/14-car-controls.md) (owner's request, from reading [Enhanced Vehicle System](references/credits.md)), built in the same change: self-cancelling blinkers (`vehicle.blinker_cancel`, `vehicle.blinker_cancel_deg`, `vehicle.blinker_center_deg`, `plugin/src/tick/blinker.rs`) and Vehicle binds `vehicle.flash`, `vehicle.door`, `vehicle.doors`, `vehicle.window`, `vehicle.windows`, `vehicle.hood`, `vehicle.trunk`, `vehicle.spoiler`, `vehicle.crystal_dome`, `vehicle.police_lights` and `vehicle.siren`; a log note when EVS is loaded. The ignition stages wait for [#66](https://github.com/adam-huganir/dryverpunk/pull/66). Unit tested and redscript compiled; [in-game checks](contributing/in-game-checks.md#car-controls) pending.
+
 ## 2026-12-11
 
 - **Update** Contributors: javah88-dev is named in the README, the Nexus description and the Hardwired row of [Credits](references/credits.md), as agreed on [#54](https://github.com/adam-huganir/dryverpunk/pull/54).

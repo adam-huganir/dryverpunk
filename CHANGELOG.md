@@ -2,6 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## Unreleased
+
+- **New: tap, hold, double tap and a modifier.** One button can now do several things. While a bind row listens, a short press binds it as before, holding it binds a hold action, two quick taps bind a double tap, and holding the **Modifier** (Controls) first binds a second layer. A button with only one action still acts the moment it's pressed, so B held to exit the car keeps working. **Hold time** and **Double-tap window** are settings (Controls). Your binds carry over.
+- **New car controls** (Vehicle group, unbound): radio volume up and down, Crystal Coat (the picker, and paint on/off), headlight flash, the driver's door and all doors, the driver's window and all windows, hood, trunk, spoiler, crystal dome, police lights and siren. Each does nothing on a car without that part.
+- **Blinkers cancel themselves:** a blinker turned on by its bind goes off once the wheel has turned that way and come back, like a real car. The angles are settings (Vehicle), and it can be turned off.
+- **With Enhanced Vehicle System:** leave Engine on/off and the door binds unset; EVS has its own.
+
 ## v0.7.0-alpha.0 — Every control is a bind, car controls and a USB sequential shifter (2026-12-11)
 
 - **Breaking, set your controls again:** every control is now a bind. On the Mod Settings pages, click a row and press the input: a wheel button, a button or D-pad direction on any game controller, a key, or for pedals and the steering the axis you move. The old key rows, button and axis numbers, pedal invert switches, separate pedal and handbrake VID/PID settings are gone, and your old values for them aren't carried over. With the defaults ("Profile") a G923 works as before. Middle click a row to put its default back.

@@ -104,7 +104,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "H-shifter handbrake gate")
     @runtimeProperty("ModSettings.description", "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let handbrake_gate: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -183,8 +183,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Force feedback on/off")
-    @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on, like Pause (the kill switch, always on). A wheel button, a button or POV direction on any controller, or a key. Profile: the wheel profile's button (the G923's +). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns force feedback off or back on, like Pause (the kill switch, always on). A wheel button, a button or POV direction on any controller, or a key. Profile: the wheel profile's button (the G923's +). Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_ffb_toggle: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -192,8 +192,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Manual gearbox on/off")
-    @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Transmission group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Profile: the wheel profile's button (the G923's -). Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns the manual gearbox (Transmission group) on or off. The Mod Settings page doesn't follow it: the next change on the page sends the page's value again. Profile: the wheel profile's button (the G923's -). Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_gearbox_toggle: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -201,8 +201,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "HUD on/off")
-    @runtimeProperty("ModSettings.description", "Each press shows or hides Dryverpunk's HUD (HUD: Show the HUD). A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press shows or hides Dryverpunk's HUD (HUD: Show the HUD). A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_hud_toggle: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -210,8 +210,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "Strict clutch on/off")
-    @runtimeProperty("ModSettings.description", "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_strict_clutch_toggle: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -219,8 +219,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Handbrake")
-    @runtimeProperty("ModSettings.description", "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_handbrake: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -228,8 +228,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Upshift paddle")
-    @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_upshift: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -237,8 +237,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Downshift paddle")
-    @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_downshift: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -246,8 +246,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Sequential shifter up")
-    @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox, like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it. Middle click on it unsets it.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox, like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_seq_up: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -255,17 +255,48 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "Sequential shifter down")
-    @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it. Middle click on it unsets it.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_seq_down: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "9")
+    @runtimeProperty("ModSettings.displayName", "Modifier (shift layer)")
+    @runtimeProperty("ModSettings.description", "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Middle click on it unsets it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_modifier: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.displayName", "Hold time (ms)")
+    @runtimeProperty("ModSettings.description", "How long an input is held before its hold action acts, and before a row listening takes it as a hold. An input with a hold action does its plain action on release instead of on press.")
+    @runtimeProperty("ModSettings.min", "200")
+    @runtimeProperty("ModSettings.max", "1000")
+    @runtimeProperty("ModSettings.step", "1")
+    public let hold_ms: Int32 = 400;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "5")
+    @runtimeProperty("ModSettings.order", "11")
+    @runtimeProperty("ModSettings.displayName", "Double-tap window (ms)")
+    @runtimeProperty("ModSettings.description", "The longest gap between two taps of a double tap. An input with a double-tap action does its plain action this long after a single tap.")
+    @runtimeProperty("ModSettings.min", "150")
+    @runtimeProperty("ModSettings.max", "600")
+    @runtimeProperty("ModSettings.step", "1")
+    public let double_tap_ms: Int32 = 250;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Vehicle")
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Engine on/off")
-    @runtimeProperty("ModSettings.description", "Turns the engine of the car you drive off, or on again. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Turns the engine of the car you drive off, or on again. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_engine: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -273,8 +304,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Horn")
-    @runtimeProperty("ModSettings.description", "Sounds the horn while held, straight on the car (not the pad's X). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Sounds the horn while held, straight on the car (not the pad's X). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_horn: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -282,8 +313,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "Headlights")
-    @runtimeProperty("ModSettings.description", "Each press steps the headlights off, on, high beams, as the game's lights button does. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press steps the headlights off, on, high beams, as the game's lights button does. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_headlights: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -291,8 +322,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "High beams on/off")
-    @runtimeProperty("ModSettings.description", "Switches between high beams and normal headlights. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Switches between high beams and normal headlights. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_high_beams: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -300,8 +331,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Left blinker")
-    @runtimeProperty("ModSettings.description", "Each press turns the left blinker on or off (the game has no blinker control of its own). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns the left blinker on or off (the game has no blinker control of its own). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_blinker_left: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -309,8 +340,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Right blinker")
-    @runtimeProperty("ModSettings.description", "Each press turns the right blinker on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns the right blinker on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_blinker_right: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -318,8 +349,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Hazard lights")
-    @runtimeProperty("ModSettings.description", "Each press turns both blinkers on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns both blinkers on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_hazards: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -327,8 +358,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Interior light")
-    @runtimeProperty("ModSettings.description", "Each press turns the cabin light on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns the cabin light on or off. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_interior_light: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -336,8 +367,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "Utility light")
-    @runtimeProperty("ModSettings.description", "Each press turns the car's utility light on or off, on cars that have one. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press turns the car's utility light on or off, on cars that have one. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_utility_light: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -345,8 +376,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "Radio on/off")
-    @runtimeProperty("ModSettings.description", "Turns the car radio on or off, straight on the car (not the pad's RB). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Turns the car radio on or off, straight on the car (not the pad's RB). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_radio: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -354,17 +385,184 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "10")
     @runtimeProperty("ModSettings.displayName", "Next radio station")
-    @runtimeProperty("ModSettings.description", "Each press tunes the car radio to the next station. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Each press tunes the car radio to the next station. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_vehicle_radio_next: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "11")
+    @runtimeProperty("ModSettings.displayName", "Radio volume up")
+    @runtimeProperty("ModSettings.description", "Each press turns the car radio up one step, the setting the game's radio menu changes (Audio: Car radio volume). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_radio_volume_up: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "12")
+    @runtimeProperty("ModSettings.displayName", "Radio volume down")
+    @runtimeProperty("ModSettings.description", "Each press turns the car radio down one step, the setting the game's radio menu changes (Audio: Car radio volume). Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_radio_volume_down: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "13")
+    @runtimeProperty("ModSettings.displayName", "Headlight flash")
+    @runtimeProperty("ModSettings.description", "High beams while held, then back to the headlights as they were: a flash to signal. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_flash: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "14")
+    @runtimeProperty("ModSettings.displayName", "Driver's door")
+    @runtimeProperty("ModSettings.description", "Opens the driver's door, or closes it. The game closes open doors by itself once the car is going fast enough. Not on bikes. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_door: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "15")
+    @runtimeProperty("ModSettings.displayName", "All doors")
+    @runtimeProperty("ModSettings.description", "Opens every door, or closes them all if one is open. Not on bikes. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_doors: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "16")
+    @runtimeProperty("ModSettings.displayName", "Driver's window")
+    @runtimeProperty("ModSettings.description", "Rolls the driver's window down, or up, on cars whose windows roll down. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_window: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "17")
+    @runtimeProperty("ModSettings.displayName", "All windows")
+    @runtimeProperty("ModSettings.description", "Rolls every window down, or up if one is down, on cars whose windows roll down. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_windows: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "18")
+    @runtimeProperty("ModSettings.displayName", "Hood")
+    @runtimeProperty("ModSettings.description", "Opens the hood, or closes it. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_hood: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "19")
+    @runtimeProperty("ModSettings.displayName", "Trunk")
+    @runtimeProperty("ModSettings.description", "Opens the trunk, or closes it. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_trunk: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "20")
+    @runtimeProperty("ModSettings.displayName", "Spoiler")
+    @runtimeProperty("ModSettings.description", "Deploys the spoiler or retracts it, on cars that have one. Once moved by this bind, it stays where it was put instead of following the car's speed, until you leave the car. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_spoiler: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "21")
+    @runtimeProperty("ModSettings.displayName", "Crystal dome")
+    @runtimeProperty("ModSettings.description", "Turns the crystal dome (the screens over the windows on armored cars) on or off, on cars that have one. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_crystal_dome: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "22")
+    @runtimeProperty("ModSettings.displayName", "Crystal Coat picker")
+    @runtimeProperty("ModSettings.description", "Opens the Crystal Coat paint picker, as holding the game's D-pad left does, on cars that have Crystal Coat. Elsewhere, the game's notice says why not. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_crystal_coat: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "23")
+    @runtimeProperty("ModSettings.displayName", "Crystal Coat on/off")
+    @runtimeProperty("ModSettings.description", "Turns the car's Crystal Coat paint on or off; with no paint chosen yet, opens the picker. Only on cars that have Crystal Coat. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_crystal_coat_toggle: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "24")
+    @runtimeProperty("ModSettings.displayName", "Police lights")
+    @runtimeProperty("ModSettings.description", "Turns the police lights on or off, on police cars. Off also stops the siren. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_police_lights: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "25")
+    @runtimeProperty("ModSettings.displayName", "Siren")
+    @runtimeProperty("ModSettings.description", "Turns the siren on or off, on police cars. The siren turns the police lights on with it. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_siren: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "26")
+    @runtimeProperty("ModSettings.displayName", "Blinkers cancel themselves")
+    @runtimeProperty("ModSettings.description", "A left or right blinker turned on by its bind goes off by itself once the wheel has turned its way and come back toward center, as in a real car. The hazards never do.")
+    public let blinker_cancel: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "27")
+    @runtimeProperty("ModSettings.dependency", "blinker_cancel")
+    @runtimeProperty("ModSettings.displayName", "Blinker cancel: turn, degrees")
+    @runtimeProperty("ModSettings.description", "How far the wheel (at the rim) has to turn the blinker's way before coming back cancels it.")
+    @runtimeProperty("ModSettings.min", "30")
+    @runtimeProperty("ModSettings.max", "360")
+    @runtimeProperty("ModSettings.step", "1")
+    public let blinker_cancel_deg: Float = 90.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "28")
+    @runtimeProperty("ModSettings.dependency", "blinker_cancel")
+    @runtimeProperty("ModSettings.displayName", "Blinker cancel: back to, degrees")
+    @runtimeProperty("ModSettings.description", "How close to center the wheel (at the rim) has to come back for the blinker to cancel.")
+    @runtimeProperty("ModSettings.min", "5")
+    @runtimeProperty("ModSettings.max", "90")
+    @runtimeProperty("ModSettings.step", "0.1")
+    public let blinker_center_deg: Float = 20.0;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Game actions")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "A button (handbrake in the car; confirm)")
-    @runtimeProperty("ModSettings.description", "Pad A: the handbrake in the car (also the Handbrake row), confirm and dialogue choice 3 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad A: the handbrake in the car (also the Handbrake row), confirm and dialogue choice 3 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_a: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -372,8 +570,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "B button (exit the car, held; back)")
-    @runtimeProperty("ModSettings.description", "Pad B: exit the vehicle (hold) in the car, back / cancel in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad B: exit the vehicle (hold) in the car, back / cancel in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_b: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -381,8 +579,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "X button (horn in the car; reload, dialogue)")
-    @runtimeProperty("ModSettings.description", "Pad X: the game's horn in the car (or bind Horn under Vehicle), reload and dialogue choice 1 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad X: the game's horn in the car (or bind Horn under Vehicle), reload and dialogue choice 1 elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_x: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -390,8 +588,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "Y button (draw a weapon in the car)")
-    @runtimeProperty("ModSettings.description", "Pad Y: draw a weapon (driver combat) in the car, the weapon wheel elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad Y: draw a weapon (driver combat) in the car, the weapon wheel elsewhere. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_y: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -399,8 +597,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "RB (radio in the car; next tab)")
-    @runtimeProperty("ModSettings.description", "Pad RB: the game's radio in the car (or bind Radio under Vehicle; also the upshift paddle while the paddles don't shift gears), next tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad RB: the game's radio in the car (or bind Radio under Vehicle; also the upshift paddle while the paddles don't shift gears), next tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_rb: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -408,8 +606,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "LB (aim in the car; previous tab)")
-    @runtimeProperty("ModSettings.description", "Pad LB: aim in driver combat (also the downshift paddle while the paddles don't shift gears), previous tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad LB: aim in driver combat (also the downshift paddle while the paddles don't shift gears), previous tab in menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_lb: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -417,8 +615,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Left stick press (autodrive, camera reset)")
-    @runtimeProperty("ModSettings.description", "Pad left stick press: autodrive and the camera reset in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad left stick press: autodrive and the camera reset in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_ls: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -426,8 +624,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Right stick press (reverse camera)")
-    @runtimeProperty("ModSettings.description", "Pad right stick press: the reverse camera in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad right stick press: the reverse camera in the car. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_rs: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -435,8 +633,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "Menu button (map, hub)")
-    @runtimeProperty("ModSettings.description", "Pad Menu (Start): the hub menu and map. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad Menu (Start): the hub menu and map. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_menu: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -444,8 +642,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "View button (pause menu)")
-    @runtimeProperty("ModSettings.description", "Pad View (Back): the pause menu. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad View (Back): the pause menu. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_view: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -453,8 +651,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "10")
     @runtimeProperty("ModSettings.displayName", "D-pad left (lights, siren in the car)")
-    @runtimeProperty("ModSettings.description", "Pad D-pad left: the game's lights cycle (or siren) in the car (or bind Headlights under Vehicle), and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad D-pad left: the game's lights cycle (or siren) in the car (or bind Headlights under Vehicle), and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_dpad_left: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -462,8 +660,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "11")
     @runtimeProperty("ModSettings.displayName", "D-pad right (camera in the car)")
-    @runtimeProperty("ModSettings.description", "Pad D-pad right: the camera view in the car, and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad D-pad right: the camera view in the car, and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_dpad_right: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -471,8 +669,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "12")
     @runtimeProperty("ModSettings.displayName", "D-pad up (healing item)")
-    @runtimeProperty("ModSettings.description", "Pad D-pad up: a healing item, dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad D-pad up: a healing item, dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_dpad_up: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -480,8 +678,8 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "13")
     @runtimeProperty("ModSettings.displayName", "D-pad down (phone)")
-    @runtimeProperty("ModSettings.description", "Pad D-pad down: the phone (answer / reject), dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Pad D-pad down: the phone (answer / reject), dialogue choices and menus. Reaches the game as Xbox controller 0's button, so the game decides what it does where; needs Wheel buttons as pad buttons on. Profile: the wheel's own button for it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_pad_dpad_down: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -645,6 +843,9 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "controls.downshift=" + this.bind_downshift + "\n";
         text = text + "controls.seq_up=" + this.bind_seq_up + "\n";
         text = text + "controls.seq_down=" + this.bind_seq_down + "\n";
+        text = text + "controls.modifier=" + this.bind_modifier + "\n";
+        text = text + "controls.hold_ms=" + ToString(this.hold_ms) + "\n";
+        text = text + "controls.double_tap_ms=" + ToString(this.double_tap_ms) + "\n";
         text = text + "vehicle.engine=" + this.bind_vehicle_engine + "\n";
         text = text + "vehicle.horn=" + this.bind_vehicle_horn + "\n";
         text = text + "vehicle.headlights=" + this.bind_vehicle_headlights + "\n";
@@ -656,6 +857,24 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "vehicle.utility_light=" + this.bind_vehicle_utility_light + "\n";
         text = text + "vehicle.radio=" + this.bind_vehicle_radio + "\n";
         text = text + "vehicle.radio_next=" + this.bind_vehicle_radio_next + "\n";
+        text = text + "vehicle.radio_volume_up=" + this.bind_vehicle_radio_volume_up + "\n";
+        text = text + "vehicle.radio_volume_down=" + this.bind_vehicle_radio_volume_down + "\n";
+        text = text + "vehicle.flash=" + this.bind_vehicle_flash + "\n";
+        text = text + "vehicle.door=" + this.bind_vehicle_door + "\n";
+        text = text + "vehicle.doors=" + this.bind_vehicle_doors + "\n";
+        text = text + "vehicle.window=" + this.bind_vehicle_window + "\n";
+        text = text + "vehicle.windows=" + this.bind_vehicle_windows + "\n";
+        text = text + "vehicle.hood=" + this.bind_vehicle_hood + "\n";
+        text = text + "vehicle.trunk=" + this.bind_vehicle_trunk + "\n";
+        text = text + "vehicle.spoiler=" + this.bind_vehicle_spoiler + "\n";
+        text = text + "vehicle.crystal_dome=" + this.bind_vehicle_crystal_dome + "\n";
+        text = text + "vehicle.crystal_coat=" + this.bind_vehicle_crystal_coat + "\n";
+        text = text + "vehicle.crystal_coat_toggle=" + this.bind_vehicle_crystal_coat_toggle + "\n";
+        text = text + "vehicle.police_lights=" + this.bind_vehicle_police_lights + "\n";
+        text = text + "vehicle.siren=" + this.bind_vehicle_siren + "\n";
+        text = text + "vehicle.blinker_cancel=" + ToString(this.blinker_cancel) + "\n";
+        text = text + "vehicle.blinker_cancel_deg=" + ToString(this.blinker_cancel_deg) + "\n";
+        text = text + "vehicle.blinker_center_deg=" + ToString(this.blinker_center_deg) + "\n";
         text = text + "pad.a=" + this.bind_pad_a + "\n";
         text = text + "pad.b=" + this.bind_pad_b + "\n";
         text = text + "pad.x=" + this.bind_pad_x + "\n";
@@ -1020,7 +1239,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.displayName", "Steering axis")
     @runtimeProperty("ModSettings.description", "The wheel's steering axis; it has to be on the wheel, which the force feedback turns. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_steer: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1029,7 +1248,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.displayName", "Throttle axis")
     @runtimeProperty("ModSettings.description", "The throttle pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_throttle: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1038,7 +1257,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Brake axis")
     @runtimeProperty("ModSettings.description", "The brake pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_brake: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1047,7 +1266,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Clutch axis")
     @runtimeProperty("ModSettings.description", "The clutch pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis (none on a wheel without a clutch). Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_clutch: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1056,7 +1275,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "H-shifter reverse")
     @runtimeProperty("ModSettings.description", "The H-shifter's reverse gate, on the wheel or a shifter on its own USB device. Profile: the wheel profile's. Click the row, then move the lever into reverse; Apply to keep it. Middle click on it puts back the profile's.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_shifter_reverse: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1065,7 +1284,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "H-shifter 1st gear")
     @runtimeProperty("ModSettings.description", "The H-shifter's 1st gear; gears 2-6 are the next five buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_shifter_first_gear: String = "Profile (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1074,7 +1293,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Handbrake lever")
     @runtimeProperty("ModSettings.description", "A standalone USB handbrake lever, read as the game's handbrake as well as the Handbrake input: its axis (pulled past On past below) or, for levers in button mode, its button. Click the row, then pull the lever all the way; Apply to keep it. Middle click on it unsets it.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_handbrake_lever: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1127,8 +1346,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Record (debug tools)")
-    @runtimeProperty("ModSettings.description", "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_record: String = "Key: F6";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1137,8 +1356,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
-    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it. Click again to stop listening; middle click on it puts back the default.")
-    @runtimeProperty("ModSettings.maxLength", "64")
+    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_mark: String = "Unset (Click to bind)";
 
     // Whether Mod Settings is there and this registered with it.
@@ -1234,6 +1453,7 @@ public func DryverpunkBindPrompt(name: CName) -> String {
     if Equals(name, n"bind_downshift") { return "Press the downshift input"; }
     if Equals(name, n"bind_seq_up") { return "Push the sequential shifter up"; }
     if Equals(name, n"bind_seq_down") { return "Pull the sequential shifter down"; }
+    if Equals(name, n"bind_modifier") { return "Press the modifier input"; }
     if Equals(name, n"bind_vehicle_engine") { return "Press the input for Engine on/off"; }
     if Equals(name, n"bind_vehicle_horn") { return "Press the input for Horn"; }
     if Equals(name, n"bind_vehicle_headlights") { return "Press the input for Headlights"; }
@@ -1245,6 +1465,21 @@ public func DryverpunkBindPrompt(name: CName) -> String {
     if Equals(name, n"bind_vehicle_utility_light") { return "Press the input for Utility light"; }
     if Equals(name, n"bind_vehicle_radio") { return "Press the input for Radio on/off"; }
     if Equals(name, n"bind_vehicle_radio_next") { return "Press the input for Next radio station"; }
+    if Equals(name, n"bind_vehicle_radio_volume_up") { return "Press the input for Radio volume up"; }
+    if Equals(name, n"bind_vehicle_radio_volume_down") { return "Press the input for Radio volume down"; }
+    if Equals(name, n"bind_vehicle_flash") { return "Press the input for Headlight flash"; }
+    if Equals(name, n"bind_vehicle_door") { return "Press the input for Driver's door"; }
+    if Equals(name, n"bind_vehicle_doors") { return "Press the input for All doors"; }
+    if Equals(name, n"bind_vehicle_window") { return "Press the input for Driver's window"; }
+    if Equals(name, n"bind_vehicle_windows") { return "Press the input for All windows"; }
+    if Equals(name, n"bind_vehicle_hood") { return "Press the input for Hood"; }
+    if Equals(name, n"bind_vehicle_trunk") { return "Press the input for Trunk"; }
+    if Equals(name, n"bind_vehicle_spoiler") { return "Press the input for Spoiler"; }
+    if Equals(name, n"bind_vehicle_crystal_dome") { return "Press the input for Crystal dome"; }
+    if Equals(name, n"bind_vehicle_crystal_coat") { return "Press the input for Crystal Coat picker"; }
+    if Equals(name, n"bind_vehicle_crystal_coat_toggle") { return "Press the input for Crystal Coat on/off"; }
+    if Equals(name, n"bind_vehicle_police_lights") { return "Press the input for Police lights"; }
+    if Equals(name, n"bind_vehicle_siren") { return "Press the input for Siren"; }
     if Equals(name, n"bind_pad_a") { return "Press the input for the pad's A button"; }
     if Equals(name, n"bind_pad_b") { return "Press the input for the pad's B button"; }
     if Equals(name, n"bind_pad_x") { return "Press the input for the pad's X button"; }

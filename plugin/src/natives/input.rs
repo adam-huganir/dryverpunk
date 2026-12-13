@@ -147,20 +147,44 @@ pub fn clear() {
 
 /// A Vehicle bind (`vehicle.*`) was pressed (`down`) or released: act on the car the player
 /// drives (`DryverpunkVehicle_Act`, `redscript/dryverpunk/vehicle_actions.reds`), and log
-/// what the script reports it did (`headlights high beams`, `blinker 1`, ...). Game thread
-/// only.
-pub fn vehicle_action(env: &SdkEnv, action: &str, down: bool) {
+/// what the script reports it did (`headlights high beams`, `blinker 1`, ...). Returns that
+/// report; `None` with no car driven or when the call failed. Game thread only.
+pub fn vehicle_action(env: &SdkEnv, action: &str, down: bool) -> Option<String> {
+    log_evs_once(env);
     match call!("DryverpunkVehicle_Act;StringBool" (RedString::from(action), down) -> RedString) {
-        Ok(done) if done.is_empty() => info!(env, "vehicle action: {action}, but no car driven"),
+        Ok(done) if done.is_empty() => {
+            info!(env, "vehicle action: {action}, but no car driven");
+            None
+        }
         Ok(done) => {
+            let done = done.to_string();
             if down {
                 info!(env, "vehicle action: {action}: {done}");
             }
+            Some(done)
         }
-        Err(e) => warn!(
+        Err(e) => {
+            warn!(
+                env,
+                "vehicle action: {action} not passed to the script ({e})"
+            );
+            None
+        }
+    }
+}
+
+/// Enhanced Vehicle System replaces many of the same car controls: noted in the log on the
+/// first Vehicle bind used (docs/using/input-mappings.md#vehicle-binds).
+fn log_evs_once(env: &SdkEnv) {
+    static CHECKED: AtomicBool = AtomicBool::new(false);
+    if CHECKED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    if let Ok(true) = call!("DryverpunkVehicle_EvsLoaded;" () -> bool) {
+        info!(
             env,
-            "vehicle action: {action} not passed to the script ({e})"
-        ),
+            "Enhanced Vehicle System is loaded: it has its own engine, door and lights controls, so leave those Vehicle binds unset (docs: Input mappings)"
+        );
     }
 }
 

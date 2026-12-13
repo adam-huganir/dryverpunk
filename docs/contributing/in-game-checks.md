@@ -9,6 +9,29 @@ generated:
   at: 2026-12-03
 ---
 
+# Bind gestures
+
+From [task 15](../tasks/15-bind-gestures.md) (2026-12-12): tap, hold, double tap and the modifier, radio volume and Crystal Coat. Unit tests and a redscript compile pass only.
+
+- [ ] **Defaults unchanged.** With no prefixed binds, every bind acts on press as before, and B held still exits the car.
+- [ ] **Binding a kind.** On a Vehicle row: a short press binds the input plain (after about a quarter second); holding it binds `Hold: ...`; two quick taps bind `Double: ...`; holding the modifier, then a button, binds `Mod + ...`; the modifier tapped alone binds its own input.
+- [ ] **Tap and hold.** The Xbox button with **Next radio station** plain and **Radio on/off** as `Hold:` (Game actions RB unset): a tap changes the station on release, a hold turns the radio off once, with no station change.
+- [ ] **Double tap.** A button with a plain and a `Double:` bind: one tap acts after the window, two quick taps act once as the double, and neither delays a button that has no double tap.
+- [ ] **Modifier.** Modifier + a dial click does the modified action; the dial alone does its plain one; the pedals and the handbrake work while the modifier is held; the modifier tapped alone does its own action, and doesn't when used with another button.
+- [ ] **Radio volume.** Up and down step the car radio's volume, heard at once; the Audio settings show the new value, and it's still set after a restart.
+- [ ] **Crystal Coat.** On a car with Crystal Coat the picker opens, and the toggle turns the paint off and on; on a car without it, the game's notice shows and the log says `crystal coat unavailable ...`.
+
+# Car controls
+
+From [task 14](../tasks/14-car-controls.md) (2026-12-12). Unit tests and a redscript compile pass only.
+
+- [ ] **Blinker cancel.** A blinker turned on, the wheel turned past 90° its way and back: the blinker stops. A small wiggle or a turn the other way doesn't; the hazards never stop; with **Blinkers cancel themselves** off, nothing stops.
+- [ ] **Flash.** High beams while held, then the headlights as they were (off, on or high beams).
+- [ ] **Doors, windows, hood, trunk.** On a two-door and a four-door car: the driver's door and window, all doors and windows (all close or go up if one is open), hood and trunk open and close; a car with one front door or sliding doors does something sensible; nothing on a bike.
+- [ ] **Spoiler, dome, police.** The spoiler goes up and down and stays put while driving; the crystal dome toggles on an armored car and says `no crystal dome` elsewhere; police lights and siren on a police car.
+- [ ] **Reverse lights.** With the manual gearbox in R, do the reverse lights come on before the car moves backward? (No code yet: the engine drives them.)
+- [ ] **With EVS installed.** The plugin log notes EVS on the first Vehicle bind; the binds not named on [Input mappings](../using/input-mappings.md#vehicle-binds) still work.
+
 # Bindable actions
 
 From [task 13](../tasks/13-bindable-actions.md) (2026-12-11): the game's pad actions as Game actions binds, the HUD and strict clutch toggles, and latched button pulses. Unit tests and a redscript compile pass only.
