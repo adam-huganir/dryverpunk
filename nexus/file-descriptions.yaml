@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.8.0-alpha.0": >-
+  One button, several actions: tap, hold, double tap and a modifier layer for every bind. New
+  car controls: radio volume, Crystal Coat, headlight flash, doors, windows, hood, trunk,
+  spoiler, crystal dome, police lights and siren. Blinkers cancel themselves.
+
 "0.7.1-alpha.0": >-
   Force feedback for direct-drive wheels: no notch at center, a damped wall at full lock with
   a strength setting, and new Parking weight for steering weight when stopped. Breaking:

@@ -47,6 +47,16 @@ pub struct DeviceInfo {
     instance: GUID,
 }
 
+impl DeviceInfo {
+    /// Its USB IDs, as binds name it.
+    pub fn id(&self) -> input_binds::DeviceId {
+        input_binds::DeviceId {
+            vid: self.vid,
+            pid: self.pid,
+        }
+    }
+}
+
 /// The buffer layout the data format describes (the same as `DIJOYSTATE2`'s first part).
 #[repr(C)]
 struct RawState {

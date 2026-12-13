@@ -15,8 +15,8 @@ pub use crate::input::Shifter;
 pub use logitech::{G25_G27, G29, G920, G923, LOGITECH};
 pub use moza::MOZA;
 
-/// Indices into `State::axes`, in DirectInput order.
-pub const AXIS_NAMES: [&str; 8] = ["X", "Y", "Z", "Rx", "Ry", "Rz", "slider 0", "slider 1"];
+/// Names of `State::axes`, in DirectInput order (the bind texts' axis names).
+pub use input_binds::AXIS_NAMES;
 
 /// The USB products of a vendor that a profile matches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

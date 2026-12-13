@@ -2,6 +2,14 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.8.0-alpha.0 — Tap, hold and double tap binds, and more car controls (2026-12-13)
+
+- **New: tap, hold, double tap and a modifier.** One button can now do several things. While a bind row listens, a short press binds it as before, holding it binds a hold action, two quick taps bind a double tap, and holding the **Modifier** (Controls) first binds a second layer (click Apply after setting the modifier). A button with only one action still acts the moment it's pressed, so B held to exit the car keeps working. **Hold time** and **Double-tap window** are settings (Controls). Your binds carry over.
+- **Double taps work like a keyboard's tap dance:** a single tap on a button that also has a double tap waits a quarter second, unless you press another bound button first; held down, it stays on until you let go. Pedals and the H-shifter never cut the wait short.
+- **New car controls** (Vehicle group, unbound): radio volume up and down, Crystal Coat (the picker, and paint on/off), headlight flash, the driver's door and all doors, the driver's window and all windows, hood, trunk, spoiler, crystal dome, police lights and siren. Each does nothing on a car without that part.
+- **Blinkers cancel themselves:** a blinker turned on by its bind goes off once the wheel has turned that way and come back, like a real car. The angles are settings (Vehicle), and it can be turned off.
+- **With Enhanced Vehicle System:** leave Engine on/off and the door binds unset; EVS has its own.
+
 ## v0.7.1-alpha.0 — Force feedback for direct-drive wheels (2026-12-12)
 
 - **Direct-drive wheels (Moza and others):** no more notch at center. The small extra push that gets a Logitech wheel's gears past their weak spot near center now applies on Logitech wheels only. The high-speed centering also builds up more gradually over the first turn of the wheel.

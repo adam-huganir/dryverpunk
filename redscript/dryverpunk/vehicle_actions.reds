@@ -17,6 +17,29 @@ public func DryverpunkLightsPS() -> ref<vehicleControllerPS> {
     return this.GetVehicleControllerPS();
 }
 
+// The game keeps its crystal dome toggle private.
+@addMethod(VehicleComponent)
+public func DryverpunkToggleCrystalDome(on: Bool) {
+    this.ToggleCrystalDome(on);
+}
+
+// A spoiler moved by its bind stays where it was put: the game's own speed rule (deploy and
+// retract at set speeds) is skipped for that car until the player leaves it.
+@addField(VehicleComponent)
+public let dryverpunkManualSpoiler: Bool;
+
+@wrapMethod(VehicleComponent)
+protected final func OnVehicleSpeedChange(speed: Float) -> Void {
+    if !this.dryverpunkManualSpoiler {
+        wrappedMethod(speed);
+        return;
+    }
+    let hasSpoiler = this.m_hasSpoiler;
+    this.m_hasSpoiler = false;
+    wrappedMethod(speed);
+    this.m_hasSpoiler = hasSpoiler;
+}
+
 // The blinkers flash by themselves only for the game's own scripted cars, so a timer flashes
 // them: each tick turns the lit ones off or on again. A tick of a chain already replaced (the
 // blinker switched or stopped since) does nothing, so only one chain runs.
@@ -46,6 +69,9 @@ public class DryverpunkVehicleLights extends ScriptableSystem {
     // The car whose horn the Horn bind turned on, to turn it off on release even once the
     // player has left it.
     private let hornCar: wref<VehicleObject>;
+    // The headlight flash: the car, and the mode to go back to on release.
+    private let flashCar: wref<VehicleObject>;
+    private let flashFrom: vehicleELightMode;
 
     // Moving to another car turns the toggled lights off on the one left, so a car's lights
     // and these toggles always agree (another car's start off).
@@ -60,6 +86,9 @@ public class DryverpunkVehicleLights extends ScriptableSystem {
                 if this.utility {
                     controller.ToggleLights(false, vehicleELightType.Utility);
                 }
+            }
+            if IsDefined(this.car) {
+                this.car.GetVehicleComponent().dryverpunkManualSpoiler = false;
             }
             this.car = car;
             this.interior = false;
@@ -78,6 +107,31 @@ public class DryverpunkVehicleLights extends ScriptableSystem {
             this.hornCar.ToggleHorn(false);
         }
         this.hornCar = null;
+    }
+
+    // High beams while the bind is held, then back to the mode before.
+    public func FlashOn(car: wref<VehicleObject>) {
+        this.FlashOff();
+        let ps = car.GetVehicleComponent().DryverpunkLightsPS();
+        this.flashCar = car;
+        this.flashFrom = ps.GetHeadLightMode();
+        ps.SetHeadLightMode(vehicleELightMode.HighBeams);
+    }
+
+    public func FlashOff() {
+        if IsDefined(this.flashCar) {
+            this.flashCar.GetVehicleComponent().DryverpunkLightsPS().SetHeadLightMode(this.flashFrom);
+        }
+        this.flashCar = null;
+    }
+
+    // Turns a left or right blinker off once the wheel has come back from a turn (the plugin's
+    // self-cancelling blinker); the hazards stay on. Returns the one flashing now.
+    public func CancelBlinker() -> Int32 {
+        if this.blinker == 1 || this.blinker == 2 {
+            this.StopBlinker();
+        }
+        return this.blinker;
     }
 
     public func FlipInterior() -> Bool {
@@ -206,12 +260,68 @@ public func DryverpunkVehicle_Act(action: String, down: Bool) -> String {
         lights.HornOn(vehicle);
         return "on";
     }
+    if Equals(action, "flash") {
+        if down {
+            lights.FlashOn(vehicle);
+            return "high beams";
+        }
+        lights.FlashOff();
+        return "back";
+    }
     if !down {
         return "released";
     }
     let ps = vehicle.GetVehicleComponent().DryverpunkLightsPS();
     lights.Use(vehicle);
+    let component = vehicle.GetVehicleComponent();
+    let bike = IsDefined(vehicle as BikeObject);
     switch action {
+        case "blinker_cancel":
+            return "blinker " + ToString(lights.CancelBlinker());
+        case "radio_volume_up":
+            return DryverpunkRadioVolume(game, true);
+        case "radio_volume_down":
+            return DryverpunkRadioVolume(game, false);
+        case "crystal_coat":
+            return DryverpunkCrystalCoat(player, component, false);
+        case "crystal_coat_toggle":
+            return DryverpunkCrystalCoat(player, component, true);
+        case "door":
+            if bike {
+                return "no doors on a bike";
+            }
+            return DryverpunkDoors(game, vehicle, true);
+        case "doors":
+            if bike {
+                return "no doors on a bike";
+            }
+            return DryverpunkDoors(game, vehicle, false);
+        case "window":
+            return DryverpunkWindows(game, vehicle, true);
+        case "windows":
+            return DryverpunkWindows(game, vehicle, false);
+        case "hood":
+            if bike {
+                return "no hood on a bike";
+            }
+            return DryverpunkHoodOrTrunk(vehicle, n"hood", EVehicleDoor.hood);
+        case "trunk":
+            if bike {
+                return "no trunk on a bike";
+            }
+            return DryverpunkHoodOrTrunk(vehicle, n"trunk", EVehicleDoor.trunk);
+        case "spoiler":
+            return DryverpunkSpoiler(vehicle, component);
+        case "crystal_dome":
+            if !vehicle.GetRecord().IsArmoredVehicle() {
+                return "no crystal dome";
+            }
+            component.DryverpunkToggleCrystalDome(!component.GetPS().GetCrystalDomeState());
+            return "crystal dome " + DryverpunkOnOff(!component.GetPS().GetCrystalDomeState());
+        case "police_lights":
+            return DryverpunkSiren(component, true);
+        case "siren":
+            return DryverpunkSiren(component, false);
         case "engine":
             vehicle.TurnEngineOn(!vehicle.IsEngineTurnedOn());
             return "engine " + DryverpunkOnOff(vehicle.IsEngineTurnedOn());
@@ -243,4 +353,183 @@ public func DryverpunkVehicle_Act(action: String, down: Bool) -> String {
             return "station " + NameToString(vehicle.GetRadioReceiverStationName());
     }
     return "unknown action";
+}
+
+// Steps the car radio's volume: the audio setting the game's radio popup steps
+// (`RadioVolumeSettingsController.ChangeValue`), by its step and within its range.
+func DryverpunkRadioVolume(game: GameInstance, up: Bool) -> String {
+    let volume = GameInstance.GetSettingsSystem(game).GetVar(n"/audio/volume", n"CarRadioVolume") as ConfigVarInt;
+    if !IsDefined(volume) {
+        return "radio volume unavailable";
+    }
+    let step = up ? volume.GetStepValue() : -volume.GetStepValue();
+    volume.SetValue(Clamp(volume.GetValue() + step, volume.GetMinValue(), volume.GetMaxValue()));
+    return "radio volume " + ToString(volume.GetValue()) + "%";
+}
+
+// Opens the Crystal Coat picker, as the game's D-pad left hold does
+// (`VehicleVisualCustomizationDecisions`), or with `toggle` turns the car's paint on or off,
+// opening the picker if it has none yet. Where the game wouldn't open it, it shows the game's
+// own notice instead.
+func DryverpunkCrystalCoat(player: ref<PlayerPuppet>, component: ref<VehicleComponent>, toggle: Bool) -> String {
+    let ps = component.GetPS();
+    if !component.GetIsVehicleVisualCustomizationEnabled() {
+        component.VisualCustomizationBlockedNotification("LocKey#96137");
+        return "crystal coat unavailable on this car";
+    }
+    if ps.GetIsVehicleVisualCustomizationBlockedByDamage() {
+        component.VisualCustomizationBlockedNotification(GetLocalizedText("LocKey#96051"), SimpleMessageType.Negative);
+        return "crystal coat unavailable: damaged";
+    }
+    if !component.GetVisualCustomizationUpToDate() {
+        component.VisualCustomizationBlockedNotification(GetLocalizedText("LocKey#97102"), SimpleMessageType.TwintoneNegative);
+        return "crystal coat unavailable: needs the update";
+    }
+    if player.IsInCombat() || StatusEffectSystem.ObjectHasStatusEffect(player, t"BaseStatusEffect.DriverCombat") {
+        return "crystal coat unavailable in combat";
+    }
+    if toggle {
+        let on = !ps.GetIsVehicleVisualCustomizationActive();
+        if !on || VehicleVisualCustomizationTemplate.IsValid(ps.GetVehicleVisualCustomizationTemplate()) {
+            let evt = new SwitchVehicleVisualCustomizationStateEvent();
+            evt.on = on;
+            component.GetVehicle().QueueEvent(evt);
+            return "crystal coat " + DryverpunkOnOff(on);
+        }
+    }
+    let open = new QuickSlotButtonHoldStartEvent();
+    open.dPadItemDirection = EDPadSlot.VehicleVisualCustomization;
+    player.QueueEvent(open);
+    return "crystal coat picker";
+}
+
+// The door of a seat slot, for its state.
+func DryverpunkSeatDoor(slot: CName) -> EVehicleDoor {
+    if Equals(slot, n"seat_front_left") {
+        return EVehicleDoor.seat_front_left;
+    }
+    if Equals(slot, n"seat_front_right") {
+        return EVehicleDoor.seat_front_right;
+    }
+    if Equals(slot, n"seat_back_left") {
+        return EVehicleDoor.seat_back_left;
+    }
+    if Equals(slot, n"seat_back_right") {
+        return EVehicleDoor.seat_back_right;
+    }
+    return EVehicleDoor.invalid;
+}
+
+// The seat slots of the car's doors: the driver's alone, or all four. The car's own seat list
+// (`VehicleComponent.GetSeats`) reads its record through `VehicleComponent.GetVehicleRecord`,
+// which crashed the game when called from here, so every car gets the four slots; a two-door
+// car ignores the back ones.
+func DryverpunkDoorSlots(game: GameInstance, vehicle: wref<VehicleObject>, own: Bool) -> array<MountingSlotId> {
+    let slots: array<MountingSlotId>;
+    ArrayPush(slots, VehicleComponent.GetDriverSlotID());
+    if own {
+        return slots;
+    }
+    let names = [n"seat_front_right", n"seat_back_left", n"seat_back_right"];
+    for name in names {
+        let slot: MountingSlotId;
+        slot.id = name;
+        ArrayPush(slots, slot);
+    }
+    return slots;
+}
+
+// Opens the driver's door (`own`) or every door, or closes them if one is open.
+func DryverpunkDoors(game: GameInstance, vehicle: wref<VehicleObject>, own: Bool) -> String {
+    let ps = vehicle.GetVehicleComponent().GetPS();
+    let slots = DryverpunkDoorSlots(game, vehicle, own);
+    let anyOpen = false;
+    for slot in slots {
+        anyOpen = anyOpen || Equals(ps.GetDoorState(DryverpunkSeatDoor(slot.id)), VehicleDoorState.Open);
+    }
+    for slot in slots {
+        if anyOpen {
+            VehicleComponent.CloseDoor(vehicle, slot);
+        } else {
+            VehicleComponent.OpenDoor(vehicle, slot);
+        }
+    }
+    return (own ? "door " : "doors ") + (anyOpen ? "closing" : "opening");
+}
+
+// Rolls the driver's window (`own`) or every window down, or up if one is down. Reading the
+// car's data package (`VehicleComponent.GetVehicleDataPackage`) from here crashed the game,
+// so there is no "windows roll down" check: a car without windows that move ignores it.
+func DryverpunkWindows(game: GameInstance, vehicle: wref<VehicleObject>, own: Bool) -> String {
+    let ps = vehicle.GetVehicleComponent().GetPS();
+    let slots = DryverpunkDoorSlots(game, vehicle, own);
+    let anyOpen = false;
+    for slot in slots {
+        anyOpen = anyOpen || Equals(ps.GetWindowState(DryverpunkSeatDoor(slot.id)), EVehicleWindowState.Open);
+    }
+    for slot in slots {
+        VehicleComponent.ToggleVehicleWindow(game, vehicle, slot, !anyOpen);
+    }
+    return (own ? "window " : "windows ") + (anyOpen ? "up" : "down");
+}
+
+func DryverpunkHoodOrTrunk(vehicle: wref<VehicleObject>, name: CName, door: EVehicleDoor) -> String {
+    let state = vehicle.GetVehicleComponent().GetPS().GetDoorState(door);
+    if Equals(state, VehicleDoorState.Detached) {
+        return NameToString(name) + " gone";
+    }
+    let slot: MountingSlotId;
+    slot.id = name;
+    if Equals(state, VehicleDoorState.Open) {
+        VehicleComponent.CloseDoor(vehicle, slot);
+        return NameToString(name) + " closing";
+    }
+    VehicleComponent.OpenDoor(vehicle, slot);
+    return NameToString(name) + " opening";
+}
+
+// Deploys or retracts the spoiler the way the game does at speed, on cars that have one.
+func DryverpunkSpoiler(vehicle: wref<VehicleObject>, component: ref<VehicleComponent>) -> String {
+    if !component.m_hasSpoiler {
+        return "no spoiler";
+    }
+    let deploy = !component.m_spoilerDeployed;
+    let feature = new AnimFeature_PartData();
+    feature.state = deploy ? 1 : 3;
+    feature.duration = 0.75;
+    AnimationControllerComponent.ApplyFeatureToReplicate(vehicle, n"spoiler", feature);
+    component.m_spoilerDeployed = deploy;
+    component.dryverpunkManualSpoiler = true;
+    return deploy ? "spoiler up" : "spoiler down";
+}
+
+// The police lights (`lights`) or the siren on or off, on cars that have them. The siren
+// turns the lights on with it; the lights off take the siren with them.
+func DryverpunkSiren(component: ref<VehicleComponent>, lights: Bool) -> String {
+    if !component.m_useAuxiliary {
+        return "no police lights";
+    }
+    let ps = component.GetPS();
+    let lit = ps.GetSirenLightsState();
+    let sound = ps.GetSirenSoundsState();
+    if lights {
+        lit = !lit;
+        sound = sound && lit;
+    } else {
+        sound = !sound;
+        lit = lit || sound;
+    }
+    component.ToggleLightsAndSirens(lit, sound);
+    return "police lights " + DryverpunkOnOff(lit) + ", siren " + DryverpunkOnOff(sound);
+}
+
+// Enhanced Vehicle System replaces many of the same controls (docs/using/input-mappings.md).
+@if(ModuleExists("Hgyi56.Enhanced_Vehicle_System"))
+public func DryverpunkVehicle_EvsLoaded() -> Bool {
+    return true;
+}
+
+@if(!ModuleExists("Hgyi56.Enhanced_Vehicle_System"))
+public func DryverpunkVehicle_EvsLoaded() -> Bool {
+    return false;
 }

@@ -270,17 +270,17 @@ mod tests {
 
     #[test]
     fn binds_keep_their_text_on_one_line() {
-        use crate::input::bind::{Bind, PROFILE, UNSET};
+        use crate::input::bind::{Bind, PROFILE, UNSET, WORDS};
         let mut s = Settings::default();
         assert_eq!(s.bind_upshift, PROFILE);
         assert_eq!(s.bind_handbrake_lever, UNSET);
-        assert_eq!(Bind::parse(&s.bind_record), Bind::Key(0x75));
+        assert_eq!(Bind::parse(&s.bind_record, &WORDS), Bind::Key(0x75));
         apply_to(
             &mut s,
             "controls.upshift=D-input: Moza SGP (346E:0021) button 2\r\ndebug.record=Key: F9",
         );
         assert_eq!(s.bind_upshift, "D-input: Moza SGP (346E:0021) button 2");
-        assert_eq!(Bind::parse(&s.bind_record), Bind::Key(0x78));
+        assert_eq!(Bind::parse(&s.bind_record, &WORDS), Bind::Key(0x78));
     }
 
     #[test]
