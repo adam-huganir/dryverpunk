@@ -99,6 +99,8 @@ pub struct Mapping {
     /// Minimum force (`ffb::shape`): the profile's, or `wheel.min_force` while
     /// `wheel.custom_min_force` is on.
     pub min_force: f32,
+    /// The profile's soft-lock ramp, degrees.
+    pub soft_lock_ramp_deg: f32,
     /// The H-shifter, on the device its gates are read from.
     pub shifter: Option<(Source, Shifter)>,
     pub handbrake: Trigger,
@@ -214,6 +216,7 @@ impl Mapping {
             } else {
                 p.min_force
             },
+            soft_lock_ramp_deg: p.soft_lock_ramp_deg,
             shifter,
             handbrake: action(&s.bind_handbrake, p.handbrake_button),
             lever: device_bind(&s.bind_handbrake_lever, bind::accepts::LEVER),
@@ -760,6 +763,13 @@ mod tests {
         assert_eq!(min_force(None, &profile::GENERIC), 0.0);
         assert_eq!(min_force(Some(0.0), &profile::G923), 0.0);
         assert_eq!(min_force(Some(0.06), &profile::MOZA), 0.06);
+        // The soft-lock ramp comes from the profile: steep on the Logitech gear drives.
+        let ramp = |p: &'static WheelProfile| {
+            Mapping::resolve(p, &Settings::default(), None).soft_lock_ramp_deg
+        };
+        assert_eq!(ramp(&profile::G923), 10.0);
+        assert_eq!(ramp(&profile::MOZA), 20.0);
+        assert_eq!(ramp(&profile::GENERIC), 20.0);
         // A slider left just above 0 still means the profile.
         let near_zero = Settings {
             wheel_rotation_deg: 0.4,

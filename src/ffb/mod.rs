@@ -182,6 +182,7 @@ impl Ffb {
             rotation_deg: c.rotation_deg,
             lock: c.lock.filter(|_| on(Category::SoftLock)),
             lock_strength: c.soft_lock,
+            lock_ramp_deg: c.soft_lock_ramp_deg,
             follow: c.follow,
             impact: self.impacts.jolt * level(Category::Impact),
             center: base::center_pull(c.speed)
@@ -310,6 +311,7 @@ mod tests {
             tire_window: (12.0, 22.0),
             parking_weight: 1.0,
             soft_lock: 1.0,
+            soft_lock_ramp_deg: 20.0,
         }
     }
 

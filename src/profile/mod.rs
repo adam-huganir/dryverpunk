@@ -53,6 +53,10 @@ pub struct WheelProfile {
     /// model): Logitech's gear drives have one; a direct-drive base has none, and the lift
     /// would feel like a notch at center there. The setting `wheel.min_force` overrides it.
     pub min_force: f32,
+    /// Degrees past the steering range for the soft-lock wall to reach full force. A steep wall
+    /// throws a strong rim back, since the rim answers a force change 12-15 ms late; a gear
+    /// drive is weak and slow enough for a steep one.
+    pub soft_lock_ramp_deg: f32,
     pub steer_axis: usize,
     pub throttle_axis: usize,
     pub brake_axis: usize,
@@ -91,6 +95,7 @@ pub const GENERIC: WheelProfile = WheelProfile {
     rotation_deg: 900.0,
     force_sign: 1.0,
     min_force: 0.0,
+    soft_lock_ramp_deg: 20.0,
     steer_axis: 0,
     throttle_axis: 1,
     brake_axis: 5,

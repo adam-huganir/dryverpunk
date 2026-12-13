@@ -23,10 +23,6 @@ const MIN_FORCE_RAMP: f32 = 0.04;
 /// Largest output change per second (the model's 0.15 per tick at about 60 Hz).
 const SLEW_PER_SECOND: f32 = 9.0;
 
-/// Degrees past the steering range to reach the wall's full force (setting `ffb.soft_lock`).
-/// OpenFFBoard uses about 10°, but its firmware runs the wall on the wheel at kHz; here the
-/// rim answers a force change 12-15 ms late, so a steep wall throws a strong rim back.
-const SOFT_LOCK_RAMP_DEG: f32 = 20.0;
 /// The wall's damper: force per rim degree per second past the lock (at full strength), so
 /// the wall soaks up the rim's speed instead of bouncing it back.
 const SOFT_LOCK_DAMPER: f32 = 0.004;
@@ -67,15 +63,22 @@ pub fn shape(t: f32, m: f32) -> f32 {
 
 /// Soft-lock force at wheel `position` (±1, right positive) turning at `rim_speed` (deg/s)
 /// with the wall at ±`lock`, on a wheel of `rotation_deg` lock to lock: zero inside; past it,
-/// a push back toward center rising to `strength` over [`SOFT_LOCK_RAMP_DEG`], and a damper
+/// a push back toward center rising to `strength` over `ramp_deg`, and a damper
 /// against the rim's motion either way, so it neither hits the wall at full force nor is
 /// thrown back off it. Capped at `strength`.
-fn soft_lock(position: f32, rim_speed: f32, lock: f32, rotation_deg: f32, strength: f32) -> f32 {
+fn soft_lock(
+    position: f32,
+    rim_speed: f32,
+    lock: f32,
+    rotation_deg: f32,
+    strength: f32,
+    ramp_deg: f32,
+) -> f32 {
     let past_deg = (position.abs() - lock) * rotation_deg / 2.0;
     if past_deg <= 0.0 {
         return 0.0;
     }
-    let push = -position.signum() * (past_deg / SOFT_LOCK_RAMP_DEG).min(1.0);
+    let push = -position.signum() * (past_deg / ramp_deg.max(1.0)).min(1.0);
     let damp = -SOFT_LOCK_DAMPER * rim_speed * (past_deg / SOFT_LOCK_DAMPER_IN_DEG).min(1.0);
     (strength * (push + damp)).clamp(-strength, strength)
 }
@@ -263,7 +266,14 @@ impl Shaper {
 
         let lock = match (position, t.lock) {
             (Some(position), Some(lock)) => {
-                soft_lock(position, rim_speed, lock, t.rotation_deg, t.lock_strength) * fade
+                soft_lock(
+                    position,
+                    rim_speed,
+                    lock,
+                    t.rotation_deg,
+                    t.lock_strength,
+                    t.lock_ramp_deg,
+                ) * fade
             }
             _ => 0.0,
         };
@@ -318,7 +328,7 @@ mod tests {
     fn soft_lock_ramps_up_damps_and_is_capped() {
         // A 900-degree wheel with the wall at 270 degrees (0.6).
         let at = |deg: f32, speed: f32, strength: f32| {
-            soft_lock(deg / 450.0, speed, 0.6, 900.0, strength)
+            soft_lock(deg / 450.0, speed, 0.6, 900.0, strength, 20.0)
         };
         // Inside: nothing, whatever the rim does.
         assert_eq!(at(269.0, 500.0, 1.0), 0.0);
@@ -335,6 +345,8 @@ mod tests {
         assert!(at(280.0, -100.0, 1.0) > at(280.0, 0.0, 1.0));
         // Never past the strength.
         assert!((at(285.0, 1000.0, 0.5) + 0.5).abs() < 1e-4);
+        // A 10° ramp (the Logitech profiles') reaches the full wall twice as soon.
+        assert!((soft_lock(280.0 / 450.0, 0.0, 0.6, 900.0, 1.0, 10.0) + 1.0).abs() < 1e-4);
     }
 
     #[test]
