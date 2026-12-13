@@ -803,7 +803,9 @@ impl Probe {
             // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
             enabled: ffb::Category::for_vehicle(settings.ffb_enabled(), t.bike),
             gain: settings.ffb_gain,
-            min_force: settings.ffb_min_force,
+            min_force: map.min_force,
+            parking_weight: settings.ffb_parking_weight,
+            soft_lock: settings.ffb_soft_lock,
             rotation_deg: map.rotation_deg,
             driving: game::player_vehicle::driving(),
             paused,

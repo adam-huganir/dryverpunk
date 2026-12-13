@@ -22,6 +22,7 @@ A profile (`src/profile/`, `WheelProfile`, one file per vendor) holds what diffe
 | Match | `046D:C26E` | any other force-feedback controller of DirectInput type "driving" (0x16) or "first person" (0x18) |
 | Rotation lock to lock | 900° | 900° |
 | Force sign (our positive = push right, times this = DirectInput magnitude) | -1 | +1 |
+| Minimum force (lift past a weak zone near zero force; `wheel.min_force` overrides) | 0.04 | 0 |
 | Steering, throttle, brake, clutch axes | X, Y, Rz, slider 0 | X, Y, Rz, slider 0 |
 | Pedals released at | +max | +max |
 | Shifter reverse, 1st gear (gears 2–6 follow 1st) | 11, 12 | none |
@@ -39,7 +40,7 @@ Unverified profiles, from the [Wheel references](../../references/wheels.md) (th
 | Logitech G29 / G923 PlayStation | `046D:C24F`, `C260`, `C266` | Shifter 1st–6th on 12–17 and reverse **after** them on 18. Handbrake: dial press (23). + (19) toggles FFB, − (20) the manual gearbox. Pad: Cross A, Circle B, Square X, Triangle Y, Options Menu, Share View, R3, L3, dial press as A, PS (24) as RB. |
 | Logitech G25 / G27 | `046D:C299`, `C29B` | Clutch on slider 1. No shifter (the sources disagree on its buttons: set it with the shifter settings), handbrake, toggles or pad buttons. |
 | Logitech wheel (G923 values) | any other `046D` product (Driving Force GT, MOMO...) | Nothing: the G923's values, as every Logitech wheel got before there were per-model profiles. |
-| Moza wheel base | `346E`: R3 `0005`/`0015`, R5 `0004`/`0014`, R9 `0002`/`0012`, R12 `0006`/`0016`, R16 / R21 / R25 Ultra `0000`/`0010` | Force sign +1. Throttle Z, brake Rz, no clutch, pedals released at the low end (a guess). Paddles 12 / 13. No shifter, handbrake, toggles, pad buttons or rev lights. The rotation is Pit House's maximum steering angle: the profile says 900°, so set Pit House to 900°, or `wheel.rotation_deg` to Pit House's angle. Moza's pedals, shifters and handbrakes share the vendor ID and don't match. |
+| Moza wheel base | `346E`: R3 `0005`/`0015`, R5 `0004`/`0014`, R9 `0002`/`0012`, R12 `0006`/`0016`, R16 / R21 / R25 Ultra `0000`/`0010` | Force sign +1 (a player on an R21 felt the wheel pull into turns, which a wrong sign would do; not confirmed, [#72](https://github.com/adam-huganir/dryverpunk/issues/72)). Minimum force 0. Throttle Z, brake Rz, no clutch, pedals released at the low end (a guess). Paddles 12 / 13. No shifter, handbrake, toggles, pad buttons or rev lights. The rotation is Pit House's maximum steering angle: the profile says 900°, so set Pit House to 900°, or `wheel.rotation_deg` to Pit House's angle. Moza's pedals, shifters and handbrakes share the vendor ID and don't match. |
 
 `Wheel::open` (`src/directinput/wheel.rs`) opens an attached force-feedback controller that matches a profile, else the first one DirectInput types as "driving" or "first person" (`DeviceInfo::wheel_type`). Moza bases report "first person", not "driving". Force-feedback joysticks and gamepads aren't opened: they would be taken over in exclusive mode and read with the wheel mapping. `Wheel::profile()` returns the profile it matched. `task probe -- --list` lists the attached controllers with their DirectInput type and the profile each would get, and the plugin log lists them with their type.
 
@@ -67,6 +68,6 @@ Pedals on their own USB device (for example a Moza or Fanatec pedal set next to 
 
 # Not covered yet
 
-- Wheel-specific FFB quirks, such as the G923's minimum-force offset, are tuned for the G923; the minimum force is a setting (`ffb.min_force`), not a per-profile value.
+- The FFB is tuned on the G923. The minimum force is per profile (0.04 on Logitech wheels, 0 on others), and the soft-lock wall and the parking weight have settings for strong bases (`ffb.soft_lock`, `ffb.parking_weight`); the other strengths are the G923's.
 - A wheel without a shifter or paddles has no gear input until the paddles (`controls.upshift`, `controls.downshift`), a sequential shifter (`controls.seq_up`, `controls.seq_down`) or the H-shifter's gates are bound, on any device. A sequential shifter shifts next to the paddles. Not checked with a real one.
 - An H-shifter on its own USB device is bound with `wheel.shifter_reverse` and `wheel.shifter_first_gear` (gears 2–6 are the five buttons after 1st on that device). Not checked with a real one.

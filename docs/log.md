@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-12
+
+- **Update** FFB for direct-drive wheels ([#72](https://github.com/adam-huganir/dryverpunk/issues/72), from a Moza R21 player's report on Nexus): the minimum force comes from the wheel profile (0.04 on Logitech wheels, 0 on others) and the setting moved from `ffb.min_force` to `wheel.min_force` (below 0 = the profile's; breaking, a saved value isn't carried over) ([08.9](tasks/08-ffb/08.9-output-shaping.md), [Settings](using/settings.md), [Wheels](using/hardware/wheels.md)); the high-speed centering saturates at 90° instead of 40° ([08.2](tasks/08-ffb/08.2-centering.md)); new `ffb.parking_weight` scales the parked friction and damper ([08.3](tasks/08-ffb/08.3-damping-friction.md)); the soft-lock wall ramps over 20° instead of 10°, has a damper past the lock and a strength setting, `ffb.soft_lock` ([08.4](tasks/08-ffb/08.4-soft-lock.md)). The same player felt the wheel pull into turns, likely the Moza profile's unverified force sign; not changed until confirmed. Unit tested; [in-game checks](contributing/in-game-checks.md#ffb-on-direct-drive-wheels) pending.
+
 ## 2026-12-11
 
 - **Update** Contributors: javah88-dev is named in the README, the Nexus description and the Hardwired row of [Credits](references/credits.md), as agreed on [#54](https://github.com/adam-huganir/dryverpunk/pull/54).

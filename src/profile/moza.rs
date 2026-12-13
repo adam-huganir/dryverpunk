@@ -26,6 +26,7 @@ pub const MOZA: WheelProfile = WheelProfile {
     verified: false,
     rotation_deg: 900.0,
     force_sign: 1.0,
+    min_force: 0.0,
     steer_axis: 0,
     throttle_axis: 2,
     brake_axis: 5,

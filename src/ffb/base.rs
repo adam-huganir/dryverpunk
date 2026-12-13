@@ -43,14 +43,16 @@ pub(super) fn spring(speed: f32, in_air: bool) -> f32 {
         * if in_air { AIR_SPRING } else { 1.0 }
 }
 
-/// The firmware damper at `speed`, with the high-speed part.
-pub(super) fn damper(speed: f32) -> f32 {
-    by_speed(speed, DAMPER, DAMPER_SPEEDS) + by_speed(speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)
+/// The firmware damper at `speed`, with the high-speed part. `parking` (setting
+/// `ffb.parking_weight`) scales the parked strength; the moving one is unchanged.
+pub(super) fn damper(speed: f32, parking: f32) -> f32 {
+    by_speed(speed, (DAMPER.0 * parking, DAMPER.1), DAMPER_SPEEDS)
+        + by_speed(speed, DAMPER_HIGH_SPEED, DAMPER_HIGH_SPEEDS)
 }
 
-/// The firmware friction at `speed`.
-pub(super) fn friction(speed: f32) -> f32 {
-    by_speed(speed, FRICTION, FRICTION_SPEEDS)
+/// The firmware friction at `speed`, its parked strength scaled by `parking`.
+pub(super) fn friction(speed: f32, parking: f32) -> f32 {
+    by_speed(speed, (FRICTION.0 * parking, FRICTION.1), FRICTION_SPEEDS)
 }
 
 /// The high-speed centering's pull at saturation; forward only.
@@ -61,4 +63,19 @@ pub(super) fn center_pull(speed: f32) -> f32 {
 /// The high-speed damper, force per rim degree per second; forward only.
 pub(super) fn rim_damping(speed: f32) -> f32 {
     SPEED_DAMPER * by_speed(speed.max(0.0), (0.0, 1.0), CENTER_SPEEDS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parking_weight_scales_the_parked_strength_only() {
+        assert_eq!(friction(0.0, 1.0), FRICTION.0);
+        assert!((friction(0.0, 2.0) - 2.0 * FRICTION.0).abs() < 1e-6);
+        assert_eq!(friction(0.0, 0.0), 0.0);
+        assert!((friction(10.0, 2.0) - FRICTION.1).abs() < 1e-6);
+        assert!((damper(0.0, 2.0) - 2.0 * DAMPER.0).abs() < 1e-6);
+        assert!((damper(10.0, 2.0) - DAMPER.1).abs() < 1e-6);
+    }
 }
