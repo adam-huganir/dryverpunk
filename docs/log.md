@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-13
+
+- **Update** Release 0.8.0-alpha.0 prepared: tap, hold, double tap and modifier binds with tap-dance double taps ([task 15](tasks/15-bind-gestures.md)), the car controls of [task 14](tasks/14-car-controls.md) and issue [#73](https://github.com/adam-huganir/dryverpunk/issues/73), and the `input-binds` crate. Version bumped in every hand-written place, `CHANGELOG.md` section dated, Nexus file description added.
+
 ## 2026-12-12
 
 - **Update** Release 0.7.1-alpha.0 prepared: FFB for direct-drive wheels ([#72](https://github.com/adam-huganir/dryverpunk/issues/72)), version bumped in every release file, [CHANGELOG](https://github.com/adam-huganir/dryverpunk/blob/main/CHANGELOG.md) section and Nexus file description added.
