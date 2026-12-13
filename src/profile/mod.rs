@@ -49,6 +49,10 @@ pub struct WheelProfile {
     /// Multiplier from our force convention (positive pushes right) to the DirectInput
     /// constant-force magnitude.
     pub force_sign: f32,
+    /// Minimum force lifting small forces past a weak zone near zero force (`m` in the FFB
+    /// model): Logitech's gear drives have one; a direct-drive base has none, and the lift
+    /// would feel like a notch at center there. The setting `wheel.min_force` overrides it.
+    pub min_force: f32,
     pub steer_axis: usize,
     pub throttle_axis: usize,
     pub brake_axis: usize,
@@ -86,6 +90,7 @@ pub const GENERIC: WheelProfile = WheelProfile {
     verified: false,
     rotation_deg: 900.0,
     force_sign: 1.0,
+    min_force: 0.0,
     steer_axis: 0,
     throttle_axis: 1,
     brake_axis: 5,

@@ -143,7 +143,8 @@ pub struct Conditions {
     pub enabled: u32,
     /// Master gain on the shaped force (`gain` in the FFB model; setting `ffb.gain`).
     pub gain: f32,
-    /// Minimum force lifting small requests past the weak zone (setting `ffb.min_force`).
+    /// Minimum force lifting small requests past the weak zone (the wheel profile's, or the
+    /// setting `wheel.min_force`).
     pub min_force: f32,
     /// The wheel's lock-to-lock rotation, degrees (its profile or setting), for the soft lock.
     pub rotation_deg: f32,
@@ -196,6 +197,11 @@ pub struct Conditions {
     /// Steering weight for the car's mass ([`mass_weight`](super::mass_weight); 1 =
     /// unchanged): scales aligning torque, spring, damper and friction.
     pub mass_weight: f32,
+    /// Steering weight when stopped: scales the parked friction and damper (setting
+    /// `ffb.parking_weight`; 1 = designed level).
+    pub parking_weight: f32,
+    /// Soft-lock wall strength, a share of full force (setting `ffb.soft_lock`).
+    pub soft_lock: f32,
 }
 
 impl Conditions {
@@ -444,6 +450,8 @@ pub struct Target {
     pub rotation_deg: f32,
     /// Soft-lock wall position, `None` for no wall or the soft lock switched off.
     pub lock: Option<f32>,
+    /// The wall's force at the end of its ramp, 0..1 (setting `ffb.soft_lock`).
+    pub lock_strength: f32,
     /// Autodrive: turn the rim to this position (±1 over the half rotation) instead of the
     /// aligning torque and centering.
     pub follow: Option<f32>,
