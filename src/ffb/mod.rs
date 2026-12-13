@@ -181,6 +181,8 @@ impl Ffb {
             min_force: c.min_force,
             rotation_deg: c.rotation_deg,
             lock: c.lock.filter(|_| on(Category::SoftLock)),
+            lock_strength: c.soft_lock,
+            lock_ramp_deg: c.soft_lock_ramp_deg,
             follow: c.follow,
             impact: self.impacts.jolt * level(Category::Impact),
             center: base::center_pull(c.speed)
@@ -195,8 +197,12 @@ impl Ffb {
             vibration_hz,
             cue,
             spring: base::spring(c.speed, in_air) * c.mass_weight * level(Category::Spring),
-            damper: base::damper(c.speed) * c.mass_weight * level(Category::Damper),
-            friction: base::friction(c.speed) * c.mass_weight * level(Category::Friction),
+            damper: base::damper(c.speed, c.parking_weight)
+                * c.mass_weight
+                * level(Category::Damper),
+            friction: base::friction(c.speed, c.parking_weight)
+                * c.mass_weight
+                * level(Category::Friction),
             gate: c.gate_inputs(),
             at: now,
         };
@@ -303,6 +309,9 @@ mod tests {
             centering_damper: 1.0,
             mass_weight: 1.0,
             tire_window: (12.0, 22.0),
+            parking_weight: 1.0,
+            soft_lock: 1.0,
+            soft_lock_ramp_deg: 20.0,
         }
     }
 

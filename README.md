@@ -2,7 +2,7 @@
 
 Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitech G923): a real steering angle, analog pedals, an H-shifter and force feedback computed from the car's physics.
 
-**Status: early alpha (`0.7.1-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
+**Status: early alpha (`0.8.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
 
 ## Requirements
 
@@ -40,6 +40,7 @@ Bug reports, wheel reports and pull requests are welcome. See [CONTRIBUTING.md](
 ## Contributors
 
 - [adam-huganir](https://github.com/adam-huganir)
+- [javah88-dev](https://github.com/javah88-dev)
 
 ## License
 

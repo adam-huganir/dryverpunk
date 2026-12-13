@@ -137,7 +137,7 @@ settings! {
         "Manual gearbox only. Paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
-        "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
+        "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up.";
 
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",
@@ -311,9 +311,12 @@ settings! {
 
     // ── Page 2: Dryverpunk: Advanced ────────────────────────────────────────────────────────────
 
-    Advanced ffb_min_force: Float { 0.0, 0.2 } = 0.04,
-        "ffb.min_force", "Force feedback tuning", "Minimum force",
-        "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight.";
+    Advanced ffb_parking_weight: Float { 0.0, 3.0 } = 1.0,
+        "ffb.parking_weight", "Force feedback tuning", "Parking weight (0 = off)",
+        "How heavy the steering is when stopped: the wheel's friction and damper at a standstill, fading to their driving level by 5 m/s (friction) and 10 m/s (damper); 1 = the designed level. Some wheel drivers scale these effects too (Moza Pit House's game friction and damper).";
+    Advanced ffb_soft_lock: Float { 0.0, 1.0 } = 1.0,
+        "ffb.soft_lock", "Force feedback tuning", "Soft-lock wall strength",
+        "The wall's force at the car's full lock, as a share of the wheel's full force (not scaled by Master gain). Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.";
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
@@ -353,7 +356,7 @@ settings! {
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
     Advanced rev_match: Bool = true,
         "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
-        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+        "Manual gearbox assists, all off with this off. A gear engaging while moving sets the engine to the speed that gear needs, and the throttle is cut for a moment while the engine is still over it. The throttle lifts between H-shifter gears shifted without the clutch (0.5 s at most). With the clutch pedal down the engine is kept near the selected gear's speed, so the gear goes in at once when the clutch comes up; the throttle is cut for the first 0.6 s, then the engine is yours to rev. A gear coming in with the paddles, without the clutch or after the automatic clutch gets a throttle blip and waits for the engine: 0.12 to 0.25 s, or up to 0.5 s with the throttle closed and the engine over the gear's speed. Strict clutch turns off the lift, the blip, the wait and the clutch-down parts. Off, the game takes the gear at the engine's speed.";
     Advanced rev_match_ms: Int { 0, 500 } = 150,
         "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
         "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
@@ -422,6 +425,12 @@ settings! {
     Advanced invert_force: Bool = false,
         "wheel.invert_force", "Custom wheel overrides", "Invert force direction",
         "Flip the profile's force sign: use it if the wheel pushes away from center instead of self-centering.";
+    Advanced wheel_custom_min_force: Bool = false,
+        "wheel.custom_min_force", "Custom wheel overrides", "Custom minimum force",
+        "Off, the wheel profile's minimum force applies: 0.04 on Logitech's gear-driven wheels, which have a weak zone near center, and 0 on others, such as direct-drive bases, where a lift feels like a notch at center. On, Minimum force below sets it.";
+    Advanced [wheel_custom_min_force] wheel_min_force: Float { 0.0, 0.2 } = 0.0,
+        "wheel.min_force", "Custom wheel overrides", "Minimum force",
+        "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight. Used while Custom minimum force is on.";
     Advanced bind_steer: Bind { STEERING, "Turn the wheel to the right" } = PROFILE,
         "wheel.steer", "Custom wheel overrides", "Steering axis",
         "The wheel's steering axis; it has to be on the wheel, which the force feedback turns. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.";

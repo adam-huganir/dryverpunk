@@ -810,7 +810,10 @@ impl Probe {
             // Some categories are off on a motorcycle (ffb::Category::BIKE_OFF).
             enabled: ffb::Category::for_vehicle(settings.ffb_enabled(), t.bike),
             gain: settings.ffb_gain,
-            min_force: settings.ffb_min_force,
+            min_force: map.min_force,
+            parking_weight: settings.ffb_parking_weight,
+            soft_lock: settings.ffb_soft_lock,
+            soft_lock_ramp_deg: map.soft_lock_ramp_deg,
             rotation_deg: map.rotation_deg,
             driving: game::player_vehicle::driving(),
             paused,
@@ -1067,9 +1070,13 @@ impl Probe {
                     settings.over_rev_guard,
                 );
             if waits && !self.down_waited {
+                let below = match self.paddles.gear() {
+                    Gear::Forward(n) => i32::from(n) - 1,
+                    _ => 0,
+                };
                 info!(
                     Dryverpunk::env(),
-                    "paddle downshift waits at {:.1} m/s: the gear below would over-rev", t.speed
+                    "paddle downshift to {below} waits at {:.1} m/s: it would over-rev", t.speed
                 );
             }
             self.down_waited = waits;

@@ -32,6 +32,8 @@ pub const G923: WheelProfile = WheelProfile {
     rotation_deg: 900.0,
     // A negative magnitude turns the wheel right.
     force_sign: -1.0,
+    min_force: 0.04,
+    soft_lock_ramp_deg: 10.0,
     steer_axis: 0,
     throttle_axis: 1,
     brake_axis: 5,

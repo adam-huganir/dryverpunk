@@ -2,15 +2,25 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.7.1-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-12)
+## v0.8.0-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-13)
 
-- **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from the clutch, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
+- **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
+- **Clutch pedal:** while the pedal is down the engine is kept near the selected gear's speed, and the gear goes in the moment the pedal comes up, with no wait. Hold the pedal down for more than 0.6 s and the throttle revs the engine as before.
+- **Strict clutch** now also turns off rev matching's clutch assists: no throttle lift between gears, no blip or wait, and the engine is yours with the clutch down.
 - **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
 - **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers. With the throttle held, a hard brake no longer takes the gear out. After the stop the gear waits for the engine to fall to its speed, so the car isn't pushed forward.
 - **Over-rev ceiling:** even with the over-rev guard off, a gear no longer goes in above 1.5 times its top speed (1st at motorway speed could throw the car).
-- **Leaving reverse:** the up paddle takes the car out of reverse at any speed.
+- **Leaving reverse:** the up paddle takes the car out of reverse at any speed, and gives 1st only once the car has almost stopped rolling backward.
 - **Known problem:** on motorcycles, downshifts can still lock the rear wheel.
 - **For bug reports:** the plugin log has each car's gear table (`gear table:`).
+## v0.7.1-alpha.0 — Force feedback for direct-drive wheels (2026-12-12)
+
+- **Direct-drive wheels (Moza and others):** no more notch at center. The small extra push that gets a Logitech wheel's gears past their weak spot near center now applies on Logitech wheels only. The high-speed centering also builds up more gradually over the first turn of the wheel.
+- **New setting:** **Parking weight** (Dryverpunk: Advanced, Force feedback tuning, 1 by default): makes the steering heavier or lighter while stopped and at walking pace. Up to 3 times as heavy; driving speeds are unchanged.
+- **Softer stop at full lock:** the wall at the end of the steering range now soaks up the wheel's speed, so it no longer snaps or throws the wheel back. On direct-drive wheels it also builds up over 20 degrees instead of 10. Logitech wheels keep the firm 10 degrees.
+- **New setting:** **Soft-lock wall strength** (Force feedback tuning, 1 by default): turn it down if the wall at full lock is too strong for your wheel.
+- **Breaking:** **Minimum force** moved to Dryverpunk: Advanced, Custom wheel overrides, and only applies while the new **Custom minimum force** switch is on. Off, your wheel's profile decides: 0.04 on Logitech wheels, 0 on others. A value you set before isn't carried over.
+- **Moza players:** if the wheel pulls into turns instead of back to center, turn on **Invert force direction** (Custom wheel overrides) and please tell us on GitHub or Nexus whether that fixes it.
 
 ## v0.7.0-alpha.0 — Every control is a bind, car controls and a USB sequential shifter (2026-12-11)
 
