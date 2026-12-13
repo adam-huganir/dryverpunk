@@ -2,6 +2,15 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.7.1-alpha.0 — Force feedback for direct-drive wheels (2026-12-12)
+
+- **Direct-drive wheels (Moza and others):** no more notch at center. The small extra push that gets a Logitech wheel's gears past their weak spot near center now applies on Logitech wheels only. The high-speed centering also builds up more gradually over the first turn of the wheel.
+- **New setting:** **Parking weight** (Dryverpunk: Advanced, Force feedback tuning, 1 by default): makes the steering heavier or lighter while stopped and at walking pace. Up to 3 times as heavy; driving speeds are unchanged.
+- **Softer stop at full lock:** the wall at the end of the steering range now soaks up the wheel's speed, so it no longer snaps or throws the wheel back. On direct-drive wheels it also builds up over 20 degrees instead of 10. Logitech wheels keep the firm 10 degrees.
+- **New setting:** **Soft-lock wall strength** (Force feedback tuning, 1 by default): turn it down if the wall at full lock is too strong for your wheel.
+- **Breaking:** **Minimum force** moved to Dryverpunk: Advanced, Custom wheel overrides, and only applies while the new **Custom minimum force** switch is on. Off, your wheel's profile decides: 0.04 on Logitech wheels, 0 on others. A value you set before isn't carried over.
+- **Moza players:** if the wheel pulls into turns instead of back to center, turn on **Invert force direction** (Custom wheel overrides) and please tell us on GitHub or Nexus whether that fixes it.
+
 ## v0.7.0-alpha.0 — Every control is a bind, car controls and a USB sequential shifter (2026-12-11)
 
 - **Breaking, set your controls again:** every control is now a bind. On the Mod Settings pages, click a row and press the input: a wheel button, a button or D-pad direction on any game controller, a key, or for pedals and the steering the axis you move. The old key rows, button and axis numbers, pedal invert switches, separate pedal and handbrake VID/PID settings are gone, and your old values for them aren't carried over. With the defaults ("Profile") a G923 works as before. Middle click a row to put its default back.
