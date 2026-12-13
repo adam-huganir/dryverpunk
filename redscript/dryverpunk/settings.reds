@@ -1029,17 +1029,26 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "2")
-    @runtimeProperty("ModSettings.displayName", "Minimum force (below 0 = profile)")
-    @runtimeProperty("ModSettings.description", "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight. Below 0 uses the wheel profile's: 0.04 on Logitech wheels, 0 on direct-drive bases and unknown wheels, where a lift feels like a notch at center.")
-    @runtimeProperty("ModSettings.min", "-0.01")
-    @runtimeProperty("ModSettings.max", "0.2")
-    @runtimeProperty("ModSettings.step", "0.001")
-    public let wheel_min_force: Float = -0.01;
+    @runtimeProperty("ModSettings.displayName", "Custom minimum force")
+    @runtimeProperty("ModSettings.description", "Off, the wheel profile's minimum force applies: 0.04 on Logitech's gear-driven wheels, which have a weak zone near center, and 0 on others, such as direct-drive bases, where a lift feels like a notch at center. On, Minimum force below sets it.")
+    public let wheel_custom_min_force: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.dependency", "wheel_custom_min_force")
+    @runtimeProperty("ModSettings.displayName", "Minimum force")
+    @runtimeProperty("ModSettings.description", "Lifts small forces past the wheel's weak zone near center (0 = off). It ramps in through center, so raising it doesn't add a step on the straight. Used while Custom minimum force is on.")
+    @runtimeProperty("ModSettings.min", "0")
+    @runtimeProperty("ModSettings.max", "0.2")
+    @runtimeProperty("ModSettings.step", "0.001")
+    public let wheel_min_force: Float = 0.0;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Custom wheel overrides")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Steering axis")
     @runtimeProperty("ModSettings.description", "The wheel's steering axis; it has to be on the wheel, which the force feedback turns. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "64")
@@ -1048,7 +1057,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "4")
+    @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Throttle axis")
     @runtimeProperty("ModSettings.description", "The throttle pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "64")
@@ -1057,7 +1066,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Brake axis")
     @runtimeProperty("ModSettings.description", "The brake pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis. Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "64")
@@ -1066,7 +1075,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Clutch axis")
     @runtimeProperty("ModSettings.description", "The clutch pedal, on the wheel or a separate pedal set. Profile: the wheel profile's axis (none on a wheel without a clutch). Click the row, then press the pedal all the way (or turn the wheel right); Apply to keep it. The direction it moved is kept, so a pedal that reads high when released works as it is. Click again to stop listening; middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "64")
@@ -1075,7 +1084,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "7")
+    @runtimeProperty("ModSettings.order", "8")
     @runtimeProperty("ModSettings.displayName", "H-shifter reverse")
     @runtimeProperty("ModSettings.description", "The H-shifter's reverse gate, on the wheel or a shifter on its own USB device. Profile: the wheel profile's. Click the row, then move the lever into reverse; Apply to keep it. Middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "64")
@@ -1084,7 +1093,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
     @runtimeProperty("ModSettings.category.order", "3")
-    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "H-shifter 1st gear")
     @runtimeProperty("ModSettings.description", "The H-shifter's 1st gear; gears 2-6 are the next five buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "64")
@@ -1225,6 +1234,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.fx.centering=" + ToString(this.fx_centering) + "\n";
         text = text + "wheel.rotation_deg=" + ToString(this.wheel_rotation_deg) + "\n";
         text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";
+        text = text + "wheel.custom_min_force=" + ToString(this.wheel_custom_min_force) + "\n";
         text = text + "wheel.min_force=" + ToString(this.wheel_min_force) + "\n";
         text = text + "wheel.steer=" + this.bind_steer + "\n";
         text = text + "wheel.throttle=" + this.bind_throttle + "\n";

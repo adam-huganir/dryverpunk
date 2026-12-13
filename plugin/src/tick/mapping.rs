@@ -79,7 +79,8 @@ pub struct Mapping {
     /// The clutch pedal brakes too and isn't a clutch (`wheel.clutch_as_brake`).
     pub clutch_as_brake: bool,
     pub force_sign: f32,
-    /// Minimum force (`ffb::shape`): the profile's, or `wheel.min_force` when 0 or more.
+    /// Minimum force (`ffb::shape`): the profile's, or `wheel.min_force` while
+    /// `wheel.custom_min_force` is on.
     pub min_force: f32,
     /// The H-shifter, on the device its gates are read from.
     pub shifter: Option<(Source, Shifter)>,
@@ -179,7 +180,7 @@ impl Mapping {
             clutch,
             clutch_as_brake: s.clutch_as_brake,
             force_sign: p.force_sign * flip,
-            min_force: if s.wheel_min_force >= 0.0 {
+            min_force: if s.wheel_custom_min_force {
                 s.wheel_min_force
             } else {
                 p.min_force
@@ -623,18 +624,21 @@ mod tests {
         );
         assert_eq!(map.upshift, Bind::Button(Source::Wheel, Input::Button(4)));
         assert_eq!(map.devices(), vec![sgp]);
-        // The minimum force: the profile's below 0, else the setting's (0 turns it off).
-        let min_force = |v: f32, p: &'static WheelProfile| {
+        // The minimum force: the profile's, else the setting's while its switch is on (0
+        // turns it off).
+        let min_force = |custom: Option<f32>, p: &'static WheelProfile| {
             let s = Settings {
-                wheel_min_force: v,
+                wheel_custom_min_force: custom.is_some(),
+                wheel_min_force: custom.unwrap_or(0.06),
                 ..Default::default()
             };
             Mapping::resolve(p, &s, None).min_force
         };
-        assert_eq!(min_force(-0.01, &profile::G923), 0.04);
-        assert_eq!(min_force(-0.01, &profile::MOZA), 0.0);
-        assert_eq!(min_force(0.0, &profile::G923), 0.0);
-        assert_eq!(min_force(0.06, &profile::MOZA), 0.06);
+        assert_eq!(min_force(None, &profile::G923), 0.04);
+        assert_eq!(min_force(None, &profile::MOZA), 0.0);
+        assert_eq!(min_force(None, &profile::GENERIC), 0.0);
+        assert_eq!(min_force(Some(0.0), &profile::G923), 0.0);
+        assert_eq!(min_force(Some(0.06), &profile::MOZA), 0.06);
         // A slider left just above 0 still means the profile.
         let near_zero = Settings {
             wheel_rotation_deg: 0.4,
