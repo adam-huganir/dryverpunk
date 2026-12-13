@@ -806,6 +806,7 @@ impl Probe {
             min_force: map.min_force,
             parking_weight: settings.ffb_parking_weight,
             soft_lock: settings.ffb_soft_lock,
+            soft_lock_ramp_deg: map.soft_lock_ramp_deg,
             rotation_deg: map.rotation_deg,
             driving: game::player_vehicle::driving(),
             paused,

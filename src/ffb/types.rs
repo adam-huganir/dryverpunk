@@ -202,6 +202,8 @@ pub struct Conditions {
     pub parking_weight: f32,
     /// Soft-lock wall strength, a share of full force (setting `ffb.soft_lock`).
     pub soft_lock: f32,
+    /// Degrees past the lock for the wall to reach full strength (the wheel profile's).
+    pub soft_lock_ramp_deg: f32,
 }
 
 impl Conditions {
@@ -452,6 +454,8 @@ pub struct Target {
     pub lock: Option<f32>,
     /// The wall's force at the end of its ramp, 0..1 (setting `ffb.soft_lock`).
     pub lock_strength: f32,
+    /// Degrees past the lock for the wall to reach `lock_strength` (the wheel profile's).
+    pub lock_ramp_deg: f32,
     /// Autodrive: turn the rim to this position (±1 over the half rotation) instead of the
     /// aligning torque and centering.
     pub follow: Option<f32>,
