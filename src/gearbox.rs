@@ -51,8 +51,8 @@
 //!
 //! Strict clutch (`Inputs::strict_clutch`, setting): no clutch assists, so the clutch pedal
 //! is needed to stop, and rev matching's clutch assists are off (the lift between gears, the
-//! blip and the wait as a gear comes in, the clutch-down throttle cut and the engine kept at
-//! the gear's speed: `plugin/src/game/transmission.rs`). Braking or the handbrake in gear with the clutch out and no throttle
+//! blip and the wait as a gear comes in and the clutch-down throttle cut:
+//! `plugin/src/game/transmission.rs`). Braking or the handbrake in gear with the clutch out and no throttle
 //! stalls under that gear's stall speed (its full minimum speed, at least
 //! `STOP_STALL_FLOOR`), in any gear (1st and R too); a gear also stalls below its full
 //! minimum speed (else the stall share). The throttle keeps the engine running against the
@@ -658,19 +658,15 @@ pub struct FreeRev {
 
 const FREE_REV_UP_TAU: f32 = 0.25;
 const FREE_REV_DOWN_TAU: f32 = 0.6;
-const FREE_REV_MATCH_TAU: f32 = 0.1;
 
 impl FreeRev {
     /// `active`: the drive is disconnected this tick; `current`: the engine speed now (the
-    /// start value; NaN = unknown, then nothing); `floor`: the least engine speed aimed for
-    /// whatever the throttle, RPM (the selected gear's speed, so the gear meets a matched
-    /// engine when the clutch comes up; `None` for idle). Returns the engine speed to write.
+    /// start value; NaN = unknown, then nothing). Returns the engine speed to write.
     pub fn update(
         &mut self,
         active: bool,
         current: f32,
         throttle: f32,
-        floor: Option<f32>,
         (idle, max): (f32, f32),
         dt: f32,
     ) -> Option<f32> {
@@ -689,14 +685,8 @@ impl FreeRev {
         } else {
             0.0
         };
-        let pedal = idle + throttle * (max - idle);
-        let floor = floor.filter(|f| f.is_finite()).map_or(idle, |f| f.min(max));
-        let goal = pedal.max(floor);
-        // Up to the gear's speed quickly (a clutch dip is short); the driver's own revs at
-        // the engine's pace.
-        let tau = if from < floor && pedal <= floor {
-            FREE_REV_MATCH_TAU
-        } else if goal > from {
+        let goal = idle + throttle * (max - idle);
+        let tau = if goal > from {
             FREE_REV_UP_TAU
         } else {
             FREE_REV_DOWN_TAU
@@ -855,32 +845,6 @@ pub fn blip_throttle(error: f32, rate: f32) -> f32 {
         0.0
     }
 }
-
-/// The throttle (0..1) that keeps the engine near a selected gear's speed while the clutch
-/// pedal is down, so the gear meets a matched engine the moment the clutch comes up and
-/// needs no wait (a real rev-matching system blips when the gear is selected, with the
-/// clutch still down). `share`: the gear's speed as a share of the engine's range; `error`
-/// and `rate` as for [`blip_throttle`]. Full while the engine is far under, as a blip is;
-/// nearer, half the throttle that share of the range stands for, corrected by where the
-/// engine will be `BLIP_LEAD` on against `HOLD_UNDER` under the gear's speed, and none once
-/// it is over. A steady throttle, not blips: blips up to the gear's speed made the engine
-/// hunt 10 to 15 points every 0.6 s with the clutch held ("like someone is tapping the
-/// accelerator", G29, 2026-12-11). None when the engine speed is unknown.
-pub fn hold_throttle(share: f32, error: f32, rate: f32) -> f32 {
-    let ahead = coasted(error, rate, BLIP_LEAD);
-    if !(share.is_finite() && ahead.is_finite()) {
-        0.0
-    } else if ahead < -BLIP_UNDER {
-        1.0
-    } else {
-        (0.5 * share - HOLD_GAIN * (ahead + HOLD_UNDER)).clamp(0.0, 1.0)
-    }
-}
-
-/// The clutch-down hold aims this share of the engine's range under the gear's speed (a
-/// light tug, never a push), and adds this much throttle per share it is off.
-pub const HOLD_UNDER: f32 = 0.03;
-const HOLD_GAIN: f32 = 4.0;
 
 /// The least throttle that gets a flat engine rising.
 const NUDGE_MIN: f32 = 0.3;
@@ -1356,24 +1320,6 @@ mod pedal_tests {
     }
 
     #[test]
-    fn the_clutch_down_hold_keeps_the_engine_just_under_the_gears_speed() {
-        use super::hold_throttle;
-        // Far under (an engine at idle, a gear that needs 40%): full, as a blip.
-        assert_eq!(hold_throttle(0.4, -0.4, 0.0), 1.0);
-        // Sitting where it aims (3 points under): a steady part throttle.
-        assert!((hold_throttle(0.4, -0.03, 0.0) - 0.2).abs() < 1e-4);
-        // Under it more throttle, and none over it (an upshift).
-        assert!(hold_throttle(0.4, -0.10, 0.0) > 0.45);
-        assert_eq!(hold_throttle(0.4, 0.03, 0.0), 0.0);
-        assert_eq!(hold_throttle(0.4, 0.3, 0.0), 0.0);
-        // Rising fast toward it: eased off before it gets there.
-        assert!(hold_throttle(0.4, -0.15, 2.0) < hold_throttle(0.4, -0.15, 0.0));
-        // Unknown engine speed: nothing.
-        assert_eq!(hold_throttle(0.4, f32::NAN, 0.0), 0.0);
-        assert_eq!(hold_throttle(f32::NAN, -0.1, 0.0), 0.0);
-    }
-
-    #[test]
     fn the_blip_ends_early_enough_for_the_engines_run_on() {
         use super::{blip_throttle, engine_off_the_gears_speed};
         // Engine flat: full until it is within 10% under, none from there, over, or unknown.
@@ -1518,60 +1464,23 @@ mod high_gear_tests {
     fn free_rev_follows_the_throttle_between_idle_and_the_limiter() {
         let range = (800.0, 8000.0);
         let mut f = FreeRev::default();
-        assert_eq!(f.update(false, 5000.0, 1.0, None, range, 0.01), None);
-        assert_eq!(f.update(true, f32::NAN, 1.0, None, range, 0.01), None);
+        assert_eq!(f.update(false, 5000.0, 1.0, range, 0.01), None);
+        assert_eq!(f.update(true, f32::NAN, 1.0, range, 0.01), None);
         let mut rpm = 0.0;
         for _ in 0..200 {
-            rpm = f.update(true, 3000.0, 1.0, None, range, 0.01).unwrap();
+            rpm = f.update(true, 3000.0, 1.0, range, 0.01).unwrap();
         }
         assert!(rpm > 7900.0 && rpm <= 8000.0, "{rpm}");
-        let first_down = f.update(true, 3000.0, 0.0, None, range, 0.01).unwrap();
+        let first_down = f.update(true, 3000.0, 0.0, range, 0.01).unwrap();
         assert!(first_down < rpm);
         for _ in 0..600 {
-            rpm = f.update(true, 3000.0, 0.0, None, range, 0.01).unwrap();
+            rpm = f.update(true, 3000.0, 0.0, range, 0.01).unwrap();
         }
         assert!((800.0..850.0).contains(&rpm), "{rpm}");
         // Out and in again starts from the engine's speed then.
-        f.update(false, 0.0, 0.0, None, range, 0.01);
-        let again = f.update(true, 4000.0, 0.0, None, range, 0.01).unwrap();
+        f.update(false, 0.0, 0.0, range, 0.01);
+        let again = f.update(true, 4000.0, 0.0, range, 0.01).unwrap();
         assert!(again > 3900.0 && again < 4000.0, "{again}");
-    }
-
-    #[test]
-    fn free_rev_keeps_the_engine_at_the_selected_gears_speed() {
-        let range = (800.0, 8000.0);
-        // From idle up to the floor within a short clutch dip (0.3 s).
-        let mut f = FreeRev::default();
-        let mut rpm = 0.0;
-        for _ in 0..30 {
-            rpm = f
-                .update(true, 800.0, 0.0, Some(4000.0), range, 0.01)
-                .unwrap();
-        }
-        assert!((3800.0..=4000.0).contains(&rpm), "{rpm}");
-        // From above (an upshift) it falls to the floor, not to idle.
-        let mut f = FreeRev::default();
-        for _ in 0..600 {
-            rpm = f
-                .update(true, 7000.0, 0.0, Some(4000.0), range, 0.01)
-                .unwrap();
-        }
-        assert!((4000.0..4050.0).contains(&rpm), "{rpm}");
-        // The driver can still rev above it.
-        for _ in 0..200 {
-            rpm = f
-                .update(true, 7000.0, 1.0, Some(4000.0), range, 0.01)
-                .unwrap();
-        }
-        assert!(rpm > 7900.0, "{rpm}");
-        // A floor that isn't a number is no floor.
-        let mut f = FreeRev::default();
-        for _ in 0..600 {
-            rpm = f
-                .update(true, 3000.0, 0.0, Some(f32::NAN), range, 0.01)
-                .unwrap();
-        }
-        assert!((800.0..850.0).contains(&rpm), "{rpm}");
     }
 
     #[test]

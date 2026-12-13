@@ -9,8 +9,8 @@
 
 "0.8.0-alpha.0": >-
   Manual gearbox: downshifts get a throttle blip sized from each car's own gear data, so the
-  driven wheels no longer drag or lock; the engine holds the gear's speed with the clutch
-  down; a gear no longer goes in above 1.5 times its top speed.
+  driven wheels no longer drag or lock; a gear goes in at once when the clutch pedal
+  comes up; a gear no longer goes in above 1.5 times its top speed.
 
 "0.7.1-alpha.0": >-
   Force feedback for direct-drive wheels: no notch at center, a damped wall at full lock with

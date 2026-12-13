@@ -5,7 +5,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 ## v0.8.0-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-13)
 
 - **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
-- **Clutch pedal:** while the pedal is down the engine is kept near the selected gear's speed, and the gear goes in the moment the pedal comes up, with no wait. Hold the pedal down for more than 0.6 s and the throttle revs the engine as before.
+- **Clutch pedal:** the gear goes in the moment the pedal comes up, with no wait and no blip, so a difference in engine speed is felt as a tug, as in a real car. With the pedal down the engine idles unless you rev it.
 - **Strict clutch** now also turns off rev matching's clutch assists: no throttle lift between gears, no blip or wait, and the engine is yours with the clutch down.
 - **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
 - **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers. With the throttle held, a hard brake no longer takes the gear out. After the stop the gear waits for the engine to fall to its speed, so the car isn't pushed forward.
