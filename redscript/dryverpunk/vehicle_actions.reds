@@ -420,21 +420,21 @@ func DryverpunkSeatDoor(slot: CName) -> EVehicleDoor {
     return EVehicleDoor.invalid;
 }
 
-// The seat slots of the car's doors: the driver's alone, or every seat the car has.
+// The seat slots of the car's doors: the driver's alone, or all four. The car's own seat list
+// (`VehicleComponent.GetSeats`) reads its record through `VehicleComponent.GetVehicleRecord`,
+// which crashed the game when called from here, so every car gets the four slots; a two-door
+// car ignores the back ones.
 func DryverpunkDoorSlots(game: GameInstance, vehicle: wref<VehicleObject>, own: Bool) -> array<MountingSlotId> {
     let slots: array<MountingSlotId>;
+    ArrayPush(slots, VehicleComponent.GetDriverSlotID());
     if own {
-        ArrayPush(slots, VehicleComponent.GetDriverSlotID());
         return slots;
     }
-    let seats: array<wref<VehicleSeat_Record>>;
-    VehicleComponent.GetSeats(game, vehicle, seats);
-    for seat in seats {
+    let names = [n"seat_front_right", n"seat_back_left", n"seat_back_right"];
+    for name in names {
         let slot: MountingSlotId;
-        slot.id = seat.SeatName();
-        if NotEquals(DryverpunkSeatDoor(slot.id), EVehicleDoor.invalid) {
-            ArrayPush(slots, slot);
-        }
+        slot.id = name;
+        ArrayPush(slots, slot);
     }
     return slots;
 }
@@ -457,14 +457,10 @@ func DryverpunkDoors(game: GameInstance, vehicle: wref<VehicleObject>, own: Bool
     return (own ? "door " : "doors ") + (anyOpen ? "closing" : "opening");
 }
 
-// Rolls the driver's window (`own`) or every window down, or up if one is down, on cars
-// whose windows roll down.
+// Rolls the driver's window (`own`) or every window down, or up if one is down. Reading the
+// car's data package (`VehicleComponent.GetVehicleDataPackage`) from here crashed the game,
+// so there is no "windows roll down" check: a car without windows that move ignores it.
 func DryverpunkWindows(game: GameInstance, vehicle: wref<VehicleObject>, own: Bool) -> String {
-    let data: wref<VehicleDataPackage_Record>;
-    VehicleComponent.GetVehicleDataPackage(game, vehicle, data);
-    if !IsDefined(data) || !data.WindowsRollDown() {
-        return "no windows that roll down";
-    }
     let ps = vehicle.GetVehicleComponent().GetPS();
     let slots = DryverpunkDoorSlots(game, vehicle, own);
     let anyOpen = false;

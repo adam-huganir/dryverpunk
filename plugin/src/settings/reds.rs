@@ -313,12 +313,12 @@ mod tests {
     /// Each bind's default is a bind its row takes, written as the plugin writes it.
     #[test]
     fn bind_defaults_fit_their_rows() {
-        use crate::input::bind::Bind;
+        use crate::input::bind::{Bind, WORDS};
         let defaults = Settings::default().values();
         for (d, default) in SCHEMA.iter().zip(defaults) {
             if let Kind::Bind { accepts, .. } = d.kind {
-                let bind = Bind::parse(&default);
-                assert_eq!(bind.text(), default, "{}", d.key);
+                let bind = Bind::parse(&default, &WORDS);
+                assert_eq!(bind.text(&WORDS), default, "{}", d.key);
                 assert!(bind.fits(accepts), "{}", d.key);
             }
         }

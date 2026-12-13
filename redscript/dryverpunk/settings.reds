@@ -264,7 +264,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "Modifier (shift layer)")
-    @runtimeProperty("ModSettings.description", "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Middle click on it unsets it.")
+    @runtimeProperty("ModSettings.description", "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click Apply before binding other rows with it: until then they don't see it as the modifier. Middle click on it unsets it.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_modifier: String = "Unset (Click to bind)";
 
@@ -284,7 +284,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "11")
     @runtimeProperty("ModSettings.displayName", "Double-tap window (ms)")
-    @runtimeProperty("ModSettings.description", "The longest gap between two taps of a double tap. An input with a double-tap action does its plain action this long after a single tap.")
+    @runtimeProperty("ModSettings.description", "How soon after the first press the second must come for a double tap. An input with a double-tap action does its plain action once this has passed, or at once when another bound input is pressed; held past it, the plain action stays on until release.")
     @runtimeProperty("ModSettings.min", "150")
     @runtimeProperty("ModSettings.max", "600")
     @runtimeProperty("ModSettings.step", "1")

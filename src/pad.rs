@@ -3,10 +3,11 @@
 
 use crate::input::State;
 
-pub const DPAD_UP: u16 = 0x0001;
-pub const DPAD_DOWN: u16 = 0x0002;
-pub const DPAD_LEFT: u16 = 0x0004;
-pub const DPAD_RIGHT: u16 = 0x0008;
+// The binds' POV bits are XInput's D-pad bits, so a POV bind reads `dpad_bits` as it is.
+pub const DPAD_UP: u16 = input_binds::pov::UP;
+pub const DPAD_DOWN: u16 = input_binds::pov::DOWN;
+pub const DPAD_LEFT: u16 = input_binds::pov::LEFT;
+pub const DPAD_RIGHT: u16 = input_binds::pov::RIGHT;
 pub const START: u16 = 0x0010;
 pub const BACK: u16 = 0x0020;
 pub const LEFT_THUMB: u16 = 0x0040;

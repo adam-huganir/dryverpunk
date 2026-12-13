@@ -1,25 +1,32 @@
-//! Bind kinds (docs/using/input-mappings.md#tap-hold-double-tap-and-the-modifier): what each
-//! action's [`Trigger`] reads as held this tick, from its input's presses over time.
+//! Bind kinds: what each action's [`Trigger`] reads as held this tick, from its input's
+//! presses over time. [`Capture`] does the other side: it reads the kind from the gesture made
+//! while a row listens.
 //!
 //! An input's presses are sorted by layer and kind:
-//! - **Layer:** a press is in the modifier's layer when the modifier (`controls.modifier`) is
+//! - **Layer:** a press is in the modifier's layer when the modifier (the `modifier` passed to [`Gestures::update`]) is
 //!   held as it goes down and some `Mod +` trigger uses the input; otherwise it's plain, so
 //!   the pedals and buttons with no `Mod +` trigger act as usual while the modifier is held.
 //!   Letting go of the modifier during a press doesn't change it.
-//! - **Hold** triggers are held from the hold time (`controls.hold_ms`) until release.
+//! - **Hold** triggers are held from the hold time ([`Timing::hold`]) until release.
 //! - **Double** triggers pulse on a second press within the double-tap window
-//!   (`controls.double_tap_ms`) of the first's release; that press does nothing else.
+//!   ([`Timing::double_tap`]) of the first press; that press does nothing else.
 //! - **Press** triggers are held while the input is, with no delay, unless the input also has
 //!   a Hold or Double trigger in its layer, or is the modifier itself. Then they're a tap: a
-//!   pulse on a release shorter than the hold time, once the double-tap window has passed if
-//!   there's a Double, and for the modifier only if nothing was pressed in its layer meanwhile.
+//!   pulse on a release shorter than the hold time, and for the modifier only if nothing was
+//!   pressed in its layer meanwhile.
+//! - **With a Double, the single tap waits** as a keyboard's tap dance does: until the window
+//!   has passed since the first press, or until another action's input (or the modifier) is
+//!   pressed, whichever is first. Only a press counts, and only of an input some action uses,
+//!   so a pedal, a shifter gate or a button already held never cuts the wait short. Still down
+//!   when the wait ends, with no Hold trigger in its layer, the single tap is held until the
+//!   input is released instead of pulsing.
 //!
-//! A pulse lasts [`TAP_PULSE`], long enough for the game's XInput poll to see a pad button and
-//! for the actions to see one press and one release.
+//! A pulse lasts [`TAP_PULSE`], long enough for a game polling once a frame (or XInput) to see
+//! it, and for an action to see one press and one release.
 
 use std::time::{Duration, Instant};
 
-use super::bind::{Bind, Kind, Trigger};
+use crate::bind::{Bind, Kind, Trigger};
 
 /// How long a tap or a double tap holds its trigger.
 pub const TAP_PULSE: Duration = Duration::from_millis(100);
@@ -27,9 +34,9 @@ pub const TAP_PULSE: Duration = Duration::from_millis(100);
 /// The settings' times.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timing {
-    /// A press held this long is a hold (`controls.hold_ms`).
+    /// A press held this long is a hold.
     pub hold: Duration,
-    /// A second press this soon after a tap is a double tap (`controls.double_tap_ms`).
+    /// A second press this soon after the first is a double tap.
     pub double_tap: Duration,
 }
 
@@ -50,6 +57,9 @@ struct Press {
     held: bool,
     /// The second press of a double tap.
     second: bool,
+    /// The wait for a second press ended with this press still down: its Press trigger is held
+    /// until release.
+    single: bool,
 }
 
 /// An input's state.
@@ -59,7 +69,8 @@ struct Track {
     /// Its triggers, plain and in the modifier's layer.
     layers: [Layer; 2],
     press: Option<Press>,
-    /// A tap released while a Double waits for its second press: when, and its layer.
+    /// A tap released while a Double waits for its second press: when it was pressed, and its
+    /// layer.
     pending: Option<(Instant, bool)>,
     /// The tap and double-tap pulses: since when, and their layer.
     tap: Option<(Instant, bool)>,
@@ -100,7 +111,7 @@ fn pulsing(pulse: Option<(Instant, bool)>, now: Instant, modded: bool) -> bool {
 
 impl Gestures {
     /// Advance to `now`: `triggers` are every action's, `modifier` the modifier's input, and
-    /// `held` whether an input is down (with the focus and listening gates applied).
+    /// `held` whether an input is down (with any gates of the application's applied).
     pub fn update(
         &mut self,
         triggers: impl IntoIterator<Item = Trigger>,
@@ -112,7 +123,7 @@ impl Gestures {
         self.now = Some(now);
         let mut tracks: Vec<Track> = Vec::new();
         for t in triggers {
-            if matches!(t.input, Bind::Unset | Bind::Profile) {
+            if matches!(t.input, Bind::Unset | Bind::Default) {
                 continue;
             }
             let i = match tracks.iter().position(|k| k.input == t.input) {
@@ -136,18 +147,30 @@ impl Gestures {
             self.modifier = modifier;
             self.modifier_down = false;
         }
-        let modifier_set = !matches!(modifier, Bind::Unset | Bind::Profile);
+        let modifier_set = !matches!(modifier, Bind::Unset | Bind::Default);
         let modifier_down = modifier_set && held(modifier);
-        if modifier_down && !self.modifier_down {
+        let modifier_rose = modifier_down && !self.modifier_down;
+        if modifier_rose {
             self.modifier_used = false;
         }
         self.modifier_down = modifier_down;
+        // The inputs going down this tick: each ends the other inputs' waits for a double tap.
+        let mut rising: Vec<Bind> = self
+            .tracks
+            .iter()
+            .filter(|k| k.press.is_none() && held(k.input))
+            .map(|k| k.input)
+            .collect();
+        if modifier_rose {
+            rising.push(modifier);
+        }
 
         for track in &mut self.tracks {
             let is_modifier = modifier_set && track.input == modifier;
-            // A tap waiting for a second press that didn't come.
+            let interrupted = rising.iter().any(|&b| b != track.input);
+            // A tap waiting for a second press that didn't come, or that another press ended.
             if let Some((at, modded)) = track.pending
-                && now.saturating_duration_since(at) > timing.double_tap
+                && (interrupted || now.saturating_duration_since(at) > timing.double_tap)
             {
                 track.pending = None;
                 track.tap = Some((now, modded));
@@ -176,16 +199,21 @@ impl Gestures {
                         modded,
                         held: false,
                         second,
+                        single: false,
                     });
                 }
                 (Some(mut press), true) => {
-                    if !press.second
-                        && track.layer(press.modded).hold
-                        && now.saturating_duration_since(press.at) >= timing.hold
-                    {
+                    let layer = track.layer(press.modded);
+                    let since = now.saturating_duration_since(press.at);
+                    if !press.second && layer.hold && since >= timing.hold {
                         press.held = true;
-                        // The first tap of a double, held instead: no tap.
-                        track.pending = None;
+                    }
+                    if !press.second
+                        && layer.double
+                        && !layer.hold
+                        && (interrupted || since > timing.double_tap)
+                    {
+                        press.single = true;
                     }
                     track.press = Some(press);
                 }
@@ -194,9 +222,10 @@ impl Gestures {
                     let layer = track.layer(press.modded);
                     let tap = layer.hold || layer.double || (is_modifier && !press.modded);
                     let used = is_modifier && self.modifier_used;
-                    if tap && !press.second && !press.held && !used {
-                        if layer.double {
-                            track.pending = Some((now, press.modded));
+                    if tap && !press.second && !press.held && !press.single && !used {
+                        let waiting = now.saturating_duration_since(press.at) <= timing.double_tap;
+                        if layer.double && waiting {
+                            track.pending = Some((press.at, press.modded));
                         } else {
                             track.tap = Some((now, press.modded));
                         }
@@ -223,10 +252,10 @@ impl Gestures {
             Kind::Press => {
                 let layer = track.layer(modded);
                 let is_modifier = !modded
-                    && !matches!(self.modifier, Bind::Unset | Bind::Profile)
+                    && !matches!(self.modifier, Bind::Unset | Bind::Default)
                     && track.input == self.modifier;
                 if layer.hold || layer.double || is_modifier {
-                    pulsing(track.tap, now, modded)
+                    pulsing(track.tap, now, modded) || in_layer.is_some_and(|p| p.single)
                 } else {
                     in_layer.is_some()
                 }
@@ -237,7 +266,8 @@ impl Gestures {
 
 /// A row that binds gestures, listening: the input pressed becomes a candidate, and how it's
 /// pressed decides the kind. Held past the hold time it's a Hold; pressed again within the
-/// double-tap window it's a Double; left alone that long after one tap it's plain. An input
+/// double-tap window of the first press it's a Double; released, once that window has passed,
+/// it's plain. An input
 /// pressed while the modifier is held is in its layer; the modifier pressed and let go alone
 /// binds the modifier's own input.
 #[derive(Default)]
@@ -247,7 +277,7 @@ pub struct Capture {
 
 #[derive(Clone, Copy, Debug)]
 struct Candidate {
-    /// As the listener names it (the wheel by its IDs).
+    /// As the listener names it (the main device by its IDs).
     input: Bind,
     modded: bool,
     is_modifier: bool,
@@ -257,9 +287,9 @@ struct Candidate {
 
 impl Capture {
     /// One tick while a gesture row listens. `pressed` is the input that just went down
-    /// (`Listener::update`), `local` resolves an input as it's read (the wheel's IDs to the
-    /// wheel), `held` reads a resolved input, and `modifier` is the modifier as it's read.
-    /// Returns the trigger once the gesture is done.
+    /// ([`crate::Listener::update`]), `local` resolves an input as it's read (the main
+    /// device's IDs to [`crate::Source::Primary`]), `held` reads a resolved input, and
+    /// `modifier` is the modifier as it's read. Returns the trigger once the gesture is done.
     pub fn update(
         &mut self,
         pressed: Option<Bind>,
@@ -269,12 +299,12 @@ impl Capture {
         now: Instant,
         timing: Timing,
     ) -> Option<Trigger> {
-        let modifier_set = !matches!(modifier, Bind::Unset | Bind::Profile);
+        let modifier_set = !matches!(modifier, Bind::Unset | Bind::Default);
         if let Some(input) = pressed {
             if let Some(c) = self.candidate
                 && c.input == input
-                && c.released_at
-                    .is_some_and(|at| now.saturating_duration_since(at) <= timing.double_tap)
+                && c.released_at.is_some()
+                && now.saturating_duration_since(c.down_at) <= timing.double_tap
             {
                 self.candidate = None;
                 return Some(Trigger {
@@ -311,7 +341,7 @@ impl Capture {
                 c.released_at = Some(now);
                 self.candidate = Some(c);
             }
-            Some(at) if now.saturating_duration_since(at) > timing.double_tap => {
+            Some(_) if now.saturating_duration_since(c.down_at) > timing.double_tap => {
                 self.candidate = None;
                 return Some(trigger(Kind::Press));
             }
@@ -329,7 +359,7 @@ impl Capture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::bind::{Input, Source};
+    use crate::bind::{Input, Source};
 
     const TIMING: Timing = Timing {
         hold: Duration::from_millis(400),
@@ -337,7 +367,7 @@ mod tests {
     };
 
     fn button(n: usize) -> Bind {
-        Bind::Button(Source::Wheel, Input::Button(n))
+        Bind::Button(Source::Primary, Input::Button(n))
     }
 
     fn t(input: Bind, kind: Kind, modded: bool) -> Trigger {
@@ -417,9 +447,9 @@ mod tests {
         let tap = t(button(3), Kind::Press, false);
         let double = t(button(3), Kind::Double, false);
         let mut r = Rig::new(&[tap, double], Bind::Unset);
-        // One tap: the pulse once the window has passed.
+        // One tap: the pulse once the window has passed since the press.
         r.run(&[3], 50, tap);
-        assert_eq!(r.run(&[], 200, tap), (0, 0));
+        assert_eq!(r.run(&[], 150, tap), (0, 0));
         assert_eq!(r.run(&[], 200, tap), (10, 1));
         // Two quick taps: the double on the second press, and no tap.
         r.run(&[3], 50, tap);
@@ -430,6 +460,41 @@ mod tests {
         r.run(&[3], 50, tap);
         r.run(&[], 400, tap);
         assert_eq!(r.run(&[3], 50, double), (0, 0));
+    }
+
+    #[test]
+    fn another_press_ends_the_wait_but_a_held_input_does_not() {
+        let tap = t(button(3), Kind::Press, false);
+        let double = t(button(3), Kind::Double, false);
+        let other = t(button(4), Kind::Press, false);
+        let mut r = Rig::new(&[tap, double, other], Bind::Unset);
+        // 4 pressed while 3 waits: 3's tap at once.
+        r.run(&[3], 50, tap);
+        assert_eq!(r.run(&[], 50, tap), (0, 0));
+        assert_eq!(r.run(&[4], 50, tap), (5, 1));
+        r.run(&[], 400, tap);
+        // 4 held all along: 3 waits out the window.
+        r.run(&[4], 50, tap);
+        r.run(&[3, 4], 50, tap);
+        assert_eq!(r.run(&[4], 150, tap), (0, 0));
+        assert_eq!(r.run(&[4], 200, tap), (10, 1));
+    }
+
+    #[test]
+    fn a_single_tap_still_down_is_held() {
+        let tap = t(button(3), Kind::Press, false);
+        let double = t(button(3), Kind::Double, false);
+        let mut r = Rig::new(&[tap, double], Bind::Unset);
+        // Held past the window: the single tap from then until release, and no pulse after.
+        assert_eq!(r.run(&[3], 400, tap), (14, 1));
+        assert_eq!(r.run(&[], 300, tap), (0, 0));
+        // With a Hold beside it, the hold time decides instead.
+        let hold = t(button(5), Kind::Hold, false);
+        let tap5 = t(button(5), Kind::Press, false);
+        let double5 = t(button(5), Kind::Double, false);
+        let mut r = Rig::new(&[tap5, double5, hold], Bind::Unset);
+        assert_eq!(r.run(&[5], 300, tap5), (0, 0));
+        assert_eq!(r.run(&[], 200, tap5), (10, 1));
     }
 
     #[test]
@@ -475,9 +540,9 @@ mod tests {
         let mut c = Capture::default();
         assert_eq!(run(&mut c, 0, Some(button(3)), &[3]), None);
         assert_eq!(run(&mut c, 100, None, &[]), None);
-        assert_eq!(run(&mut c, 300, None, &[]), None);
+        assert_eq!(run(&mut c, 200, None, &[]), None);
         assert_eq!(
-            run(&mut c, 400, None, &[]),
+            run(&mut c, 300, None, &[]),
             Some(t(button(3), Kind::Press, false))
         );
         // Held: Hold.

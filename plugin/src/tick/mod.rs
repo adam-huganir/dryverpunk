@@ -28,7 +28,9 @@ use crate::{
     Dryverpunk, device, env_scan, game, input, natives, paths, rev_lights, triage, version, vr,
     window,
 };
-use input::bind::{Accepts, Axis, Bind, DeviceId, Input, Inputs, Source, Trigger};
+use input::bind::{
+    Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
+};
 use mapping::{Mapping, effective_steer_range_deg, steer_command};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
@@ -319,7 +321,7 @@ fn device_ids(sources: impl IntoIterator<Item = Source>) -> Vec<DeviceId> {
         .into_iter()
         .filter_map(|s| match s {
             Source::Device(id) => Some(id),
-            Source::Wheel => None,
+            Source::Primary => None,
         })
         .collect()
 }
@@ -334,7 +336,7 @@ impl Tick {
     /// The inputs, read whether or not the game is focused (axes, the lever, the H-shifter).
     fn inputs<'a>(&'a self, key: &'a dyn Fn(u16) -> bool) -> Inputs<'a> {
         Inputs {
-            wheel: self.input.as_ref(),
+            primary: self.input.as_ref(),
             devices: &self.devices,
             key,
         }
@@ -525,7 +527,7 @@ impl Probe {
         car::track_vehicle(game::player_vehicle::player_vehicle_ptr());
         let bike = game::player_vehicle::bike();
         let steer_range_deg = effective_steer_range_deg(&settings, vr.stereo_active, bike);
-        let wheel_id = self.device.device.as_ref().map(|(d, _)| DeviceId::of(d));
+        let wheel_id = self.device.device.as_ref().map(|(d, _)| d.id());
         let map = self.mapping(&settings, steer_range_deg, wheel_id);
         let listening = natives::input::listening();
         // With Dryverpunk off no device is read, and none opened.
@@ -545,7 +547,7 @@ impl Probe {
         let pedals = input.as_ref().map(|state| {
             let none = |_: u16| false;
             let i = Inputs {
-                wheel: Some(state),
+                primary: Some(state),
                 devices: &devices,
                 key: &none,
             };
@@ -663,7 +665,7 @@ impl Probe {
                 env,
                 "manual gearbox {} ({})",
                 if manual { "on" } else { "off" },
-                map.gearbox_toggle.text()
+                map.gearbox_toggle.text(&WORDS)
             );
         }
         if on(Action::HudToggle) {
@@ -676,7 +678,7 @@ impl Probe {
                 env,
                 "strict clutch {} ({})",
                 if strict { "on" } else { "off" },
-                map.strict_clutch_toggle.text()
+                map.strict_clutch_toggle.text(&WORDS)
             );
         }
     }
@@ -744,13 +746,14 @@ impl Probe {
             .update(&inputs, t.listening, t.wheel_id)
             // The handbrake gate takes only one of the H-shifter's gates.
             .filter(|b| {
-                !t.listening.is_some_and(|a| a.has(Accepts::GATE))
+                !t.listening
+                    .is_some_and(|a| a.has(input::bind::accepts::GATE))
                     || b.resolve(None, t.wheel_id).takes_shifter(t.map.shifter)
             });
         // A row that binds gestures waits for the gesture to end; the others take the input as
         // it goes down.
         let captured = match t.listening {
-            Some(a) if a.has(Accepts::GESTURE) => self.capture.update(
+            Some(a) if a.has(input::bind::accepts::GESTURE) => self.capture.update(
                 pressed,
                 |b| b.resolve(None, t.wheel_id),
                 |b| b.held(&inputs),
@@ -775,7 +778,7 @@ impl Probe {
                 Some(Source::Device(id)) => self.devices.name(id),
                 _ => None,
             };
-            natives::input::set_bind(env, &trigger.text_named(name.as_deref()));
+            natives::input::set_bind(env, &trigger.text_named(name.as_deref(), &WORDS));
             self.just_bound = Some(trigger.input.resolve(None, t.wheel_id));
         }
         self.middle_held = middle;
@@ -1483,7 +1486,7 @@ impl Probe {
         };
         // The pedal axes on a device of their own, as it reads them.
         let ext_pedal_axes = t.map.pedals().map(|a| {
-            t.raw_axis(a.filter(|a| a.source != Source::Wheel))
+            t.raw_axis(a.filter(|a| a.source != Source::Primary))
                 .map_or(0, |raw| {
                     raw.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
                 })

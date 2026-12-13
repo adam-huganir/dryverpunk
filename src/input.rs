@@ -2,8 +2,7 @@
 //! rest of the mod uses.
 
 /// Axis range DirectInput is asked to report every axis in.
-pub const AXIS_MIN: i32 = -32768;
-pub const AXIS_MAX: i32 = 32767;
+pub use input_binds::{AXIS_MAX, AXIS_MIN};
 
 /// One snapshot of the device. Axes are scaled to `AXIS_MIN..=AXIS_MAX`.
 #[derive(Clone, Debug)]
@@ -31,6 +30,21 @@ impl std::fmt::Display for Gear {
             Gear::Neutral => write!(f, "N"),
             Gear::Forward(n) => write!(f, "{n}"),
         }
+    }
+}
+
+/// Binds (`input_binds`) read the wheel and other devices through this.
+impl input_binds::Device for State {
+    fn buttons(&self) -> &[bool] {
+        &self.buttons
+    }
+
+    fn axes(&self) -> [i32; 8] {
+        self.axes
+    }
+
+    fn pov(&self) -> u16 {
+        crate::pad::dpad_bits(self)
     }
 }
 

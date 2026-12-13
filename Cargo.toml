@@ -12,7 +12,7 @@ publish = false
 workspace = true
 
 [workspace]
-members = ["plugin", "overlay"]
+members = ["plugin", "overlay", "binds"]
 resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
@@ -40,6 +40,9 @@ opt-level = 2
 [profile.dev.package.dryverpunk-plugin]
 opt-level = 2
 
+[profile.dev.package.input-binds]
+opt-level = 2
+
 [workspace.dependencies]
 miniz_oxide = "0.9.1"
 windows = { version = "0.101.0", features = [
@@ -59,5 +62,6 @@ windows = { version = "0.101.0", features = [
 ] }
 
 [dependencies]
+input-binds = { path = "binds" }
 miniz_oxide = { workspace = true }
 windows = { workspace = true }

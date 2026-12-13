@@ -4,7 +4,7 @@
 
 use super::value::{Value, parse};
 use super::{DEBUG_DEFAULTS, Def, Kind, Page};
-use crate::input::bind::{Accepts, PROFILE, UNSET};
+use crate::input::bind::{PROFILE, UNSET};
 
 /// Rust types for a setting's kind, so the list can stay concise.
 macro_rules! setting_type {
@@ -106,7 +106,7 @@ macro_rules! settings {
     (@kind Bool) => { Kind::Bool };
     (@kind Choice { $($name:literal),* }) => { Kind::Choice(&[$($name),*]) };
     (@kind Text { $max_length:expr }) => { Kind::Text { max_length: $max_length } };
-    (@kind Bind { $accepts:ident, $prompt:literal }) => { Kind::Bind { accepts: Accepts::$accepts, prompt: $prompt } };
+    (@kind Bind { $accepts:ident, $prompt:literal }) => { Kind::Bind { accepts: crate::input::bind::accepts::$accepts, prompt: $prompt } };
 }
 
 settings! {
@@ -198,13 +198,13 @@ settings! {
         "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
     Main bind_modifier: Bind { MODIFIER, "Press the modifier input" } = UNSET,
         "controls.modifier", "Controls", "Modifier (shift layer)",
-        "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Middle click on it unsets it.";
+        "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click Apply before binding other rows with it: until then they don't see it as the modifier. Middle click on it unsets it.";
     Main hold_ms: Int { 200, 1000 } = 400,
         "controls.hold_ms", "Controls", "Hold time (ms)",
         "How long an input is held before its hold action acts, and before a row listening takes it as a hold. An input with a hold action does its plain action on release instead of on press.";
     Main double_tap_ms: Int { 150, 600 } = 250,
         "controls.double_tap_ms", "Controls", "Double-tap window (ms)",
-        "The longest gap between two taps of a double tap. An input with a double-tap action does its plain action this long after a single tap.";
+        "How soon after the first press the second must come for a double tap. An input with a double-tap action does its plain action once this has passed, or at once when another bound input is pressed; held past it, the plain action stays on until release.";
 
     Main bind_vehicle_engine: Bind { ACTION, "Press the input for Engine on/off" } = UNSET,
         "vehicle.engine", "Vehicle", "Engine on/off",

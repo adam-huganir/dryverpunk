@@ -13,7 +13,7 @@ generated:
 
 Add an entry in the same change whenever outside code, data, facts or ideas go into the project ([Development](../contributing/development.md#conventions)). Say **what** was taken and **where** it's used. Licenses are from each project's repository as of the date given. Re-check them before a release.
 
-This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in both crates), chosen on 2026-11-24. Using MIT and permissive sources, and facts or API calls from GPL ones, is compatible with that. If the project ever needs more than API use or facts from a GPL source (real code), the owner is willing to relicense under the GPL. These are non-commercial mods, so the GPL isn't a problem. That switch is the owner's decision, made deliberately, not a side effect of copying code.
+This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in every crate), chosen on 2026-11-24. Using MIT and permissive sources, and facts or API calls from GPL ones, is compatible with that. If the project ever needs more than API use or facts from a GPL source (real code), the owner is willing to relicense under the GPL. These are non-commercial mods, so the GPL isn't a problem. That switch is the owner's decision, made deliberately, not a side effect of copying code.
 
 # Code we link against (ships in the DLL)
 

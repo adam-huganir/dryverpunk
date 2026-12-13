@@ -38,8 +38,8 @@ The **Vehicle** rows (`vehicle.*`, [Settings](settings.md); 2026-12-11) are path
 | Radio on/off, next station | `VehicleObject.ToggleRadioReceiver(!IsRadioReceiverActive())`, `NextRadioReceiverStation()` |
 | Radio volume up / down | The user setting `/audio/volume` `CarRadioVolume` (`ConfigVarInt`) a step up or down, within its range, as the game's radio menu does (`RadioVolumeSettingsController.ChangeValue`); the game only binds its own volume keys inside that menu |
 | Headlight flash (held) | `vehicleControllerPS.SetHeadLightMode(HighBeams)` on press, back to the mode before on release |
-| Driver's door, all doors | `VehicleComponent.OpenDoor` / `CloseDoor(vehicle, slot)` for the driver's seat, or every seat the car has (`VehicleComponent.GetSeats`); all close if one is open. State from `GetPS().GetDoorState`. Not on bikes. The game closes open doors itself above the car's `SpeedToClose` |
-| Driver's window, all windows | `VehicleComponent.ToggleVehicleWindow(game, vehicle, slot, open)`, on cars whose `VehicleDataPackage.WindowsRollDown()`; all go up if one is down |
+| Driver's door, all doors | `VehicleComponent.OpenDoor` / `CloseDoor(vehicle, slot)` for the driver's seat, or all four seat slots (a two-door car ignores the back ones; the car's own seat list reads its record, which crashed the game from the script); all close if one is open. State from `GetPS().GetDoorState`. Not on bikes. The game closes open doors itself above the car's `SpeedToClose` |
+| Driver's window, all windows | `VehicleComponent.ToggleVehicleWindow(game, vehicle, slot, open)`, state from `GetPS().GetWindowState`; all go up if one is down. No check that the car's windows move: reading its data package from the script crashed the game ([task 14](../tasks/14-car-controls.md#result)) |
 | Hood, trunk | `OpenDoor` / `CloseDoor` with the `hood` or `trunk` slot; nothing if it's come off |
 | Spoiler | `AnimFeature_PartData` (state 1 deploy, 3 retract, 0.75 s) through `AnimationControllerComponent.ApplyFeatureToReplicate(vehicle, n"spoiler", ...)`, as the game does at speed, on cars with `m_hasSpoiler`. Once moved by the bind, the car's speed no longer moves it (`OnVehicleSpeedChange` skips the spoiler for that car) until the player leaves the car |
 | Crystal dome | `VehicleComponent.ToggleCrystalDome(on)` (private, through an `@addMethod`), on armored cars (`Vehicle_Record.IsArmoredVehicle()`, as [EVS](../references/credits.md) tells them apart) |
@@ -54,19 +54,19 @@ They act only while driving the car, out of menus. The plugin log has a line for
 
 # Tap, hold, double tap and the modifier
 
-Wheels have few buttons, so one input can do several actions ([task 15](../tasks/15-bind-gestures.md), `plugin/src/input/gesture.rs`). Every action row (Controls, Vehicle, Game actions, Record, Mark) takes a kind with its bind, set by how the input is pressed while the row listens:
+Wheels have few buttons, so one input can do several actions ([task 15](../tasks/15-bind-gestures.md), `binds/src/gesture.rs`). Every action row (Controls, Vehicle, Game actions, Record, Mark) takes a kind with its bind, set by how the input is pressed while the row listens:
 
 | Bind | Set by | Acts |
 | --- | --- | --- |
-| `D-input: ... button 10` | A short press | While held, at once, if the input has no hold or double-tap action. Otherwise a tap: a 100 ms pulse on release, if the press was shorter than the hold time, and after the double-tap window if the input has a double tap |
+| `D-input: ... button 10` | A short press | While held, at once, if the input has no hold or double-tap action. Otherwise a tap: a 100 ms pulse on release, if the press was shorter than the hold time, or, if the input has a double tap, as a [tap dance](#tap-dance) |
 | `Hold: ...` | Holding past `controls.hold_ms` (400 ms) | From the hold time until release; that press does no tap |
-| `Double: ...` | Two taps within `controls.double_tap_ms` (250 ms) | A pulse on the second press; neither press is a tap |
+| `Double: ...` | A second press within `controls.double_tap_ms` (250 ms) of the first | A pulse on the second press; neither press is a tap |
 | `Mod + ...` | Holding the modifier (`controls.modifier`), then the input | As above, but only for presses that start while the modifier is held |
 
 - **The layer is decided as the input goes down.** It's the modifier's only if the modifier is held then and some `Mod +` bind uses the input; otherwise the plain binds act, so the pedals, the handbrake and every input with no `Mod +` bind work as usual while the modifier is held. Letting go of the modifier during the press doesn't change it.
 - **The modifier taps too.** A plain bind on the modifier's own input acts on release, as a tap, unless an input was pressed in its layer meanwhile.
 - **Holds the game knows keep working.** A plain bind on an input with no hold or double tap acts exactly as before, so B held to exit the car (the game's own hold on a Game actions row) still works. Give that input a `Hold:` or `Double:` bind and its Game actions row becomes a 100 ms tap, and the game's hold on it stops working.
-- **The cost of a double tap** is the wait: a single tap on an input with a double tap acts only once the window has passed. Inputs without one aren't delayed.
+- <a id="tap-dance"></a>**A double tap works like a keyboard's tap dance** (QMK, ZMK). The single tap on that input waits until `controls.double_tap_ms` has passed since the press, then pulses. It acts at once if another input is pressed first, as long as an action is bound to that input (or it's the modifier). Pedals, the steering, the H-shifter gates and buttons that were already held never cut the wait short. If the input is still down when the wait ends and has no `Hold:` bind, its single action stays on until release instead of pulsing. With a `Hold:` bind, the hold time decides. Inputs without a double tap aren't delayed.
 
 # G923 buttons
 

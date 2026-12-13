@@ -3,8 +3,8 @@ type: Task
 title: "Task 15: Tap, hold, double tap and the modifier"
 description: "Can one wheel button do several actions (tap, hold, double tap, and a modifier's second layer) without breaking the game's own holds, and can the car radio's volume and Crystal Coat be binds?"
 tags: [task, input, binds, gestures, vehicle, redscript]
-status: draft
-task_result: pending
+status: stable
+task_result: pass
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-12
@@ -26,17 +26,18 @@ Since [task 13](13-bindable-actions.md) every action is a bind row holding one i
 
 ## Bind kinds
 
-- **`Trigger`** (`plugin/src/input/bind.rs`): an action's bind is its input, a `Kind` (`Press`, `Hold`, `Double`) and whether it's in the modifier's layer. It's kept as text with prefixes: `Mod + Double: D-input: G923 (046D:C26E) button 15`. Text with no prefix reads as before, so saved settings carry over. `MAX_TEXT` went from 64 to 80 to fit both prefixes. Only rows that take `Accepts::GESTURE` (every action row) accept a kind. The modifier row (`Accepts::MODIFIER`) takes a plain input.
-- **`Gestures`** (`plugin/src/input/gesture.rs`) turns each input's presses into what each trigger reads as held this tick. `Probe::actions`, `vehicle_actions` and `pad_buttons` read it instead of the raw input, so their edge detection is unchanged.
+- **`Trigger`** (`binds/src/bind.rs`): an action's bind is its input, a `Kind` (`Press`, `Hold`, `Double`) and whether it's in the modifier's layer. It's kept as text with prefixes: `Mod + Double: D-input: G923 (046D:C26E) button 15`. Text with no prefix reads as before, so saved settings carry over. `MAX_TEXT` went from 64 to 80 to fit both prefixes. Only rows that take `Accepts::GESTURE` (every action row) accept a kind. The modifier row (`Accepts::MODIFIER`) takes a plain input.
+- **`Gestures`** (`binds/src/gesture.rs`) turns each input's presses into what each trigger reads as held this tick. `Probe::actions`, `vehicle_actions` and `pad_buttons` read it instead of the raw input, so their edge detection is unchanged.
   - **Layer:** decided when the input goes down. A press is in the modifier's layer only if the modifier is held then and some `Mod +` trigger uses that input; otherwise it's plain.
   - **Hold:** held from the hold time until the input is released.
   - **Double:** pulses on a second press within the double-tap window, and that press is used up.
-  - **Plain:** held as before, unless the input has a hold or double tap in its layer, or is the modifier itself. In those cases it becomes a tap: a pulse on release, only if the press was shorter than the hold time, after the window if there's a double tap, and for the modifier only if no press in its layer happened meanwhile.
+  - **Plain:** held as before, unless the input has a hold or double tap in its layer, or is the modifier itself. In those cases it becomes a tap: a pulse on release, only if the press was shorter than the hold time, and for the modifier only if no press in its layer happened meanwhile.
+  - **Tap dance** (owner, 2026-12-12, after QMK and ZMK): with a double tap in the layer, the single tap waits until the window has passed since the first press. A press of another tracked input or of the modifier ends the wait early. Tracked inputs are the ones an action is bound to, so a pedal, a gate or an input already held never counts. If the input is still down when the wait ends, with no hold in the layer, the single tap is held until release instead of pulsing. The window runs from the press, as in QMK, ZMK and EVS.
   - **Pulse:** `TAP_PULSE`, 100 ms, so the game's XInput poll sees a pad button.
 - **Binding** (`gesture::Capture`, used in `Probe::listen`): an action row no longer takes the input the moment it goes down.
   - It takes `Hold:` once the hold time is reached.
-  - It takes `Double:` on a second press within the window.
-  - It takes a plain bind once the window has passed after one tap.
+  - It takes `Double:` on a second press within the window of the first.
+  - It takes a plain bind once released, after the window has passed since the press.
   - An input pressed while the modifier is held goes in the modifier's layer.
   - The modifier pressed and released alone binds the modifier's own input.
 - **The game's holds:** a plain bind on an input with no hold or double tap acts exactly as before, so B held to exit still works. Give that input a `Hold:` or `Double:` bind and its Game actions row becomes a tap, and the game's hold on it stops working ([Input mappings](../using/input-mappings.md#tap-hold-double-tap-and-the-modifier)).
@@ -57,6 +58,8 @@ The game opens the picker on a 1.0 s hold of `VehicleVisualCustomization` (D-pad
 
 `vehicle.crystal_coat_toggle` turns the paint on or off with `SwitchVehicleVisualCustomizationStateEvent`, or opens the picker when no paint is saved yet. That's how EVS does it ([task 14](14-car-controls.md#for-issue-73)).
 
+- **Its own crate** (owner, 2026-12-12): the binds, the triggers, the listener and the gestures moved from the plugin to `input-binds` (`binds/`). That crate has no dependencies and nothing of Dryverpunk's, so another mod can use it. It reads devices through its `Device` trait, which the core crate implements for `State`; the D-pad bits are its `pov` bits. The plugin keeps the rows' kinds, the H-shifter and the device threads. The crate's names and texts are its own: the main device is `Source::Primary` and the row's default `Bind::Default`. Every call that reads or writes text takes the caller's `Words`, and the plugin passes Dryverpunk's (`Profile (Click to bind)`, `Unset (Click to bind)`, `wheel`), so the saved text is unchanged.
+
 # Result
 
-Pending: unit tests (the gestures, the capture, the `Trigger` text, the mapping) and a redscript compile pass; nothing tried in game yet ([In-game checks](../contributing/in-game-checks.md#bind-gestures)).
+Pass (owner, in game, 2026-12-12): binding each kind from the page, tap and hold on one button, tap-dance double taps, the modifier, radio volume and Crystal Coat all work, and B held still exits the car. Unit tests cover the gestures, the capture, the `Trigger` text and the mapping.

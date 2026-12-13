@@ -63,7 +63,7 @@ impl Handbrake {
     pub fn text(&self, bind: Bind, on_at: f32) -> String {
         let on = if self.on { "ON" } else { "off" };
         match bind {
-            Bind::Unset | Bind::Profile => "unbound".into(),
+            Bind::Unset | Bind::Default => "unbound".into(),
             Bind::Axis(_) if self.value.is_finite() => {
                 format!("{:.2} (on at {on_at:.2}) {on}", self.value)
             }
@@ -108,7 +108,7 @@ mod tests {
             state.axes[1] = raw;
             let devices = [(id, state)];
             let i = Inputs {
-                wheel: None,
+                primary: None,
                 devices: &devices,
                 key: &|_| false,
             };

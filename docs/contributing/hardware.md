@@ -63,7 +63,7 @@ A pedal set, a handbrake lever or an H-shifter on its own USB port needs no code
 
 An input Dryverpunk should act on, from any device:
 
-1. A `Bind { ACTION, "Press the ... input" }` entry in `plugin/src/settings/schema.rs` (`Accepts` in `plugin/src/input/bind.rs` says what its row takes), then `task settings:reds`; the `settings_reds_is_current` test fails until it's run. See [Adding a setting](../using/settings.md#adding-a-setting).
+1. A `Bind { ACTION, "Press the ... input" }` entry in `plugin/src/settings/schema.rs` (`accepts` in `plugin/src/input/bind.rs` says what its row takes), then `task settings:reds`; the `settings_reds_is_current` test fails until it's run. See [Adding a setting](../using/settings.md#adding-a-setting).
 2. Resolve it in `Mapping::resolve` (`plugin/src/tick/mapping.rs`; a profile button if the profile has one), and list it in `Mapping::devices` so its device is opened.
 3. Read it in the tick with `Tick::held` (`plugin/src/tick/mod.rs`), which reads it only while focused and not while a row listens; an action that acts on a press goes in `Probe::actions` (the `Action` enum and `ACTIONS`). A game action that is a pad button is a `pad.*` row in the Game actions group instead, with its button in `PAD_ROWS` (`plugin/src/tick/mapping.rs`), read by `Probe::pad_buttons`.
 4. Add it to the [Settings](../using/settings.md) table.
