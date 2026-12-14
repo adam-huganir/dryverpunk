@@ -103,7 +103,7 @@ impl Devices {
     }
 
     fn info(&self, id: DeviceId) -> Option<&DeviceInfo> {
-        self.infos.iter().find(|d| DeviceId::of(d) == id)
+        self.infos.iter().find(|d| d.id() == id)
     }
 
     /// A device's name, if it's open or was listed.
@@ -207,7 +207,7 @@ fn run(window: HWND) {
             search = Some(found);
         }
         let mut want: Vec<DeviceId> = Vec::new();
-        let listed_ids = listed.iter().flatten().map(DeviceId::of);
+        let listed_ids = listed.iter().flatten().map(|d| d.id());
         for id in wanted.iter().copied().chain(listed_ids) {
             if Some(id) != wheel && !want.contains(&id) {
                 want.push(id);
@@ -234,9 +234,7 @@ fn run(window: HWND) {
             for id in &missing {
                 // The wheel is the device thread's alone (`device/mod.rs`), even before it's
                 // open: its binds read the wheel's state.
-                let Some(info) = found
-                    .iter()
-                    .find(|d| DeviceId::of(d) == *id && !d.wheel_candidate())
+                let Some(info) = found.iter().find(|d| d.id() == *id && !d.wheel_candidate())
                 else {
                     continue;
                 };
@@ -270,7 +268,7 @@ fn run(window: HWND) {
         });
         let mut infos: Vec<DeviceInfo> = open.iter().map(|(_, d)| d.info().clone()).collect();
         for d in listed.iter().flatten() {
-            if !infos.iter().any(|i| DeviceId::of(i) == DeviceId::of(d)) {
+            if !infos.iter().any(|i| i.id() == d.id()) {
                 infos.push(d.clone());
             }
         }

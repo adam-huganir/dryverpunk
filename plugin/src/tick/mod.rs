@@ -3,6 +3,7 @@
 //! inputs, and publishes values for the scripts. Each phase is its own method, run in order on
 //! the values of one [`Tick`].
 
+mod blinker;
 mod mapping;
 mod recording;
 
@@ -27,7 +28,9 @@ use crate::{
     Dryverpunk, device, env_scan, game, input, natives, paths, rev_lights, triage, version, vr,
     window,
 };
-use input::bind::{Accepts, Axis, Bind, DeviceId, Input, Inputs, Source};
+use input::bind::{
+    Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
+};
 use mapping::{Mapping, effective_steer_range_deg, steer_command};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
@@ -108,7 +111,15 @@ struct Probe {
     /// The actions held last tick (they act on a press): [`Action`].
     actions_held: [bool; ACTIONS],
     /// The Vehicle binds held last tick (`mapping::VEHICLE_ACTIONS`).
-    vehicle_held: [bool; 11],
+    vehicle_held: [bool; mapping::VEHICLE_ACTIONS.len()],
+    /// How each action's input acts: tap, hold, double tap and the modifier's layer
+    /// (`input/gesture.rs`).
+    gestures: input::gesture::Gestures,
+    /// A row that binds gestures, reading the gesture made (`input/gesture.rs`).
+    capture: input::gesture::Capture,
+    /// The blinker a Vehicle bind turned on, cancelled when the wheel comes back
+    /// (`blinker.rs`).
+    blinker: blinker::BlinkerCancel,
     ffb: ffb::Ffb,
     /// The game's handbrake is held through the pad (its bind, the lever or the H-shifter's
     /// handbrake gate), while focused and driving.
@@ -315,7 +326,7 @@ fn device_ids(sources: impl IntoIterator<Item = Source>) -> Vec<DeviceId> {
         .into_iter()
         .filter_map(|s| match s {
             Source::Device(id) => Some(id),
-            Source::Wheel => None,
+            Source::Primary => None,
         })
         .collect()
 }
@@ -330,7 +341,7 @@ impl Tick {
     /// The inputs, read whether or not the game is focused (axes, the lever, the H-shifter).
     fn inputs<'a>(&'a self, key: &'a dyn Fn(u16) -> bool) -> Inputs<'a> {
         Inputs {
-            wheel: self.input.as_ref(),
+            primary: self.input.as_ref(),
             devices: &self.devices,
             key,
         }
@@ -345,6 +356,15 @@ impl Tick {
         }
         let key = key_down(self.window_focused);
         bind.held(&self.inputs(&key))
+    }
+
+    /// The settings' times for holds and double taps.
+    fn timing(&self) -> input::gesture::Timing {
+        let ms = |v: i32| Duration::from_millis(u64::try_from(v).unwrap_or(0));
+        input::gesture::Timing {
+            hold: ms(self.settings.hold_ms),
+            double_tap: ms(self.settings.double_tap_ms),
+        }
     }
 
     /// The H-shifter's gear; `None` while its device isn't read.
@@ -375,7 +395,10 @@ impl Probe {
             rate: 0.0,
             device: device::snapshot(),
             actions_held: [false; ACTIONS],
-            vehicle_held: [false; 11],
+            vehicle_held: [false; mapping::VEHICLE_ACTIONS.len()],
+            gestures: input::gesture::Gestures::default(),
+            capture: input::gesture::Capture::default(),
+            blinker: blinker::BlinkerCancel::default(),
             ffb: ffb::Ffb::new(),
             handbrake: false,
             lever: input::handbrake::Handbrake::default(),
@@ -511,7 +534,7 @@ impl Probe {
         car::track_vehicle(game::player_vehicle::player_vehicle_ptr());
         let bike = game::player_vehicle::bike();
         let steer_range_deg = effective_steer_range_deg(&settings, vr.stereo_active, bike);
-        let wheel_id = self.device.device.as_ref().map(|(d, _)| DeviceId::of(d));
+        let wheel_id = self.device.device.as_ref().map(|(d, _)| d.id());
         let map = self.mapping(&settings, steer_range_deg, wheel_id);
         let listening = natives::input::listening();
         // With Dryverpunk off no device is read, and none opened.
@@ -531,7 +554,7 @@ impl Probe {
         let pedals = input.as_ref().map(|state| {
             let none = |_: u16| false;
             let i = Inputs {
-                wheel: Some(state),
+                primary: Some(state),
                 devices: &devices,
                 key: &none,
             };
@@ -575,6 +598,13 @@ impl Probe {
         };
         let (paused, menu) = self.pause_signals(env, &t.vr);
         (t.paused, t.menu) = (paused, menu);
+        self.gestures.update(
+            t.map.triggers(),
+            t.map.modifier,
+            |b| t.held(b),
+            Instant::now(),
+            t.timing(),
+        );
         self.actions(env, &t);
         self.vehicle_actions(env, &t);
         self.listen(env, &t);
@@ -604,12 +634,14 @@ impl Probe {
         let (settings, map) = (&t.settings, &t.map);
         let held = [
             t.window_focused && window::down(KILL_KEY),
-            settings.debug && t.held(map.record),
-            settings.debug && t.held(map.mark),
-            settings.enabled && t.held(map.ffb_toggle),
-            settings.enabled && t.held(map.gearbox_toggle),
-            settings.enabled && t.held(map.hud_toggle),
-            settings.enabled && settings.gearbox_manual && t.held(map.strict_clutch_toggle),
+            settings.debug && self.gestures.held(map.record),
+            settings.debug && self.gestures.held(map.mark),
+            settings.enabled && self.gestures.held(map.ffb_toggle),
+            settings.enabled && self.gestures.held(map.gearbox_toggle),
+            settings.enabled && self.gestures.held(map.hud_toggle),
+            settings.enabled
+                && settings.gearbox_manual
+                && self.gestures.held(map.strict_clutch_toggle),
         ];
         let pressed: [bool; ACTIONS] = std::array::from_fn(|i| held[i] && !self.actions_held[i]);
         self.actions_held = held;
@@ -640,7 +672,7 @@ impl Probe {
                 env,
                 "manual gearbox {} ({})",
                 if manual { "on" } else { "off" },
-                map.gearbox_toggle.text()
+                map.gearbox_toggle.text(&WORDS)
             );
         }
         if on(Action::HudToggle) {
@@ -653,7 +685,7 @@ impl Probe {
                 env,
                 "strict clutch {} ({})",
                 if strict { "on" } else { "off" },
-                map.strict_clutch_toggle.text()
+                map.strict_clutch_toggle.text(&WORDS)
             );
         }
     }
@@ -661,18 +693,46 @@ impl Probe {
     /// The Vehicle binds: each press and release goes to the car the player drives (horn,
     /// lights, engine, radio; `redscript/dryverpunk/vehicle_actions.reds`), while driving, out
     /// of menus and with Dryverpunk on. A bind held when that ends is released, so the horn
-    /// stops.
+    /// stops. A left or right blinker cancels itself once the wheel has turned its way and come
+    /// back (`vehicle.blinker_cancel`).
     fn vehicle_actions(&mut self, env: &SdkEnv, t: &Tick) {
-        let active = t.settings.enabled && !t.menu && game::player_vehicle::driving();
-        for (i, bind) in t.map.vehicle.iter().enumerate() {
-            let held = active && t.held(*bind);
+        let settings = &t.settings;
+        let active = settings.enabled && !t.menu && game::player_vehicle::driving();
+        for (i, trigger) in t.map.vehicle.iter().enumerate() {
+            let held = active && self.gestures.held(*trigger);
             if held != self.vehicle_held[i] {
                 self.vehicle_held[i] = held;
-                natives::input::vehicle_action(env, mapping::VEHICLE_ACTIONS[i], held);
+                let action = mapping::VEHICLE_ACTIONS[i];
+                let done = natives::input::vehicle_action(env, action, held);
+                if let Some(b) = done.as_deref().and_then(blinker::BlinkerCancel::reported) {
+                    self.blinker.set(b);
+                }
                 if held {
-                    natives::recording::marker(&format!("vehicle_{}", mapping::VEHICLE_ACTIONS[i]));
+                    natives::recording::marker(&format!("vehicle_{action}"));
                 }
             }
+        }
+        if !active || !settings.blinker_cancel {
+            // The script stops the blinker on leaving the car; with cancelling off, a blinker
+            // on now stays on.
+            self.blinker.set(0);
+            return;
+        }
+        let Some(state) = t.input.as_ref() else {
+            return;
+        };
+        let wheel_deg = t.map.steer(state) * t.map.rotation_deg / 2.0;
+        if self.blinker.update(
+            wheel_deg,
+            settings.blinker_cancel_deg,
+            settings.blinker_center_deg,
+        ) {
+            let done = natives::input::vehicle_action(env, "blinker_cancel", true);
+            self.blinker.set(
+                done.as_deref()
+                    .and_then(blinker::BlinkerCancel::reported)
+                    .unwrap_or(0),
+            );
         }
     }
 
@@ -687,28 +747,46 @@ impl Probe {
         if self.just_bound.is_some_and(|b| !b.held(&t.inputs(&key))) {
             self.just_bound = None;
         }
-        let captured = self
+        let inputs = t.inputs(&key);
+        let pressed = self
             .listener
-            .update(&t.inputs(&key), t.listening, t.wheel_id)
+            .update(&inputs, t.listening, t.wheel_id)
             // The handbrake gate takes only one of the H-shifter's gates.
             .filter(|b| {
-                !t.listening.is_some_and(|a| a.has(Accepts::GATE))
+                !t.listening
+                    .is_some_and(|a| a.has(input::bind::accepts::GATE))
                     || b.resolve(None, t.wheel_id).takes_shifter(t.map.shifter)
             });
+        // A row that binds gestures waits for the gesture to end; the others take the input as
+        // it goes down.
+        let captured = match t.listening {
+            Some(a) if a.has(input::bind::accepts::GESTURE) => self.capture.update(
+                pressed,
+                |b| b.resolve(None, t.wheel_id),
+                |b| b.held(&inputs),
+                t.map.modifier,
+                Instant::now(),
+                t.timing(),
+            ),
+            _ => {
+                self.capture.reset();
+                pressed.map(Trigger::press)
+            }
+        };
         natives::input::end_timed_out_listen(env);
         let middle = t.window_focused && window::down(MIDDLE_BUTTON);
         if middle && !self.middle_held && natives::input::bind_hovered() {
             natives::input::reset_hovered_bind(env);
-        } else if let Some(bind) = captured {
-            let name = match bind.source() {
+        } else if let Some(trigger) = captured {
+            let name = match trigger.input.source() {
                 Some(Source::Device(id)) if Some(id) == t.wheel_id => {
                     self.device.device.as_ref().map(|(d, _)| d.name.clone())
                 }
                 Some(Source::Device(id)) => self.devices.name(id),
                 _ => None,
             };
-            natives::input::set_bind(env, &bind.text_named(name.as_deref()));
-            self.just_bound = Some(bind.resolve(None, t.wheel_id));
+            natives::input::set_bind(env, &trigger.text_named(name.as_deref(), &WORDS));
+            self.just_bound = Some(trigger.input.resolve(None, t.wheel_id));
         }
         self.middle_held = middle;
     }
@@ -925,7 +1003,7 @@ impl Probe {
         let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
         let actions = if settings.pad_buttons {
             map.pad_inputs()
-                .filter(|&(bind, _)| t.held(bind))
+                .filter(|&(trigger, _)| self.gestures.held(trigger))
                 .fold(0, |bits, (_, bit)| bits | bit)
         } else {
             0
@@ -933,9 +1011,13 @@ impl Probe {
         let pad = if t.focused && settings.enabled {
             input::pad_buttons::bits(&input::pad_buttons::PadMap {
                 actions,
-                handbrake: t.held(map.handbrake) || lever || gate,
-                bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu))
-                    .then(|| (t.held(map.upshift), t.held(map.downshift))),
+                handbrake: self.gestures.held(map.handbrake) || lever || gate,
+                bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {
+                    (
+                        self.gestures.held(map.upshift),
+                        self.gestures.held(map.downshift),
+                    )
+                }),
             })
         } else {
             0
@@ -982,8 +1064,8 @@ impl Probe {
         }
         let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
         // The paddles and a sequential shifter shift alike.
-        let up = t.held(map.upshift) || t.held(map.seq_up);
-        let down = t.held(map.downshift) || t.held(map.seq_down);
+        let up = self.gestures.held(map.upshift) || self.gestures.held(map.seq_up);
+        let down = self.gestures.held(map.downshift) || self.gestures.held(map.seq_down);
         let none = |_: u16| false;
         let lever = map
             .gear(&t.inputs(&none))
@@ -1176,11 +1258,11 @@ impl Probe {
         Hud::Lever.set(self.lever.value);
         let none = |_: u16| false;
         let inputs = t.inputs(&none);
-        let paddle = |a: Bind, b: Bind| {
+        let paddle = |a: Trigger, b: Trigger| {
             opt(t
                 .input
                 .as_ref()
-                .map(|_| flag(a.held(&inputs) || b.held(&inputs))))
+                .map(|_| flag(a.input.held(&inputs) || b.input.held(&inputs))))
         };
         Hud::UpshiftPaddle.set(paddle(map.upshift, map.seq_up));
         Hud::DownshiftPaddle.set(paddle(map.downshift, map.seq_down));
@@ -1454,7 +1536,7 @@ impl Probe {
         };
         // The pedal axes on a device of their own, as it reads them.
         let ext_pedal_axes = t.map.pedals().map(|a| {
-            t.raw_axis(a.filter(|a| a.source != Source::Wheel))
+            t.raw_axis(a.filter(|a| a.source != Source::Primary))
                 .map_or(0, |raw| {
                     raw.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
                 })
@@ -1598,11 +1680,11 @@ impl Probe {
                     force_sign: t.map.force_sign,
                     shifter_reverse_button: t.map.shifter.map(|(_, s)| s.reverse),
                     shifter_first_gear_button: t.map.shifter.map(|(_, s)| s.first_gear),
-                    handbrake_button: button_index(t.map.handbrake),
-                    upshift_button: button_index(t.map.upshift),
-                    downshift_button: button_index(t.map.downshift),
-                    ffb_toggle_button: button_index(t.map.ffb_toggle),
-                    gearbox_toggle_button: button_index(t.map.gearbox_toggle),
+                    handbrake_button: button_index(t.map.handbrake.input),
+                    upshift_button: button_index(t.map.upshift.input),
+                    downshift_button: button_index(t.map.downshift.input),
+                    ffb_toggle_button: button_index(t.map.ffb_toggle.input),
+                    gearbox_toggle_button: button_index(t.map.gearbox_toggle.input),
                 });
                 let hardware = telemetry_export::HardwareInfo {
                     wheel,

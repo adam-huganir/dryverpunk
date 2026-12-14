@@ -36,8 +36,37 @@ The **Vehicle** rows (`vehicle.*`, [Settings](settings.md); 2026-12-11) are path
 | Left / right blinker, hazards | `vehicleController.ToggleLights(on, LeftBlinker / RightBlinker)`, flashed by a timer (`DelaySystem.DelayCallback`, 0.35 s each way, about 1.4 flashes a second) while the player drives that car; one set at a time |
 | Interior light, utility light | `vehicleController.ToggleLights(on, Interior / Utility)` |
 | Radio on/off, next station | `VehicleObject.ToggleRadioReceiver(!IsRadioReceiverActive())`, `NextRadioReceiverStation()` |
+| Radio volume up / down | The user setting `/audio/volume` `CarRadioVolume` (`ConfigVarInt`) a step up or down, within its range, as the game's radio menu does (`RadioVolumeSettingsController.ChangeValue`); the game only binds its own volume keys inside that menu |
+| Headlight flash (held) | `vehicleControllerPS.SetHeadLightMode(HighBeams)` on press, back to the mode before on release |
+| Driver's door, all doors | `VehicleComponent.OpenDoor` / `CloseDoor(vehicle, slot)` for the driver's seat, or all four seat slots (a two-door car ignores the back ones; the car's own seat list reads its record, which crashed the game from the script); all close if one is open. State from `GetPS().GetDoorState`. Not on bikes. The game closes open doors itself above the car's `SpeedToClose` |
+| Driver's window, all windows | `VehicleComponent.ToggleVehicleWindow(game, vehicle, slot, open)`, state from `GetPS().GetWindowState`; all go up if one is down. No check that the car's windows move: reading its data package from the script crashed the game ([task 14](../tasks/14-car-controls.md#result)) |
+| Hood, trunk | `OpenDoor` / `CloseDoor` with the `hood` or `trunk` slot; nothing if it's come off |
+| Spoiler | `AnimFeature_PartData` (state 1 deploy, 3 retract, 0.75 s) through `AnimationControllerComponent.ApplyFeatureToReplicate(vehicle, n"spoiler", ...)`, as the game does at speed, on cars with `m_hasSpoiler`. Once moved by the bind, the car's speed no longer moves it (`OnVehicleSpeedChange` skips the spoiler for that car) until the player leaves the car |
+| Crystal dome | `VehicleComponent.ToggleCrystalDome(on)` (private, through an `@addMethod`), on armored cars (`Vehicle_Record.IsArmoredVehicle()`, as [EVS](../references/credits.md) tells them apart) |
+| Crystal Coat picker, Crystal Coat on/off | The picker opens as the game's D-pad left hold opens it: `QuickSlotButtonHoldStartEvent { dPadItemDirection = VehicleVisualCustomization }` queued on the player, after the game's checks (enabled on this car, not damaged, up to date, not in combat); otherwise the game's own notice shows. On/off queues `SwitchVehicleVisualCustomizationStateEvent` on the car, or opens the picker when no paint is chosen yet |
+| Police lights, siren | `VehicleComponent.ToggleLightsAndSirens(lights, sound)` on cars with `m_useAuxiliary`; the siren turns the lights on, the lights off take the siren with them |
 
-They act only while driving the car, out of menus. The plugin log has a line for each press with what the script did, such as `vehicle action: high_beams: headlights high beams`. The light toggles' state is kept per car by the script (`DryverpunkVehicleLights`); the game keeps none for them. They start unset, since the wheel's buttons are Game actions by default; a Vehicle bind on a button the pad also passes acts twice (the horn) or cycles twice (the lights) until that Game actions row is unset. None of them is tried in game yet; the calls come from [NativeDB](../references/game-api/nativedb.md#vehicle-lights).
+A left or right blinker turned on by its bind cancels itself, as a real car's does, once the wheel has turned its way past `vehicle.blinker_cancel_deg` (90° at the rim) and come back within `vehicle.blinker_center_deg` (20°) of center (`plugin/src/tick/blinker.rs`, then the script's `blinker_cancel`); the hazards never do, and `vehicle.blinker_cancel` turns it off.
+
+They act only while driving the car, out of menus. The plugin log has a line for each press with what the script did, such as `vehicle action: high_beams: headlights high beams`. The light toggles' state is kept per car by the script (`DryverpunkVehicleLights`); the game keeps none for them. They start unset, since the wheel's buttons are Game actions by default; a Vehicle bind on a button the pad also passes acts twice (the horn) or cycles twice (the lights) until that Game actions row is unset. None of them is tried in game yet; the calls come from [NativeDB](../references/game-api/nativedb.md#vehicle-lights) and the [decompiled game scripts](../references/credits.md), and the later ones from reading [Enhanced Vehicle System](https://github.com/hgyi56/enhanced-vehicle-system) ([task 14](../tasks/14-car-controls.md)).
+
+**With Enhanced Vehicle System (EVS) installed.** EVS replaces many of the same controls with its own state: its engine and power state, its doors, and a `<hold action="CycleLights" timeout="5.0">` that cancels the game's hold for high beams, so the **D-pad left** Game actions row behaves differently. Leave **Engine on/off** and the door rows unset with EVS, or use EVS's own controls for them. The plugin log says so on the first Vehicle bind used when EVS is loaded (`DryverpunkVehicle_EvsLoaded`).
+
+# Tap, hold, double tap and the modifier
+
+Wheels have few buttons, so one input can do several actions ([task 15](../tasks/15-bind-gestures.md), `binds/src/gesture.rs`). Every action row (Controls, Vehicle, Game actions, Record, Mark) takes a kind with its bind, set by how the input is pressed while the row listens:
+
+| Bind | Set by | Acts |
+| --- | --- | --- |
+| `D-input: ... button 10` | A short press | While held, at once, if the input has no hold or double-tap action. Otherwise a tap: a 100 ms pulse on release, if the press was shorter than the hold time, or, if the input has a double tap, as a [tap dance](#tap-dance) |
+| `Hold: ...` | Holding past `controls.hold_ms` (400 ms) | From the hold time until release; that press does no tap |
+| `Double: ...` | A second press within `controls.double_tap_ms` (250 ms) of the first | A pulse on the second press; neither press is a tap |
+| `Mod + ...` | Holding the modifier (`controls.modifier`), then the input | As above, but only for presses that start while the modifier is held |
+
+- **The layer is decided as the input goes down.** It's the modifier's only if the modifier is held then and some `Mod +` bind uses the input; otherwise the plain binds act, so the pedals, the handbrake and every input with no `Mod +` bind work as usual while the modifier is held. Letting go of the modifier during the press doesn't change it.
+- **The modifier taps too.** A plain bind on the modifier's own input acts on release, as a tap, unless an input was pressed in its layer meanwhile.
+- **Holds the game knows keep working.** A plain bind on an input with no hold or double tap acts exactly as before, so B held to exit the car (the game's own hold on a Game actions row) still works. Give that input a `Hold:` or `Double:` bind and its Game actions row becomes a 100 ms tap, and the game's hold on it stops working.
+- <a id="tap-dance"></a>**A double tap works like a keyboard's tap dance** (QMK, ZMK). The single tap on that input waits until `controls.double_tap_ms` has passed since the press, then pulses. It acts at once if another input is pressed first, as long as an action is bound to that input (or it's the modifier). Pedals, the steering, the H-shifter gates and buttons that were already held never cut the wait short. If the input is still down when the wait ends and has no `Hold:` bind, its single action stays on until release instead of pulsing. With a `Hold:` bind, the hold time decides. Inputs without a double tap aren't delayed.
 
 # G923 buttons
 
@@ -68,7 +97,7 @@ The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputCo
 # Not mapped yet
 
 - **Radio:** the in-car radio is RB, which the paddles take over with the manual gearbox, so the Xbox button is RB too (2026-11-30). Windows Game Bar may also open on the Xbox button; turn its controller shortcut off if it does.
-- **Other mod controls** (FFB strength, recenter): only the dial turns are left free. More would need a shift layer (hold one button to give the others a second action).
+- **Other mod controls** (FFB strength, recenter): only the dial turns are left free, but [the modifier, holds and double taps](#tap-hold-double-tap-and-the-modifier) give any button more actions.
 - **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click. The device thread latches every button read down until the game tick takes it (2026-12-11, `plugin/src/input/latch.rs`), so a click bound to anything counts once; untried in game.
 - **Keyboard-only actions:** quick save (F5) has no pad binding outside the pause menu.
 - **Bike lean** is on the left stick's Y axis, which the wheel doesn't drive.

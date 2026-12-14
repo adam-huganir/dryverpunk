@@ -9,6 +9,14 @@ generated:
   at: 2026-12-03
 ---
 
+# Car controls
+
+From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of task 14 and task 15 passed in game on 2026-12-12.
+
+- [ ] **Crystal dome and police.** The crystal dome toggles on an armored car and says `no crystal dome` elsewhere; police lights and siren on a police car.
+- [ ] **Reverse lights.** With the manual gearbox in R, do the reverse lights come on before the car moves backward? (No code yet: the engine drives them.)
+- [ ] **With EVS installed.** The plugin log notes EVS on the first Vehicle bind; the binds not named on [Input mappings](../using/input-mappings.md#vehicle-binds) still work.
+
 # FFB on direct-drive wheels
 
 From [#72](https://github.com/adam-huganir/dryverpunk/issues/72) (2026-12-12): the minimum force per wheel profile, a wider centering curve, the parking weight and a soft-lock wall with a damper ([08.2](../tasks/08-ffb/08.2-centering.md), [08.3](../tasks/08-ffb/08.3-damping-friction.md), [08.4](../tasks/08-ffb/08.4-soft-lock.md), [08.9](../tasks/08-ffb/08.9-output-shaping.md)). Unit tests only.
