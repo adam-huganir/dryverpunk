@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- **Update** README checked against the code: a feature list (manual gearbox, PRND, binds, HUD, rev lights, VR, UDP telemetry); what CET does; the Pause key is fixed and always on (the README said it could be changed under a Keys group, which doesn't exist), the FFB toggle is under Controls and the record bind under Debug; uv is needed for `task check` ([development](contributing/development.md#prerequisites) said only for the docs site).
 - **Update** [Task 9: PRND automatic](tasks/09-manual-gearbox.md#prnd-automatic) synced with main after [#69](https://github.com/adam-huganir/dryverpunk/pull/69) merged as 0.9.0-alpha.0: PRND is now 0.10.0-alpha.0. Merge: the PRND pedals take over after the rev-matching throttle cut and blip, as the manual gearbox's routing does.
 
 - **Result** [Task 9: PRND automatic](tasks/09-manual-gearbox.md#prnd-automatic): passes in game (owner), creep, the handbrake in P only and the HUD fix included; its [in-game checks](contributing/in-game-checks.md) are removed.
