@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.9.0-alpha.0": >-
+  Manual gearbox: downshifts get a throttle blip sized from each car's own gear data, so the
+  driven wheels no longer drag or lock; a gear goes in at once when the clutch pedal
+  comes up; a gear no longer goes in above 1.5 times its top speed.
+
 "0.8.0-alpha.0": >-
   One button, several actions: tap, hold, double tap and a modifier layer for every bind. New
   car controls: radio volume, Crystal Coat, headlight flash, doors, windows, hood, trunk,

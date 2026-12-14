@@ -137,7 +137,7 @@ settings! {
         "Manual gearbox only. Paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
-        "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
+        "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in from neutral, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up. Paddle downshifts keep their blip.";
 
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",
@@ -420,13 +420,13 @@ settings! {
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
     Advanced rev_match: Bool = true,
         "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
-        "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";
+        "Manual gearbox assists, all off with this off. A gear engaging while moving sets the engine to the speed that gear needs, and the throttle is cut for a moment while the engine is still over it. The throttle lifts between H-shifter gears shifted without the clutch (0.5 s at most). A clutch pedal let out puts the gear in at once, and a difference in engine speed is felt as a tug: with the pedal down the engine idles unless you rev it, and the throttle is cut for the first 0.6 s while the engine is over the gear's speed. A gear coming in with the paddles, without the clutch or after the automatic clutch gets a throttle blip and waits for the engine: 0.12 to 0.25 s, or up to 0.5 s with the throttle closed and the engine over the gear's speed. Strict clutch turns off the lift, the clutch-down parts, and the blip and wait except on a paddle downshift. Off, the game takes the gear at the engine's speed.";
     Advanced rev_match_ms: Int { 0, 500 } = 150,
         "gearbox.rev_match_ms", "Steering & gearbox tuning", "Rev matching: longest throttle cut (ms)",
         "The longest the throttle stays cut after a gear engages, in milliseconds, while the engine is still over the gear's speed. Shorter pulls again sooner but can spin the wheels; the throttle comes back over 0.1 s.";
     Advanced over_rev_guard: Bool = false,
         "gearbox.over_rev_guard", "Steering & gearbox tuning", "Refuse gears that would over-rev",
-        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.";
+        "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), a gear is only refused above 1.5 times its top speed.";
     Advanced free_rev: Bool = false,
         "gearbox.free_rev", "Steering & gearbox tuning", "Free revving with the clutch in",
         "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
