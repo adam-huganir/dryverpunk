@@ -2,7 +2,7 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.9.0-alpha.0 — PRND automatic (2026-12-13)
+## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
 
 - **New: PRND automatic** (Mod Settings, Dryverpunk, Transmission), on by default. With the manual gearbox off, you pick P, R, N or D and the game's automatic shifts the forward gears.
 - **No more reversing at a stop:** in D, holding the brake at a stop no longer puts the car in reverse.
@@ -11,6 +11,18 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Selecting a position:** the paddles (or a sequential shifter) step P, R, N, D; up goes toward D. On the H-shifter, the R gate is R, neutral is N and any other gate is D. **Shift with** picks which of them you use. You can only go into R or P near a stop.
 - **HUD:** the HUD shows the letter.
 - **Shift with** is now always on the settings page, since it serves both modes. With PRND on, the paddles select P/R/N/D instead of acting as the pad's RB (radio) and LB; set **Shift with** to H-shifter to get them back, or turn PRND off.
+
+## v0.9.0-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-14)
+
+- **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
+- **Clutch pedal:** the gear goes in the moment the pedal comes up, with no wait and no blip, so a difference in engine speed is felt as a tug, as in a real car. With the pedal down the engine idles unless you rev it.
+- **Strict clutch** now also turns off rev matching's clutch assists: no throttle lift between gears, no blip or wait coming out of neutral, and the engine is yours with the clutch down. Paddle downshifts keep their blip.
+- **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
+- **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers. With the throttle held, a hard brake no longer takes the gear out. After the stop the gear waits for the engine to fall to its speed, so the car isn't pushed forward.
+- **Over-rev ceiling:** even with the over-rev guard off, a gear no longer goes in above 1.5 times its top speed (1st at motorway speed could throw the car).
+- **Leaving reverse:** the up paddle takes the car out of reverse at any speed, and gives 1st only once the car has almost stopped rolling backward.
+- **Known problem:** on motorcycles, downshifts can still lock the rear wheel.
+- **For bug reports:** the plugin log has each car's gear table (`gear table:`).
 
 ## v0.8.0-alpha.0 — Tap, hold and double tap binds, and more car controls (2026-12-13)
 

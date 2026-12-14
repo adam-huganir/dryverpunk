@@ -102,7 +102,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "gearbox_manual")
     @runtimeProperty("ModSettings.displayName", "Strict clutch")
-    @runtimeProperty("ModSettings.description", "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.")
+    @runtimeProperty("ModSettings.description", "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in from neutral, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up. Paddle downshifts keep their blip.")
     public let strict_clutch: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -1078,7 +1078,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Rev matching")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox assists, all off with this off. A gear engaging while moving sets the engine to the speed that gear needs, and the throttle is cut for a moment while the engine is still over it. The throttle lifts between H-shifter gears shifted without the clutch (0.5 s at most). A clutch pedal let out puts the gear in at once, and a difference in engine speed is felt as a tug: with the pedal down the engine idles unless you rev it, and the throttle is cut for the first 0.6 s while the engine is over the gear's speed. A gear coming in with the paddles, without the clutch or after the automatic clutch gets a throttle blip and waits for the engine: 0.12 to 0.25 s, or up to 0.5 s with the throttle closed and the engine over the gear's speed. Strict clutch turns off the lift, the clutch-down parts, and the blip and wait except on a paddle downshift. Off, the game takes the gear at the engine's speed.")
     public let rev_match: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
@@ -1097,7 +1097,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Refuse gears that would over-rev")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), no shift is refused.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear isn't taken above 1.25 times its top speed (1st at motorway speed), and a downshift not above 0.97 times it (it would land on the limiter). The H-shifter's gear stays out and a paddle downshift waits until the car is slow enough. Never the top gear. Off (the default), a gear is only refused above 1.5 times its top speed.")
     public let over_rev_guard: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

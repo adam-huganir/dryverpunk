@@ -20,6 +20,7 @@ local state = {
     minSpeeds = "",
     maxSpeeds = "",
     maxRpms = "",
+    minRpms = "",
     wanted = false,
     tries = 0,
     nextTry = 0, -- following the gearbox.manual setting
@@ -82,24 +83,28 @@ function Gearbox.update(Telemetry)
     local forward = (type(gears) == "table" and #gears > 1) and (#gears - 1) or 0
     Plugin.setGearCount(forward)
     -- Each forward gear's minSpeed and maxSpeed (m/s: the plugin's stall check, and which gear
-    -- an H-shifter position means past 6th) and maxEngineRPM (the rev lights), 1st first;
+    -- an H-shifter position means past 6th), maxEngineRPM (the rev lights) and minEngineRPM
+    -- (with the rest, the engine speed each gear needs at a road speed), 1st first;
     -- rebuilt when the gear table changes.
     if gears ~= state.minSpeedsFor then
         state.minSpeedsFor = gears
-        local speeds, maxSpeeds, rpms = {}, {}, {}
+        local speeds, maxSpeeds, rpms, minRpms = {}, {}, {}, {}
         local fmt = function(v, f) return type(v) == "number" and string.format(f, v) or "nan" end
         for i = 2, (type(gears) == "table" and #gears or 0) do
             table.insert(speeds, fmt(gears[i].minSpeed, "%.3f"))
             table.insert(maxSpeeds, fmt(gears[i].maxSpeed, "%.3f"))
             table.insert(rpms, fmt(gears[i].maxEngineRPM, "%.0f"))
+            table.insert(minRpms, fmt(gears[i].minEngineRPM, "%.0f"))
         end
         state.minSpeeds = table.concat(speeds, ";")
         state.maxSpeeds = table.concat(maxSpeeds, ";")
         state.maxRpms = table.concat(rpms, ";")
+        state.minRpms = table.concat(minRpms, ";")
     end
     Plugin.setGearMinSpeeds(state.minSpeeds)
     Plugin.setGearMaxSpeeds(state.maxSpeeds)
     Plugin.setGearMaxRpms(state.maxRpms)
+    Plugin.setGearMinRpms(state.minRpms)
 end
 
 -- An error setting the game option, or nil.
