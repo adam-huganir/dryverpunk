@@ -5,6 +5,7 @@
 
 mod blinker;
 mod mapping;
+mod prnd;
 mod recording;
 
 use std::sync::Mutex;
@@ -166,6 +167,8 @@ struct Probe {
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
     gearbox: game::transmission::Gearbox,
+    /// The PRND automatic (`prnd.rs`).
+    prnd: prnd::PrndBox,
     /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
     gear_written: Option<i32>,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
@@ -282,7 +285,10 @@ struct Tick {
     /// The blackboard gear and RPM from CET, when fresh.
     refs: Option<(f32, f32)>,
     manual: bool,
-    /// The paddles shift gears (the manual gearbox is on and not set to the H-shifter only).
+    /// The PRND automatic applies: `gearbox.prnd` on, the manual gearbox setting off.
+    prnd: bool,
+    /// The paddles shift gears or step the PRND selector (the manual gearbox or the PRND
+    /// automatic is on and not set to the H-shifter only).
     paddle_shift: bool,
     /// `gearbox.shift_mode` for this vehicle: 0 shifter, 1 paddles, 2 both. Always paddles on
     /// a motorcycle (a sequential gearbox) and with the H-shifter as a handbrake.
@@ -420,6 +426,7 @@ impl Probe {
             start_gear: dryverpunk_core::input::Gear::Neutral,
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
+            prnd: prnd::PrndBox::default(),
             gear_written: None,
             pedal_seen: [false; 3],
             pause_logged: (None, None, None, false, false),
@@ -562,6 +569,7 @@ impl Probe {
         });
 
         let manual = car::manual_gearbox();
+        let prnd = settings.enabled && settings.gearbox_prnd && !settings.gearbox_manual;
         // With the handbrake gate on an H-shifter gate the H-shifter chooses no gears, so only
         // the paddles shift.
         let gate_takes_shifter = map.gate.takes_shifter(map.shifter);
@@ -573,9 +581,10 @@ impl Probe {
         status::set_shift_mode(shift_mode);
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
-            paddle_shift: manual && shift_mode != 0,
+            paddle_shift: (manual || prnd) && shift_mode != 0,
             shift_mode,
             manual,
+            prnd,
             settings,
             window_focused,
             vr_focused,
@@ -615,6 +624,7 @@ impl Probe {
         if t.input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
+        self.prnd(&t);
         let pad = self.pad_buttons(&t);
         self.gearbox(&t);
         self.hud(&t, &conditions);
@@ -1011,7 +1021,10 @@ impl Probe {
         let pad = if t.focused && settings.enabled {
             input::pad_buttons::bits(&input::pad_buttons::PadMap {
                 actions,
-                handbrake: self.gestures.held(map.handbrake) || lever || gate,
+                handbrake: self.gestures.held(map.handbrake)
+                    || lever
+                    || gate
+                    || (self.prnd.hold() && !t.menu),
                 bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {
                     (
                         self.gestures.held(map.upshift),
@@ -1031,6 +1044,31 @@ impl Probe {
         }
         self.handbrake = game::player_vehicle::driving() && pad & pad::HANDBRAKE != 0;
         pad
+    }
+
+    /// The PRND automatic: the paddles' and the H-shifter's position, and the pedals routed
+    /// by it (`prnd.rs`). Before the pad buttons, which hold the game's handbrake in P.
+    fn prnd(&mut self, t: &Tick) {
+        let map = &t.map;
+        let paddles = t.prnd && t.shift_mode != 0;
+        let none = |_: u16| false;
+        self.prnd.update(
+            &prnd::PrndInput {
+                on: t.prnd,
+                vehicle: t.vehicle,
+                speed: t.speed,
+                up: paddles && (self.gestures.held(map.upshift) || self.gestures.held(map.seq_up)),
+                down: paddles
+                    && (self.gestures.held(map.downshift) || self.gestures.held(map.seq_down)),
+                lever: (t.shift_mode != 1)
+                    .then(|| map.gear(&t.inputs(&none)))
+                    .flatten(),
+                menu: t.menu,
+                pedals: t.pedals.map(|p| (p.throttle, p.brake)),
+                creep: t.settings.prnd_creep,
+            },
+            Instant::now(),
+        );
     }
 
     /// Manual gearbox: the H-shifter's or the paddles' gear into the transmission, while
@@ -1231,6 +1269,7 @@ impl Probe {
             .or(conditions.gear)
             .map(|g| g as f32)));
         Hud::Manual.set(flag(car::manual_gearbox()));
+        Hud::Prnd.set(self.prnd.pos.map_or(-1.0, |p| f32::from(p.code())));
         Hud::Stalled.set(flag(self.gearbox.stalled));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.refs.map(|(_, rpm)| rpm)));
@@ -1580,7 +1619,10 @@ impl Probe {
             gearbox_matched_rpm: self.gearbox.matched_rpm.unwrap_or(f32::NAN),
             gearbox_free_rpm: self.gearbox.free_rpm.unwrap_or(f32::NAN),
             gearbox_last_forward: gear_code(Some(self.gearbox.last_forward)),
-            gearbox_status: self.gearbox.status.clone(),
+            gearbox_status: self
+                .prnd
+                .status()
+                .unwrap_or_else(|| self.gearbox.status.clone()),
             handbrake_held: Hud::Handbrake.get() > 0.5,
             paddles: [
                 Hud::UpshiftPaddle.get() > 0.5,
@@ -1806,7 +1848,9 @@ impl Probe {
             // up to a gear's speed while the gear is out.
             values.throttle =
                 (values.throttle * self.gearbox.throttle_scale).max(self.gearbox.blip);
-            if self.gearbox.active {
+            if let Some(p) = self.prnd.pedals {
+                (values.throttle, values.brake) = (p.accel, p.decel);
+            } else if self.gearbox.active {
                 (values.throttle, values.brake) = gearbox::route_pedals(
                     values.throttle,
                     values.brake,
@@ -1891,7 +1935,12 @@ impl Probe {
             self.devices.text(&t.map.devices()),
         );
         text += &format!("\nxinput {}", input::xinput::status());
-        text += &format!("\ngearbox {}", self.gearbox.status);
+        text += &format!(
+            "\ngearbox {}",
+            self.prnd
+                .status()
+                .unwrap_or_else(|| self.gearbox.status.clone())
+        );
         let telemetry_status = match t.settings.telemetry_config() {
             Ok(cfg) => self.exporter.status_line(cfg),
             Err(err) => format!("bad target ({err})"),

@@ -2,6 +2,16 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
+
+- **New: PRND automatic** (Mod Settings, Dryverpunk, Transmission), on by default. With the manual gearbox off, you pick P, R, N or D and the game's automatic shifts the forward gears.
+- **No more reversing at a stop:** in D, holding the brake at a stop no longer puts the car in reverse.
+- **Creep:** with the brake released, D and R creep at walking pace like a real automatic. **PRND creep** (Dryverpunk: Advanced) sets how strongly, or turns it off.
+- **R** drives backward on the throttle. **N** coasts. **P** holds the car with the handbrake.
+- **Selecting a position:** the paddles (or a sequential shifter) step P, R, N, D; up goes toward D. On the H-shifter, the R gate is R, neutral is N and any other gate is D. **Shift with** picks which of them you use. You can only go into R or P near a stop.
+- **HUD:** the HUD shows the letter.
+- **Shift with** is now always on the settings page, since it serves both modes. With PRND on, the paddles select P/R/N/D instead of acting as the pad's RB (radio) and LB; set **Shift with** to H-shifter to get them back, or turn PRND off.
+
 ## v0.9.0-alpha.0 — Manual gearbox: downshifts that don't drag the wheels (2026-12-14)
 
 - **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
@@ -13,6 +23,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Leaving reverse:** the up paddle takes the car out of reverse at any speed, and gives 1st only once the car has almost stopped rolling backward.
 - **Known problem:** on motorcycles, downshifts can still lock the rear wheel.
 - **For bug reports:** the plugin log has each car's gear table (`gear table:`).
+
 ## v0.8.0-alpha.0 — Tap, hold and double tap binds, and more car controls (2026-12-13)
 
 - **New: tap, hold, double tap and a modifier.** One button can now do several things. While a bind row listens, a short press binds it as before, holding it binds a hold action, two quick taps bind a double tap, and holding the **Modifier** (Controls) first binds a second layer (click Apply after setting the modifier). A button with only one action still acts the moment it's pressed, so B held to exit the car keeps working. **Hold time** and **Double-tap window** are settings (Controls). Your binds carry over.

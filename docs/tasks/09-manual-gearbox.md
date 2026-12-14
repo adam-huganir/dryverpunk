@@ -142,6 +142,34 @@ To check in game: paddles only, pull away in 1st, up through the gears, back dow
 
 Unit tested; not yet tried in game, and only matters on a car with more than six forward gears.
 
+# PRND automatic
+
+Added 2026-12-13 (owner's request), setting `gearbox.prnd` ([Settings](../using/settings.md)), on by default (owner, 2026-12-14; off on the first day). With the manual gearbox off, the pedals went straight to the game's accelerate and decelerate. The game's automatic takes decelerate at a standstill as "drive backward", so holding the brake at a light put the car into reverse. PRND keeps the game's automatic for the forward gears and puts a P/R/N/D selector in front of the pedals. Only P, R, N and D for now (owner): no L. The manual gearbox wins when both are on.
+
+- **No transmission writes:** the automatic stays unblocked (no `Vehicle/BlockChangeGear`), and the plugin writes no gears, since writes fight the automatic's shifts (background above). Everything is done through the inputs the plugin sends anyway.
+- **Pedals** (`gearbox::prnd_pedals`):
+  - D and R route like the manual gearbox (`route_pedals`, pedal routing above): the throttle drives, on decelerate in R; the brake brakes against the direction of travel and sends nothing once the car is under 0.05 m/s. With nothing sent, the stopped car stays still.
+  - **Creep:** in D and R with the brake released (under 0.05), the throttle is at least `gearbox.prnd_creep` (0.25), fading to none at 1.5 m/s in the gear's direction, so the car pulls away like an automatic. Rolling the wrong way gets the full creep.
+  - In N the throttle sends nothing. In P neither pedal does.
+- **P** holds the game's handbrake (the pad's A), never in a menu, where A is accept.
+- **Selector** (`gearbox::PrndSelector`, `plugin/src/tick/prnd.rs`), following `gearbox.shift_mode`:
+  - The paddles (and `controls.seq_up` / `seq_down`) step P ↔ R ↔ N ↔ D, up toward D, one step per press. Into P and R only under 1 m/s; out of them, and N ↔ D, at any speed.
+  - The H-shifter's R gate is R, neutral is N and any forward gate is D. It has no P. A lever moved into the R gate while rolling waits until the car is under 1 m/s, unless a paddle steps first.
+  - With "both", a lever move sets the position and the paddles go on from there.
+  - Like the manual gearbox: the lever is ignored in a new car until it moves; held paddles don't step after a menu; and in a menu the paddles are the pad's bumpers.
+- **Start:** each car, and switching the mode on, starts in N. Above 1 m/s it starts in D, so switching on while driving keeps driving.
+- **HUD and status:** the HUD's gear shows P, R, N or D (`Hud::Prnd`); AUTO stays under it. The overlay's `gearbox` line, and the recordings' `gearbox_status`, read `prnd D`.
+- **First test (owner, 2026-12-14, `telemetry-1797258496.drvp`):**
+  - The brake no longer reversed the car.
+  - The first version held the game's handbrake whenever the car stopped on the brake. The owner doesn't want the handbrake on when braking, so now only P holds it.
+  - The car didn't move off with the brake released, in D or R, until the throttle was pressed. Creep added.
+  - R → N wasn't possible while rolling backward: leaving R is now free at any speed.
+  - The throttle doesn't rev the engine in N. That would need the engaged gear written −1 while the game's automatic runs; not done.
+
+- **Second test (owner, 2026-12-14):** everything passes in game: no reverse and no handbrake on the brake, creep in D and R, R → N while rolling, P, N, the H-shifter gates, the HUD letters, and the gear numbers back in manual and the plain automatic.
+
+Unit tested (`prnd_tests`); passes in game (owner, 2026-12-14).
+
 # Result
 
 **Pass** (2026-11-27). The H-shifter and clutch drive the game's transmission through memory: every gear and R shift in game, neutral and the clutch disengage, the standstill hold stops the car at exactly 0 (also downhill), and the handbrake wins over 1st (`telemetry-20261126-204428.csv`, `telemetry-20261126-213104.csv`). Still to check in game: the stall margin and strict clutch (both mild, see above). History:

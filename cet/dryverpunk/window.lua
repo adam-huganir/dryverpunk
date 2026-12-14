@@ -99,7 +99,7 @@ local function buildSummary()
         local how = ({ [0] = "H-shifter", [1] = "paddles", [2] = "H-shifter and paddles" })[Plugin.shiftMode()]
         table.insert(lines, "Gearbox: manual" .. (how and (" (" .. how .. ")") or ""))
     else
-        table.insert(lines, "Gearbox: automatic")
+        table.insert(lines, "Gearbox: automatic" .. (onOff("gearbox.prnd") and " (PRND)" or ""))
     end
     local bind = Plugin.setting("handbrake.gate")
     if bind and bind:find(":") then table.insert(lines, "H-shifter handbrake gate: " .. bind) end

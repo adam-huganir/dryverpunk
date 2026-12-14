@@ -72,10 +72,14 @@ pub enum Hud {
     VrDashRight,
     VrDashUp,
     VrDashForward,
+    /// The PRND automatic's position (`gearbox::Prnd::code`: 0 P, 1 R, 2 N, 3 D); −1 when it
+    /// isn't on. Not NaN: the HUD script's NaN test (`Dryverpunk_Known`) let NaN through, and the
+    /// gear showed empty.
+    Prnd,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::VrDashForward as usize + 1;
+    const COUNT: usize = Hud::Prnd as usize + 1;
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value);

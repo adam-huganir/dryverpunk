@@ -218,6 +218,175 @@ impl Sequential {
     }
 }
 
+/// A position of the PRND selector (docs/tasks/09-manual-gearbox.md#prnd-automatic): with
+/// the manual gearbox off, the game's automatic picks the forward gears and the selector
+/// decides what the pedals mean, so the brake never drives the car backward.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Prnd {
+    /// Park: the pedals send nothing and the game's handbrake holds the car.
+    P,
+    /// Reverse: the throttle drives backward.
+    R,
+    /// Neutral: the throttle sends nothing.
+    #[default]
+    N,
+    /// Drive: the throttle drives forward.
+    D,
+}
+
+impl Prnd {
+    /// Names for the HUD, recordings and the status, by [`Prnd::code`].
+    pub const NAMES: [&'static str; 4] = ["P", "R", "N", "D"];
+
+    /// The position's number: 0 P, 1 R, 2 N, 3 D.
+    pub fn code(self) -> u8 {
+        match self {
+            Prnd::P => 0,
+            Prnd::R => 1,
+            Prnd::N => 2,
+            Prnd::D => 3,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Prnd::NAMES[usize::from(self.code())]
+    }
+
+    /// The H-shifter's gate as a position: the R gate is R, neutral is N, any forward gate D.
+    pub fn from_lever(gear: Gear) -> Prnd {
+        match gear {
+            Gear::Reverse => Prnd::R,
+            Gear::Neutral => Prnd::N,
+            Gear::Forward(_) => Prnd::D,
+        }
+    }
+
+    /// One step toward D (`up`) or toward P, at `speed` (m/s), if [`Prnd::allows`] it.
+    fn step(self, up: bool, speed: f32) -> Prnd {
+        let to = match (self, up) {
+            (Prnd::P, true) => Prnd::R,
+            (Prnd::R, true) => Prnd::N,
+            (Prnd::N, true) | (Prnd::D, true) => Prnd::D,
+            (Prnd::D, false) => Prnd::N,
+            (Prnd::N, false) => Prnd::R,
+            (Prnd::R, false) | (Prnd::P, false) => Prnd::P,
+        };
+        if self.allows(to, speed) { to } else { self }
+    }
+
+    /// The selector may go from `self` to `to` at `speed`: into P or R only under
+    /// [`PADDLE_REVERSE_SPEED`]; out of them, and between N and D, at any speed.
+    fn allows(self, to: Prnd, speed: f32) -> bool {
+        self == to || matches!(to, Prnd::N | Prnd::D) || speed.abs() < PADDLE_REVERSE_SPEED
+    }
+}
+
+/// The PRND selector: the paddles (and a sequential shifter) step P ↔ R ↔ N ↔ D, up toward D,
+/// one step per press; each move of the H-shifter sets the position of its gate
+/// ([`Prnd::from_lever`]), and the paddles go on from there. Into P or R only under
+/// [`PADDLE_REVERSE_SPEED`]: a lever moved into the R gate while rolling waits there until
+/// the car is slow enough.
+#[derive(Default)]
+pub struct PrndSelector {
+    pos: Prnd,
+    up_held: bool,
+    down_held: bool,
+    /// The H-shifter position last tick, to follow its changes.
+    last_h: Option<Gear>,
+    /// The lever's position, moved to but not yet taken (too fast for it).
+    pending: Option<Prnd>,
+}
+
+impl PrndSelector {
+    /// Start from `pos` instead of N (a car entered while rolling starts in D).
+    pub fn adopt(&mut self, pos: Prnd) {
+        self.pos = pos;
+    }
+
+    /// This tick's position. `up`/`down`: the paddles held; `h`: the H-shifter's position, or
+    /// `None` when it's ignored; `speed` in m/s.
+    pub fn update(&mut self, up: bool, down: bool, h: Option<Gear>, speed: f32) -> Prnd {
+        if let Some(h) = h
+            && self.last_h != Some(h)
+        {
+            self.pending = Some(Prnd::from_lever(h));
+        }
+        self.last_h = h;
+        if let Some(to) = self.pending
+            && self.pos.allows(to, speed)
+        {
+            self.pos = to;
+            self.pending = None;
+        }
+        let up_press = up && !self.up_held;
+        let down_press = down && !self.down_held;
+        if up_press || down_press {
+            // A paddle overrides a lever move still waiting.
+            self.pending = None;
+        }
+        if up_press {
+            self.pos = self.pos.step(true, speed);
+        }
+        if down_press {
+            self.pos = self.pos.step(false, speed);
+        }
+        (self.up_held, self.down_held) = (up, down);
+        self.pos
+    }
+
+    /// Note which paddles are held without stepping (a menu is open), so a paddle still held
+    /// when the menu closes doesn't step.
+    pub fn hold(&mut self, up: bool, down: bool) -> Prnd {
+        (self.up_held, self.down_held) = (up, down);
+        self.pos
+    }
+}
+
+/// What the pedals send in a PRND position ([`prnd_pedals`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PrndPedals {
+    /// The game's accelerate and decelerate inputs.
+    pub accel: f32,
+    pub decel: f32,
+    /// Hold the game's handbrake: in P.
+    pub hold: bool,
+}
+
+/// Creep (D and R with neither pedal pressed) fades out at this speed (m/s) in the direction
+/// of travel.
+const CREEP_SPEED: f32 = 1.5;
+/// The brake over this stops the creep.
+const CREEP_BRAKE: f32 = 0.05;
+
+/// The pedals in PRND position `pos`. D and R route like the manual gearbox
+/// ([`route_pedals`]): the throttle drives (decelerate in R), the brake brakes against the
+/// direction of travel and sends nothing once stopped, so it never drives the car backward.
+/// With the brake released, D and R creep like a torque converter: `creep` of the throttle at
+/// a standstill, fading to none at [`CREEP_SPEED`] in the gear's direction (all of it rolling
+/// the other way); the throttle takes over when it's more. N gives the throttle nothing; P
+/// gives neither pedal anything and holds the game's handbrake.
+pub fn prnd_pedals(pos: Prnd, throttle: f32, brake: f32, speed: f32, creep: f32) -> PrndPedals {
+    let creep_at = |along: f32| {
+        // NaN (brake not seen yet) counts as released.
+        if brake > CREEP_BRAKE {
+            0.0
+        } else {
+            creep * (1.0 - along / CREEP_SPEED).clamp(0.0, 1.0)
+        }
+    };
+    let (accel, decel) = match pos {
+        Prnd::P => (0.0, 0.0),
+        Prnd::R => route_pedals(throttle.max(creep_at(-speed)), brake, true, speed),
+        Prnd::N => route_pedals(0.0, brake, false, speed),
+        Prnd::D => route_pedals(throttle.max(creep_at(speed)), brake, false, speed),
+    };
+    PrndPedals {
+        accel,
+        decel,
+        hold: pos == Prnd::P,
+    }
+}
+
 /// A forward gear's speed and engine-speed band from the car's TweakDB gear table, 1st first
 /// in each slice: `minSpeed`/`maxSpeed` (m/s) and `minEngineRPM`/`maxEngineRPM`.
 #[derive(Clone, Copy, Default)]
@@ -1842,5 +2011,126 @@ mod shifter_tests {
         // A downshift has the same ceiling, not the guard's 0.97: 2nd (top 22) from 3rd.
         assert!(!downshift_waits(Gear::Forward(3), 25.0, &max, 4, false));
         assert!(downshift_waits(Gear::Forward(3), 33.5, &max, 4, false));
+    }
+}
+
+#[cfg(test)]
+mod prnd_tests {
+    use super::{Prnd, PrndPedals, PrndSelector, prnd_pedals};
+    use crate::input::Gear;
+
+    /// Press and release one paddle; returns the position after the press.
+    fn tap(s: &mut PrndSelector, up: bool, h: Option<Gear>, speed: f32) -> Prnd {
+        let pos = s.update(up, !up, h, speed);
+        s.update(false, false, h, speed);
+        pos
+    }
+
+    #[test]
+    fn paddles_step_p_r_n_d_and_into_reverse_and_park_only_near_a_stop() {
+        let mut s = PrndSelector::default();
+        assert_eq!(s.update(false, false, None, 0.0), Prnd::N);
+        assert_eq!(tap(&mut s, true, None, 0.0), Prnd::D);
+        assert_eq!(tap(&mut s, true, None, 10.0), Prnd::D);
+        // Down to N while moving, but not on to R.
+        assert_eq!(tap(&mut s, false, None, 10.0), Prnd::N);
+        assert_eq!(tap(&mut s, false, None, 10.0), Prnd::N);
+        assert_eq!(tap(&mut s, false, None, 0.5), Prnd::R);
+        // Held: one step per press.
+        assert_eq!(s.update(false, true, None, 0.0), Prnd::P);
+        assert_eq!(s.update(false, true, None, 0.0), Prnd::P);
+        s.update(false, false, None, 0.0);
+        assert_eq!(tap(&mut s, false, None, 0.0), Prnd::P);
+        // Out of P into R only near a stop; out of R into N at any speed.
+        assert_eq!(tap(&mut s, true, None, 2.0), Prnd::P);
+        assert_eq!(tap(&mut s, true, None, 0.0), Prnd::R);
+        assert_eq!(tap(&mut s, true, None, -3.0), Prnd::N);
+        // Not back into R while rolling.
+        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::N);
+    }
+
+    #[test]
+    fn held_paddles_dont_step_after_a_menu() {
+        let mut s = PrndSelector::default();
+        s.adopt(Prnd::D);
+        assert_eq!(s.hold(false, true), Prnd::D);
+        assert_eq!(s.update(false, true, None, 10.0), Prnd::D);
+    }
+
+    #[test]
+    fn the_brake_never_drives_backward_in_d() {
+        // Rolling forward: the brake decelerates.
+        let p = prnd_pedals(Prnd::D, 0.0, 0.8, 5.0, 0.25);
+        assert_eq!((p.accel, p.decel, p.hold), (0.0, 0.8, false));
+        // Stopped on the brake: nothing sent, no creep, no handbrake.
+        let p = prnd_pedals(Prnd::D, 0.0, 0.8, 0.0, 0.25);
+        assert_eq!((p.accel, p.decel, p.hold), (0.0, 0.0, false));
+    }
+
+    #[test]
+    fn d_and_r_creep_with_the_brake_released() {
+        // D at a standstill: the full creep, half at half the creep speed, none past it.
+        assert_eq!(prnd_pedals(Prnd::D, 0.0, 0.0, 0.0, 0.2).accel, 0.2);
+        assert!((prnd_pedals(Prnd::D, 0.0, 0.0, 0.75, 0.2).accel - 0.1).abs() < 1e-6);
+        assert_eq!(prnd_pedals(Prnd::D, 0.0, 0.0, 3.0, 0.2).accel, 0.0);
+        // Rolling back in D: the full creep pulls forward.
+        assert_eq!(prnd_pedals(Prnd::D, 0.0, 0.0, -1.0, 0.2).accel, 0.2);
+        // More throttle than creep: the throttle.
+        assert_eq!(prnd_pedals(Prnd::D, 0.5, 0.0, 0.0, 0.2).accel, 0.5);
+        // R creeps backward, on decelerate.
+        let p = prnd_pedals(Prnd::R, 0.0, 0.0, 0.0, 0.2);
+        assert_eq!((p.accel, p.decel), (0.0, 0.2));
+        assert_eq!(prnd_pedals(Prnd::R, 0.0, 0.0, -3.0, 0.2).decel, 0.0);
+        // A brake, N, P or a creep of 0: none.
+        assert_eq!(prnd_pedals(Prnd::D, 0.0, 0.1, 0.0, 0.2).accel, 0.0);
+        assert_eq!(prnd_pedals(Prnd::N, 0.0, 0.0, 0.0, 0.2).accel, 0.0);
+        assert_eq!(prnd_pedals(Prnd::P, 0.0, 0.0, 0.0, 0.2).accel, 0.0);
+        assert_eq!(prnd_pedals(Prnd::D, 0.0, 0.0, 0.0, 0.0).accel, 0.0);
+        // Brake not seen yet (NaN): released.
+        assert_eq!(
+            prnd_pedals(Prnd::D, f32::NAN, f32::NAN, 0.0, 0.2).accel,
+            0.2
+        );
+    }
+
+    #[test]
+    fn each_position_routes_the_pedals() {
+        let at = |pos, throttle, brake, speed| prnd_pedals(pos, throttle, brake, speed, 0.0);
+        assert_eq!(
+            at(Prnd::D, 0.6, 0.0, 0.0),
+            PrndPedals {
+                accel: 0.6,
+                decel: 0.0,
+                hold: false
+            }
+        );
+        // R: the throttle is decelerate; rolling back, the brake is accelerate.
+        assert_eq!(
+            at(Prnd::R, 0.6, 0.0, 0.0),
+            PrndPedals {
+                accel: 0.0,
+                decel: 0.6,
+                hold: false
+            }
+        );
+        assert_eq!(at(Prnd::R, 0.0, 0.5, -2.0).accel, 0.5);
+        // N: no throttle, the brake still brakes.
+        assert_eq!(
+            at(Prnd::N, 0.9, 0.4, 5.0),
+            PrndPedals {
+                accel: 0.0,
+                decel: 0.4,
+                hold: false
+            }
+        );
+        // P: nothing, always held.
+        assert_eq!(
+            at(Prnd::P, 0.9, 0.9, 0.0),
+            PrndPedals {
+                accel: 0.0,
+                decel: 0.0,
+                hold: true
+            }
+        );
     }
 }
