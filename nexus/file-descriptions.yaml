@@ -8,9 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.11.0-alpha.0": >-
-  Linear steering lock now finds the game's code on game 2.51 as well as 2.5 (it switched
-  itself off on 2.51). Not tested in game on 2.51 yet; the rest of the mod is still only
-  checked on 2.5.
+  Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51), picked automatically; on another game
+  version it leaves the car alone and says so. Not tested in game on 2.51 yet: please report
+  what you see.
 
 "0.10.0-alpha.0": >-
   New PRND automatic: pick P, R, N or D with the paddles or the H-shifter while the game's

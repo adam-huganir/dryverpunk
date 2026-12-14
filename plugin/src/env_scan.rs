@@ -232,16 +232,16 @@ fn to_wide_null(s: &OsStr) -> Vec<u16> {
     s.encode_wide().chain(std::iter::once(0)).collect()
 }
 
-/// Read `(FileVersion, ProductVersion)` from a Windows PE binary's version resource.
-pub(crate) fn read_pe_version(path: &Path) -> (Option<String>, Option<String>) {
+/// A PE binary's version resource, if it has one.
+fn version_info(path: &Path) -> Option<Vec<u8>> {
     let wide = to_wide_null(path.as_os_str());
     let mut handle = 0u32;
     let size = unsafe { GetFileVersionInfoSizeW(PCWSTR(wide.as_ptr()), Some(&mut handle)) };
     if size == 0 {
-        return (None, None);
+        return None;
     }
     let mut buf = vec![0u8; size as usize];
-    if unsafe {
+    unsafe {
         GetFileVersionInfoW(
             PCWSTR(wide.as_ptr()),
             Some(0),
@@ -249,14 +249,15 @@ pub(crate) fn read_pe_version(path: &Path) -> (Option<String>, Option<String>) {
             buf.as_mut_ptr().cast(),
         )
     }
-    .is_err()
-    {
-        return (None, None);
-    }
+    .ok()?;
+    Some(buf)
+}
 
+/// The numeric file version (`VS_FIXEDFILEINFO`) in a version resource, as `a.b.c.d`.
+fn fixed_version(buf: &[u8]) -> Option<String> {
     let mut fixed_ptr = std::ptr::null_mut();
     let mut fixed_len = 0u32;
-    let fixed_ver = if unsafe {
+    let found = unsafe {
         VerQueryValueW(
             buf.as_ptr().cast(),
             w!("\\"),
@@ -264,21 +265,36 @@ pub(crate) fn read_pe_version(path: &Path) -> (Option<String>, Option<String>) {
             &mut fixed_len,
         )
     }
-    .as_bool()
-        && !fixed_ptr.is_null()
-        && (fixed_len as usize) >= std::mem::size_of::<VS_FIXEDFILEINFO>()
+    .as_bool();
+    if !found
+        || fixed_ptr.is_null()
+        || (fixed_len as usize) < std::mem::size_of::<VS_FIXEDFILEINFO>()
     {
-        let info = unsafe { &*(fixed_ptr as *const VS_FIXEDFILEINFO) };
-        Some(format!(
-            "{}.{}.{}.{}",
-            info.dwFileVersionMS >> 16,
-            info.dwFileVersionMS & 0xFFFF,
-            info.dwFileVersionLS >> 16,
-            info.dwFileVersionLS & 0xFFFF
-        ))
-    } else {
-        None
+        return None;
+    }
+    let info = unsafe { &*(fixed_ptr as *const VS_FIXEDFILEINFO) };
+    Some(format!(
+        "{}.{}.{}.{}",
+        info.dwFileVersionMS >> 16,
+        info.dwFileVersionMS & 0xFFFF,
+        info.dwFileVersionLS >> 16,
+        info.dwFileVersionLS & 0xFFFF
+    ))
+}
+
+/// The numeric file version of a PE binary (`a.b.c.d`). The game's string FileVersion is
+/// something else (`3.0.5832351` on exe 3.0.88.65183), so the game build check uses this.
+pub(crate) fn read_pe_fixed_version(path: &Path) -> Option<String> {
+    fixed_version(&version_info(path)?)
+}
+
+/// Read `(FileVersion, ProductVersion)` from a Windows PE binary's version resource. The
+/// string FileVersion wins over the numeric one when both are there.
+pub(crate) fn read_pe_version(path: &Path) -> (Option<String>, Option<String>) {
+    let Some(buf) = version_info(path) else {
+        return (None, None);
     };
+    let fixed_ver = fixed_version(&buf);
 
     // Determine translation language/codepage table for StringFileInfo lookups.
     let mut translations: Vec<(u16, u16)> = Vec::new();
@@ -629,6 +645,15 @@ fn stem(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_version_has_four_numbers() {
+        let kernel32 = Path::new(r"C:\Windows\System32\kernel32.dll");
+        let v = read_pe_fixed_version(kernel32).expect("kernel32 has a version resource");
+        let parts: Vec<&str> = v.split('.').collect();
+        assert_eq!(parts.len(), 4, "{v}");
+        assert!(parts.iter().all(|p| p.parse::<u16>().is_ok()), "{v}");
+    }
 
     #[test]
     fn json_string_takes_only_top_level_keys() {

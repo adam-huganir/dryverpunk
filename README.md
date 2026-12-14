@@ -10,12 +10,12 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - A HUD with the gear, a tachometer and the indicators, and the wheel's rev lights (experimental).
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
-**Status: early alpha (`0.11.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
+**Status: early alpha (`0.11.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
 
 ## Requirements
 
-- Cyberpunk 2077 **2.5** (executable 3.0.88.46235)
-- [RED4ext](https://github.com/WopsS/RED4ext) for game 2.5
+- Cyberpunk 2077 **2.50** (executable 3.0.88.46235) or **2.51** (executable 3.0.88.65183). On another version the plugin turns driving off and says so.
+- [RED4ext](https://github.com/WopsS/RED4ext) for your game version (1.32.0 or newer for 2.51)
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, each car's gear table and engine data, drive-model tweaks at startup, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.

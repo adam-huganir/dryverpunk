@@ -1984,6 +1984,9 @@ impl Probe {
         if let Some(message) = &self.last_error {
             text += &format!("\nlast error: {message}");
         }
+        if let Some(message) = game::offsets::build::unknown_message() {
+            text += &format!("\n{message}");
+        }
         set_status(text);
     }
 }

@@ -11,21 +11,34 @@ generated:
 
 # In short
 
-- Every game memory offset Dryverpunk reads or writes, for Cyberpunk 2077 **2.5** only. Recheck them all after a game patch.
+- Every game memory offset Dryverpunk reads or writes, found on Cyberpunk 2077 **2.50** and used on 2.51 too ([Game builds](#game-builds)). Recheck them all after a game patch.
 - Everything starts at the player car's `vehicle::BaseObject`: the driving inputs written directly ([Vehicle](#vehicle)), the [transmission](#transmission) at `[vehicle+0xBC8]`, the [wheeled physics](#wheeled-physics) at `[vehicle+0x2D0]` (drive model, per-wheel runtime data and wheel setup) and the [rigid body](#rigid-body) at `[vehicle+0x2D8]`. [Motorcycles](#motorcycles) differ.
 - Each row has a status (confirmed in game, or from the SDK fork and unchecked) and a source. Don't write any field a table says not to.
 
 # How to use this page
 
-This page is the source of truth for game memory offsets. The code's constants and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
+This page is the source of truth for game memory offsets. The code's copy is one module, `plugin/src/game/offsets/`: every offset and the hook's address hash in `mod.rs`, and in `build.rs` each known game build with its exe version and what differs on it. The code and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
 
-- **Game:** Cyberpunk 2077 **2.5**, exe 3.0.88.46235. Offsets change between patches; recheck them all after an update.
+- **Game:** the tables were found on Cyberpunk 2077 **2.50**, exe 3.0.88.46235. Offsets can change between patches; [Game builds](#game-builds) says what holds on each build.
 - **Paths** are written the way the poke box takes them: `[vehicle+0x2D0]+0xC50` is `0x2d0 0xc50` (each offset but the last read as a pointer). `vehicle` is the player car's `vehicle::BaseObject` (`player_vehicle::player_vehicle_ptr`).
 - **Status:**
-  - **Confirmed**: checked in game on 2.5, with the date and how.
-  - **Fork**: from the [SDK fork](#sources), not yet checked on 2.5.
-  - **Wrong on 2.5**: the fork's offset doesn't hold.
-- **When adding:** put the offset in the right table with its status and source, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
+  - **Confirmed**: checked in game on 2.50, with the date and how.
+  - **Fork**: from the [SDK fork](#sources), not yet checked on 2.50.
+  - **Wrong on 2.50**: the fork's offset doesn't hold.
+- **When adding:** put the offset in the right table with its status and source and the constant in `plugin/src/game/offsets/`, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
+
+# Game builds
+
+The plugin knows each game build by its exe's numeric file version and picks the running one at load (`plugin/src/game/offsets/build.rs`). The game's string FileVersion is something else (`3.0.5832351` on 2.51), so it isn't used. The offsets on this page hold on every known build; what differs between builds, so far the [steering taper](#steering-speed-taper-code)'s code addresses, is per build in `build.rs`.
+
+On an exe that matches no known build the plugin logs an error and shows it in the status box, doesn't install the input hook (RED4ext ends the game when an address hash is missing from its library) and tracks no vehicle, so nothing reads or writes the car's memory. Settings, devices and the HUD still load.
+
+| Build | Exe | Status |
+| --- | --- | --- |
+| 2.50 | 3.0.88.46235 | Every row's status below is for 2.50 |
+| 2.51 | 3.0.88.65183 (Steam build 27201887) | Since 2026-12-14; **no field offset checked in game on 2.51 yet**. Read from the exe: the input hook's hash `501486464` is in 2.51's address library, and the hooked function uses the same vehicle fields as on 2.50 (`+0x284`…`+0x2A9`, `+0x558`…`+0x5D8`, `+0x6C5`); the steering taper's code was found again ([#76](https://github.com/adam-huganir/dryverpunk/pull/76)), its data offsets unchanged. The decompiled scripts (flibdev's fork of the script dump, commit `ffb0f959`) change no vehicle or driving script from 2.50: the patch touches menus, HDR, weapons and equipment, and the only enum change is a new `gamedataStatType` entry, which Dryverpunk doesn't use |
+
+**Adding a build:** add an entry to `BUILDS` in `build.rs` with the exe's numeric file version. Check that the input hook's address hash is in the new `bin/x64/cyberpunk2077_addresses.json` (symbol `vehicle::BaseObject::UpdateVehicleCameraInput`), find the steering taper's code again (the exe's function table, `.pdata`, gives each function's start), then check each table here with a [memory scan](memory-scan.md). An offset that moved goes into `Build`, with a value per build.
 
 # Vehicle
 
@@ -40,7 +53,7 @@ This page is the source of truth for game memory offsets. The code's constants a
 | `+0x2D0` | ptr | `vehicle::WheeledPhysics` (cars): drive model and wheels, [below](#wheeled-physics) | Confirmed 2026-11-26 (`maxWheelTurnDeg` found in it) | Fork | `wheel_phys.rs` |
 | `+0x2D8` | ptr | `vehicle::PhysicsData`, the rigid body, [below](#rigid-body) | Confirmed 2026-11-26 (back-pointer, mass) | Fork, Kineticle | `wheel_phys.rs` |
 
-**Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.5 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
+**Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.50 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
 
 | `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `transmission.rs` |
 | `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
@@ -72,7 +85,7 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 | `+0xC50` | f32 | `maxWheelTurnDeg`, equals the TweakDB value | Confirmed 2026-11-26 (find: 45, then the two turn rates) | Fork (`+0xC10` there) |
 | `+0xC54`, `+0xC58` | f32 | `wheelTurnMaxAddPerSecond`, `wheelTurnMaxSubPerSecond` | Confirmed 2026-11-26 (2000 each, our override) | Fork, +0x40 |
 | `+0xC68` | f32 | Likely `turnUpdateMaxSpeedThreshold`, then the mid-speed turn change and turn multipliers (`+0xC6C`, `+0xC70`) | Fits (45, 1.58, 1 with our override) | Fork, +0x40 |
-| `+0xC10` | — | `maxWheelTurnDeg` in the fork | **Wrong on 2.5** (reads 0.03) | Fork |
+| `+0xC10` | — | `maxWheelTurnDeg` in the fork | **Wrong on 2.50** (reads 0.03) | Fork |
 | Others from `+0xC10` | f32 | The fork's drive model parameters (turn update, braking friction, weight transfer, slip curve scales) | Fork; probably +0x40 like the ones above | Fork |
 | `+0xF4` | f32 | Commanded steering angle (deg), ±`maxWheelTurnDeg` | Confirmed 2026-11-26 (scan: corr 0.98 with the wheel) | Our scan |
 | `+0xF8` | f32 | Steering input, −1..1 | Confirmed 2026-11-26 (scan) | Our scan |
@@ -82,11 +95,11 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 
 # Wheel runtime data
 
-`physicsVehiclePhysicsInsert2` in the fork. On 2.5 each block is `0x190` bytes (fork `0x188`), starting at `[vehicle+0x2D0]+0x5E0`. Up to the surface (`+0xA0`) the fork's offsets hold; from somewhere between `+0xA8` and `+0xE8` on, fields sit **8 bytes later** than the fork's. Offsets below are inside the block, on 2.5. Wheels: **w0 front left, w1 front right, w2 rear right, w3 rear left** (fronts from the steering angles; rears from the wheel positions: w0 to w3 is the wheelbase, w0 to w2 the diagonal).
+`physicsVehiclePhysicsInsert2` in the fork. On 2.50 each block is `0x190` bytes (fork `0x188`), starting at `[vehicle+0x2D0]+0x5E0`. Up to the surface (`+0xA0`) the fork's offsets hold; from somewhere between `+0xA8` and `+0xE8` on, fields sit **8 bytes later** than the fork's. Offsets below are inside the block, on 2.50. Wheels: **w0 front left, w1 front right, w2 rear right, w3 rear left** (fronts from the steering angles; rears from the wheel positions: w0 to w3 is the wheelbase, w0 to w2 the diagonal).
 
 Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431` (steering lock to lock, slow driving), `telemetry-20261126-124021.csv` (car 1, 1,750 kg, 47 s: up to 40 m/s, reverse, a jump, wheelspin, full braking) and `telemetry-20261126-124722.csv` (car 2, 960 kg, 102 s: full lock, full braking, wheelspin, two jumps) and `telemetry-20261126-130038.csv` (car 3, the Delamain, 1,930 kg, 46 s on a fresh character: braking and rough surfaces). CSV column names in brackets.
 
-| Offset (2.5) | Fork | Type | Meaning | Status |
+| Offset (2.50) | Fork | Type | Meaning | Status |
 | --- | --- | --- | --- | --- |
 | `+0x00` | `+0x00` | Vector3 | Wheel world position; goes to infinity while the wheel is in the air | **Confirmed** (memory scans, two cars: wheelbase 3.20 m on car 1 and 3.37 m on car 3, track 1.80–1.84 m, steady; the heading they give matches the body's yaw rate) |
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
@@ -153,7 +166,7 @@ Named from the Delamain's search values (which come in TweakDB flat order) again
 | `+0x0C` | Vector3 | Torque accumulator | Fork | Fork |
 | `+0x18` | Vector3 | Velocity (world, m/s) | **Confirmed** 2026-11-26 (its length matches the car's speed, corr 1.000, two scans) | Fork |
 | `+0x24` | Vector3 | Angular velocity (rad/s); **z at `+0x2C` is the yaw rate**, counter-clockwise from above | z **confirmed** 2026-11-26: against the heading from the wheel positions (corr 0.97 and 0.99, ratio 1.0, two cars), and in game against CET's heading-derived yaw rate (corr 0.991, ratio 1.004); x and y not checked | Fork |
-| `+0x30` | Quaternion | Orientation in the fork | **Wrong on 2.5** (not a unit quaternion: norm 0.0001–0.1) | Fork |
+| `+0x30` | Quaternion | Orientation in the fork | **Wrong on 2.50** (not a unit quaternion: norm 0.0001–0.1) | Fork |
 | `+0x40` | f32 | Inverse mass | Fork | Fork |
 | `+0x170` | Vector3 | World position of the body, on the car's center line; used as the center of mass | Fits: 0.461 of the wheelbase from the rear axle on car 1, its front load share (0.459). The Delamain reads 0.57 against a load share of 0.51 (open; it may have stood on a slope). Updated at a different moment than the wheel positions, so moving the two disagree by up to about 0.2 m along the car | Fork |
 | `+0x180` | ptr | Back-pointer to the vehicle | Confirmed 2026-11-26 (equals `vehicle`) | Fork, Kineticle |
@@ -167,17 +180,17 @@ Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*
 
 # Steering speed taper (code)
 
-Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. It checks instruction bytes at each address first and does nothing if a build doesn't match.
+Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. They are kept per game build in `plugin/src/game/build.rs`, which holds everything that differs between builds and picks the running one by the exe's numeric file version. Steering checks that build's instruction bytes at each address first and does nothing if they don't match, or if the exe is no known build.
 
-| | 2.5 | 2.51 |
+| | 2.50 (exe 3.0.88.46235) | 2.51 (exe 3.0.88.65183) |
 | --- | --- | --- |
-| Turn update | `0x61F538` | around `0x26C6405` |
+| Turn update (start, from the exe's function table) | `0x61F538` | `0x26C6405` |
 | Curve value function, `(entry, x: f32) -> f32` | `0x62008C` | `0xE17710` |
 | Curve key table (the speed curve `c0` first) | `0x3D0FDD0`, addressed by the wrapper at `0x61FB14` | `0x4D70C48`, addressed in the turn update at `0x26C6534` (the wrapper is inlined) |
 | Curves getter (`[vehicle+0x2E0]`) | `0x6E3954` | `0x2623040` |
 
 - **Data offsets are the same on both:** vehicle `+0x2E0` and `+0x5F0`, state `+0xCC`, wheeled physics `+0x60`, `+0x108`, `+0xC5C` and `+0xC50`, curve set entries `+0x40`, count `+0x4C`, `0x40` bytes each.
-- **Status:** 2.5 confirmed in game. 2.51 read from the exe (3.0.5832351, 2026-12-14) and **not run in game yet**.
+- **Status:** 2.50 confirmed in game. 2.51 read from the exe (2026-12-14) and **not run in game yet**.
 
 # Motorcycles
 
@@ -200,7 +213,7 @@ The blackboard has `BikeTilt` (degrees, −72 to 87 in this ride). No crash in t
 
 - **Our scan:** [Memory scan](memory-scan.md) recordings and pokes.
 - **Fork:** jackhumbert's [RED4ext SDK fork](https://github.com/jackhumbert/RED4ext.SDK) (Let There Be Flight, MIT), commit `21efd42`: `vehicleBaseObject.hpp`, `vehiclePhysics.hpp`, `vehiclePhysicsData.hpp`, `vehiclePhysicsInsert1/2.hpp`.
-- **Kineticle:** [m1nsook/CP2077 Kineticle](https://github.com/m1nsook/CP2077/tree/main/Kineticle) (MIT), which uses the fork on 2.5.
+- **Kineticle:** [m1nsook/CP2077 Kineticle](https://github.com/m1nsook/CP2077/tree/main/Kineticle) (MIT), which uses the fork on 2.50.
 - **Immersive Driving:** ArthurHub (GPL-3.0; facts only, no code), the input hook and fields ([task 4](../tasks/04-xinput-steering-linearity.md)).
 
 All are credited in [credits](../references/credits.md).

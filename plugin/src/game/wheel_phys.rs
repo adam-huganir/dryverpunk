@@ -1,8 +1,8 @@
 //! Car physics readout: the game's per-wheel runtime data and the rigid body, read from memory
 //! each tick for the FFB and `.drvp` recordings (the `phys` stream) (docs/tasks/10-wheel-physics.md).
 //!
-//! Game 2.5 layout, based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert,
-//! MIT); offsets and how each was checked are in docs/internals/memory-layout.md:
+//! The layout is based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT);
+//! the offsets are in `offsets`, and how each was checked in docs/internals/memory-layout.md:
 //!
 //! - `vehicle::BaseObject` holds `physics` (`vehicle::WheeledPhysics` for cars) at `+0x2D0`
 //!   and `physicsData` (`vehicle::PhysicsData`, the rigid body) at `+0x2D8`.
@@ -27,82 +27,22 @@ use red4ext_rs::PluginOps;
 use red4ext_rs::types::CName;
 
 use super::mem::{f32_at, ptr_at, read};
+use super::offsets::{
+    DATA_CHASSIS_MASS, DATA_POSITION, DATA_TOTAL_MASS, DATA_VEHICLE, DATA_VELOCITY, DATA_YAW_RATE,
+    MAX_WHEEL_TURN, PHYS_FIELDS, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_COMP_LEN, SETUP_DROOP,
+    SETUP_TIRE_RADIUS, SETUP_TOTAL_TRAVEL, SURFACE, WHEEL_FIELDS, WHEEL_SETUP_SIZE, WHEEL_SETUPS,
+    WHEEL_SIZE, WHEELS,
+};
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
 use crate::atomic::AtomicF32;
 
-/// Where the rigid body pointer is on 2.5; `locate` checks it and searches when it's wrong.
-const PHYSICS_DATA: usize = 0x2D8;
-/// The wheeled physics pointer sits just before the rigid body's.
-const PHYSICS_BEFORE_DATA: usize = 8;
 /// Where `locate` searches the vehicle for the rigid body pointer, as Direct Wheel's probe
 /// does (`rtti_offsets.cpp`, MIT; docs/references/direct-wheel-comparison.md).
 const SEARCH: std::ops::Range<usize> = 0x200..0x400;
 /// While nothing is found (physics not set up yet on mount, or the layout moved), search
 /// again only every this many ticks.
 const SEARCH_EVERY: u32 = 60;
-/// In `WheeledPhysics` (2.5).
-pub(super) const MAX_WHEEL_TURN: usize = 0xC50;
-const WHEELS: usize = 0x5E0;
-const WHEEL_SIZE: usize = 0x190;
-/// Four `vehicle::Wheel` setup structs inside `WheeledPhysics` (fronts 0/1, rears 2/3;
-/// docs/internals/memory-layout.md#wheel-setup).
-const WHEEL_SETUPS: usize = 0x110;
-const WHEEL_SETUP_SIZE: usize = 0x130;
-const SETUP_TOTAL_TRAVEL: usize = 0x64;
-const SETUP_TIRE_RADIUS: usize = 0x6C;
-const SETUP_DROOP: usize = 0xD0;
-const SETUP_COMP_LEN: usize = 0xD4;
-/// In `PhysicsData`.
-const DATA_VELOCITY: usize = 0x18;
-/// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate.
-const DATA_YAW_RATE: usize = 0x2C;
-/// The body's world position (the center of mass).
-const DATA_POSITION: usize = 0x170;
-const DATA_VEHICLE: usize = 0x180;
-const DATA_TOTAL_MASS: usize = 0x1BC;
-const DATA_CHASSIS_MASS: usize = 0x1C0;
-
-/// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
-const PHYS_FIELDS: [(&str, usize); 6] = [
-    ("steer target deg", 0xF4),
-    ("steer input", 0xF8),
-    ("steer deg", 0xE40),
-    ("steer input 2", 0xE44),
-    ("inner wheel deg", 0xE38),
-    ("outer wheel deg", 0xE3C),
-];
-
-/// Per-wheel floats: (name, offset in the 2.5 wheel block;
-/// docs/internals/memory-layout.md#wheel-runtime-data). The names with `?` fit their behavior
-/// but aren't proven; the `u..` ones are unknown.
-const WHEEL_FIELDS: [(&str, usize); 25] = [
-    ("steerAngle", 0x104),
-    ("rotation", 0x108),
-    ("load", 0xFC),
-    ("contact", 0x100),
-    ("slip?", 0x118),
-    ("groundSpeed?", 0xF4),
-    ("brakeTorque?", 0xE8),
-    ("driveTorque?", 0xEC),
-    ("springCompression", 0x120),
-    ("dampedSpringForce", 0x128),
-    ("swaybarDisplacement", 0x124),
-    ("visualDisplacement", 0x11C),
-    ("airTime", 0x134),
-    ("uBC", 0xBC),
-    ("uF0", 0xF0),
-    ("groundSpeedAcross?", 0xF8),
-    ("u12C", 0x12C),
-    ("u130", 0x130),
-    ("u164", 0x164),
-    ("u168", 0x168),
-    ("u170", 0x170),
-    ("u178", 0x178),
-    ("u17C", 0x17C),
-    ("u180", 0x180),
-    ("u18C", 0x18C),
-];
 
 /// Index of `springCompression` in `WHEEL_FIELDS`.
 const SPRING_COMPRESSION_FIELD: usize = 8;
@@ -119,7 +59,7 @@ const GROUND_ACROSS_FIELD: usize = 15;
 /// above 1. Cars stay within 0..1.
 const BIKE_CONTACT_MAX: f32 = 1.5;
 
-/// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
+/// Whether a chassis read looks like a car's or a motorcycle's wheel data: each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
 /// can't check the layout alone), each load finite and between 0 and m·g, and with any wheel
 /// touching the loads summing to at least `0.05` m·g. Downforce takes the sum over m·g at
@@ -137,10 +77,6 @@ fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> 
             .all(|l| l.is_finite() && (0.0..=weight).contains(l))
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
 }
-
-/// The wheel's surface (`physMaterial`, a CName hash) in the wheel block. An unknown hash
-/// looks up as "" (the SDK's `CNamePool::Get` never returns null).
-const SURFACE: usize = 0xA0;
 
 /// This tick's chassis (`None` when not driving or unreadable), and the axle distances held
 /// for the current car. The wheel positions and the body position aren't updated at the same
@@ -255,10 +191,10 @@ fn points_back(vehicle: usize, offset: usize) -> bool {
     read(data + DATA_VEHICLE, &mut b) && usize::from_le_bytes(b) == vehicle
 }
 
-/// The offsets of the wheeled physics and rigid body pointers in `vehicle`: 2.5's when the
+/// The offsets of the wheeled physics and rigid body pointers in `vehicle`: 2.50's when the
 /// rigid body there points back at the vehicle, else the first pointer in `SEARCH` whose
 /// target does, with the wheeled physics 8 bytes before it. Found once per vehicle and
-/// logged when it isn't 2.5's, so a patch that moves them by a few fields keeps working.
+/// logged when it isn't 2.50's, so a patch that moves them by a few fields keeps working.
 /// The fields inside the two objects are still fixed offsets.
 fn locate(vehicle: usize) -> (usize, usize) {
     let mut located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
@@ -286,7 +222,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
             FAILED_SEARCHES.store(0, Ordering::Relaxed);
             info!(
                 Dryverpunk::env(),
-                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/internals/memory-layout.md)",
+                "physics pointers found at +{:#X}/+{offset:#X}, not 2.50's +{:#X}/+{PHYSICS_DATA:#X} (docs/internals/memory-layout.md)",
                 offset - PHYSICS_BEFORE_DATA,
                 PHYSICS_DATA - PHYSICS_BEFORE_DATA
             );
@@ -308,7 +244,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
     }
 }
 
-/// The offsets [`locate`] last found for `vehicle`, else 2.5's, without searching: for a
+/// The offsets [`locate`] last found for `vehicle`, else 2.50's, without searching: for a
 /// second reader in the same tick, so the search pacing and the warning count once per tick.
 pub(super) fn located(vehicle: usize) -> (usize, usize) {
     let located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());

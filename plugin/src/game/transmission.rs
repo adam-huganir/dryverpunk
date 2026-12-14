@@ -3,7 +3,7 @@
 //! `dryverpunk_core::gearbox`, which describes the target and engaged gears, the stall and
 //! the hold.
 //!
-//! Game 2.5 only. Before each write the current values are read back and must look like
+//! Game 2.50 only. Before each write the current values are read back and must look like
 //! gears; if not (other build, other vehicle type), nothing is written and the status says why.
 
 use std::time::{Duration, Instant};
@@ -17,13 +17,7 @@ use dryverpunk_core::input::Gear;
 use dryverpunk_core::signal::Rate;
 
 use super::mem::{looks_like_pointer, read, write};
-
-// Offsets and what not to write: docs/internals/memory-layout.md#transmission.
-const TRANSMISSION: usize = 0xbc8;
-const TARGET_GEAR: usize = 0x1c4;
-const ENGAGED_GEAR: usize = 0x1c8;
-/// The engine speed the game sets after a shift (RPM).
-const SHIFT_RPM: usize = 0x1d0;
+use super::offsets::{ENGAGED_GEAR, SHIFT_RPM, TARGET_GEAR, TRANSMISSION};
 
 /// The throttle comes back over this long after a rev-matching cut ends.
 const REV_MATCH_RAMP: Duration = Duration::from_millis(100);

@@ -9,6 +9,18 @@ generated:
   at: 2026-12-03
 ---
 
+# Game 2.51
+
+From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets module (2026-12-14): one plugin for 2.50 and 2.51, picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). 2.51's steering taper addresses were read from the exe; every other offset is 2.50's, unchecked on 2.51. Needs redscript with 2.51 support to launch modded.
+
+- [ ] **Build picked.** On 2.51 the plugin log has no `isn't a game version Dryverpunk knows` line, and the first drive logs `steering speed-taper: game code matches 2.51`.
+- [ ] **Inputs.** Direct mode drives the car: steering, throttle and brake (`+0x264`…`+0x278`).
+- [ ] **Steering taper.** With **Full steering lock at speed** on, the front wheels keep their full lock past 100 km/h, and the plugin log has `linear steering speed-taper compensation active`.
+- [ ] **Physics.** The plugin log has no `physics pointers found at` or `no rigid body` line; a `.drvp` recording's `phys` stream has the mass, the four loads summing to m·g at a stop, the steering angles following the wheel and the surfaces as names.
+- [ ] **Transmission.** A memory scan with gear changes (`task memscan -- --ref gear`) still puts the gear at `[+0xBC8]+0x1C4`; then the manual gearbox shifts and PRND drives.
+- [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
+- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
+
 # Car controls
 
 From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of task 14 and task 15 passed in game on 2026-12-12.

@@ -109,9 +109,12 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
     Some((instance as *const IScriptable as usize, speed, motion, bike))
 }
 
-/// Refresh which vehicle the player drives. Call every tick from the game thread.
+/// Refresh which vehicle the player drives. Call every tick from the game thread. Always none
+/// when the game exe is no known build (`super::offsets::build`).
 pub fn track_player_vehicle() {
-    let (vehicle, speed, motion, bike) = player_vehicle().unwrap_or((0, 0.0, None, false));
+    let (vehicle, speed, motion, bike) = super::offsets::build::current()
+        .and_then(|_| player_vehicle())
+        .unwrap_or((0, 0.0, None, false));
     PLAYER_VEHICLE.store(vehicle, Ordering::Release);
     BIKE.store(bike, Ordering::Relaxed);
     SPEED.store(speed);

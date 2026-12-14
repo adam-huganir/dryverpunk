@@ -43,7 +43,7 @@ pub struct XInputState {
 const ERROR_SUCCESS: u32 = 0;
 
 /// Modules that may provide the game's `XInputGetState`, most likely first. The game
-/// imports it from XINPUT9_1_0.dll (checked with dumpbin on game 2.5).
+/// imports it from XINPUT9_1_0.dll (checked with dumpbin on game 2.50).
 const MODULES: [PCWSTR; 3] = [
     w!("XINPUT9_1_0.dll"),
     w!("xinput1_4.dll"),

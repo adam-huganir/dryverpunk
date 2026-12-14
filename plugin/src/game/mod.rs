@@ -1,11 +1,12 @@
 //! Everything that touches the game: its memory (`mem`, the memory scan), the player's car
 //! (state, physics, transmission, steering taper), its native systems, and the input hook
-//! that writes the wheel and pedals into the car. Offsets are game 2.5's
+//! that writes the wheel and pedals into the car. Every memory offset, and per game build what differs, is in `offsets`
 //! (docs/internals/memory-layout.md).
 
 pub mod input_hook;
 pub mod mem;
 pub mod memscan;
+pub mod offsets;
 pub mod player_vehicle;
 pub mod steer_taper;
 pub mod systems;

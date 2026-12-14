@@ -2,10 +2,12 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.11.0-alpha.0 — Linear steering on game 2.51 (2026-12-14)
+## v0.11.0-alpha.0 — Game 2.51 (2026-12-14)
 
-- **Game 2.51:** **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.5. Without this it switched itself off on 2.51 and the game turned the wheels less as speed rose.
-- **Not tested in game on 2.51 yet.** The rest of Dryverpunk is still only checked on 2.5; please report what you see on 2.51.
+- **Game 2.51:** one Dryverpunk for 2.50 and 2.51; it picks the game's version by itself. On 2.51 use RED4ext 1.32.0 or newer.
+- **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.50.
+- **Safer on other game versions:** on a game version Dryverpunk doesn't know, it leaves the car alone (no steering, pedals or gearbox writes) and says so in the plugin log and the CET overlay, instead of writing memory that may have moved.
+- **Not tested in game on 2.51 yet.** Everything but the linear steering lock uses 2.50's memory offsets, read from the 2.51 exe but not driven; please report what you see on 2.51.
 
 ## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
 
@@ -171,4 +173,4 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## v0.1.0-alpha.0 — Initial alpha (2026-11-25)
 
-- Initial RED4ext + CET release with direct steering injection, analog pedals, and first-draft telemetry-driven force feedback for the Logitech G923 on Cyberpunk 2077 2.5.
+- Initial RED4ext + CET release with direct steering injection, analog pedals, and first-draft telemetry-driven force feedback for the Logitech G923 on Cyberpunk 2077 2.50.

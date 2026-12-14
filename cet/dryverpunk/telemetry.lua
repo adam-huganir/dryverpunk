@@ -32,7 +32,7 @@ local INPUT_MODE_NAMES = { [0] = "off", [1] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
 
--- VehicleDef blackboard entries read every tick, by type (NativeDB, game 2.5).
+-- VehicleDef blackboard entries read every tick, by type (NativeDB, game 2.50).
 local BB_FLOATS = {
     "SuspensionTransversalForce",
     "SuspensionLongitudinalForce",
