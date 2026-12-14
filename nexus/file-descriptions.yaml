@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.9.0-alpha.0": >-
+  New PRND automatic: pick P, R, N or D with the paddles or the H-shifter while the game's
+  automatic shifts. The brake no longer puts the car in reverse at a stop, and D and R creep
+  when it is released.
+
 "0.8.0-alpha.0": >-
   One button, several actions: tap, hold, double tap and a modifier layer for every bind. New
   car controls: radio volume, Crystal Coat, headlight flash, doors, windows, hood, trunk,

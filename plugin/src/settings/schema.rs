@@ -132,9 +132,12 @@ settings! {
     Main gearbox_manual: Bool = false,
         "gearbox.manual", "Transmission", "Manual gearbox",
         "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
-    Main [gearbox_manual] shift_mode: Choice { "shifter", "paddles", "both" } = 2,
+    Main gearbox_prnd: Bool = true,
+        "gearbox.prnd", "Transmission", "PRND automatic",
+        "With the manual gearbox off: the game's automatic picks the forward gears and you select P, R, N or D (Shift with). The brake never drives the car backward: it stops the car and keeps it stopped. D and R creep with the brake released, R drives backward on the throttle, N gives the throttle nothing, P holds the car with the handbrake. R and P only near a stop. The manual gearbox wins when both are on.";
+    Main shift_mode: Choice { "shifter", "paddles", "both" } = 2,
         "gearbox.shift_mode", "Transmission", "Shift with",
-        "Manual gearbox only. Paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
+        "Manual gearbox or PRND automatic. Manual: the paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. PRND: they step P, R, N, D (up toward D; P and R only near a stop), and the H-shifter's R gate is R, neutral N and any other gate D. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
         "No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it.";
@@ -186,16 +189,16 @@ settings! {
         "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_upshift: Bind { ACTION, "Press the upshift input" } = PROFILE,
         "controls.upshift", "Controls", "Upshift paddle",
-        "Shifts up with the manual gearbox (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+        "Shifts up with the manual gearbox, or toward D with the PRND automatic (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_downshift: Bind { ACTION, "Press the downshift input" } = PROFILE,
         "controls.downshift", "Controls", "Downshift paddle",
-        "Shifts down with the manual gearbox (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+        "Shifts down with the manual gearbox, or toward P with the PRND automatic (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
         "controls.seq_up", "Controls", "Sequential shifter up",
-        "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox, like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
+        "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox (toward D with the PRND automatic), like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
     Main bind_seq_down: Bind { ACTION, "Pull the sequential shifter down" } = UNSET,
         "controls.seq_down", "Controls", "Sequential shifter down",
-        "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox, like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
+        "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox (toward P with the PRND automatic), like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
     Main bind_modifier: Bind { MODIFIER, "Press the modifier input" } = UNSET,
         "controls.modifier", "Controls", "Modifier (shift layer)",
         "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click Apply before binding other rows with it: until then they don't see it as the modifier. Middle click on it unsets it.";
@@ -418,6 +421,9 @@ settings! {
     Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
         "gearbox.stall_share", "Steering & gearbox tuning", "Stall share of the gear's minimum speed",
         "Without strict clutch, a gear stalls below this share of its minimum speed.";
+    Advanced prnd_creep: Float { 0.0, 1.0 } = 0.25,
+        "gearbox.prnd_creep", "Steering & gearbox tuning", "PRND creep",
+        "PRND automatic: the throttle D and R give at a standstill with neither pedal pressed, fading to none at 1.5 m/s (5 km/h), like an automatic creeping. 0: no creep.";
     Advanced rev_match: Bool = true,
         "gearbox.rev_match", "Steering & gearbox tuning", "Rev matching",
         "Manual gearbox: when a gear engages while moving, the engine is set to the speed that gear needs at the car's speed, and the throttle is cut while the engine is still over it (clutch in with a gear selected, and for a moment after it engages). Off, the game takes the gear at the engine's speed and spins the wheels up to it.";

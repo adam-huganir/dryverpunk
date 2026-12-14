@@ -1,6 +1,16 @@
 # Dryverpunk wiki log
 
+## 2026-12-14
+
+- **Result** [Task 9: PRND automatic](tasks/09-manual-gearbox.md#prnd-automatic): passes in game (owner), creep, the handbrake in P only and the HUD fix included; its [in-game checks](contributing/in-game-checks.md) are removed.
+
+- **Decision** `gearbox.prnd` is on by default (owner). With the manual gearbox off, the paddles now select P/R/N/D by default instead of acting as the pad's RB and LB; **Shift with** set to H-shifter gives them back ([Settings](using/settings.md)).
+
+- **Update** [Task 9: PRND automatic](tasks/09-manual-gearbox.md#prnd-automatic) after the owner's first test: the brake no longer reverses the car, as intended. Changes: the handbrake is held in P only, not when stopped on the brake (owner); D and R creep with the brake released, new setting `gearbox.prnd_creep` (0.25, [Settings](using/settings.md)); R → N works while rolling (only entering R or P needs a stop). Not done: revving in N, which needs a transmission write. The HUD's gear box was empty outside PRND: `Hud::Prnd` was NaN when off and the HUD's `Dryverpunk_Known` (`v == v`) apparently let it through; it is now −1 when off ([task 11](tasks/11-hud-widgets.md)). Unit tested; in-game checks pending (passed 2026-12-14).
+
 ## 2026-12-13
+
+- **Update** [Task 9: PRND automatic](tasks/09-manual-gearbox.md#prnd-automatic) (owner's request; P, R, N and D, no L, owner): new setting `gearbox.prnd`. With the manual gearbox off, the paddles and the H-shifter select P, R, N or D (`gearbox::PrndSelector`, `plugin/src/tick/prnd.rs`), and the pedals are routed by it (`gearbox::prnd_pedals`): the brake never sends decelerate at a standstill, which the game's automatic took as reverse, and the game's handbrake holds the stopped car and P. No transmission writes. `gearbox.shift_mode` is shown always, since it serves both modes ([Settings](using/settings.md)); new HUD value `Prnd` (index 31) shows the letter ([task 11](tasks/11-hud-widgets.md)). Version 0.9.0-alpha.0. Unit tested; in-game checks pending (passed 2026-12-14).
 
 - **Update** Release 0.8.0-alpha.0 prepared: tap, hold, double tap and modifier binds with tap-dance double taps ([task 15](tasks/15-bind-gestures.md)), the car controls of [task 14](tasks/14-car-controls.md) and issue [#73](https://github.com/adam-huganir/dryverpunk/issues/73), and the `input-binds` crate. Version bumped in every hand-written place, `CHANGELOG.md` section dated, Nexus file description added.
 
