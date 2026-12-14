@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
     Decision, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
-    STOPPED_SPEED, ShiftLift, blip_throttle, blip_wait_ms, decide, engine_off_the_gears_speed,
+    STOPPED_SPEED, SeatWait, ShiftLift, blip_throttle, decide, engine_off_the_gears_speed,
     matched_rpm, rev_error, stall_speed,
 };
 use dryverpunk_core::input::Gear;
-use dryverpunk_core::signal::{Rate, Since};
+use dryverpunk_core::signal::Rate;
 
 use super::mem::{looks_like_pointer, read, write};
 
@@ -30,16 +30,6 @@ const REV_MATCH_RAMP: Duration = Duration::from_millis(100);
 /// After a gear engages, the engine speed it needs is written for this long: the game keeps
 /// the last value written while the gear was out (free revving), whatever the road speed.
 const REV_SEAT: Duration = Duration::from_millis(300);
-/// A gear coming in from neutral or the clutch waits at most this long while its engine
-/// speed is written first: the game takes the gear at the last speed written while the gear
-/// was out (idle after a free rev off the throttle), and follows writes only while it is out.
-const REV_PRESEAT: Duration = Duration::from_millis(80);
-/// With the throttle closed (not over `REV_FALL_THROTTLE`) a gear waits this long for an
-/// engine over its speed to fall to it. After 80 ms a Semimaru released from a 16 m/s² stop
-/// took 3rd with the engine 17 to 22 points over and was pushed 0.6 to 1.3 m/s faster; the
-/// engine falls about 40 points a second (G29, 2026-12-11).
-const REV_FALL: Duration = Duration::from_millis(500);
-const REV_FALL_THROTTLE: f32 = 0.1;
 /// With a gear selected and the clutch pedal in, the throttle is cut while the engine is
 /// over the gear's speed for this long at most: an upshift takes less, and past it the
 /// driver is holding the clutch down and the engine is theirs to rev. The automatic clutch
@@ -126,13 +116,8 @@ pub struct Gearbox {
     free: FreeRev,
     /// The engine speed written this tick while free-revving (RPM), for the log.
     pub free_rpm: Option<f32>,
-    /// The gear coming in that waits for its engine speed (`REV_PRESEAT`), with the engine
-    /// under its speed or not, and since when: another gear, or the engine crossing the
-    /// gear's speed, starts the wait again.
-    seat: Since<(i32, bool)>,
-    /// How long the gear coming in waits for the blip (`gearbox::blip_wait_ms`), set when it
-    /// starts coming in with the engine under its speed; zero for no blip.
-    blip_wait: Duration,
+    /// How long the gear coming in waits for its engine speed (`gearbox::SeatWait`).
+    seat: SeatWait,
     /// The engine speed the gear coming in needs and the engine's, as shares of its range
     /// (for the status line).
     seat_rpm: Option<(f32, f32)>,
@@ -181,8 +166,7 @@ impl Default for Gearbox {
             engaged_at: None,
             free: FreeRev::default(),
             free_rpm: None,
-            seat: Since::default(),
-            blip_wait: Duration::ZERO,
+            seat: SeatWait::default(),
             seat_rpm: None,
             preseat: false,
             decision: None,
@@ -332,40 +316,21 @@ impl Gearbox {
         });
         let rate = self.track_rpm(revs, dt);
         // A gear coming in from neutral or the automatic clutch, or a lower gear taken
-        // straight from a higher one (the paddles): its engine speed first (`REV_PRESEAT`).
-        // Not from the clutch pedal: a clutch let out connects at once, and a difference in
-        // engine speed is felt as a tug, as in a real car (with the clutch down the engine
-        // is the driver's: it idles unless they rev it). Not with strict clutch: no assists.
+        // straight from a higher one (the paddles): its engine speed first, with a blip when
+        // the engine is under it (`gearbox::SeatWait`). Not from the clutch pedal: a clutch
+        // let out connects at once, and a difference in engine speed is felt as a tug, as in a
+        // real car (with the clutch down the engine is the driver's: it idles unless they rev
+        // it). With strict clutch only the paddle downshift: a paddle has no clutch to blip
+        // through, so the blip is the gearbox's, not a clutch assist.
         self.preseat = false;
         let from_out = self.last_engaged == Some(-1) && !self.pedal_out;
         let down = self.last_engaged.is_some_and(|g| g > d.engaged);
+        let seats = down || (from_out && !input.strict_clutch);
         match (revs, matched) {
-            (Some(r), Some(m)) if !input.strict_clutch && d.engaged >= 1 && (from_out || down) => {
+            (Some(r), Some(m)) if d.engaged >= 1 && seats => {
                 let error = rev_error(r.rpm, m, r.range);
-                let under = error < 0.0;
-                // Each gear gets its own wait (a quick 4 → 3 → 2 doesn't hand 2nd what is
-                // left of 3rd's), and so does an engine that started over the gear's speed
-                // and fell past it.
-                if self.seat.update((d.engaged, under), now) {
-                    self.blip_wait = Duration::from_millis(blip_wait_ms(-error));
-                }
-                let waited = self.seat.elapsed(now).unwrap_or_default();
-                // Engine speed unknown (another game build): the short wait, as before.
-                // Under the gear's speed: as long as the blip gets (none when it isn't far
-                // under: the gear's own tug is light). What the blip hasn't made up by the
-                // end is engine braking.
-                // Over it with the pedals off (a hard stop the engine hasn't fallen from
-                // yet): until the engine has fallen to it (`REV_FALL`).
-                let wait = if !error.is_finite() {
-                    REV_PRESEAT
-                } else if under {
-                    self.blip_wait
-                } else if input.throttle > REV_FALL_THROTTLE {
-                    REV_PRESEAT
-                } else {
-                    REV_FALL
-                };
-                if engine_off_the_gears_speed(error, rate) && waited < wait {
+                let may_wait = self.seat.update(d.engaged, error, input.throttle, now);
+                if may_wait && engine_off_the_gears_speed(error, rate) {
                     let span = r.range.1 - r.range.0;
                     self.seat_rpm = Some(((m - r.range.0) / span, (r.rpm - r.range.0) / span));
                     self.preseat = true;

@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-14
+
+- **Update** Manual gearbox, follow-up to the review of [#69](https://github.com/adam-huganir/dryverpunk/pull/69) ([task 9](tasks/09-manual-gearbox.md#paddle-shifting), [Settings](using/settings.md), [in-game checks](contributing/in-game-checks.md)). The wait for a gear coming in is `gearbox::SeatWait`: a new wait when the engine crosses the gear's speed, all within 750 ms of the gear starting to come in, and the 500 ms wait for a falling engine only when it was over as the gear started (a blip that overshoots gets 80 ms). With strict clutch the paddle downshift keeps its blip and wait. The task page records the 2026-12-13 drives of the no-wait clutch pedal, and the in-game checks no longer expect a blip at the clutch pedal. Unit tested only.
+
 ## 2026-12-13
 
 - **Update** Manual gearbox after the review of [#69](https://github.com/adam-huganir/dryverpunk/pull/69) ([task 9](tasks/09-manual-gearbox.md#paddle-shifting), [Settings](using/settings.md)), version 0.9.0-alpha.0. Behaviour: a gear goes in at once when the clutch pedal comes up, with no blip and no wait there; strict clutch turns off the lift between gears, the clutch-down cut, the blip and the wait; the `gearbox.rev_match` and `gearbox.strict_clutch` descriptions list what each covers. Fixes: an unknown engine speed no longer waits 500 ms; each gear coming in gets its own wait; the automatic clutch keeps the over-speed throttle cut; the up paddle gives no 1st while rolling backward; the engine's rate of rise is smoothed. New in core: `signal::Rate` and `signal::Since` (items 7 and 11 of [#71](https://github.com/adam-huganir/dryverpunk/issues/71), used by the gearbox and `SettledGear`; the other rate estimators and timers there are not moved yet). The no-wait engagement is not driven in game yet.

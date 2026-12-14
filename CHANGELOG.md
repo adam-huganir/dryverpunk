@@ -6,7 +6,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 - **Downshifts:** with **Rev matching** on, a short throttle blip brings the engine up toward the new gear's speed as the gear comes in, from neutral or straight from a higher gear with the paddles. A downshift off the throttle no longer drags or locks the driven wheels.
 - **Clutch pedal:** the gear goes in the moment the pedal comes up, with no wait and no blip, so a difference in engine speed is felt as a tug, as in a real car. With the pedal down the engine idles unless you rev it.
-- **Strict clutch** now also turns off rev matching's clutch assists: no throttle lift between gears, no blip or wait, and the engine is yours with the clutch down.
+- **Strict clutch** now also turns off rev matching's clutch assists: no throttle lift between gears, no blip or wait coming out of neutral, and the engine is yours with the clutch down. Paddle downshifts keep their blip.
 - **Each car's own gears:** the engine speed a gear needs is worked out from that car's gear data (each gear's speed and engine-speed range), so it holds for every car, modded ones included, with nothing tuned per car.
 - **Braking:** the automatic clutch stays open through a hard stop until the brake is released, so the gear no longer flickers in and out when the pedal hovers. With the throttle held, a hard brake no longer takes the gear out. After the stop the gear waits for the engine to fall to its speed, so the car isn't pushed forward.
 - **Over-rev ceiling:** even with the over-rev guard off, a gear no longer goes in above 1.5 times its top speed (1st at motorway speed could throw the car).

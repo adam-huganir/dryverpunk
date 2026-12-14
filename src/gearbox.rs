@@ -51,8 +51,8 @@
 //!
 //! Strict clutch (`Inputs::strict_clutch`, setting): no clutch assists, so the clutch pedal
 //! is needed to stop, and rev matching's clutch assists are off (the lift between gears, the
-//! blip and the wait as a gear comes in and the clutch-down throttle cut:
-//! `plugin/src/game/transmission.rs`). Braking or the handbrake in gear with the clutch out and no throttle
+//! blip and the wait as a gear comes in from neutral and the clutch-down throttle cut:
+//! `plugin/src/game/transmission.rs`; a paddle downshift keeps its blip). Braking or the handbrake in gear with the clutch out and no throttle
 //! stalls under that gear's stall speed (its full minimum speed, at least
 //! `STOP_STALL_FLOOR`), in any gear (1st and R too); a gear also stalls below its full
 //! minimum speed (else the stall share). The throttle keeps the engine running against the
@@ -903,6 +903,73 @@ pub fn engine_off_the_gears_speed(error: f32, rate: f32) -> bool {
     error.is_nan() || error > REV_MATCH_MARGIN || coasted(error, rate, ENGAGE_LEAD) < -ENGAGE_UNDER
 }
 
+/// A gear coming in waits at most this long while its engine speed is written first
+/// (`game/transmission.rs`): the game takes the gear at the last speed written while the gear
+/// was out (idle after a free rev off the throttle), and follows writes only while it is out.
+pub const REV_PRESEAT: Duration = Duration::from_millis(80);
+/// With the throttle closed (not over `REV_FALL_THROTTLE`) a gear waits this long for an
+/// engine that was over its speed as it started coming in to fall to it. After 80 ms a
+/// Semimaru released from a 16 m/s² stop took 3rd with the engine 17 to 22 points over and was
+/// pushed 0.6 to 1.3 m/s faster; the engine falls about 40 points a second (G29, 2026-12-11).
+const REV_FALL: Duration = Duration::from_millis(500);
+const REV_FALL_THROTTLE: f32 = 0.1;
+/// The longest a gear coming in waits in all: an engine that falls past the gear's speed, or a
+/// blip that overshoots it, starts a new wait for the other side, and this bounds them
+/// together (the longest fall and the longest blip).
+const SEAT_MAX: Duration = Duration::from_millis(750);
+
+/// How long a gear coming in waits for its engine speed (`game/transmission.rs`). Under the
+/// gear's speed: as long as the blip gets ([`blip_wait_ms`]; what it hasn't made up by the end
+/// is engine braking). Over it: [`REV_PRESEAT`], or with the throttle closed `REV_FALL` when
+/// the engine was already over as the gear started coming in (a hard stop it hasn't fallen
+/// from yet); a blip that overshoots gets only [`REV_PRESEAT`]. Unknown engine speed:
+/// [`REV_PRESEAT`]. Each gear starts afresh (a quick 4 → 3 → 2 doesn't hand 2nd what is left of
+/// 3rd's), and the engine crossing the gear's speed starts the wait for the new side, all
+/// within `SEAT_MAX` of the gear starting to come in.
+#[derive(Default)]
+pub struct SeatWait {
+    /// The gear coming in, and since when.
+    gear: Since<i32>,
+    /// The engine under the gear's speed or not, and since when.
+    side: Since<bool>,
+    /// The engine was over the gear's speed as the gear started coming in.
+    started_over: bool,
+    /// The blip's wait, from the shortfall when the engine went under.
+    blip_wait: Duration,
+}
+
+impl SeatWait {
+    /// `gear`: the gear coming in; `error`: [`rev_error`] (NaN unknown); `throttle`: the
+    /// driver's pedal 0..1 (NaN: released). Returns whether it may still wait this tick.
+    pub fn update(&mut self, gear: i32, error: f32, throttle: f32, now: Instant) -> bool {
+        let under = error < 0.0;
+        if self.gear.update(gear, now) {
+            self.side.clear();
+            self.started_over = error > 0.0;
+        }
+        if self.side.update(under, now) {
+            self.blip_wait = Duration::from_millis(blip_wait_ms(-error));
+        }
+        let wait = if !error.is_finite() {
+            REV_PRESEAT
+        } else if under {
+            self.blip_wait
+        } else if !self.started_over || throttle > REV_FALL_THROTTLE {
+            REV_PRESEAT
+        } else {
+            REV_FALL
+        };
+        let waited = self.side.elapsed(now).unwrap_or_default();
+        let total = self.gear.elapsed(now).unwrap_or_default();
+        waited < wait && total < SEAT_MAX
+    }
+
+    /// No gear coming in.
+    pub fn clear(&mut self) {
+        *self = SeatWait::default();
+    }
+}
+
 /// Strict clutch's stop stall (module doc): gear `selected` in and the clutch out, braking
 /// (or the handbrake) with no throttle, under the gear's full minimum speed, at least
 /// `STOP_STALL_FLOOR`.
@@ -1358,6 +1425,57 @@ mod pedal_tests {
         // Over the gear's speed, or unknown: it waits (briefly) either way.
         assert!(engine_off_the_gears_speed(0.1, 0.0));
         assert!(engine_off_the_gears_speed(f32::NAN, 0.0));
+    }
+
+    #[test]
+    fn a_gear_coming_in_waits_per_gear_and_side_within_a_limit() {
+        use super::SeatWait;
+        use std::time::{Duration, Instant};
+        let ms = |n| Duration::from_millis(n);
+        let t = Instant::now();
+        // Under: the blip's wait (120 ms up to 20 points short).
+        let mut s = SeatWait::default();
+        assert!(s.update(3, -0.15, 0.0, t));
+        assert!(s.update(3, -0.15, 0.0, t + ms(110)));
+        assert!(!s.update(3, -0.15, 0.0, t + ms(130)));
+        // A blip that overshoots, throttle closed: only the short wait, not the fall's.
+        let mut s = SeatWait::default();
+        assert!(s.update(3, -0.4, 0.0, t));
+        assert!(s.update(3, 0.08, 0.0, t + ms(100)));
+        assert!(s.update(3, 0.08, 0.0, t + ms(170)));
+        assert!(!s.update(3, 0.08, 0.0, t + ms(190)));
+        // Over from the start, throttle closed (a hard stop): the fall's wait; with the
+        // throttle held, the short one.
+        let mut s = SeatWait::default();
+        assert!(s.update(3, 0.2, 0.0, t));
+        assert!(s.update(3, 0.2, 0.0, t + ms(450)));
+        assert!(!s.update(3, 0.2, 0.0, t + ms(510)));
+        let mut s = SeatWait::default();
+        assert!(s.update(3, 0.2, 0.5, t));
+        assert!(!s.update(3, 0.2, 0.5, t + ms(90)));
+        // Falling past the gear's speed: a new wait for the blip, within the limit of 750 ms.
+        let mut s = SeatWait::default();
+        assert!(s.update(3, 0.2, 0.0, t));
+        assert!(s.update(3, -0.5, 0.0, t + ms(400)));
+        assert!(s.update(3, -0.5, 0.0, t + ms(600)));
+        assert!(!s.update(3, -0.5, 0.0, t + ms(760)));
+        // Back and forth across the gear's speed doesn't wait past the limit.
+        let mut s = SeatWait::default();
+        for (i, e) in [-0.5, 0.2, -0.5, 0.2, -0.5].iter().enumerate() {
+            let at = t + ms(150 * i as u64);
+            assert!(s.update(3, *e, 0.0, at));
+        }
+        assert!(!s.update(3, 0.2, 0.0, t + ms(760)));
+        // Another gear starts afresh: 2nd doesn't get what is left of 3rd's wait.
+        let mut s = SeatWait::default();
+        assert!(s.update(3, -0.15, 0.0, t));
+        assert!(s.update(2, -0.5, 0.0, t + ms(100)));
+        assert!(s.update(2, -0.5, 0.0, t + ms(300)));
+        assert!(!s.update(2, -0.5, 0.0, t + ms(360)));
+        // Unknown engine speed: the short wait.
+        let mut s = SeatWait::default();
+        assert!(s.update(3, f32::NAN, 0.0, t));
+        assert!(!s.update(3, f32::NAN, 0.0, t + ms(90)));
     }
 
     #[test]
