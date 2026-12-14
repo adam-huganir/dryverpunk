@@ -165,6 +165,20 @@ Named from the Delamain's search values (which come in TweakDB flat order) again
 
 Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*, void* chassis, PhysicsData*, float, float dt)`. Not used.
 
+# Steering speed taper (code)
+
+Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. It checks instruction bytes at each address first and does nothing if a build doesn't match.
+
+| | 2.5 | 2.51 |
+| --- | --- | --- |
+| Turn update | `0x61F538` | around `0x26C6405` |
+| Curve value function, `(entry, x: f32) -> f32` | `0x62008C` | `0xE17710` |
+| Curve key table (the speed curve `c0` first) | `0x3D0FDD0`, addressed by the wrapper at `0x61FB14` | `0x4D70C48`, addressed in the turn update at `0x26C6534` (the wrapper is inlined) |
+| Curves getter (`[vehicle+0x2E0]`) | `0x6E3954` | `0x2623040` |
+
+- **Data offsets are the same on both:** vehicle `+0x2E0` and `+0x5F0`, state `+0xCC`, wheeled physics `+0x60`, `+0x108`, `+0xC5C` and `+0xC50`, curve set entries `+0x40`, count `+0x4C`, `0x40` bytes each.
+- **Status:** 2.5 confirmed in game. 2.51 read from the exe (3.0.5832351, 2026-12-14) and **not run in game yet**.
+
 # Motorcycles
 
 Checked 2026-11-27 on the Arch (`Vehicle.cs_savable_arch`, 380 kg), direct mode, gearbox off: `telemetry-20261127-164155.csv` (79 s, up to 34 m/s, gears 1–6, jumps, collisions) and memory scan `memscan-1795815758` (35 s, 1st to 6th and a stop). Most of the car layout holds:

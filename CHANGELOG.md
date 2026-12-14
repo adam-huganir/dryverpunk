@@ -2,6 +2,11 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.8.1-alpha.0 — Linear steering on game 2.51 (2026-12-14)
+
+- **Game 2.51:** **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.5. Without this it switched itself off on 2.51 and the game turned the wheels less as speed rose.
+- **Not tested in game on 2.51 yet.** The rest of Dryverpunk is still only checked on 2.5; please report what you see on 2.51.
+
 ## v0.8.0-alpha.0 — Tap, hold and double tap binds, and more car controls (2026-12-13)
 
 - **New: tap, hold, double tap and a modifier.** One button can now do several things. While a bind row listens, a short press binds it as before, holding it binds a hold action, two quick taps bind a double tap, and holding the **Modifier** (Controls) first binds a second layer (click Apply after setting the modifier). A button with only one action still acts the moment it's pressed, so B held to exit the car keeps working. **Hold time** and **Double-tap window** are settings (Controls). Your binds carry over.

@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.8.1-alpha.0": >-
+  Linear steering lock now finds the game's code on game 2.51 as well as 2.5 (it switched
+  itself off on 2.51). Not tested in game on 2.51 yet; the rest of the mod is still only
+  checked on 2.5.
+
 "0.8.0-alpha.0": >-
   One button, several actions: tap, hold, double tap and a modifier layer for every bind. New
   car controls: radio volume, Crystal Coat, headlight flash, doors, windows, hood, trunk,
