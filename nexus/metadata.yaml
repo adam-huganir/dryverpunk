@@ -14,15 +14,15 @@ nexus:
 mod:
   name: Dryverpunk
   # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
-  version: "0.8.1-alpha.0"
+  version: "0.11.0-alpha.0"
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
   # Max 250 characters on Nexus Mods (the API allows 350). `task nexus:page -- --apply` uploads it.
   summary: >-
     [ALPHA] Drive Cyberpunk 2077 (2.5) with a steering wheel: real steering angle,
-    analog pedals, H-shifter/paddles, and physics-based FFB. Released for bug reports and
-    feature/wheel compatibility requests.
+    analog pedals, manual gearbox or PRND automatic, and physics-based FFB. Released for bug
+    reports and feature/wheel compatibility requests.
   author: adam-huganir
   source_url: https://github.com/adam-huganir/dryverpunk
   docs_url: https://adam-huganir.github.io/dryverpunk/
@@ -58,7 +58,7 @@ requirements:
       nexus_mod_id: "2380"
     - name: Cyber Engine Tweaks
       required: true
-      notes: Runs the game-side Lua scripts (gearbox block, telemetry, Dryverpunk status window).
+      notes: Runs the game-side Lua scripts (gearbox block, each car's gear and engine data, telemetry, Dryverpunk status window).
       github_url: https://github.com/maximegmd/CyberEngineTweaks
       nexus_mod_id: "107"
     - name: redscript
@@ -68,7 +68,7 @@ requirements:
       nexus_mod_id: "1511"
     - name: Codeware
       required: true
-      notes: Required for the Mod Settings service and HUD widgets.
+      notes: Required for the Mod Settings page, the HUD widgets and the bind rows.
       github_url: https://github.com/psiberx/cp2077-codeware
       nexus_mod_id: "7780"
     - name: Mod Settings
@@ -80,7 +80,7 @@ requirements:
     - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
       notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
     - name: DirectInput Force-Feedback Steering Wheel
-      notes: Tested with Logitech G923 Xbox/PC (046D:C26E). Unverified profiles for Logitech G29, G920, G923 PlayStation, G25 / G27 and Moza bases, plus a generic FFB wheel profile. Separate USB pedal sets supported (untested).
+      notes: Tested with Logitech G923 Xbox/PC (046D:C26E). Unverified profiles for Logitech G29, G920, G923 PlayStation, G25 / G27 and Moza bases, plus a generic FFB wheel profile. Separate USB pedal sets and handbrakes supported (pedal sets untested).
     - name: Logitech G HUB
       notes: Logitech wheels only; must be running for the rev lights (lit through the Logitech driver).
 

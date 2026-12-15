@@ -1,14 +1,22 @@
 # Dryverpunk
 
-Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitech G923): a real steering angle, analog pedals, an H-shifter and force feedback computed from the car's physics.
+Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitech G923):
 
-**Status: early alpha (`0.8.1-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
+- A real steering angle and analog pedals, with the car's full steering lock at any speed.
+- Force feedback computed from the car's physics: self-aligning torque, a soft lock, road texture, impacts, wheelspin, the engine and shifts. Each effect can be turned off.
+- A manual gearbox, with an H-shifter, the paddles or a sequential shifter, an optional clutch pedal, stalls and rev matching.
+- A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep.
+- The wheel's buttons as pad buttons, with tap, hold, double tap and modifier binds for game actions and car controls.
+- A HUD with the gear, a tachometer and the indicators, and the wheel's rev lights (experimental).
+- [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
+
+**Status: early alpha (`0.11.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game version below and a wrong offset can crash the game.
 
 ## Requirements
 
 - Cyberpunk 2077 **2.5** (executable 3.0.88.46235)
 - [RED4ext](https://github.com/WopsS/RED4ext) for game 2.5
-- [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
+- [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, each car's gear table and engine data, drive-model tweaks at startup, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.
 - A force-feedback wheel. Tested only with the Logitech G923 Xbox One and PC version (`046D:C26E`). Other Logitech wheels (G29, G920, G923 PlayStation, G25 / G27) and Moza bases get profiles built from outside sources, not yet checked on the device; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
@@ -17,11 +25,11 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 
 Download the zip from [Releases](https://github.com/adam-huganir/dryverpunk/releases) and extract it into the Cyberpunk 2077 folder. It holds `red4ext/plugins/dryverpunk/`, the scripts under `r6/scripts/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-Settings are in the game menu under Mod Settings → Dryverpunk. The Dryverpunk window shows while the CET overlay is open. **Pause** turns force feedback off and on, and **F6** records with the debug tools on; both keys can be changed under Keys.
+Settings are in the game menu under Mod Settings → Dryverpunk ([Settings](docs/using/settings.md)). The Dryverpunk window shows while the CET overlay is open. **Pause** always turns force feedback off and on, and so does the wheel button under Controls → Force feedback on/off (the G923's **+** by default). With Debug tools on, **F6** starts and stops a recording for a [bug report](docs/using/reporting-a-bug.md); it can be changed under Debug → Record (debug tools).
 
 ## Build
 
-Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev) and [pre-commit](https://pre-commit.com) ([prerequisites](docs/contributing/development.md#prerequisites)):
+Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev), [pre-commit](https://pre-commit.com) and [uv](https://docs.astral.sh/uv/) ([prerequisites](docs/contributing/development.md#prerequisites)):
 
 ```sh
 task plugin   # build the DLL

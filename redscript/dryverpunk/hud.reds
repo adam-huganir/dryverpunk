@@ -461,8 +461,12 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         this.headlights.SetVisible(!Equals(beams, vehicleELightMode.Off));
         this.headlights.SetTintColor(Equals(beams, vehicleELightMode.HighBeams) ? new HDRColor(0.3, 0.55, 1.0, 1.0) : DryverpunkWhite());
         let gearValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Gear);
+        let prnd = Dryverpunk_Hud_Get(DryverpunkHudValue.Prnd);
         let gearName = "";
-        if Dryverpunk_Known(gearValue) {
+        if prnd > -0.5 && prnd < 3.5 {
+            // The PRND automatic's position: P, R, N or D (−1 when it's off).
+            gearName = StrMid("PRND", RoundF(prnd), 1);
+        } else if Dryverpunk_Known(gearValue) {
             let g = Cast<Int32>(gearValue);
             gearName = g < 0 ? "N" : (g == 0 ? "R" : IntToString(g));
         }

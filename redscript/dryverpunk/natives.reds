@@ -62,6 +62,7 @@ enum DryverpunkHudValue {
     VrDashRight = 28,
     VrDashUp = 29,
     VrDashForward = 30,
+    Prnd = 31,
 }
 
 public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {

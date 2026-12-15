@@ -14,14 +14,17 @@ Drive Cyberpunk 2077 with a real steering wheel, pedals, shifter and force feedb
 [line]
 [size=4][b]Features[/b][/size]
 [list]
-[*]Direct steering with adjustable rotation and curve
+[*]Direct steering with adjustable rotation and curve, and the car's full steering lock at any speed
 [*]Analog throttle, brake and clutch
 [*]Force feedback from the car's physics (full list below)
-[*]Optional manual gearbox: H-shifter, paddles, clutch and stalling
-[*]Wheel buttons work in driving, menus and dialogue
-[*]USB handbrake and separate pedal sets (pedal sets untested)
-[*]Optional driving HUD and rev lights (both off by default)
+[*]Optional manual gearbox: H-shifter, paddles or a sequential shifter, clutch, stalling and rev matching
+[*]PRND automatic (on by default with the manual gearbox off): pick P, R, N or D with the paddles or the H-shifter while the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep.
+[*]Wheel buttons work in driving, menus and dialogue, with tap, hold, double tap and modifier binds
+[*]Car controls on any button: lights, blinkers that cancel themselves, radio, doors, windows, hood, trunk, Crystal Coat and more
+[*]USB handbrake (or the H-shifter as one) and separate pedal sets (pedal sets untested)
+[*]Driving HUD (on by default) and rev lights (off by default)
 [*]Works with CyberpunkVR Port
+[*]UDP telemetry out in the Forza format, for dashboard apps such as SimHub
 [*]Force feedback cuts out in menus, pause, alt-tab and similar
 [/list]
 
@@ -90,6 +93,8 @@ Use Vortex or Mod Organizer 2, or extract the zip into your Cyberpunk 2077 folde
 [*][b]Settings:[/b] Mod Settings -> Dryverpunk
 [*][b]Force feedback on/off:[/b] Pause key, or [b]+[/b] on the G923
 [*][b]Manual gearbox on/off:[/b] [b]−[/b] on the G923
+[*][b]PRND:[/b] the paddles step P, R, N, D (up toward D); on the H-shifter, the R gate is R, neutral is N and any other gate is D
+[*][b]Buttons:[/b] rebind anything under Controls, Vehicle and Game actions in the settings
 [*][b]Status window:[/b] open the CET overlay
 [/list]
 
@@ -102,12 +107,13 @@ Use Vortex or Mod Organizer 2, or extract the zip into your Cyberpunk 2077 folde
 [*]Tools that drive the G923 rev lights over HID++, such as SimHub's plugin (breaks force feedback)
 [*]Other programs using the wheel's force feedback
 [*]Handling overhauls are untested
+[*]With Enhanced Vehicle System, leave Engine on/off and the door binds unset: it has its own
 [/list]
 
 [line]
 [size=4][b]Known limitations[/b][/size]
 [list]
-[*]Motorcycles are only partly supported
+[*]Motorcycles are only partly supported: they shift with the paddles only, and a manual downshift can lock the rear wheel
 [*]The map cursor needs a mouse or controller stick
 [*]If Windows Game Bar grabs the G923's Xbox button, turn off its controller shortcut
 [/list]

@@ -91,7 +91,7 @@ generated:
 - **CMake 3.21+** on PATH.
 - **LLVM / libclang.** bindgen uses it to generate bindings from the SDK headers. `winget install LLVM.LLVM` puts it in `C:\Program Files\LLVM`, where it's found automatically. Otherwise, set `LIBCLANG_PATH`.
 - **[Task](https://taskfile.dev)** for the commands below, and **[pre-commit](https://pre-commit.com)** for the hooks and `task lint`.
-- **Java 25+** and **uv**, only for building the docs site.
+- **uv** for the Python scripts (`task check` runs one), and **Java 25+**, only for building the docs site.
 
 # Dependency pin
 

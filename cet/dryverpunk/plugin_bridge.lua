@@ -42,6 +42,7 @@ Plugin.HUD = {
     vr_dash_right = 28,
     vr_dash_up = 29,
     vr_dash_forward = 30,
+    prnd = 31,
 }
 
 -- Dryverpunk_Ffb indices (the plugin's `FfbValue`, plugin/src/natives/telemetry.rs). A plugin
@@ -182,6 +183,10 @@ end
 function Plugin.setGearMaxSpeeds(text)
     return try(function() return Game.Dryverpunk_SetGearMaxSpeeds(text) end)
 end
+function Plugin.setGearMinRpms(text)
+    return try(function() return Game.Dryverpunk_SetGearMinRpms(text) end)
+end
+
 function Plugin.setGearMaxRpms(text)
     return try(function() return Game.Dryverpunk_SetGearMaxRpms(text) end)
 end

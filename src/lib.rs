@@ -12,6 +12,7 @@ pub mod gearbox;
 pub mod input;
 pub mod pad;
 pub mod profile;
+pub mod signal;
 pub mod steering;
 pub mod telemetry_export;
 pub mod zip;
