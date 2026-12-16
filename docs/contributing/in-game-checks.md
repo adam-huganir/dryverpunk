@@ -9,6 +9,12 @@ generated:
   at: 2026-12-03
 ---
 
+# Wheel angular velocity and drive flags
+
+From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 4 (`plugin/src/game/wheel_phys.rs`, `src/car.rs`, 2026-12-15). Unit tested; not driven in game yet.
+
+- [ ] **`wheelCount` and `angularVel` in `.drvp` `phys` stream.** Record with F6 on a car (forward, reverse, wheelspin, braking) and a motorcycle: confirm `wheelCount` reads `4` on cars and `2` on bikes, and check `w0..w3 angularVel * tireRadius` against `w0..w3 groundSpeed?` (note sign convention forward vs reverse and behavior during wheelspin/braking).
+
 # Native full steering lock (`maxWheelTurnDeg`)
 
 From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 3 (`plugin/src/game/wheel_phys.rs`, 2026-12-15; replaces `Dryverpunk_SetMaxWheelTurn`). Unit tested; not driven in game yet.

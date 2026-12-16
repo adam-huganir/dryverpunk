@@ -112,3 +112,14 @@ Notes:
 
 - `wheel steer` works with the current DLL: it read a steady -0.002 with the wheel connected and untouched (second recording).
 - Codeware reflection works from CET: the `VehicleDef` blackboard listing and the class dump both ran.
+
+# Native memory migration (2026-12-15)
+
+Live driving telemetry and TweakDB car constants moved out of CET Lua into direct memory reads in the plugin ([#82](https://github.com/adam-huganir/dryverpunk/issues/82); offsets in [Memory layout](../internals/memory-layout.md)):
+
+- **Engine RPM and limits** (`plugin/src/game/engine.rs`): live simulated RPM (`+0x14`), `engineOn` (`+0x60`), `minRPM` (`+0x68`) and `maxRPM` (`+0x6C`) from `[vehicle+0xBD0]`, removing `Dryverpunk_SetRpmRange`.
+- **Gear table and live gear** (`plugin/src/game/transmission.rs`): inline `GearData[8]` (`+0x18`), `gearCount` (`+0x198`), `targetGear` (`+0x1C4`), `engagedGear` (`+0x1C8`) and `prevGear` (`+0x1CC`) from `[vehicle+0xBC8]`, removing `cet/dryverpunk/gearbox.lua` and all five `Dryverpunk_SetGear*` natives.
+- **Full steering lock** (`plugin/src/game/wheel_phys.rs`): `maxWheelTurnDeg` from `[vehicle+0x2D0]+0xC50` (preserving the car's own lock via `steer_taper::taper_own_max`), removing `Dryverpunk_SetMaxWheelTurn`.
+- **Wheel angular velocity and drive flags** (`plugin/src/game/wheel_phys.rs`, `src/car.rs`): `wheelCount` (`+0x5D0`), `WheelSetup + 0xE0` (`isDrive`) and `WheelRuntime + 0xE4` (`wheelAngularVel`, rad/s), recorded in the `.drvp` `phys` stream and exposed on `Chassis`.
+
+CET still pushes `UI_System` `IsInMenu` (`Dryverpunk_SetInMenu`), overlay state (`Dryverpunk_SetOverlayOpen`), vehicle display name / record ID (`Dryverpunk_SetVehicleInfo`), and `Dryverpunk_SetRefs` (kept as fallback and memory-scan reference until the native reads pass in-game checks on 2.50 and 2.51).

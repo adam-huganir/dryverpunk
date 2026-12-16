@@ -26,12 +26,12 @@ use dryverpunk_core::drvp;
 use red4ext_rs::PluginOps;
 use red4ext_rs::types::CName;
 
-use super::mem::{f32_at, ptr_at, read};
+use super::mem::{f32_at, ptr_at, read, u8_at, u32_at};
 use super::offsets::{
     DATA_CHASSIS_MASS, DATA_POSITION, DATA_TOTAL_MASS, DATA_VEHICLE, DATA_VELOCITY, DATA_YAW_RATE,
     MAX_WHEEL_TURN, PHYS_FIELDS, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_COMP_LEN, SETUP_DROOP,
-    SETUP_TIRE_RADIUS, SETUP_TOTAL_TRAVEL, SURFACE, WHEEL_FIELDS, WHEEL_SETUP_SIZE, WHEEL_SETUPS,
-    WHEEL_SIZE, WHEELS,
+    SETUP_IS_DRIVE, SETUP_TIRE_RADIUS, SETUP_TOTAL_TRAVEL, SURFACE, WHEEL_COUNT, WHEEL_FIELDS,
+    WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEELS,
 };
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
@@ -54,6 +54,8 @@ const LOAD_FIELD: usize = 2;
 /// (`groundSpeedAcross?`, `+0xF8`) in `WHEEL_FIELDS`.
 const GROUND_ALONG_FIELD: usize = 5;
 const GROUND_ACROSS_FIELD: usize = 15;
+/// Index of `angularVel` (`+0xE4`, rad/s) in `WHEEL_FIELDS`.
+const ANGULAR_VEL_FIELD: usize = 25;
 
 /// Highest wheel contact a plausible motorcycle read may have: motorcycles can read slightly
 /// above 1. Cars stay within 0..1.
@@ -124,9 +126,9 @@ fn vec3_at(addr: usize) -> [f32; 3] {
     [0, 4, 8].map(|o| f32_at(addr + o))
 }
 
-/// Read `(tire_radius, total_suspension_travel)` in meters from the `vehicle::Wheel` setup
-/// struct for wheel `w`; either value is `0.0` when unreadable or outside plausible bounds.
-fn wheel_setup(physics: usize, w: usize) -> (f32, f32) {
+/// Read `(tire_radius, total_suspension_travel, is_drive)` from the `vehicle::Wheel` setup
+/// struct for wheel `w`; numeric fields are `0.0` when unreadable or outside plausible bounds.
+fn wheel_setup(physics: usize, w: usize) -> (f32, f32, bool) {
     let base = physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE;
     let radius = f32_at(base + SETUP_TIRE_RADIUS);
     let tire_radius = if radius.is_finite() && (0.1..=1.5).contains(&radius) {
@@ -145,7 +147,8 @@ fn wheel_setup(physics: usize, w: usize) -> (f32, f32) {
             0.0
         }
     };
-    (tire_radius, travel)
+    let is_drive = u8_at(base + SETUP_IS_DRIVE) == Some(1);
+    (tire_radius, travel, is_drive)
 }
 
 /// Center of mass to the front and rear axle, from the wheel positions (four, or a
@@ -171,7 +174,7 @@ fn axle_distances(p: &[[f32; 3]; 4], two_wheels: bool, com: [f32; 3]) -> Option<
 static SURFACES: Mutex<[(String, u64); 4]> = Mutex::new([const { (String::new(), 0) }; 4]);
 
 /// Car-level values before the wheels.
-const CAR_FIELDS: [&str; 8] = [
+const CAR_FIELDS: [&str; 9] = [
     "maxWheelTurnDeg",
     "data backptr ok",
     "total mass",
@@ -180,6 +183,7 @@ const CAR_FIELDS: [&str; 8] = [
     "yaw rate left+",
     "front axle m",
     "rear axle m",
+    "wheelCount",
 ];
 /// Index of the first steering value, then of the first wheel value.
 const PHYS_START: usize = CAR_FIELDS.len();
@@ -334,6 +338,9 @@ pub fn update(vehicle: usize, bike: bool) {
         if let Some(physics) = ptr_at(vehicle + physics_at) {
             // The car's own lock, not the speed-taper patch's compensated value.
             v[0] = taper_own_max(physics).unwrap_or_else(|| f32_at(physics + MAX_WHEEL_TURN));
+            if let Some(count) = u32_at(physics + WHEEL_COUNT).filter(|&c| c <= 4) {
+                v[8] = count as f32;
+            }
             for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
                 v[PHYS_START + i] = f32_at(physics + off);
             }
@@ -357,6 +364,7 @@ pub fn update(vehicle: usize, bike: bool) {
             let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
             let ground_speed =
                 [0, 1, 2, 3].map(|w| [wheel(w, GROUND_ALONG_FIELD), wheel(w, GROUND_ACROSS_FIELD)]);
+            let raw_angular_vel = [0, 1, 2, 3].map(|w| wheel(w, ANGULAR_VEL_FIELD));
             let mass = f32_at(data + DATA_TOTAL_MASS);
             let positions = [0, 1, 2, 3].map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE));
             // A failed read is NaN, never zero, so it can't pass for a motorcycle. The class
@@ -393,9 +401,18 @@ pub fn update(vehicle: usize, bike: bool) {
                 }
                 let setups = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
-                        (0.0, 0.0)
+                        (0.0, 0.0, false)
                     } else {
                         wheel_setup(physics, w)
+                    }
+                });
+                let angular_vel = [0, 1, 2, 3].map(|w| {
+                    if two_wheels && w >= 2 {
+                        0.0
+                    } else if raw_angular_vel[w].is_finite() {
+                        raw_angular_vel[w]
+                    } else {
+                        0.0
                     }
                 });
                 chassis = Some(Chassis {
@@ -407,8 +424,10 @@ pub fn update(vehicle: usize, bike: bool) {
                     load,
                     spring_compression: spring_compression
                         .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
-                    suspension_travel: setups.map(|(_, travel)| travel),
-                    tire_radius: setups.map(|(radius, _)| radius),
+                    suspension_travel: setups.map(|(_, travel, _)| travel),
+                    tire_radius: setups.map(|(radius, _, _)| radius),
+                    angular_vel,
+                    driven: setups.map(|(_, _, is_drive)| is_drive),
                     position: com.map(|c| if c.is_finite() { c } else { 0.0 }),
                     axles: axles.distances,
                     two_wheels,
@@ -475,8 +494,8 @@ pub fn surface_name(w: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
-        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
+        ANGULAR_VEL_FIELD, COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD,
+        LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
         plausible_max_wheel_turn, schema,
     };
     use dryverpunk_core::car::Chassis;
@@ -503,6 +522,8 @@ mod tests {
             spring_compression: [0.0; 4],
             suspension_travel: [0.0; 4],
             tire_radius: [0.0; 4],
+            angular_vel: [0.0; 4],
+            driven: [false; 4],
             position: [0.0; 3],
             axles: None,
             two_wheels,
@@ -554,6 +575,7 @@ mod tests {
     fn ground_speed_field_indices() {
         assert_eq!(WHEEL_FIELDS[GROUND_ALONG_FIELD].1, 0xF4);
         assert_eq!(WHEEL_FIELDS[GROUND_ACROSS_FIELD].1, 0xF8);
+        assert_eq!(WHEEL_FIELDS[ANGULAR_VEL_FIELD], ("angularVel", 0xE4));
     }
 
     #[test]

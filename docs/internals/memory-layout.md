@@ -115,6 +115,7 @@ At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](htt
 | `+0xF8` | f32 | Steering input, −1..1 | Confirmed 2026-11-26 (scan) | Our scan |
 | `+0xE38`, `+0xE3C` | f32 | Inner and outer front wheel angle (deg; ±54.4 and ±37.9 on the user's car at 45° lock) | Confirmed 2026-11-26 (scan) | Our scan |
 | `+0xE40`, `+0xE44` | f32 | Commanded angle and input again | Confirmed 2026-11-26 (scan) | Our scan |
+| `+0x5D0` | u32 | Active wheel count (`4` cars, `2` motorcycles; `WheeledPhysics::GetDrivenWheelRpm`) | Ghidra 2.50 (pending in-game check) | Ghidra |
 | `+0x5E0 + i·0x190` | struct | Wheel `i` runtime data, [below](#wheel-runtime-data). The fork has `0x188` per wheel | Confirmed 2026-11-26: each block's rigid body pointer found at `0x620`, `0x7B0`, `0x940`, `0xAD0` | Fork, our scan |
 
 # Wheel runtime data
@@ -129,6 +130,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
 | `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Names seen: `asphalt.physmat`, `concrete.physmat`, `dirt.physmat`, `grass.physmat`, `metal.physmat`, `metal_catwalk.physmat`, `metal_painted.physmat`, `metal_techpiercable.physmat`, `sand.physmat`, `cardboard.physmat`, `fabrics.physmat`, `plastic.physmat`, `stone.physmat`, `metal_car.physmat`, `vehicle_chassis.physmat`, `character_flesh.physmat`, `mud.physmat`, `tiles.physmat`, `trash.physmat`, `trash_bag.physmat`, `paper.physmat`, `plaster.physmat`, `plastic_electronics.physmat`, `metal_hollow.physmat`, `metal_heavypiercable.physmat`, `metal_transparent.physmat`, and `default_material.physmat` (a third to a half of a drive, including roads driven at 27 m/s) | **Confirmed** 2026-11-26 (names resolve through the engine's name pool) |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
+| `+0xE4` | | f32 | **Wheel angular velocity** (rad/s; `angularVel`), averaged across driven wheels in `WheeledPhysics::GetDrivenWheelRpm` ([#82](https://github.com/adam-huganir/dryverpunk/issues/82)) | Ghidra 2.50 (recorded in `phys` stream, pending in-game check) |
 | `+0xE8` | | f32 | Brake torque? (`brakeTorque?`): proportional to the brake pedal, per car and axle (car 1 about 7,000 × pedal on all four; car 2 about 2,000 front, 2,300 rear). Off the brake it holds a smaller value on some wheels (car 1 about 1,500 on all four; car 2 1,370 rear, 40 front), likely engine braking on driven wheels | Fits, two cars |
 | `+0xEC`, `+0xF0` | | f32 | Drive torque? (`driveTorque?`; the two are equal): rises with throttle, up to 7,800 at full throttle | Fits |
 | `+0xF4` | | f32 | Ground speed at the contact patch **along the wheel** (`groundSpeed?`): within 0.04 m/s of the car's `v_x`, corr 0.93–0.98; it doesn't rise in wheelspin, so it isn't the wheel's spin. Occasional spikes over 100. Used for the front tire slip angle ([08.1](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires)) | Fits; used |
@@ -176,6 +178,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0xD4` | Fork: logicalSuspensionCompressionLength | 0.45 | Not the TweakDB value (converted?) |
 | `+0xD8` | visualSuspensionCompressionLength | 0.11 / 0.15 | **Confirmed** |
 | `+0xDC` | wheelsVerticalOffset | 0 | Fits |
+| `+0xE0` | `isDrive` (u8, `1` driven / `0` non-driven; `WheeledPhysics::GetDrivenWheelRpm`) | — | Ghidra 2.50 (pending in-game check) |
 | `+0xF0`… | Changing values, not floats in range | | Not part of the preset |
 
 Named from the Delamain's search values (which come in TweakDB flat order) against the Archer Hella's resolved flat names, then a dump of the Delamain's four structs from memory scan `memscan-1795718077`. The CET mod writes each car's presets to `wheel-presets-<record>.txt`.

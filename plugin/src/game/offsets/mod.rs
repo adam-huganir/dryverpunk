@@ -68,6 +68,8 @@ pub const PHYSICS_BEFORE_DATA: usize = 8;
 
 // `WheeledPhysics`.
 pub const MAX_WHEEL_TURN: usize = 0xC50;
+/// Active wheel count (`u32`: 4 on cars, 2 on motorcycles).
+pub const WHEEL_COUNT: usize = 0x5D0;
 /// Four wheel runtime blocks.
 pub const WHEELS: usize = 0x5E0;
 pub const WHEEL_SIZE: usize = 0x190;
@@ -79,6 +81,8 @@ pub const SETUP_TOTAL_TRAVEL: usize = 0x64;
 pub const SETUP_TIRE_RADIUS: usize = 0x6C;
 pub const SETUP_DROOP: usize = 0xD0;
 pub const SETUP_COMP_LEN: usize = 0xD4;
+/// Driven wheel flag (`u8`: `1` driven, `0` non-driven).
+pub const SETUP_IS_DRIVE: usize = 0xE0;
 /// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
 pub const PHYS_FIELDS: [(&str, usize); 6] = [
     ("steer target deg", 0xF4),
@@ -96,7 +100,7 @@ pub const SURFACE: usize = 0xA0;
 /// Per-wheel floats: (name, offset; docs/internals/memory-layout.md#wheel-runtime-data). The
 /// names with `?` fit their behavior but aren't proven; the `u..` ones are unknown. The names
 /// are `.drvp` columns, and `wheel_phys` indexes some by position.
-pub const WHEEL_FIELDS: [(&str, usize); 25] = [
+pub const WHEEL_FIELDS: [(&str, usize); 26] = [
     ("steerAngle", 0x104),
     ("rotation", 0x108),
     ("load", 0xFC),
@@ -122,6 +126,7 @@ pub const WHEEL_FIELDS: [(&str, usize); 25] = [
     ("u17C", 0x17C),
     ("u180", 0x180),
     ("u18C", 0x18C),
+    ("angularVel", 0xE4),
 ];
 
 // `PhysicsData`, the rigid body.
