@@ -1,7 +1,7 @@
--- The current car's TweakDB data, read once per car: the drive model's steering values, the
--- gear table and the engine's RPM range for the plugin and the gearbox, and with the debug
--- tools on the wheel presets (for the memory scan's tire values find). Also kept as text lines
--- for the window's Drive model section and the method dump.
+-- The current car's TweakDB data, read once per car: the drive model's steering values,
+-- gear table and engine RPM range for the debug window and telemetry export, and with the
+-- debug tools on the wheel presets (for the memory scan's tire values find). Also kept as
+-- text lines for the window's Drive model section and the method dump.
 
 local Util = require("util")
 
@@ -53,8 +53,8 @@ local DRIVE_MODEL_FLATS = {
 
 -- The engine's gear table (TweakDB vehicleEngineData.gears, gamedataVehicleGear_Record): each
 -- gear's speed band, RPM band and torque multiplier. Below a gear's minSpeed the game pushes
--- the car up to it. Kept in state.gears for the
--- gearbox (the plugin gets the count) and listed under the drive model.
+-- the car up to it. Kept in state.gears for the debug telemetry channels and listed under the
+-- drive model.
 local GEAR_FLATS = { "minSpeed", "maxSpeed", "minEngineRPM", "maxEngineRPM", "torqueMultiplier" }
 
 -- Wheel presets: where the car's tire and suspension values live in TweakDB, to

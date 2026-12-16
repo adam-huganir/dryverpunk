@@ -22,8 +22,26 @@ pub const TURN_X: usize = 0x278; // -1..1, right positive
 // Transmission, at `[vehicle + TRANSMISSION]`; what not to write:
 // docs/internals/memory-layout.md#transmission.
 pub const TRANSMISSION: usize = 0xBC8;
+/// Back-pointer to `vehicle::BaseObject`.
+pub const TRANSMISSION_VEHICLE: usize = 0x00;
+/// Inline `GearData[8]` table (`0x30` bytes each): index `0` is reverse, `1..gearCount-1` forward.
+pub const TRANSMISSION_GEARS: usize = 0x18;
+pub const GEAR_DATA_SIZE: usize = 0x30;
+pub const MAX_GEARS: usize = 8;
+/// Fields inside one `GearData` entry.
+pub const GEAR_MIN_SPEED: usize = 0x00;
+pub const GEAR_MAX_SPEED: usize = 0x04;
+pub const GEAR_MIN_RPM: usize = 0x08;
+pub const GEAR_MAX_RPM: usize = 0x0C;
+pub const GEAR_TORQUE_MUL: usize = 0x10;
+pub const GEAR_IS_REVERSE: usize = 0x2C;
+/// Total gear count (including reverse at index `0`).
+pub const TRANSMISSION_GEAR_COUNT: usize = 0x198;
+/// Driven tire radius (m), cached from the first driven wheel setup.
+pub const TRANSMISSION_TIRE_RADIUS: usize = 0x1A0;
 pub const TARGET_GEAR: usize = 0x1C4;
 pub const ENGAGED_GEAR: usize = 0x1C8;
+pub const PREV_GEAR: usize = 0x1CC;
 /// The engine speed the game sets after a shift (RPM).
 pub const SHIFT_RPM: usize = 0x1D0;
 

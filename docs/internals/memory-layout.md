@@ -64,20 +64,21 @@ Hook: `vehicle::BaseObject::UpdateVehicleCameraInput`, address hash `501486464`,
 
 # Transmission
 
-At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[vehicle+0x5F8]`, `0x1E0` higher (`+0x3A4` there is `+0x1C4` here).
+At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[vehicle+0x5F8]`, `0x1E0` higher (`+0x3A4` there is `+0x1C4` here). `transmission.rs` snapshots `+0x00`..`+0x1D0` each tick (`read_state`) after checking `[trans+0x00] == vehicle`, `gears[0].isReverse == 1`, gear count `2..=8`, and plausible speed/RPM/torque ranges (Ghidra 2.50 & 2.51, pending in-game confirmation).
 
 | Offset | Type | Meaning | Status | Source |
 | --- | --- | --- | --- | --- |
-| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Confirmed (Ghidra 2.50) | Ghidra |
-| `+0x18` | `GearData[8]` | Inline gear table (`0x30` bytes each, index `0` = R, `1..gearCount-1` forward: `minSpeed`, `maxSpeed`, `minEngineRPM`, `maxEngineRPM`, `torqueMultiplier`, derived wheel RPM / slope / intercept / `isReverse`) | Confirmed (Ghidra 2.50) | Ghidra |
-| `+0x198` | i32 | Gear count (including reverse at index `0`) | Confirmed (Ghidra 2.50) | Ghidra |
+| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Ghidra 2.50 & 2.51 (checked at runtime) | Ghidra |
+| `+0x18` | `GearData[8]` | Inline gear table (`0x30` bytes each, index `0` = R, `1..gearCount-1` forward: `+0x00` `minSpeed`, `+0x04` `maxSpeed`, `+0x08` `minEngineRPM`, `+0x0C` `maxEngineRPM`, `+0x10` `torqueMultiplier`, derived wheel RPM / slope / intercept, `+0x2C` `isReverse`) | Ghidra 2.50 & 2.51 (`read_state`, pending in-game check) | Ghidra |
+| `+0x198` | i32 | Gear count (including reverse at index `0`) | Ghidra 2.50 & 2.51 (`read_state`, pending in-game check) | Ghidra |
+| `+0x1A0` | f32 | Driven tire radius (m), cached from the first driven wheel setup | Ghidra 2.50 | Ghidra |
 | `+0x1AC` | f32 | Shift timer: −FLT_MAX idle, counts down from `gearChangeTime` during a shift | Confirmed (scan, Ghidra 2.50) | Our scan, Ghidra |
 | `+0x1B0` | f32 | `gearChangeTime` (TweakDB) | Confirmed (Ghidra 2.50) | Ghidra |
 | `+0x1B4` | f32 | Gear-change cooldown timer (checked `< 0` in `ChangeGear`, reloaded from `+0x1B8`) | Confirmed (Ghidra 2.50) | Ghidra |
 | `+0x1BC` | f32 | Reverse-direction delay timer (reloaded from `+0x1C0`) | Confirmed (Ghidra 2.50) | Ghidra |
-| `+0x1C4` | i32 | Target gear: −1 N, 0 R, 1–6 | Confirmed (write tests 1–4) | Our scan |
-| `+0x1C8` | i32 | Engaged gear, the one that drives; −1 during a shift or in neutral | Confirmed (write tests 2–4) | Our scan |
-| `+0x1CC` | i32 | Previous gear | Confirmed (scan) | Our scan |
+| `+0x1C4` | i32 | Target gear: −1 N, 0 R, 1..`gearCount-1` | Confirmed (write tests 1–4; 2.51 verified in exe) | Our scan |
+| `+0x1C8` | i32 | Engaged gear, the one that drives; −1 during a shift or in neutral | Confirmed (write tests 2–4; 2.51 verified in exe) | Our scan |
+| `+0x1CC` | i32 | Previous gear | Confirmed (scan; 2.51 verified in exe) | Our scan |
 | `+0x1D0` | f32 | RPM after a shift; read only while clutch is open during a shift (`Engine::LerpPostShiftRpm`) | Confirmed (test 3, Ghidra 2.50) | Our scan, Ghidra |
 
 Hook: `Transmission::ChangeGear`, address hash `2988707990` (2.50 RVA `0x81DB9C`, 2.51 RVA `0x26B8970`), `bool (Transmission*, int requestedGear, bool instant, bool force)`. Sole reader of the global `Vehicle/BlockChangeGear` option (`0x143917138` on 2.50). `gear_hook.rs` detours it and returns `false` only when `trans` matches the player's driven vehicle's `[vehicle+0xBC8]` while the manual gearbox is actively writing gears, leaving NPC vehicles and passenger scenes untouched.

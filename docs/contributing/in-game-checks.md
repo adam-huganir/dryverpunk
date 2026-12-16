@@ -9,6 +9,15 @@ generated:
   at: 2026-12-03
 ---
 
+# Native transmission gear table and live gear
+
+From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 2 (`plugin/src/game/transmission.rs`, 2026-12-15; replaces `cet/dryverpunk/gearbox.lua`, the five `Dryverpunk_SetGear*` natives, and primary blackboard `GearValue` reads). Unit tested; not driven in game yet.
+
+- [ ] **No fallback warning (car and motorcycle).** Drive a car and a motorcycle: the plugin log has no `transmission state at [vehicle+0xBC8] unreadable` warning, and the `gear table:` log line matches the car's TweakDB gear table in CET's Drive model section (`minSpeed`, `maxSpeed`, `minEngineRPM`, `maxEngineRPM`).
+- [ ] **Manual gearbox and shift adoption.** With `gearbox.manual` on, H-shifter, paddles, stalls, high gears (>6 forward gears if driving a 7-speed car), rev matching and over-rev guard work as before; toggling `gearbox.manual` on while moving adopts the current forward gear cleanly.
+- [ ] **Automatic-mode consumers.** With `gearbox.manual` off, HUD gear readout (`N`/`R`/`1`..), rev-light per-gear shift points, FFB shift kick and `.drvp` metadata (`gear_count`, `gear_min_speeds_mps`, `gear_max_speeds_mps`, `gear_max_rpms`) all populate and match the car.
+- [ ] **Works without CET gear push.** Manual gearbox, rev lights and HUD gear no longer depend on CET pushing the gear table (confirm no Lua errors in CET console after removing `gearbox.lua`).
+
 # Native engine RPM and RPM range
 
 From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 1 (`plugin/src/game/engine.rs`, 2026-12-15; replaces `Dryverpunk_SetRpmRange` and blackboard `RPMValue`). Unit tested; not driven in game yet.

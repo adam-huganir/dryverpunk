@@ -1,9 +1,8 @@
 //! What the CET mod pushes about the player's car and the game, mostly from TweakDB and
-//! blackboards that are awkward to read here: the hub menu flag, the car's full lock, the
-//! car's gear table, and the blackboard gear and RPM fallback.
+//! blackboards that are awkward to read here: the hub menu flag, the car's full lock, vehicle
+//! name/record info, and the blackboard gear and RPM fallback.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI32, Ordering};
 
 use red4ext_rs::types::RedString;
 
@@ -51,61 +50,6 @@ pub fn set_max_wheel_turn(degrees: f32) {
 pub fn max_wheel_turn() -> Option<f32> {
     let degrees = MAX_WHEEL_TURN.load();
     (degrees.is_finite() && degrees > 0.0).then_some(degrees)
-}
-
-/// The current car's forward gear count (0 = unknown), pushed each tick.
-static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
-
-/// `Dryverpunk_SetGearCount(forwardGears: Int32)`, from the car's TweakDB gear table.
-pub fn set_gear_count(forward_gears: i32) {
-    GEAR_COUNT.store(forward_gears, Ordering::Relaxed);
-}
-
-pub fn gear_count() -> i32 {
-    GEAR_COUNT.load(Ordering::Relaxed)
-}
-
-/// Each forward gear's minimum speed, m/s, 1st first (the stall check, `gearbox::decide`).
-pub static GEAR_MIN_SPEEDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
-
-/// `Dryverpunk_SetGearMinSpeeds(speeds: String)`: semicolon-separated, 1st first, from the car's
-/// TweakDB gear table (`minSpeed`); pushed each tick.
-pub fn set_gear_min_speeds(speeds: RedString) {
-    *GEAR_MIN_SPEEDS.lock().unwrap_or_else(|e| e.into_inner()) =
-        parse_gear_values(&speeds.to_string());
-}
-
-/// Each forward gear's max speed, m/s, 1st first (TweakDB `maxSpeed`; NaN if unknown): with
-/// the min speeds, the band each gear fits for the H-shifter's high gears
-/// (`gearbox::HighGears`).
-pub static GEAR_MAX_SPEEDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
-
-/// `Dryverpunk_SetGearMaxSpeeds(speeds: String)`: semicolon-separated, 1st first, from the
-/// car's TweakDB gear table (`maxSpeed`); pushed each tick.
-pub fn set_gear_max_speeds(speeds: RedString) {
-    *GEAR_MAX_SPEEDS.lock().unwrap_or_else(|e| e.into_inner()) =
-        parse_gear_values(&speeds.to_string());
-}
-
-/// Each forward gear's max engine RPM, 1st first (TweakDB `maxEngineRPM`; NaN if unknown):
-/// the rev lights' shift point per gear.
-static GEAR_MAX_RPMS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
-
-/// `Dryverpunk_SetGearMaxRpms(rpms: String)`: semicolon-separated, 1st first, from the car's
-/// TweakDB gear table (`maxEngineRPM`); pushed each tick.
-pub fn set_gear_max_rpms(rpms: RedString) {
-    *GEAR_MAX_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
-}
-
-/// Each forward gear's engine speed at its minimum speed, RPM, 1st first (TweakDB
-/// `minEngineRPM`; NaN if unknown): with the other three, the line each gear's engine speed
-/// follows (`gearbox::matched_rpm`).
-pub static GEAR_MIN_RPMS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
-
-/// `Dryverpunk_SetGearMinRpms(rpms: String)`: semicolon-separated, 1st first, from the car's
-/// TweakDB gear table (`minEngineRPM`); pushed each tick.
-pub fn set_gear_min_rpms(rpms: RedString) {
-    *GEAR_MIN_RPMS.lock().unwrap_or_else(|e| e.into_inner()) = parse_gear_values(&rpms.to_string());
 }
 
 /// The current car's display name and TweakDB record ID from CET, tagged with the vehicle
@@ -164,47 +108,6 @@ pub fn vehicle_info() -> (String, String) {
     (info.name.clone(), info.record_id.clone())
 }
 
-/// Copies of the car's forward gear tables `(min_speeds, max_speeds, max_rpms)` for one-time
-/// metadata capture.
-pub fn gear_tables() -> (Vec<f32>, Vec<f32>, Vec<f32>) {
-    let min = GEAR_MIN_SPEEDS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
-    let max = GEAR_MAX_SPEEDS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
-    let rpms = GEAR_MAX_RPMS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
-    (min, max, rpms)
-}
-
-/// Forward gear `gear`'s max engine RPM (1st is 1), if known.
-pub fn gear_max_rpm(gear: i32) -> Option<f32> {
-    let index = usize::try_from(gear).ok()?.checked_sub(1)?;
-    GEAR_MAX_RPMS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(index)
-        .copied()
-}
-
-/// Per-gear values from `Dryverpunk_SetGearMinSpeeds` and `Dryverpunk_SetGearMaxRpms`. Every
-/// entry keeps its slot (an empty or unparsable one is NaN: unknown for that gear, so a min
-/// speed never stalls), so a gap can't shift later gears down; `;` separates, so a decimal
-/// comma (`1,400`, from a locale) reads as a decimal point.
-fn parse_gear_values(text: &str) -> Vec<f32> {
-    if text.trim().is_empty() {
-        return Vec::new();
-    }
-    text.split(';')
-        .map(|s| s.trim().replace(',', ".").parse().unwrap_or(f32::NAN))
-        .collect()
-}
-
 /// The blackboard gear and RPM, reference values only CET reads. CET stops sending out of a car
 /// or when its telemetry read fails, and nothing resets the values, so the FFB treats old ones
 /// as unknown (a frozen RPM would play the limiter shudder forever).
@@ -224,24 +127,4 @@ pub fn fresh_refs() -> Option<(f32, f32)> {
 /// memory scan's reference values.
 pub fn last_refs() -> (f32, f32) {
     REFS.last().unwrap_or((f32::NAN, f32::NAN))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn min_speeds_keep_their_slots() {
-        assert!(parse_gear_values("").is_empty());
-        assert_eq!(
-            parse_gear_values("1.400;7.800;12.000"),
-            vec![1.4, 7.8, 12.0]
-        );
-        // A gap is NaN in place, not a shift of the later gears.
-        let gap = parse_gear_values("1.400;;12.000");
-        assert_eq!((gap.len(), gap[0], gap[2]), (3, 1.4, 12.0));
-        assert!(gap[1].is_nan());
-        // A decimal comma reads as a point.
-        assert_eq!(parse_gear_values("1,400;7,800"), vec![1.4, 7.8]);
-    }
 }

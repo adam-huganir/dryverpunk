@@ -3,8 +3,8 @@
 -- and "Dryverpunk debug" with the debug tools on (debug.enabled).
 --
 -- Each tick: the vehicle is read (telemetry.lua, vehicle_data.lua), the export channels are
--- built (export_telemetry.lua), the gear table goes to the plugin (gearbox.lua), and the hub
--- menu flag is passed on. Every call to the plugin goes through plugin_bridge.lua.
+-- built (export_telemetry.lua), and the hub menu flag is passed on. Every call to the plugin
+-- goes through plugin_bridge.lua.
 --
 -- The settings are on the Dryverpunk page of Mod Settings in the game menu
 -- (redscript/dryverpunk/settings.reds, docs/using/settings.md); this mod reads debug.enabled
@@ -20,7 +20,6 @@ local Plugin = require("plugin_bridge")
 local Telemetry = require("telemetry")
 local StartupTweaks = require("startup_tweaks")
 local ExportTelemetry = require("export_telemetry")
-local Gearbox = require("gearbox")
 local Window = require("window")
 
 local overlayOpen = false
@@ -43,11 +42,6 @@ registerForEvent("onUpdate", function(deltaTime)
     if updated then
         local exported, exportErr = pcall(ExportTelemetry.update, Telemetry, debug)
         if not exported then telemetryError = "export: " .. tostring(exportErr) end
-        local geared, gearErr = pcall(Gearbox.update, Telemetry)
-        if not geared then telemetryError = "gearbox: " .. tostring(gearErr) end
-    else
-        -- The gear table may be stale: no gear count, so the plugin gearbox writes nothing.
-        Plugin.setGearCount(0)
     end
     -- CET overlay state for the plugin's privacy gates (keyboard capture stays off while open).
     Plugin.setOverlayOpen(overlayOpen)

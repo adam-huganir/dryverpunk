@@ -70,23 +70,6 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_SetAutodrive", hud::set_autodrive)),
         GlobalExport(global!(c"Dryverpunk_SetFlatTires", hud::set_flat_tires)),
         GlobalExport(global!(c"Dryverpunk_SetRefs", car::set_refs)),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMinSpeeds",
-            car::set_gear_min_speeds
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMaxRpms",
-            car::set_gear_max_rpms
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMinRpms",
-            car::set_gear_min_rpms
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMaxSpeeds",
-            car::set_gear_max_speeds
-        )),
-        GlobalExport(global!(c"Dryverpunk_SetGearCount", car::set_gear_count)),
         GlobalExport(global!(c"Dryverpunk_SetVehicleInfo", car::set_vehicle_info)),
         GlobalExport(global!(
             c"Dryverpunk_VehicleGeneration",
