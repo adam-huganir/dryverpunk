@@ -210,6 +210,11 @@ impl Sequential {
         self.gear
     }
 
+    /// The down paddle has been held since a press that counted: it isn't a new press.
+    pub fn down_held(&self) -> bool {
+        self.down_held
+    }
+
     /// Note which paddles are held without shifting (a menu is open and they are the pad's
     /// bumpers there), so a paddle still held when the menu closes doesn't shift.
     pub fn hold(&mut self, up: bool, down: bool) -> Gear {
@@ -414,6 +419,18 @@ pub fn matched_rpm(
     bands: &GearBands,
     (idle, max): (f32, f32),
 ) -> Option<f32> {
+    let (low, low_rpm, top, top_rpm) = band_line(gear, bands, (idle, max))?;
+    let rpm = low_rpm + (speed.abs() - low) / (top - low) * (top_rpm - low_rpm);
+    Some(rpm.clamp(idle, max))
+}
+
+/// The line [`matched_rpm`] describes, as `(low speed, its RPM, top speed, its RPM)`; `None`
+/// when the gear's top speed isn't known.
+fn band_line(
+    gear: i32,
+    bands: &GearBands,
+    (idle, max): (f32, f32),
+) -> Option<(f32, f32, f32, f32)> {
     let top = top_speed(gear, bands.max_speeds)?;
     let i = usize::try_from(gear - 1).ok()?;
     let known = |values: &[f32]| values.get(i).copied().filter(|v| v.is_finite());
@@ -422,8 +439,7 @@ pub fn matched_rpm(
         .zip(known(bands.min_rpms))
         .filter(|(low, low_rpm)| *low > 0.0 && *low < top && (0.0..top_rpm).contains(low_rpm))
         .unwrap_or((0.0, 0.0));
-    let rpm = low_rpm + (speed.abs() - low) / (top - low) * (top_rpm - low_rpm);
-    Some(rpm.clamp(idle, max))
+    Some((low, low_rpm, top, top_rpm))
 }
 
 /// Forward gear `gear`'s top speed (TweakDB `maxSpeed`, m/s) from `max_speeds` (1st first);
@@ -439,69 +455,132 @@ pub fn top_speed(gear: i32, max_speeds: &[f32]) -> Option<f32> {
 /// above `OVER_REV_DOWN` times it, so it doesn't land on the limiter.
 const OVER_REV: f32 = 1.25;
 const OVER_REV_DOWN: f32 = 0.97;
-/// Without the over-rev guard (`gearbox.over_rev_guard` off) a gear still isn't taken above
-/// this many times its top speed: up to it the engine only sits on the limiter, but 1st at
-/// about twice its top speed threw the car into the air (G29 test, 2026-12-10).
+/// Without the over-rev guard (`gearbox.over_rev_guard` off) a gear still isn't taken where it
+/// would turn the engine past its maximum: over this many times [`limiter_speed`] (the gear
+/// table's line is a few points off the game's engine speed). A gear with no known limiter
+/// speed is refused above `OVER_REV_CEILING` times its top speed instead, and none is taken
+/// above that: 1st at about twice its top speed threw the car into the air (G29 test,
+/// 2026-12-10). That ceiling alone let the Avenger's 1st (limiter at about 61 km/h) in at
+/// 75 km/h (2026-12-16).
+const LIMITER_MARGIN: f32 = 1.05;
 const OVER_REV_CEILING: f32 = 1.5;
 
+/// What [`over_revs`] judges a gear by: the car's forward gears' speeds, 1st first (m/s).
+#[derive(Clone, Copy)]
+pub struct OverRev<'a> {
+    /// TweakDB `maxSpeed`.
+    pub max_speeds: &'a [f32],
+    /// Where each gear turns the engine at its maximum ([`limiter_speed`]; NaN or missing:
+    /// unknown).
+    pub limiter_speeds: &'a [f32],
+    /// The car's forward gears.
+    pub forward: i32,
+    /// Setting `gearbox.over_rev_guard`.
+    pub guard: bool,
+}
+
+/// The speed (m/s) at which forward gear `gear` turns the engine at `max` RPM, on the same line
+/// as [`matched_rpm`] carried on past the gear's band. A gear's `maxSpeed` is where the game's
+/// automatic shifts up, not its limit: the Avenger's 1st has 14 m/s at 6600 RPM and reaches
+/// its 8100 RPM at 17 m/s. `None` when the gear's top speed or engine speed isn't known.
+pub fn limiter_speed(gear: i32, bands: &GearBands, (idle, max): (f32, f32)) -> Option<f32> {
+    let i = usize::try_from(gear - 1).ok()?;
+    bands.max_rpms.get(i).filter(|r| **r > idle)?;
+    let (low, low_rpm, top, top_rpm) = band_line(gear, bands, (idle, max))?;
+    let speed = low + (max - low_rpm) / (top_rpm - low_rpm) * (top - low);
+    (speed.is_finite() && speed >= top).then_some(speed)
+}
+
 /// Forward gear `gear` would turn the engine past its top speed at `speed` (m/s). With the
-/// `guard` (setting `gearbox.over_rev_guard`): more than [`OVER_REV`] times the gear's top
+/// guard (setting `gearbox.over_rev_guard`): more than [`OVER_REV`] times the gear's top
 /// speed (TweakDB `maxSpeed`), as 1st at motorway speed would, or [`OVER_REV_DOWN`] times for
-/// a `downshift` (from a higher gear). Without it: more than [`OVER_REV_CEILING`] times it,
-/// either way. Never for the top gear of `forward` (the car may outrun it downhill), reverse,
-/// neutral, or a gear whose top speed isn't known.
-pub fn over_revs(
-    gear: i32,
-    speed: f32,
-    max_speeds: &[f32],
-    forward: i32,
-    downshift: bool,
-    guard: bool,
-) -> bool {
-    let limit = match (guard, downshift) {
-        (false, _) => OVER_REV_CEILING,
-        (true, true) => OVER_REV_DOWN,
-        (true, false) => OVER_REV,
-    };
-    if gear < 1 || gear >= forward {
+/// a `downshift` (from a higher gear). Without it: past the engine's maximum, either way
+/// ([`LIMITER_MARGIN`], [`OVER_REV_CEILING`]). Never for the top gear (the car may outrun it
+/// downhill), reverse, neutral, or a gear whose top speed isn't known.
+pub fn over_revs(gear: i32, speed: f32, car: &OverRev, downshift: bool) -> bool {
+    if gear < 1 || gear >= car.forward {
         return false;
     }
-    top_speed(gear, max_speeds).is_some_and(|top| speed.abs() > limit * top)
+    let Some(top) = top_speed(gear, car.max_speeds) else {
+        return false;
+    };
+    let limit = match (car.guard, downshift) {
+        (true, true) => OVER_REV_DOWN * top,
+        (true, false) => OVER_REV * top,
+        (false, _) => top_speed(gear, car.limiter_speeds)
+            .map_or(f32::INFINITY, |limiter| limiter * LIMITER_MARGIN)
+            .min(OVER_REV_CEILING * top),
+    };
+    speed.abs() > limit
 }
 
 /// A paddle downshift from `current` waits: the gear below would over-rev at this speed
-/// ([`over_revs`], with or without the `guard`).
-pub fn downshift_waits(
-    current: Gear,
-    speed: f32,
-    max_speeds: &[f32],
-    forward: i32,
-    guard: bool,
-) -> bool {
-    matches!(current, Gear::Forward(n)
-        if over_revs(i32::from(n) - 1, speed, max_speeds, forward, true, guard))
+/// ([`over_revs`]).
+pub fn downshift_waits(current: Gear, speed: f32, car: &OverRev) -> bool {
+    matches!(current, Gear::Forward(n) if over_revs(i32::from(n) - 1, speed, car, true))
 }
 
 /// The gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and would
 /// over-rev, so it stays out; one already in is kept. A gear below `last_forward` (the last
-/// forward gear engaged) is a downshift. `guard`: the over-rev guard's limits, or only the
-/// ceiling ([`over_revs`]).
+/// forward gear engaged) is a downshift.
 pub fn refuses_over_rev(
     shifter: Option<Gear>,
     written: Option<i32>,
     last_forward: i32,
     speed: f32,
-    max_speeds: &[f32],
-    forward: i32,
-    guard: bool,
+    car: &OverRev,
 ) -> bool {
     match shifter {
         Some(Gear::Forward(n)) => {
-            let gear = i32::from(n).min(forward);
-            written != Some(gear)
-                && over_revs(gear, speed, max_speeds, forward, gear < last_forward, guard)
+            let gear = i32::from(n).min(car.forward);
+            written != Some(gear) && over_revs(gear, speed, car, gear < last_forward)
         }
         _ => false,
+    }
+}
+
+/// An H-shifter gear refused for over-revving ([`refuses_over_rev`]) stays out once the car
+/// has slowed enough for it, until the clutch pedal is pressed again (or is still down), or
+/// the lever moves: it doesn't drop in by itself seconds later. The rim grinds ([`GRIND`])
+/// when the clutch comes up on a gear that isn't going in.
+#[derive(Default)]
+pub struct OverRevHold {
+    /// The refused gear.
+    gear: Option<Gear>,
+    refused: bool,
+    clutch_in: bool,
+    grind_until: Option<Instant>,
+}
+
+impl OverRevHold {
+    /// `over`: the gear would over-rev now; `gear`: the selected gear; `lever`: the H-shifter
+    /// selected it (a paddle gear has no clutch to wait for). Returns whether it stays out.
+    pub fn update(
+        &mut self,
+        over: bool,
+        gear: Option<Gear>,
+        lever: bool,
+        clutch_in: bool,
+        now: Instant,
+    ) -> bool {
+        let let_out = self.clutch_in && !clutch_in;
+        self.clutch_in = clutch_in;
+        if over && lever {
+            self.gear = gear;
+        } else if over || clutch_in || !lever || self.gear != gear {
+            self.gear = None;
+        }
+        let was = self.refused;
+        self.refused = over || self.gear.is_some();
+        if self.refused && lever && !clutch_in && (let_out || !was) {
+            self.grind_until = Some(now + GRIND);
+        }
+        self.refused
+    }
+
+    /// The refused-gear buzz plays.
+    pub fn grinding(&self, now: Instant) -> bool {
+        self.refused && self.grind_until.is_some_and(|t| now < t)
     }
 }
 
@@ -1313,6 +1392,7 @@ mod tests {
 
 #[cfg(test)]
 mod paddle_tests {
+    use super::over_rev_tests::guard;
     use super::{
         GearBands, LeverStart, REV_MATCH_MARGIN, Sequential, matched_rpm, over_revs, rev_error,
     };
@@ -1387,21 +1467,19 @@ mod paddle_tests {
     fn a_gear_that_would_over_rev_is_refused() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 1st (top 12 m/s) at 24 m/s; fine at 14.
-        assert!(over_revs(1, 24.4, &max, 4, false, true));
-        assert!(!over_revs(1, 14.0, &max, 4, false, true));
-        assert!(over_revs(2, -30.0, &max, 4, false, true));
+        assert!(over_revs(1, 24.4, &guard(&max), false));
+        assert!(!over_revs(1, 14.0, &guard(&max), false));
+        assert!(over_revs(2, -30.0, &guard(&max), false));
         // Never the top gear, reverse, neutral or an unknown gear.
-        assert!(!over_revs(4, 80.0, &max, 4, false, true));
-        assert!(!over_revs(0, 80.0, &max, 4, false, true));
-        assert!(!over_revs(-1, 80.0, &max, 4, false, true));
-        assert!(!over_revs(2, 80.0, &[12.0, f32::NAN], 4, false, true));
-        assert!(!over_revs(3, 80.0, &[12.0], 4, false, true));
+        assert!(!over_revs(4, 80.0, &guard(&max), false));
+        assert!(!over_revs(0, 80.0, &guard(&max), false));
+        assert!(!over_revs(-1, 80.0, &guard(&max), false));
+        assert!(!over_revs(2, 80.0, &guard(&[12.0, f32::NAN]), false));
+        assert!(!over_revs(3, 80.0, &guard(&[12.0]), false));
         // A downshift is refused sooner: 2nd (top 22 m/s) at 25 m/s.
-        assert!(
-            over_revs(2, 25.0, &max, 4, true, true) && !over_revs(2, 25.0, &max, 4, false, true)
-        );
-        assert!(!over_revs(2, 21.0, &max, 4, true, true));
-        assert!(over_revs(2, 22.0, &max, 4, true, true));
+        assert!(over_revs(2, 25.0, &guard(&max), true) && !over_revs(2, 25.0, &guard(&max), false));
+        assert!(!over_revs(2, 21.0, &guard(&max), true));
+        assert!(over_revs(2, 22.0, &guard(&max), true));
     }
 
     #[test]
@@ -1835,6 +1913,7 @@ mod high_gear_tests {
 
 #[cfg(test)]
 mod shifter_tests {
+    use super::over_rev_tests::{guard, no_guard};
     use super::{
         ClutchPedal, ClutchToShift, HIGH_GEAR_SETTLE, Lever, SHIFT_LIFT, SettledGear, ShiftLift,
         downshift_waits, refuses_over_rev,
@@ -1967,27 +2046,25 @@ mod shifter_tests {
     fn over_rev_checks_for_the_paddles_and_the_lever() {
         let max = [12.0, 22.0, 33.0, 45.0];
         // 3rd at 25 m/s: 2nd (top 22) would land on the limiter, so the downshift waits.
-        assert!(downshift_waits(Gear::Forward(3), 25.0, &max, 4, true));
-        assert!(!downshift_waits(Gear::Forward(3), 20.0, &max, 4, true));
-        assert!(!downshift_waits(Gear::Neutral, 25.0, &max, 4, true));
+        assert!(downshift_waits(Gear::Forward(3), 25.0, &guard(&max)));
+        assert!(!downshift_waits(Gear::Forward(3), 20.0, &guard(&max)));
+        assert!(!downshift_waits(Gear::Neutral, 25.0, &guard(&max)));
         // The lever into 1st at 24 m/s is refused; a gear already in is kept.
         let first = Some(Gear::Forward(1));
-        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &max, 4, true));
-        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &max, 4, true));
+        assert!(refuses_over_rev(first, Some(-1), 3, 24.0, &guard(&max)));
+        assert!(!refuses_over_rev(first, Some(1), 3, 24.0, &guard(&max)));
         // 2nd at 25 m/s: refused as a downshift from 3rd, taken on the way up from 1st.
         let second = Some(Gear::Forward(2));
-        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &max, 4, true));
-        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &max, 4, true));
+        assert!(refuses_over_rev(second, Some(-1), 3, 25.0, &guard(&max)));
+        assert!(!refuses_over_rev(second, Some(-1), 1, 25.0, &guard(&max)));
         assert!(!refuses_over_rev(
             Some(Gear::Neutral),
             Some(-1),
             3,
             80.0,
-            &max,
-            4,
-            true
+            &guard(&max)
         ));
-        assert!(!refuses_over_rev(None, None, 3, 80.0, &max, 4, true));
+        assert!(!refuses_over_rev(None, None, 3, 80.0, &guard(&max)));
     }
 
     #[test]
@@ -1995,22 +2072,20 @@ mod shifter_tests {
         let max = [12.0, 22.0, 33.0, 45.0];
         let first = Some(Gear::Forward(1));
         // 1st (top 12 m/s): taken up to 1.5 times its top speed, on the limiter; not above.
-        assert!(!refuses_over_rev(first, Some(-1), 3, 17.9, &max, 4, false));
-        assert!(refuses_over_rev(first, Some(-1), 3, 18.1, &max, 4, false));
+        assert!(!refuses_over_rev(first, Some(-1), 3, 17.9, &no_guard(&max)));
+        assert!(refuses_over_rev(first, Some(-1), 3, 18.1, &no_guard(&max)));
         // A gear already in is kept, and the top gear is never refused.
-        assert!(!refuses_over_rev(first, Some(1), 3, 30.0, &max, 4, false));
+        assert!(!refuses_over_rev(first, Some(1), 3, 30.0, &no_guard(&max)));
         assert!(!refuses_over_rev(
             Some(Gear::Forward(4)),
             Some(-1),
             3,
             90.0,
-            &max,
-            4,
-            false
+            &no_guard(&max)
         ));
         // A downshift has the same ceiling, not the guard's 0.97: 2nd (top 22) from 3rd.
-        assert!(!downshift_waits(Gear::Forward(3), 25.0, &max, 4, false));
-        assert!(downshift_waits(Gear::Forward(3), 33.5, &max, 4, false));
+        assert!(!downshift_waits(Gear::Forward(3), 25.0, &no_guard(&max)));
+        assert!(downshift_waits(Gear::Forward(3), 33.5, &no_guard(&max)));
     }
 }
 
@@ -2132,5 +2207,89 @@ mod prnd_tests {
                 hold: true
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod over_rev_tests {
+    use super::*;
+
+    const MS: Duration = Duration::from_millis(1);
+
+    pub(super) fn guard(max_speeds: &[f32]) -> OverRev<'_> {
+        OverRev {
+            max_speeds,
+            limiter_speeds: &[],
+            forward: 4,
+            guard: true,
+        }
+    }
+
+    pub(super) fn no_guard(max_speeds: &[f32]) -> OverRev<'_> {
+        OverRev {
+            guard: false,
+            ..guard(max_speeds)
+        }
+    }
+
+    /// The Type-66 Avenger's 1st, and its engine's range.
+    const AVENGER_FIRST: GearBands = GearBands {
+        min_speeds: &[0.0],
+        max_speeds: &[14.0],
+        min_rpms: &[3500.0],
+        max_rpms: &[6600.0],
+    };
+    const AVENGER_RPM: (f32, f32) = (800.0, 8100.0);
+
+    #[test]
+    fn a_gear_is_refused_past_the_engines_maximum() {
+        // The limiter in 1st at about 61 km/h (57 to 61 read in game, 2026-12-16).
+        let limiter = limiter_speed(1, &AVENGER_FIRST, AVENGER_RPM).unwrap();
+        assert!((limiter * 3.6 - 61.9).abs() < 0.1, "{limiter}");
+        let car = OverRev {
+            max_speeds: &[14.0, 22.0],
+            limiter_speeds: &[limiter],
+            forward: 7,
+            guard: false,
+        };
+        assert!(!over_revs(1, 60.0 / 3.6, &car, true));
+        assert!(over_revs(1, 70.0 / 3.6, &car, true));
+        assert!(over_revs(1, 70.0 / 3.6, &car, false));
+        // A gear without a known limiter speed keeps the ceiling.
+        assert!(!over_revs(2, 32.0, &car, true) && over_revs(2, 34.0, &car, true));
+        // Unknown engine speed at the top, or no gear: no limiter speed.
+        let unknown = GearBands {
+            max_rpms: &[f32::NAN],
+            ..AVENGER_FIRST
+        };
+        assert_eq!(limiter_speed(1, &unknown, AVENGER_RPM), None);
+        assert_eq!(limiter_speed(2, &AVENGER_FIRST, AVENGER_RPM), None);
+        assert_eq!(limiter_speed(0, &AVENGER_FIRST, AVENGER_RPM), None);
+    }
+
+    #[test]
+    fn a_refused_lever_gear_waits_for_the_clutch() {
+        let t = Instant::now();
+        let mut h = OverRevHold::default();
+        let (first, second) = (Some(Gear::Forward(1)), Some(Gear::Forward(2)));
+        // In with the clutch at 90 km/h: refused, no grind until the clutch comes up.
+        assert!(h.update(true, first, true, true, t));
+        assert!(!h.grinding(t));
+        assert!(h.update(true, first, true, false, t));
+        assert!(h.grinding(t + 100 * MS) && !h.grinding(t + 600 * MS));
+        // Slow enough now: it doesn't go in by itself.
+        assert!(h.update(false, first, true, false, t + 2000 * MS));
+        // The clutch pressed and let out: in.
+        assert!(!h.update(false, first, true, true, t + 2100 * MS));
+        assert!(!h.update(false, first, true, false, t + 2200 * MS));
+        // Refused again, then the lever moves on: the other gear isn't held.
+        assert!(h.update(true, first, true, false, t + 3000 * MS));
+        assert!(h.grinding(t + 3000 * MS));
+        assert!(!h.update(false, second, true, false, t + 3100 * MS));
+        assert!(!h.grinding(t + 3100 * MS));
+        // A paddle gear goes in once the car is slow enough.
+        assert!(h.update(true, first, false, false, t + 4000 * MS));
+        assert!(!h.grinding(t + 4000 * MS));
+        assert!(!h.update(false, first, false, false, t + 4100 * MS));
     }
 }

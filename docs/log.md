@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-16
+
+- **Fix** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): with `gearbox.over_rev_guard` off a gear is refused past the engine's maximum (`gearbox::limiter_speed`, plus 5%) instead of at 1.5 times its `maxSpeed`: the Avenger's 1st, at its limiter at about 61 km/h, went in at 71 to 73 km/h, by itself, seconds after it was refused (G29, game 2.50). A refused H-shifter gear now waits for a new clutch press (`OverRevHold`), the rim grinds when the clutch comes up on it, and the HUD shows N. A paddle held through a downshift no longer shifts again when the car slows enough for the next gear.
+
 ## 2026-12-14
 
 - **Update** Nexus page checked against the code (`nexus/`): the description gains PRND, rev matching, the sequential shifter, bind gestures, car controls, the H-shifter handbrake, UDP telemetry, the PRND controls, the Enhanced Vehicle System note and the motorcycle gearbox limits; the HUD is on by default (it said off). The summary and the CET, Codeware and wheel requirement notes are updated. `credits.bbcode` adds Hardwired, CyberpunkVR Port, the decompiled scripts, Kineticle, Enhanced Vehicle System and Manual Transmission V10 from [Credits](references/credits.md); it has to be pasted on the page by hand.
