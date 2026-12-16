@@ -9,6 +9,9 @@ pub mod build;
 
 /// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`, the input hook.
 pub const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
+/// RED4ext address hash of `Transmission::ChangeGear`, the per-vehicle manual gearbox hook
+/// (`bool (Transmission*, int, bool, bool)`). Present on both 2.50 (`0x81DB9C`) and 2.51 (`0x26B8970`).
+pub const TRANSMISSION_CHANGE_GEAR: u32 = 2_988_707_990;
 
 // `vehicle::BaseObject` driving inputs, f32 each (docs/internals/memory-layout.md#vehicle).
 pub const ACCELERATE: usize = 0x264; // 0..1

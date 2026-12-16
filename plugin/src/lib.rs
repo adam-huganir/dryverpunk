@@ -73,7 +73,10 @@ impl Plugin for Dryverpunk {
         natives::status::set_status("loaded; waiting for the game loop".into());
         input::xinput::install(env);
         match game::offsets::build::unknown_message() {
-            None => game::input_hook::install(env),
+            None => {
+                game::input_hook::install(env);
+                game::gear_hook::install(env);
+            }
             Some(message) => error!(env, "{message}"),
         }
         let listener = StateListener::default()

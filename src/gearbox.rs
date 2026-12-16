@@ -8,8 +8,9 @@
 //! - `[vehicle+0xbc8]+0x1c8` engaged gear: the gear while driving, −1 for neutral or with the
 //!   clutch in (the game does this during every shift).
 //!
-//! The game's automatic must be off (the CET mod turns on `Vehicle/BlockChangeGear` while
-//! this is enabled): otherwise its shift attempts fight the writes and surge the car.
+//! The game's automatic must be blocked for the player's car (the plugin detours
+//! `Transmission::ChangeGear` in `plugin/src/game/gear_hook.rs` while this is active):
+//! otherwise its shift attempts fight the writes and surge the car.
 //!
 //! Clutch: the clutch pedal past its bite setting (half by default), or an automatic clutch
 //! while braking hard off the throttle, or braking near a stop or under the gear's stall speed

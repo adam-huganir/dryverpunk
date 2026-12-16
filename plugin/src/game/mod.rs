@@ -3,6 +3,7 @@
 //! that writes the wheel and pedals into the car. Every memory offset, and per game build what differs, is in `offsets`
 //! (docs/internals/memory-layout.md).
 
+pub mod gear_hook;
 pub mod input_hook;
 pub mod mem;
 pub mod memscan;

@@ -1,79 +1,20 @@
--- Manual gearbox switch (docs/tasks/09-manual-gearbox.md). While on, the game's automatic is
--- blocked (game option Vehicle/BlockChangeGear; without it the automatic's shift attempts
--- fight the plugin's writes and surge the car) and the plugin's gearbox (transmission.rs) writes
--- the H-shifter's gear into the transmission. The plugin also needs the car's forward gear
--- count, from the TweakDB gear table (vehicle_data.lua; the first record is reverse).
--- Turning it off, or the mod unloading, sets the option back to false, the game's default.
--- It isn't restored to the value found at start: after a crash with the box on, that value
--- would be our own block, and the automatic would stay blocked. The switch is the plugin
--- setting gearbox.manual (the Mod Settings page): each tick this follows it, and only tells the
--- plugin's gearbox to run (Dryverpunk_SetManualGearbox) once the block is set.
+-- Manual gearbox gear table bridge (docs/tasks/09-manual-gearbox.md). The plugin blocks the
+-- game's automatic per vehicle (game/gear_hook.rs) and writes the H-shifter's or paddles' gear
+-- into the transmission (transmission.rs). This module pushes the current car's TweakDB gear
+-- table (vehicle_data.lua; the first record is reverse) so the plugin knows the forward gear
+-- count, stall speeds, high-gear speed bands and rev-matching/rev-light RPMs.
 
 local Plugin = require("plugin_bridge")
 
 local Gearbox = {}
 
 local state = {
-    enabled = false,
-    message = nil,
     minSpeedsFor = nil,
     minSpeeds = "",
     maxSpeeds = "",
     maxRpms = "",
     minRpms = "",
-    wanted = false,
-    tries = 0,
-    nextTry = 0, -- following the gearbox.manual setting
 }
-
--- Turning the box on retries a block that can't be set (early in loading) once a second,
--- up to MAX_TRIES, then gives up until the setting changes.
-local RETRY_EVERY = 1.0
-local MAX_TRIES = 30
-
--- SetBool first, then the string form (SetBool alone fails in game). The message keeps the
--- errors.
-local function setBlock(on)
-    local ok, err = pcall(function() GameOptions.SetBool("Vehicle", "BlockChangeGear", on) end)
-    if not ok then
-        local ok2, err2 = pcall(function() GameOptions.Set("Vehicle", "BlockChangeGear", on and "true" or "false") end)
-        ok = ok2
-        if not ok then err = tostring(err) .. " / " .. tostring(err2) end
-    end
-    state.message = (not ok) and ("could not set Vehicle/BlockChangeGear: " .. tostring(err)) or nil
-    return ok
-end
-
-function Gearbox.setEnabled(on)
-    if on then
-        -- Without the block the automatic fights the plugin: stay off.
-        if not setBlock(true) then return end
-    else
-        setBlock(false)
-    end
-    state.enabled = on
-    Plugin.setManualGearbox(on)
-end
-
--- Each tick (game thread), whatever telemetry does: follow the gearbox.manual setting.
--- Turning off always applies at once; turning on is retried with a limit (MAX_TRIES).
-function Gearbox.follow()
-    local wanted = Plugin.setting("gearbox.manual") == "1"
-    if wanted ~= state.wanted then
-        state.wanted, state.tries, state.nextTry = wanted, 0, 0
-    end
-    if wanted == state.enabled then return end
-    if not wanted then
-        Gearbox.setEnabled(false)
-    elseif state.tries < MAX_TRIES and os.clock() >= state.nextTry then
-        state.tries = state.tries + 1
-        state.nextTry = os.clock() + RETRY_EVERY
-        Gearbox.setEnabled(true)
-        if not state.enabled and state.tries >= MAX_TRIES then
-            state.message = (state.message or "") .. " (gave up; switch the setting off and on to retry)"
-        end
-    end
-end
 
 -- Each tick (game thread), with telemetry: the current car's forward gear count, the gears'
 -- minimum and maximum speeds (stalls, and the H-shifter's gears past 6th) and their max engine
@@ -105,13 +46,6 @@ function Gearbox.update(Telemetry)
     Plugin.setGearMaxSpeeds(state.maxSpeeds)
     Plugin.setGearMaxRpms(state.maxRpms)
     Plugin.setGearMinRpms(state.minRpms)
-end
-
--- An error setting the game option, or nil.
-function Gearbox.message() return state.message end
-
-function Gearbox.shutdown()
-    if state.enabled then Gearbox.setEnabled(false) end
 end
 
 return Gearbox

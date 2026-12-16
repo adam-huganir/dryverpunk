@@ -131,7 +131,7 @@ settings! {
 
     Main gearbox_manual: Bool = false,
         "gearbox.manual", "Transmission", "Manual gearbox",
-        "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).";
+        "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked for the player's car only (NPC cars keep shifting normally).";
     Main gearbox_prnd: Bool = true,
         "gearbox.prnd", "Transmission", "PRND automatic",
         "With the manual gearbox off: the game's automatic picks the forward gears and you select P, R, N or D (Shift with). The brake never drives the car backward: it stops the car and keeps it stopped. D and R creep with the brake released, R drives backward on the throttle, N gives the throttle nothing, P holds the car with the handbrake. R and P only near a stop. The manual gearbox wins when both are on.";

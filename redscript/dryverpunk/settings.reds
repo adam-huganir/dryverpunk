@@ -77,7 +77,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "0")
     @runtimeProperty("ModSettings.displayName", "Manual gearbox")
-    @runtimeProperty("ModSettings.description", "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked (the CET mod sets the game option Vehicle/BlockChangeGear; the plugin's gearbox only runs once that worked).")
+    @runtimeProperty("ModSettings.description", "The H-shifter's or the paddles' gear is written into the transmission and the game's automatic is blocked for the player's car only (NPC cars keep shifting normally).")
     public let gearbox_manual: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")

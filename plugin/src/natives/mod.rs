@@ -72,10 +72,6 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_SetRefs", car::set_refs)),
         GlobalExport(global!(c"Dryverpunk_SetRpmRange", car::set_rpm_range)),
         GlobalExport(global!(
-            c"Dryverpunk_SetManualGearbox",
-            car::set_manual_gearbox
-        )),
-        GlobalExport(global!(
             c"Dryverpunk_SetGearMinSpeeds",
             car::set_gear_min_speeds
         )),

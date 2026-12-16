@@ -1,10 +1,9 @@
 //! What the CET mod pushes about the player's car and the game, mostly from TweakDB and
 //! blackboards that are awkward to read here: the hub menu flag, the car's full lock, the
-//! manual gearbox switch and gear table, the blackboard gear and RPM, and the engine's RPM
-//! range.
+//! car's gear table, the blackboard gear and RPM, and the engine's RPM range.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use red4ext_rs::types::RedString;
 
@@ -54,20 +53,8 @@ pub fn max_wheel_turn() -> Option<f32> {
     (degrees.is_finite() && degrees > 0.0).then_some(degrees)
 }
 
-/// Manual gearbox switch, set by the CET mod once it has blocked the game's automatic for the
-/// `gearbox.manual` setting, and the current car's forward gear count (0 = unknown), pushed
-/// each tick.
-static MANUAL_GEARBOX: AtomicBool = AtomicBool::new(false);
+/// The current car's forward gear count (0 = unknown), pushed each tick.
 static GEAR_COUNT: AtomicI32 = AtomicI32::new(0);
-
-/// `Dryverpunk_SetManualGearbox(on: Bool)`.
-pub fn set_manual_gearbox(on: bool) {
-    MANUAL_GEARBOX.store(on, Ordering::Relaxed);
-}
-
-pub fn manual_gearbox() -> bool {
-    MANUAL_GEARBOX.load(Ordering::Relaxed)
-}
 
 /// `Dryverpunk_SetGearCount(forwardGears: Int32)`, from the car's TweakDB gear table.
 pub fn set_gear_count(forward_gears: i32) {

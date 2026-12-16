@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-15
+
+- **Update** Manual gearbox automatic suppression moved from the global `Vehicle/BlockChangeGear` game option (CET) to a per-vehicle RED4ext detour on `Transmission::ChangeGear` (address hash `2988707990`, verified in both 2.50 `0x81DB9C` and 2.51 `0x26B8970`; `plugin/src/game/gear_hook.rs`, [task 9](tasks/09-manual-gearbox.md), [Memory layout](internals/memory-layout.md#transmission)). Fixes NPC cars being unable to move from a stop in races and passenger scenes when manual gearbox is on, removes `Dryverpunk_SetManualGearbox` and the CET `BlockChangeGear` toggle/shutdown code, and eliminates the crash-leftover risk ([Risks](design/risks.md)). Unit tested; in-game checks pending ([In-game checks](contributing/in-game-checks.md#per-vehicle-manual-gearbox-hook)).
+
 ## 2026-12-14
 
 - **Update** One plugin for game 2.50 and 2.51 ([Game builds](internals/memory-layout.md#game-builds)), version 0.11.0-alpha.0 (owner: a runtime check, not a build per game version; merge only once the 2.51 checks pass, [In-game checks](contributing/in-game-checks.md#game-251)). On an exe that is no known build the input hook isn't installed and no vehicle is tracked; the plugin log and the status box say so. README, Nexus page and metadata, file description, bug form, risks and overview say 2.50 and 2.51. Found along the way: the exe's string FileVersion reads `3.0.5832351` on 2.51 (exe 3.0.88.65183), so the build is picked by the numeric version (`read_pe_fixed_version`); 2.51 is Steam build 27201887, its address library dated 2026-11-30, and the hook hash `501486464` is in it; the 2.51 hook function uses the same vehicle fields as 2.50's; flibdev's 2.51 script dump changes no vehicle script ([credits](references/credits.md)). Game versions are now written 2.50 and 2.51 across the docs and code comments.

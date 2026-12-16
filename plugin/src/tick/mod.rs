@@ -235,6 +235,7 @@ pub fn release() {
     crate::natives::vr::VR_ACTIVE.store(false, Ordering::Relaxed);
     input::xinput::deactivate_buttons();
     game::input_hook::deactivate();
+    game::gear_hook::deactivate();
     set_steer(f32::NAN);
     set_pedals([f32::NAN; 3]);
     set_status("released (game loop stopped)".into());
@@ -568,7 +569,7 @@ impl Probe {
             self.injected(&i, &map)
         });
 
-        let manual = car::manual_gearbox();
+        let manual = settings.enabled && settings.gearbox_manual && game::gear_hook::installed();
         let prnd = settings.enabled && settings.gearbox_prnd && !settings.gearbox_manual;
         // With the handbrake gate on an H-shifter gate the H-shifter chooses no gears, so only
         // the paddles shift.
@@ -638,7 +639,7 @@ impl Probe {
     /// The actions, on each press: the kill switch (its fixed key, game window in front), the
     /// debug tools' record (a `.drvp` recording of this drive, with the memory scan) and mark,
     /// and while Dryverpunk is on, force feedback on/off (the kill switch too) and the manual
-    /// gearbox on/off (the gearbox.manual setting, which the CET mod follows). Each leaves a
+    /// gearbox on/off (the gearbox.manual setting). Each leaves a
     /// marker in the open recording.
     fn actions(&mut self, env: &SdkEnv, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
@@ -1254,6 +1255,10 @@ impl Probe {
                 })
                 .as_ref(),
         );
+        game::gear_hook::set_active(self.gearbox.active);
+        if t.settings.enabled && t.settings.gearbox_manual && !game::gear_hook::installed() {
+            self.gearbox.status = "off (gear hook not installed)".into();
+        }
     }
 
     /// The HUD widgets (hud.reds).
@@ -1268,7 +1273,7 @@ impl Probe {
             .or(self.gear_written)
             .or(conditions.gear)
             .map(|g| g as f32)));
-        Hud::Manual.set(flag(car::manual_gearbox()));
+        Hud::Manual.set(flag(t.manual));
         Hud::Prnd.set(self.prnd.pos.map_or(-1.0, |p| f32::from(p.code())));
         Hud::Stalled.set(flag(self.gearbox.stalled));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
@@ -1936,10 +1941,11 @@ impl Probe {
         );
         text += &format!("\nxinput {}", input::xinput::status());
         text += &format!(
-            "\ngearbox {}",
+            "\ngearbox {}  ({})",
             self.prnd
                 .status()
-                .unwrap_or_else(|| self.gearbox.status.clone())
+                .unwrap_or_else(|| self.gearbox.status.clone()),
+            game::gear_hook::status(),
         );
         let telemetry_status = match t.settings.telemetry_config() {
             Ok(cfg) => self.exporter.status_line(cfg),

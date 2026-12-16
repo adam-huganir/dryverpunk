@@ -2,15 +2,13 @@
 -- windows (window.lua), shown only while the CET overlay is open: "Dryverpunk" for players,
 -- and "Dryverpunk debug" with the debug tools on (debug.enabled).
 --
--- Each tick: the manual gearbox follows its setting (gearbox.lua), the vehicle is read
--- (telemetry.lua, vehicle_data.lua), the export channels are built (export_telemetry.lua), the
--- gear table goes to the plugin, and the hub menu flag is passed on.
--- Every call to the plugin goes through plugin_bridge.lua.
+-- Each tick: the vehicle is read (telemetry.lua, vehicle_data.lua), the export channels are
+-- built (export_telemetry.lua), the gear table goes to the plugin (gearbox.lua), and the hub
+-- menu flag is passed on. Every call to the plugin goes through plugin_bridge.lua.
 --
 -- The settings are on the Dryverpunk page of Mod Settings in the game menu
--- (redscript/dryverpunk/settings.reds, docs/using/settings.md); this mod reads the two it needs
--- from the plugin (Dryverpunk_Setting): debug.enabled, and gearbox.manual for the game option
--- gearbox.lua sets.
+-- (redscript/dryverpunk/settings.reds, docs/using/settings.md); this mod reads debug.enabled
+-- (Dryverpunk_Setting) for its debug tools and summary values for the Dryverpunk window.
 --
 -- Data is fetched in onUpdate (game thread) and only drawn in onDraw. The window follows the
 -- overlay through onOverlayOpen/onOverlayClose, so after "Reload all mods" (clicked with the
@@ -40,9 +38,6 @@ end)
 registerForEvent("onUpdate", function(deltaTime)
     Window.poll(overlayOpen)
     debug = Plugin.setting("debug.enabled") == "1"
-    -- The manual gearbox follows its setting whatever telemetry does, so it can always be
-    -- turned off (which unblocks the automatic).
-    local followed, followErr = pcall(Gearbox.follow)
     local updated, err = pcall(Telemetry.update, deltaTime, debug)
     telemetryError = (not updated) and tostring(err) or nil
     if updated then
@@ -54,7 +49,6 @@ registerForEvent("onUpdate", function(deltaTime)
         -- The gear table may be stale: no gear count, so the plugin gearbox writes nothing.
         Plugin.setGearCount(0)
     end
-    if not followed then telemetryError = "gearbox: " .. tostring(followErr) end
     -- CET overlay state for the plugin's privacy gates (keyboard capture stays off while open).
     Plugin.setOverlayOpen(overlayOpen)
     -- Hub menus (map, inventory, progress...) for the plugin's FFB gate; it can't read
@@ -68,5 +62,3 @@ end)
 registerForEvent("onDraw", function()
     if overlayOpen then Window.draw(debug, telemetryError) end
 end)
-
-registerForEvent("onShutdown", function() Gearbox.shutdown() end)

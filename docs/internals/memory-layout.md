@@ -36,7 +36,7 @@ On an exe that matches no known build the plugin logs an error and shows it in t
 | Build | Exe | Status |
 | --- | --- | --- |
 | 2.50 | 3.0.88.46235 | Every row's status below is for 2.50 |
-| 2.51 | 3.0.88.65183 (Steam build 27201887) | Since 2026-12-14; **no field offset checked in game on 2.51 yet**. Read from the exe: the input hook's hash `501486464` is in 2.51's address library, and the hooked function uses the same vehicle fields as on 2.50 (`+0x284`…`+0x2A9`, `+0x558`…`+0x5D8`, `+0x6C5`); the steering taper's code was found again ([#76](https://github.com/adam-huganir/dryverpunk/pull/76)), its data offsets unchanged. The decompiled scripts (flibdev's fork of the script dump, commit `ffb0f959`) change no vehicle or driving script from 2.50: the patch touches menus, HDR, weapons and equipment, and the only enum change is a new `gamedataStatType` entry, which Dryverpunk doesn't use |
+| 2.51 | 3.0.88.65183 (Steam build 27201887) | Since 2026-12-14; **no field offset checked in game on 2.51 yet**. Read from the exe: the input hook's hash `501486464` and `Transmission::ChangeGear`'s hash `2988707990` (RVA `0x26B8970`, same `+0x1C8` engaged-gear check) are in 2.51's address library, and the hooked input function uses the same vehicle fields as on 2.50 (`+0x284`…`+0x2A9`, `+0x558`…`+0x5D8`, `+0x6C5`); the steering taper's code was found again ([#76](https://github.com/adam-huganir/dryverpunk/pull/76)), its data offsets unchanged. The decompiled scripts (flibdev's fork of the script dump, commit `ffb0f959`) change no vehicle or driving script from 2.50: the patch touches menus, HDR, weapons and equipment, and the only enum change is a new `gamedataStatType` entry, which Dryverpunk doesn't use |
 
 **Adding a build:** add an entry to `BUILDS` in `build.rs` with the exe's numeric file version. Check that the input hook's address hash is in the new `bin/x64/cyberpunk2077_addresses.json` (symbol `vehicle::BaseObject::UpdateVehicleCameraInput`), find the steering taper's code again (the exe's function table, `.pdata`, gives each function's start), then check each table here with a [memory scan](memory-scan.md). An offset that moved goes into `Build`, with a value per build.
 
@@ -55,7 +55,7 @@ On an exe that matches no known build the plugin logs an error and shows it in t
 
 **Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.50 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
 
-| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `transmission.rs` |
+| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `transmission.rs`, `player_vehicle.rs` |
 | `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
 | `+0x8`, `+0xD20` | ptr | Objects holding another copy of the wheeled physics (at `+0x1980` and `+0x1990`) | Seen 2026-11-26 (find) | Our scan | — |
 
@@ -67,12 +67,19 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 
 | Offset | Type | Meaning | Status | Source |
 | --- | --- | --- | --- | --- |
-| `+0x1AC` | f32 | Shift timer: −inf idle, a small positive value for about two frames during a shift | Confirmed (scan) | Our scan |
+| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Confirmed (Ghidra 2.50) | Ghidra |
+| `+0x18` | `GearData[8]` | Inline gear table (`0x30` bytes each, index `0` = R, `1..gearCount-1` forward: `minSpeed`, `maxSpeed`, `minEngineRPM`, `maxEngineRPM`, `torqueMultiplier`, derived wheel RPM / slope / intercept / `isReverse`) | Confirmed (Ghidra 2.50) | Ghidra |
+| `+0x198` | i32 | Gear count (including reverse at index `0`) | Confirmed (Ghidra 2.50) | Ghidra |
+| `+0x1AC` | f32 | Shift timer: −FLT_MAX idle, counts down from `gearChangeTime` during a shift | Confirmed (scan, Ghidra 2.50) | Our scan, Ghidra |
+| `+0x1B0` | f32 | `gearChangeTime` (TweakDB) | Confirmed (Ghidra 2.50) | Ghidra |
+| `+0x1B4` | f32 | Gear-change cooldown timer (checked `< 0` in `ChangeGear`, reloaded from `+0x1B8`) | Confirmed (Ghidra 2.50) | Ghidra |
+| `+0x1BC` | f32 | Reverse-direction delay timer (reloaded from `+0x1C0`) | Confirmed (Ghidra 2.50) | Ghidra |
 | `+0x1C4` | i32 | Target gear: −1 N, 0 R, 1–6 | Confirmed (write tests 1–4) | Our scan |
 | `+0x1C8` | i32 | Engaged gear, the one that drives; −1 during a shift or in neutral | Confirmed (write tests 2–4) | Our scan |
 | `+0x1CC` | i32 | Previous gear | Confirmed (scan) | Our scan |
-| `+0x1D0` | f32 | RPM after a shift; the automatic's downshift attempts set it and surge the car | Confirmed (test 3) | Our scan |
-| `+0x16C` | f32 | 45 on the user's car, then 4100 and 9000 (likely engine RPM figures) | Seen (find) | Our scan |
+| `+0x1D0` | f32 | RPM after a shift; read only while clutch is open during a shift (`Engine::LerpPostShiftRpm`) | Confirmed (test 3, Ghidra 2.50) | Our scan, Ghidra |
+
+Hook: `Transmission::ChangeGear`, address hash `2988707990` (2.50 RVA `0x81DB9C`, 2.51 RVA `0x26B8970`), `bool (Transmission*, int requestedGear, bool instant, bool force)`. Sole reader of the global `Vehicle/BlockChangeGear` option (`0x143917138` on 2.50). `gear_hook.rs` detours it and returns `false` only when `trans` matches the player's driven vehicle's `[vehicle+0xBC8]` while the manual gearbox is actively writing gears, leaving NPC vehicles and passenger scenes untouched.
 
 **Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Exception: the gearbox's standstill hold writes −1 near a stop (started under 0.3 m/s with the gear out and the brake or handbrake on, ended by 1 m/s, the engaged gear set to −1 first), which is the state the game itself leaves a stopped car in; no crash so far. Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](../tasks/09-manual-gearbox.md).
 

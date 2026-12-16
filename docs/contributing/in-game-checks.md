@@ -9,6 +9,15 @@ generated:
   at: 2026-12-03
 ---
 
+# Per-vehicle manual gearbox hook
+
+From the `Transmission::ChangeGear` hook (`plugin/src/game/gear_hook.rs`, 2026-12-15; replaces global `Vehicle/BlockChangeGear`, [task 9](../tasks/09-manual-gearbox.md)). Unit tested and verified in 2.50 and 2.51 address libraries; not driven in game yet.
+
+- [ ] **Hook installs cleanly.** On launch the plugin log shows `hooked Transmission::ChangeGear at 0x...` and the debug overlay's `gearbox` line shows `gear hook on  blocked N` with `N` climbing while driving in manual mode.
+- [ ] **Manual shifting unchanged on V's car and motorcycle.** With `gearbox.manual` on, H-shifter, paddles, neutral, reverse, rev matching and standstill hold work with no automatic shift surges; toggling `gearbox.manual` off mid-drive hands shifting cleanly back to the automatic.
+- [ ] **NPC cars move in races.** With `gearbox.manual` on, start a race (e.g. *The Beast in Me*): opponent cars launch from the starting line and shift through gears normally while V's car stays manual.
+- [ ] **Passenger scenes move.** With `gearbox.manual` on, ride as a passenger in an NPC-driven car: the NPC car pulls away and shifts normally.
+
 # Game 2.51
 
 From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets module (2026-12-14): one plugin for 2.50 and 2.51, picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). 2.51's steering taper addresses were read from the exe; every other offset is 2.50's, unchecked on 2.51. Needs redscript with 2.51 support to launch modded.
