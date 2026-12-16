@@ -58,6 +58,13 @@ const GROUND_ACROSS_FIELD: usize = 15;
 /// Highest wheel contact a plausible motorcycle read may have: motorcycles can read slightly
 /// above 1. Cars stay within 0..1.
 const BIKE_CONTACT_MAX: f32 = 1.5;
+/// Plausible `maxWheelTurnDeg` range (cars ~30–60°, motorcycles ~50–70°; rejects 0, the old
+/// `+0xC10` fork offset's 0.03, and garbage floats).
+const MAX_WHEEL_TURN_RANGE: std::ops::RangeInclusive<f32> = 5.0..=120.0;
+
+fn plausible_max_wheel_turn(deg: f32) -> Option<f32> {
+    (deg.is_finite() && MAX_WHEEL_TURN_RANGE.contains(&deg)).then_some(deg)
+}
 
 /// Whether a chassis read looks like a car's or a motorcycle's wheel data: each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
@@ -104,6 +111,13 @@ struct Axles {
 /// This tick's chassis state from the engine, for the FFB.
 pub fn chassis() -> Option<Chassis> {
     *CHASSIS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The mounted vehicle's own `maxWheelTurnDeg` (degrees, before any speed-taper compensation),
+/// validated against the rigid-body back-pointer and [`MAX_WHEEL_TURN_RANGE`]; `None` when not
+/// driving or unreadable.
+pub fn max_wheel_turn() -> Option<f32> {
+    plausible_max_wheel_turn(MAX_TURN.load())
 }
 
 fn vec3_at(addr: usize) -> [f32; 3] {
@@ -173,6 +187,7 @@ const WHEEL_START: usize = PHYS_START + PHYS_FIELDS.len();
 const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
 static VALUES: [AtomicF32; COUNT] = [const { AtomicF32::nan() }; COUNT];
+static MAX_TURN: AtomicF32 = AtomicF32::nan();
 
 /// The vehicle `locate` last found the rigid body pointer for, and its offset.
 static LOCATED: Mutex<(usize, usize)> = Mutex::new((0, PHYSICS_DATA));
@@ -414,6 +429,12 @@ pub fn update(vehicle: usize, bike: bool) {
             v[4] = (x * x + y * y + z * z).sqrt();
         }
     }
+    let max_turn = if v[1] == 1.0 {
+        plausible_max_wheel_turn(v[0]).unwrap_or(f32::NAN)
+    } else {
+        f32::NAN
+    };
+    MAX_TURN.store(max_turn);
     for (slot, x) in VALUES.iter().zip(v) {
         slot.store(x);
     }
@@ -455,7 +476,8 @@ pub fn surface_name(w: usize) -> String {
 mod tests {
     use super::{
         COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
-        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible, schema,
+        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
+        plausible_max_wheel_turn, schema,
     };
     use dryverpunk_core::car::Chassis;
 
@@ -579,5 +601,16 @@ mod tests {
         // zero.
         let bike_load = [1_550.0, 1_950.0, 0.0, 0.0];
         assert!(plausible([1.13, 0.98, 0.0, 0.0], bike_load, 380.0, true));
+    }
+
+    #[test]
+    fn max_wheel_turn_plausibility() {
+        assert_eq!(plausible_max_wheel_turn(45.0), Some(45.0));
+        assert_eq!(plausible_max_wheel_turn(64.0), Some(64.0));
+        assert_eq!(plausible_max_wheel_turn(0.03), None);
+        assert_eq!(plausible_max_wheel_turn(0.0), None);
+        assert_eq!(plausible_max_wheel_turn(-45.0), None);
+        assert_eq!(plausible_max_wheel_turn(150.0), None);
+        assert_eq!(plausible_max_wheel_turn(f32::NAN), None);
     }
 }

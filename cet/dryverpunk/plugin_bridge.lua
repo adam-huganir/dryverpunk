@@ -161,9 +161,6 @@ end
 function Plugin.setOverlayOpen(on)
     return try(function() return Game.Dryverpunk_SetOverlayOpen(on) end)
 end
-function Plugin.setMaxWheelTurn(deg)
-    return try(function() return Game.Dryverpunk_SetMaxWheelTurn(deg) end)
-end
 function Plugin.setRefs(gear, rpm)
     return try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
 end

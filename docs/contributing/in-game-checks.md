@@ -9,6 +9,13 @@ generated:
   at: 2026-12-03
 ---
 
+# Native full steering lock (`maxWheelTurnDeg`)
+
+From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 3 (`plugin/src/game/wheel_phys.rs`, 2026-12-15; replaces `Dryverpunk_SetMaxWheelTurn`). Unit tested; not driven in game yet.
+
+- [ ] **Matches TweakDB (car and motorcycle).** Drive a car and a motorcycle with `steer.linear_lock` on (including at highway speed) and record with F6: `CarMetadata.max_wheel_turn_deg`, `Hud::FullLockDeg` and `phys` stream `maxWheelTurnDeg` all hold the vehicle's own TweakDB lock (not the speed-taper compensated value).
+- [ ] **Autodrive follow.** Enable autodrive in direct mode: the rim follows the front tires smoothly without jumping when autodrive turns on or off.
+
 # Native transmission gear table and live gear
 
 From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 2 (`plugin/src/game/transmission.rs`, 2026-12-15; replaces `cet/dryverpunk/gearbox.lua`, the five `Dryverpunk_SetGear*` natives, and primary blackboard `GearValue` reads). Unit tested; not driven in game yet.

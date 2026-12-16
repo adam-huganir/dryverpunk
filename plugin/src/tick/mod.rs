@@ -1016,7 +1016,12 @@ impl Probe {
             throttle: t.pedals.map_or(0.0, |p| p.throttle),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
-            road_wheel: match (chassis, t.mode, &t.input, car::max_wheel_turn()) {
+            road_wheel: match (
+                chassis,
+                t.mode,
+                &t.input,
+                game::wheel_phys::max_wheel_turn(),
+            ) {
                 (Some(ch), ..) => Some(ch.road_wheel()),
                 (None, InputMode::Direct, Some(state), Some(max)) => Some(
                     steer_command(
@@ -1035,7 +1040,7 @@ impl Probe {
             follow: match (
                 hud::autodrive() == Some(true) && t.mode == InputMode::Direct,
                 chassis,
-                car::max_wheel_turn(),
+                game::wheel_phys::max_wheel_turn(),
             ) {
                 (true, Some(ch), Some(max)) => Some(steering::follow_position(
                     ch.road_wheel(),
@@ -1373,7 +1378,7 @@ impl Probe {
         Hud::RotationDeg.set(map.rotation_deg);
         Hud::SteerRangeDeg.set(t.steer_range_deg);
         Hud::RoadWheelDeg.set(opt(conditions.road_wheel.map(f32::to_degrees)));
-        Hud::FullLockDeg.set(opt(car::max_wheel_turn()));
+        Hud::FullLockDeg.set(opt(game::wheel_phys::max_wheel_turn()));
         Hud::Throttle.set(pedal(0));
         Hud::Brake.set(pedal(1));
         Hud::Clutch.set(pedal(2));
@@ -1875,7 +1880,7 @@ impl Probe {
                     rpm_idle,
                     rpm_max,
                     gear_count: t.forward_gear_count(),
-                    max_wheel_turn_deg: car::max_wheel_turn(),
+                    max_wheel_turn_deg: game::wheel_phys::max_wheel_turn(),
                     axles_m: conditions.chassis.and_then(|ch| ch.axles),
                     tire_radius_m: tire_radius,
                     suspension_max_travel_m: suspension_max_travel,

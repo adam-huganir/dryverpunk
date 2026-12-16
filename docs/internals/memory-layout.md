@@ -106,7 +106,7 @@ At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](htt
 
 | Offset | Type | Meaning | Status | Source |
 | --- | --- | --- | --- | --- |
-| `+0xC50` | f32 | `maxWheelTurnDeg`, equals the TweakDB value | Confirmed 2026-11-26 (find: 45, then the two turn rates) | Fork (`+0xC10` there) |
+| `+0xC50` | f32 | `maxWheelTurnDeg`, equals the TweakDB value; `wheel_phys::max_wheel_turn` reads the car's own lock (before `steer_taper` compensation) and validates against the rigid-body back-pointer and `5..=120°` | Confirmed 2026-11-26 (find: 45, then the two turn rates) | Fork (`+0xC10` there) |
 | `+0xC54`, `+0xC58` | f32 | `wheelTurnMaxAddPerSecond`, `wheelTurnMaxSubPerSecond` | Confirmed 2026-11-26 (2000 each, our override) | Fork, +0x40 |
 | `+0xC68` | f32 | Likely `turnUpdateMaxSpeedThreshold`, then the mid-speed turn change and turn multipliers (`+0xC6C`, `+0xC70`) | Fits (45, 1.58, 1 with our override) | Fork, +0x40 |
 | `+0xC10` | — | `maxWheelTurnDeg` in the fork | **Wrong on 2.50** (reads 0.03) | Fork |

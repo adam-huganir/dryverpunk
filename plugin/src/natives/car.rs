@@ -1,5 +1,5 @@
 //! What the CET mod pushes about the player's car and the game, mostly from TweakDB and
-//! blackboards that are awkward to read here: the hub menu flag, the car's full lock, vehicle
+//! blackboards that are awkward to read here: the hub menu flag, CET overlay flag, vehicle
 //! name/record info, and the blackboard gear and RPM fallback.
 
 use std::sync::Mutex;
@@ -7,7 +7,6 @@ use std::sync::Mutex;
 use red4ext_rs::types::RedString;
 
 use super::Reported;
-use crate::atomic::AtomicF32;
 
 /// The `UI_System` blackboard's `IsInMenu` (map, inventory, progress and the other hub
 /// menus), pushed by CET every frame. Unknown when CET isn't running or not updating.
@@ -35,21 +34,6 @@ pub fn set_overlay_open(open: bool) {
 /// The last pushed CET overlay state, or `None` if CET hasn't pushed one recently.
 pub fn overlay_open() -> Option<bool> {
     OVERLAY_OPEN.get()
-}
-
-/// The player car's full-lock road-wheel angle (`maxWheelTurnDeg`, degrees), pushed by the
-/// CET mod, which reads it from TweakDB; NaN until then. Turns the wheel position into the
-/// road-wheel angle for aligning torque.
-static MAX_WHEEL_TURN: AtomicF32 = AtomicF32::nan();
-
-/// `Dryverpunk_SetMaxWheelTurn(degrees: Float)`, called by the CET mod while driving.
-pub fn set_max_wheel_turn(degrees: f32) {
-    MAX_WHEEL_TURN.store(degrees);
-}
-
-pub fn max_wheel_turn() -> Option<f32> {
-    let degrees = MAX_WHEEL_TURN.load();
-    (degrees.is_finite() && degrees > 0.0).then_some(degrees)
 }
 
 /// The current car's display name and TweakDB record ID from CET, tagged with the vehicle
