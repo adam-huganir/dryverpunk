@@ -56,6 +56,7 @@ On an exe that matches no known build the plugin logs an error and shows it in t
 **Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.50 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
 
 | `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `transmission.rs`, `player_vehicle.rs` |
+| `+0xBD0` | ptr | Engine state, [below](#engine) | Ghidra 2.50 & 2.51 (back-pointer validated at runtime, pending in-game check) | #69, Ghidra | `engine.rs` |
 | `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
 | `+0x8`, `+0xD20` | ptr | Objects holding another copy of the wheeled physics (at `+0x1980` and `+0x1990`) | Seen 2026-11-26 (find) | Our scan | — |
 
@@ -82,6 +83,21 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 Hook: `Transmission::ChangeGear`, address hash `2988707990` (2.50 RVA `0x81DB9C`, 2.51 RVA `0x26B8970`), `bool (Transmission*, int requestedGear, bool instant, bool force)`. Sole reader of the global `Vehicle/BlockChangeGear` option (`0x143917138` on 2.50). `gear_hook.rs` detours it and returns `false` only when `trans` matches the player's driven vehicle's `[vehicle+0xBC8]` while the manual gearbox is actively writing gears, leaving NPC vehicles and passenger scenes untouched.
 
 **Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Exception: the gearbox's standstill hold writes −1 near a stop (started under 0.3 m/s with the gear out and the brake or handbrake on, ended by 1 m/s, the engaged gear set to −1 first), which is the state the game itself leaves a stopped car in; no crash so far. Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](../tasks/09-manual-gearbox.md).
+
+# Engine
+
+At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](https://github.com/adam-huganir/dryverpunk/issues/78) and [#82](https://github.com/adam-huganir/dryverpunk/issues/82)) and verified present on 2.51; pending in-game confirmation. `engine.rs` checks `[engine+0x00] == vehicle` and value ranges before trusting any read.
+
+| Offset | Type | Meaning | Status | Source |
+| --- | --- | --- | --- | --- |
+| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x14` | f32 | Live simulated engine RPM (unsmoothed physics tick) | Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x18` | f32 | Display RPM (`SmoothDamp`'d, with redline jitter and `forceReverseRPMToMin`) | Ghidra 2.50 | Ghidra |
+| `+0x34` | f32 | Clutch share, 0 open to 1 closed (`Engine::UpdateClutchAndTorque`, [#78](https://github.com/adam-huganir/dryverpunk/issues/78)) | Ghidra 2.50 & 2.51 | #69, Ghidra |
+| `+0x38` | u8 | Clutch state: 0 engaged, 1 disengaging, 2 open, 3 engaging | Ghidra 2.50 | Ghidra |
+| `+0x60` | u8 | Engine running flag (`0` off, `1` on) | Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x68` | f32 | `minRPM` (idle, from TweakDB `vehEngineData`) | Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x6C` | f32 | `maxRPM` (redline, from TweakDB `vehEngineData`) | Ghidra 2.50 & 2.51 | Ghidra |
 
 # Wheeled physics
 

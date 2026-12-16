@@ -2,6 +2,7 @@
 
 ## 2026-12-15
 
+- **Update** Live RPM and engine RPM range (`minRPM`/`maxRPM`) now read directly from `[vehicle+0xBD0]` (`plugin/src/game/engine.rs`, [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 1, [Memory layout](internals/memory-layout.md#engine), [08.8](tasks/08-ffb/08.8-engine-drivetrain.md)), with back-pointer (`+0x00 == vehicle`) and range validation plus fallback to CET `RPMValue` / default range if unreadable. Removed `Dryverpunk_SetRpmRange` (`export_telemetry.lua` now skips work completely when `debug.enabled` is off). Unit tested; in-game checks pending ([In-game checks](contributing/in-game-checks.md#native-engine-rpm-and-rpm-range)).
 - **Update** Manual gearbox automatic suppression moved from the global `Vehicle/BlockChangeGear` game option (CET) to a per-vehicle RED4ext detour on `Transmission::ChangeGear` (address hash `2988707990`, verified in both 2.50 `0x81DB9C` and 2.51 `0x26B8970`; `plugin/src/game/gear_hook.rs`, [task 9](tasks/09-manual-gearbox.md), [Memory layout](internals/memory-layout.md#transmission)). Fixes NPC cars being unable to move from a stop in races and passenger scenes when manual gearbox is on, removes `Dryverpunk_SetManualGearbox` and the CET `BlockChangeGear` toggle/shutdown code, and eliminates the crash-leftover risk ([Risks](design/risks.md)). Unit tested; in-game checks pending ([In-game checks](contributing/in-game-checks.md#per-vehicle-manual-gearbox-hook)).
 
 ## 2026-12-14

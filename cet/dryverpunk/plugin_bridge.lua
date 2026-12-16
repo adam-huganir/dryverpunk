@@ -167,9 +167,6 @@ end
 function Plugin.setRefs(gear, rpm)
     return try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
 end
-function Plugin.setRpmRange(idle, max)
-    return try(function() return Game.Dryverpunk_SetRpmRange(idle, max) end)
-end
 function Plugin.setGearCount(n)
     return try(function() return Game.Dryverpunk_SetGearCount(n) end)
 end

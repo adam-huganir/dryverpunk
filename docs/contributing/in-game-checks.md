@@ -9,6 +9,15 @@ generated:
   at: 2026-12-03
 ---
 
+# Native engine RPM and RPM range
+
+From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 1 (`plugin/src/game/engine.rs`, 2026-12-15; replaces `Dryverpunk_SetRpmRange` and blackboard `RPMValue`). Unit tested; not driven in game yet.
+
+- [ ] **No fallback warning (car and motorcycle).** Drive a car and a motorcycle: the plugin log has no `engine state at [vehicle+0xBD0] unreadable` warning, and the `gear table:` log line shows the car's real `minRPM` and `maxRPM` (not the 800–9,000 fallback).
+- [ ] **RPM matches blackboard.** Record with F6 and compare `frame` stream `rpm` against `cet` stream `bb RPMValue`: they track together from idle to redline, with `frame` `rpm` responding without smoothing lag.
+- [ ] **Engine off.** Turn the engine off (Vehicle bind or sitting in an unstarted car): HUD tachometer, rev lights and engine buzz drop to 0/off.
+- [ ] **Consumers work.** HUD tachometer, rev lights, FFB engine buzz and manual-gearbox rev matching / blip all behave cleanly.
+
 # Per-vehicle manual gearbox hook
 
 From the `Transmission::ChangeGear` hook (`plugin/src/game/gear_hook.rs`, 2026-12-15; replaces global `Vehicle/BlockChangeGear`, [task 9](../tasks/09-manual-gearbox.md)). Unit tested and verified in 2.50 and 2.51 address libraries; not driven in game yet.

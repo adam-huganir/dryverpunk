@@ -27,6 +27,21 @@ pub const ENGAGED_GEAR: usize = 0x1C8;
 /// The engine speed the game sets after a shift (RPM).
 pub const SHIFT_RPM: usize = 0x1D0;
 
+// Engine, at `[vehicle + ENGINE]` (docs/internals/memory-layout.md#engine).
+pub const ENGINE: usize = 0xBD0;
+/// Back-pointer to `vehicle::BaseObject`.
+pub const ENGINE_VEHICLE: usize = 0x00;
+/// Live physics-tick simulated engine RPM.
+pub const ENGINE_RPM: usize = 0x14;
+/// Smoothed/jittered display RPM (HUD and audio).
+pub const ENGINE_DISPLAY_RPM: usize = 0x18;
+/// Engine running flag (`0` off, `1` on).
+pub const ENGINE_ON: usize = 0x60;
+/// TweakDB `minRPM` (idle).
+pub const ENGINE_MIN_RPM: usize = 0x68;
+/// TweakDB `maxRPM` (redline).
+pub const ENGINE_MAX_RPM: usize = 0x6C;
+
 /// `vehicle::BaseObject`: where the rigid body pointer is; `wheel_phys::locate` checks it and
 /// searches when it's wrong.
 pub const PHYSICS_DATA: usize = 0x2D8;

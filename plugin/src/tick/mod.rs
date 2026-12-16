@@ -167,6 +167,8 @@ struct Probe {
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
     gearbox: game::transmission::Gearbox,
+    /// Last vehicle for which a missing/invalid native `Engine` struct was logged.
+    engine_warned_for: usize,
     /// The PRND automatic (`prnd.rs`).
     prnd: prnd::PrndBox,
     /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
@@ -283,7 +285,10 @@ struct Tick {
     speed: f32,
     /// The player car's object address (0 when not driving).
     vehicle: usize,
-    /// The blackboard gear and RPM from CET, when fresh.
+    /// Live engine RPM and RPM range read directly from `[vehicle + 0xBD0]`.
+    engine: Option<game::engine::EngineState>,
+    /// The blackboard gear and RPM from CET, when fresh (gear, and RPM fallback when `engine`
+    /// is unreadable).
     refs: Option<(f32, f32)>,
     manual: bool,
     /// The PRND automatic applies: `gearbox.prnd` on, the manual gearbox setting off.
@@ -388,6 +393,40 @@ impl Tick {
             .state(a.source)
             .and_then(|s| s.axes.get(a.index).copied())
     }
+
+    /// Live engine RPM from `[vehicle + 0xBD0]`, falling back to the CET blackboard when the
+    /// engine struct cannot be validated.
+    fn rpm(&self) -> Option<f32> {
+        self.engine
+            .map(game::engine::EngineState::live_rpm)
+            .or_else(|| self.refs.map(|(_, rpm)| rpm))
+    }
+
+    /// Engine `(idle, max)` RPM from `[vehicle + 0xBD0]`, falling back to defaults when
+    /// unreadable.
+    fn rpm_range(&self) -> (f32, f32) {
+        self.engine.map_or(
+            (
+                game::engine::RPM_IDLE_DEFAULT,
+                game::engine::RPM_MAX_DEFAULT,
+            ),
+            game::engine::EngineState::range,
+        )
+    }
+
+    /// Engine RPM as a 0..1 share of its idle..max range (`None` when off or unknown).
+    fn engine_fraction(&self) -> Option<f32> {
+        let (idle, max) = self.rpm_range();
+        self.rpm()
+            .and_then(|rpm| game::engine::rpm_fraction(rpm, idle, max))
+    }
+
+    /// Engine RPM as a 0..1 share of idle..shift point (`gear_max`, else engine max).
+    fn engine_shift_fraction(&self, gear_max: Option<f32>) -> Option<f32> {
+        let (idle, max) = self.rpm_range();
+        self.rpm()
+            .and_then(|rpm| game::engine::shift_fraction(rpm, idle, max, gear_max))
+    }
 }
 
 impl Probe {
@@ -427,6 +466,7 @@ impl Probe {
             start_gear: dryverpunk_core::input::Gear::Neutral,
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
+            engine_warned_for: 0,
             prnd: prnd::PrndBox::default(),
             gear_written: None,
             pedal_seen: [false; 3],
@@ -580,6 +620,17 @@ impl Probe {
             settings.shift_mode
         };
         status::set_shift_mode(shift_mode);
+        let vehicle = game::player_vehicle::player_vehicle_ptr();
+        let engine = game::engine::read(vehicle);
+        if vehicle == 0 || engine.is_some() {
+            self.engine_warned_for = 0;
+        } else if self.engine_warned_for != vehicle {
+            self.engine_warned_for = vehicle;
+            warn!(
+                env,
+                "engine state at [vehicle+0xBD0] unreadable; falling back to CET blackboard RPM and default RPM range"
+            );
+        }
         let mut t = Tick {
             mode: InputMode::from_enabled(settings.enabled),
             paddle_shift: (manual || prnd) && shift_mode != 0,
@@ -600,7 +651,8 @@ impl Probe {
             just_bound: self.just_bound,
             bike,
             speed: game::player_vehicle::speed(),
-            vehicle: game::player_vehicle::player_vehicle_ptr(),
+            vehicle,
+            engine,
             refs: car::fresh_refs(),
             pedals,
             paused: false,
@@ -948,14 +1000,14 @@ impl Probe {
             stalled: self.gearbox.stalled,
             stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
             // The gear: the one the manual gearbox wrote last tick, else the
-            // blackboard's (the blackboard only follows our writes while the automatic is
-            // blocked). The RPM from the blackboard. Both via CET, when fresh.
+            // blackboard's (via CET, when fresh). The RPM from `[vehicle+0xBD0]` (falling back
+            // to the blackboard if unreadable).
             gear: self.gear_written.or(t
                 .refs
                 .map(|(gear, _)| gear)
                 .filter(|g| g.is_finite())
                 .map(|g| g as i32)),
-            rpm_fraction: t.refs.and_then(|(_, rpm)| car::engine_fraction(rpm)),
+            rpm_fraction: t.engine_fraction(),
             engine_buzz: settings.ffb_engine_buzz,
             shift_kick: settings.ffb_shift_kick,
             centering: settings.ffb_centering,
@@ -1145,7 +1197,7 @@ impl Probe {
             });
         if stamp != self.gear_table_logged && !max_speeds.is_empty() {
             self.gear_table_logged = stamp;
-            let (idle, max) = car::rpm_range();
+            let (idle, max) = t.rpm_range();
             info!(
                 Dryverpunk::env(),
                 "gear table: min speed {:?} m/s, max speed {:?} m/s, min rpm {:?}, max rpm {:?}; engine {idle:.0} to {max:.0} rpm",
@@ -1240,14 +1292,14 @@ impl Probe {
             settings
                 .rev_match
                 .then(|| game::transmission::Revs {
-                    rpm: t.refs.map_or(f32::NAN, |(_, rpm)| rpm),
+                    rpm: t.rpm().unwrap_or(f32::NAN),
                     bands: gearbox::GearBands {
                         min_speeds: &min_speeds,
                         max_speeds: &max_speeds,
                         min_rpms: &min_rpms,
                         max_rpms: &max_rpms,
                     },
-                    range: car::rpm_range(),
+                    range: t.rpm_range(),
                     settle: Duration::from_millis(
                         u64::try_from(settings.rev_match_ms).unwrap_or(0),
                     ),
@@ -1277,7 +1329,7 @@ impl Probe {
         Hud::Prnd.set(self.prnd.pos.map_or(-1.0, |p| f32::from(p.code())));
         Hud::Stalled.set(flag(self.gearbox.stalled));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
-        Hud::Rpm.set(opt(t.refs.map(|(_, rpm)| rpm)));
+        Hud::Rpm.set(opt(t.rpm()));
         let position = t.input.as_ref().map(|s| map.steer(s));
         Hud::RimDeg.set(opt(position.map(|p| p * map.rotation_deg / 2.0)));
         Hud::RotationDeg.set(map.rotation_deg);
@@ -1334,8 +1386,7 @@ impl Probe {
         let gear_max_rpm = conditions.gear.and_then(car::gear_max_rpm);
         rev_lights::update(
             t.settings.rev_lights_experimental,
-            t.refs
-                .and_then(|(_, rpm)| car::engine_shift_fraction(rpm, gear_max_rpm))
+            t.engine_shift_fraction(gear_max_rpm)
                 .filter(|_| conditions.driving && !self.gearbox.stalled),
         );
     }
@@ -1401,9 +1452,9 @@ impl Probe {
             self.export_distance_m += t.speed.abs() * dt;
         }
         let accel_local = self.accel.update(conditions.motion, dt);
-        let (rpm_idle, rpm_max) = car::rpm_range();
+        let (rpm_idle, rpm_max) = t.rpm_range();
         let rpm = if active && !self.gearbox.stalled {
-            t.refs.map_or(0.0, |(_, r)| r)
+            t.rpm().unwrap_or(0.0)
         } else {
             0.0
         };
@@ -1826,7 +1877,8 @@ impl Probe {
             Gear::Forward(n) => f32::from(n),
         });
         let steer = t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s));
-        let (ref_gear, ref_rpm) = car::last_refs();
+        let (ref_gear, bb_rpm) = car::last_refs();
+        let ref_rpm = t.rpm().unwrap_or(bb_rpm);
         self.memscan.tick(&[
             ref_gear,
             ref_rpm,

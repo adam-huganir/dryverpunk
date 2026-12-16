@@ -1,6 +1,6 @@
 //! What the CET mod pushes about the player's car and the game, mostly from TweakDB and
 //! blackboards that are awkward to read here: the hub menu flag, the car's full lock, the
-//! car's gear table, the blackboard gear and RPM, and the engine's RPM range.
+//! car's gear table, and the blackboard gear and RPM fallback.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -226,113 +226,9 @@ pub fn last_refs() -> (f32, f32) {
     REFS.last().unwrap_or((f32::NAN, f32::NAN))
 }
 
-/// The car's idle and max RPM from its TweakDB engine data (`vehEngineData` `minRPM` and
-/// `maxRPM`, names unconfirmed); NaN until CET sends them.
-static RPM_IDLE: AtomicF32 = AtomicF32::nan();
-static RPM_MAX: AtomicF32 = AtomicF32::nan();
-/// Fallbacks when the range is missing or not sensible: a typical idle and limiter.
-const RPM_IDLE_DEFAULT: f32 = 800.0;
-const RPM_MAX_DEFAULT: f32 = 9000.0;
-
-/// `Dryverpunk_SetRpmRange(idle: Float, max: Float)`, called by the CET mod each tick.
-pub fn set_rpm_range(idle: f32, max: f32) {
-    RPM_IDLE.store(idle);
-    RPM_MAX.store(max);
-}
-
-/// The validated `(idle, max)` engine RPM range, falling back to defaults when missing or
-/// inverted.
-pub fn rpm_range() -> (f32, f32) {
-    let (idle, max) = (RPM_IDLE.load(), RPM_MAX.load());
-    if idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle {
-        (idle, max)
-    } else {
-        (RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT)
-    }
-}
-
-/// `rpm` as a fraction of the car's idle..max, 0..1 ([`rpm_fraction`]).
-pub fn engine_fraction(rpm: f32) -> Option<f32> {
-    rpm_fraction(rpm, RPM_IDLE.load(), RPM_MAX.load())
-}
-
-/// `rpm` as a fraction of the car's idle..`gear_max` ([`shift_fraction`]).
-pub fn engine_shift_fraction(rpm: f32, gear_max: Option<f32>) -> Option<f32> {
-    shift_fraction(rpm, RPM_IDLE.load(), RPM_MAX.load(), gear_max)
-}
-
-/// RPM as a fraction of idle..the gear's shift point, 0..1 (rev lights): the shift point is
-/// the gear's max engine RPM (`gear_max`, TweakDB `maxEngineRPM`) when the engine's range is
-/// known and the value lies above idle, capped at the engine's max; otherwise the engine's max.
-fn shift_fraction(rpm: f32, idle: f32, max: f32, gear_max: Option<f32>) -> Option<f32> {
-    let range_known = idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle;
-    let shift = gear_max
-        .filter(|g| range_known && g.is_finite() && *g > idle)
-        .map_or(max, |g| g.min(max));
-    rpm_fraction(rpm, idle, shift)
-}
-
-/// RPM as a fraction of idle..max, 0..1 (engine buzz); `None` when the RPM is
-/// unknown or 0 (engine off). A missing or inverted range uses the defaults.
-fn rpm_fraction(rpm: f32, idle: f32, max: f32) -> Option<f32> {
-    if !rpm.is_finite() || rpm <= 0.0 {
-        return None;
-    }
-    let (idle, max) = if idle.is_finite() && max.is_finite() && idle >= 0.0 && max > idle {
-        (idle, max)
-    } else {
-        (RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT)
-    };
-    Some(((rpm - idle) / (max - idle)).clamp(0.0, 1.0))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shift_fraction_uses_the_gear_shift_point() {
-        // 2nd shifts at 5,500 of 1,000..7,000: 5,500 is full scale.
-        assert_eq!(
-            shift_fraction(5500.0, 1000.0, 7000.0, Some(5500.0)),
-            Some(1.0)
-        );
-        assert_eq!(
-            shift_fraction(3250.0, 1000.0, 7000.0, Some(5500.0)),
-            Some(0.5)
-        );
-        // Above the engine's max, unknown, or not above idle: the engine's max.
-        assert_eq!(
-            shift_fraction(4000.0, 1000.0, 7000.0, Some(9000.0)),
-            Some(0.5)
-        );
-        assert_eq!(
-            shift_fraction(4000.0, 1000.0, 7000.0, Some(f32::NAN)),
-            Some(0.5)
-        );
-        assert_eq!(
-            shift_fraction(4000.0, 1000.0, 7000.0, Some(500.0)),
-            Some(0.5)
-        );
-        assert_eq!(shift_fraction(4000.0, 1000.0, 7000.0, None), Some(0.5));
-        // No engine range: the defaults, gear ignored.
-        assert_eq!(
-            shift_fraction(4000.0, f32::NAN, f32::NAN, Some(5000.0)),
-            rpm_fraction(4000.0, f32::NAN, f32::NAN)
-        );
-    }
-
-    #[test]
-    fn rpm_fraction_falls_back_to_defaults() {
-        assert_eq!(rpm_fraction(4000.0, 1000.0, 7000.0), Some(0.5));
-        assert_eq!(rpm_fraction(9999.0, 1000.0, 7000.0), Some(1.0));
-        assert_eq!(rpm_fraction(f32::NAN, 1000.0, 7000.0), None);
-        assert_eq!(rpm_fraction(0.0, 1000.0, 7000.0), None);
-        let fallback = rpm_fraction(4900.0, RPM_IDLE_DEFAULT, RPM_MAX_DEFAULT);
-        assert_eq!(rpm_fraction(4900.0, f32::NAN, 7000.0), fallback);
-        assert_eq!(rpm_fraction(4900.0, 7000.0, 7000.0), fallback);
-        assert_eq!(rpm_fraction(4900.0, 0.0, 0.0), fallback);
-    }
 
     #[test]
     fn min_speeds_keep_their_slots() {
