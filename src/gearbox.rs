@@ -160,8 +160,8 @@ impl Refused {
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
 /// can't select reverse.
 const PADDLE_REVERSE_SPEED: f32 = 1.0;
-/// 1st → N with the paddles only below this speed (m/s): near a stop, where the automatic
-/// clutch opens in any gear.
+/// 1st → N with the paddles only below this speed (m/s), near a stop, where the automatic
+/// clutch opens in any gear; with the clutch pedal pressed at any speed.
 const PADDLE_NEUTRAL_SPEED: f32 = CLUTCH_STOP_SPEED;
 
 /// Paddle shifting (docs/tasks/09-manual-gearbox.md): a sequential gear, R ↔ N ↔ 1 ↔ … ↔ the
@@ -176,6 +176,8 @@ pub struct Sequential {
     last_h: Option<Gear>,
     /// The gear was set by the H-shifter, not by a paddle or [`Sequential::adopt`].
     from_lever: bool,
+    /// The clutch pedal is pressed ([`Sequential::clutch`]).
+    clutch_in: bool,
 }
 
 impl Default for Sequential {
@@ -186,6 +188,7 @@ impl Default for Sequential {
             down_held: false,
             last_h: None,
             from_lever: false,
+            clutch_in: false,
         }
     }
 }
@@ -197,6 +200,12 @@ impl Sequential {
     pub fn adopt(&mut self, gear: Gear) {
         self.gear = gear;
         self.from_lever = false;
+    }
+
+    /// Whether the clutch pedal is pressed, before [`Sequential::update`]: the down paddle then
+    /// takes 1st to neutral at any speed.
+    pub fn clutch(&mut self, clutch_in: bool) {
+        self.clutch_in = clutch_in;
     }
 
     /// Start again in neutral (another car, or the paddles switched on), keeping which
@@ -231,7 +240,7 @@ impl Sequential {
             self.from_lever = false;
         }
         if down && !self.down_held {
-            self.gear = next_down(self.gear, speed);
+            self.gear = next_down(self.gear, speed, self.clutch_in);
             self.from_lever = false;
         }
         (self.up_held, self.down_held) = (up, down);
@@ -1093,12 +1102,13 @@ fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
     }
 }
 
-fn next_down(gear: Gear, speed: f32) -> Gear {
+fn next_down(gear: Gear, speed: f32, clutch_in: bool) -> Gear {
     match gear {
         Gear::Forward(n) if n > 1 => Gear::Forward(n - 1),
-        // Out of 1st only near a stop: one tap too many on the way down left the car coasting
-        // in neutral at 64 km/h (G29, 2026-12-16). NaN (unknown) doesn't block.
-        Gear::Forward(_) if speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
+        // Out of 1st only near a stop or with the clutch pedal pressed: one tap too many on the
+        // way down left the car coasting in neutral at 64 km/h (G29, 2026-12-16). NaN (unknown)
+        // doesn't block.
+        Gear::Forward(_) if !clutch_in && speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
         Gear::Forward(_) => Gear::Neutral,
         Gear::Neutral if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Reverse,
         g => g,
@@ -1501,10 +1511,17 @@ pub fn route_pedals(throttle: f32, brake: f32, reverse_gear: bool, speed: f32) -
 
 /// Whether the throttle would brake the car: the game takes it against the direction of travel as
 /// a brake, about 1 g, with the gear out too (clutch in, 1st, rolling back at 12.6 km/h; G29,
-/// 2026-12-17). Not near a stop, where the driver revs for a hill start.
-pub fn throttle_brakes(gear_out: bool, reverse_gear: bool, speed: f32) -> bool {
+/// 2026-12-17). With a gear selected, not near a stop, where the driver revs for a hill start.
+/// In `neutral` from just above a standstill: rolling back at 0.4 to 0.7 m/s, the throttle
+/// stopped the car within 0.2 s with the engine at idle (G923, 2026-12-17).
+pub fn throttle_brakes(gear_out: bool, neutral: bool, reverse_gear: bool, speed: f32) -> bool {
     let along = if reverse_gear { -speed } else { speed };
-    gear_out && along <= -HOLD_RELEASE_SPEED
+    let from = if neutral {
+        STOPPED_SPEED
+    } else {
+        HOLD_RELEASE_SPEED
+    };
+    gear_out && along <= -from
 }
 
 /// What the gearbox writes this tick (see the module doc).
@@ -2001,10 +2018,13 @@ mod paddle_tests {
         for _ in 0..4 {
             tap(&mut s, false, None, 5.0);
         }
-        // Out of 1st into neutral only near a stop.
+        // Out of 1st into neutral only near a stop, or with the clutch pedal pressed.
         assert_eq!(tap(&mut s, false, None, 18.0), Gear::Forward(1));
         assert_eq!(tap(&mut s, false, None, 5.0), Gear::Forward(1));
         assert_eq!(tap(&mut s, false, None, 3.0), Gear::Neutral);
+        s.adopt(Gear::Forward(1));
+        s.clutch(true);
+        assert_eq!(tap(&mut s, false, None, 18.0), Gear::Neutral);
     }
 
     #[test]
@@ -2344,9 +2364,17 @@ mod pedal_tests {
     fn pedals_follow_gear_and_direction() {
         // Forward gear, rolling forward: throttle accelerates, brake decelerates.
         use super::throttle_brakes;
-        assert!(throttle_brakes(true, false, -3.5) && throttle_brakes(true, true, 3.5));
-        assert!(!throttle_brakes(false, false, -3.5) && !throttle_brakes(true, false, 3.5));
-        assert!(!throttle_brakes(true, false, -0.5));
+        assert!(
+            throttle_brakes(true, false, false, -3.5) && throttle_brakes(true, false, true, 3.5)
+        );
+        assert!(!throttle_brakes(false, false, false, -3.5));
+        assert!(!throttle_brakes(true, false, false, 3.5));
+        // A gear selected near a stop: the driver revs for a hill start.
+        assert!(!throttle_brakes(true, false, false, -0.5));
+        // Neutral: from just above a standstill.
+        assert!(
+            throttle_brakes(true, true, false, -0.5) && !throttle_brakes(true, true, false, -0.02)
+        );
         assert_eq!(route_pedals(0.5, 0.3, false, 5.0), (0.5, 0.3));
         // Rolling back in neutral or a forward gear: the brake is accelerate.
         assert_eq!(route_pedals(0.0, 0.8, false, -1.0), (0.8, 0.0));

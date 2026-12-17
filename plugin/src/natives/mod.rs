@@ -47,6 +47,7 @@ pub fn exports() -> impl Exportable {
         )),
         GlobalExport(global!(c"Dryverpunk_InputMode", settings::get_input_mode)),
         GlobalExport(global!(c"Dryverpunk_Setting", settings::setting)),
+        GlobalExport(global!(c"Dryverpunk_SetSetting", settings::set_setting)),
         GlobalExport(global!(
             c"Dryverpunk_SetNativeSettings",
             settings::set_native_settings

@@ -99,6 +99,11 @@ end
 function Plugin.setting(key)
     return try(function() return Game.Dryverpunk_Setting(key) end)
 end
+-- Set one setting for this session (the debug window's gearbox switches); returns the error
+-- text, "" when it applied. Mod Settings' page sends its own values at its next change.
+function Plugin.setSetting(key, value)
+    return try(function() return Game.Dryverpunk_SetSetting(key, tostring(value)) end)
+end
 -- The shift mode in use: 0 H-shifter, 1 paddles, 2 both.
 function Plugin.shiftMode()
     return try(function() return Game.Dryverpunk_ShiftMode() end)

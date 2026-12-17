@@ -1141,10 +1141,9 @@ impl Gearbox {
     /// Whether the throttle would only brake the car (`gearbox::throttle_brakes`).
     pub fn throttle_brakes(&self, speed: f32) -> bool {
         self.active
-            && self
-                .decision
-                .as_ref()
-                .is_some_and(|d| throttle_brakes(d.engaged == -1, self.reverse, speed))
+            && self.decision.as_ref().is_some_and(|d| {
+                throttle_brakes(d.engaged == -1, d.selected.is_none(), self.reverse, speed)
+            })
     }
 
     /// Whether the engine turns clearly faster than the last gear does at its stall speed.

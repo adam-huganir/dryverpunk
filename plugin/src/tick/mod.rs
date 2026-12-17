@@ -1384,6 +1384,7 @@ impl Probe {
             let down = down && !waits;
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
+            self.paddles.clutch(clutch_in);
             let gear = self.paddles.update(up, down, h, forward, t.speed);
             from_lever = self.paddles.from_lever();
             gear
