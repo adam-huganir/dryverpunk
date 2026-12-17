@@ -3,6 +3,7 @@
 ## 2026-12-17
 
 - **Update** [#86](https://github.com/adam-huganir/dryverpunk/pull/86) review: the over-rev limit, the refused-gear hold, the held down paddle and the HUD's N for a refused gear (also for `gearbox.clutch_to_shift`'s "needs the clutch") go on [In-game checks](contributing/in-game-checks.md#over-rev-limit-and-refused-gears). Follow-ups: [#88](https://github.com/adam-huganir/dryverpunk/issues/88) (a refused gear shown apart from neutral on the HUD) and [#89](https://github.com/adam-huganir/dryverpunk/issues/89) (the limit from the game's own gear line, after #87).
+- **Fix** [#86](https://github.com/adam-huganir/dryverpunk/pull/86) review: `OverRevHold` is told the gear came from the H-shifter by where it was set (`Sequential::from_lever`, or a lever move with the H-shifter only), not by comparing it with the lever's position, so a gear past six that the lever's gate stands for (`gearbox::HighGears`, "1" as 7th) is held like any other lever gear ([task 9](tasks/09-manual-gearbox.md#more-than-six-gears)).
 
 ## 2026-12-16
 

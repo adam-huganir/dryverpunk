@@ -149,6 +149,8 @@ pub struct Sequential {
     down_held: bool,
     /// The H-shifter position last tick, to follow its changes.
     last_h: Option<Gear>,
+    /// The gear was set by the H-shifter, not by a paddle or [`Sequential::adopt`].
+    from_lever: bool,
 }
 
 impl Default for Sequential {
@@ -158,6 +160,7 @@ impl Default for Sequential {
             up_held: false,
             down_held: false,
             last_h: None,
+            from_lever: false,
         }
     }
 }
@@ -168,6 +171,7 @@ impl Sequential {
     /// ([`LeverStart`]), and then sets the gear as usual.
     pub fn adopt(&mut self, gear: Gear) {
         self.gear = gear;
+        self.from_lever = false;
     }
 
     /// Start again in neutral (another car, or the paddles switched on), keeping which
@@ -194,13 +198,16 @@ impl Sequential {
             && self.last_h != Some(h)
         {
             self.gear = h;
+            self.from_lever = true;
         }
         self.last_h = h;
         if up && !self.up_held {
             self.gear = next_up(self.gear, forward, speed);
+            self.from_lever = false;
         }
         if down && !self.down_held {
             self.gear = next_down(self.gear, speed);
+            self.from_lever = false;
         }
         (self.up_held, self.down_held) = (up, down);
         self.gear
@@ -209,6 +216,11 @@ impl Sequential {
     /// The gear now, without reading the paddles.
     pub fn gear(&self) -> Gear {
         self.gear
+    }
+
+    /// The gear now was set by the H-shifter's last move, not by a paddle since.
+    pub fn from_lever(&self) -> bool {
+        self.from_lever
     }
 
     /// The down paddle has been held since a press that counted: it isn't a new press.
@@ -1419,6 +1431,25 @@ mod paddle_tests {
         assert_eq!(tap(&mut s, true, None, 30.0), Gear::Forward(1));
         let mut s = Sequential::default();
         assert_eq!(tap(&mut s, true, None, f32::NAN), Gear::Forward(1));
+    }
+
+    #[test]
+    fn the_gear_knows_whether_the_lever_set_it() {
+        let mut s = Sequential::default();
+        assert!(!s.from_lever());
+        // The lever sets 3rd; a paddle then takes over, and the lever's next move sets it again.
+        assert_eq!(
+            tap(&mut s, true, Some(Gear::Forward(3)), 10.0),
+            Gear::Forward(4)
+        );
+        assert!(!s.from_lever());
+        s.update(false, false, Some(Gear::Forward(2)), 5, 10.0);
+        assert!(s.from_lever());
+        // The lever resting where it is doesn't set the gear again.
+        tap(&mut s, false, Some(Gear::Forward(2)), 10.0);
+        assert!(!s.from_lever());
+        s.adopt(Gear::Forward(3));
+        assert!(!s.from_lever());
     }
 
     #[test]
