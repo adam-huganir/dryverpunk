@@ -1535,18 +1535,12 @@ pub fn route_pedals(throttle: f32, brake: f32, reverse_gear: bool, speed: f32) -
 }
 
 /// Whether the throttle would brake the car: the game takes it against the direction of travel as
-/// a brake, about 1 g, with the gear out too (clutch in, 1st, rolling back at 12.6 km/h; G29,
-/// 2026-12-17). With a gear selected, not near a stop, where the driver revs for a hill start.
-/// In `neutral` from just above a standstill: rolling back at 0.4 to 0.7 m/s, the throttle
-/// stopped the car within 0.2 s with the engine at idle (G923, 2026-12-17).
-pub fn throttle_brakes(gear_out: bool, neutral: bool, reverse_gear: bool, speed: f32) -> bool {
+/// a brake, about 1 g, with the gear out too, so it goes to the engine alone. From any speed: the
+/// game's brake holds a car rolling back on a slope just under walking pace, where a threshold
+/// would send it the throttle again and the engine would stay at idle.
+pub fn throttle_brakes(gear_out: bool, reverse_gear: bool, speed: f32) -> bool {
     let along = if reverse_gear { -speed } else { speed };
-    let from = if neutral {
-        STOPPED_SPEED
-    } else {
-        HOLD_RELEASE_SPEED
-    };
-    gear_out && along <= -from
+    gear_out && along < 0.0
 }
 
 /// What the gearbox writes this tick (see the module doc).
@@ -2389,17 +2383,11 @@ mod pedal_tests {
     fn pedals_follow_gear_and_direction() {
         // Forward gear, rolling forward: throttle accelerates, brake decelerates.
         use super::throttle_brakes;
-        assert!(
-            throttle_brakes(true, false, false, -3.5) && throttle_brakes(true, false, true, 3.5)
-        );
-        assert!(!throttle_brakes(false, false, false, -3.5));
-        assert!(!throttle_brakes(true, false, false, 3.5));
-        // A gear selected near a stop: the driver revs for a hill start.
-        assert!(!throttle_brakes(true, false, false, -0.5));
-        // Neutral: from just above a standstill.
-        assert!(
-            throttle_brakes(true, true, false, -0.5) && !throttle_brakes(true, true, false, -0.02)
-        );
+        assert!(throttle_brakes(true, false, -3.5) && throttle_brakes(true, true, 3.5));
+        assert!(!throttle_brakes(false, false, -3.5));
+        assert!(!throttle_brakes(true, false, 3.5) && !throttle_brakes(true, false, 0.0));
+        // Held by the game's brake on a slope, just under a standstill: still the engine's.
+        assert!(throttle_brakes(true, false, -0.023));
         assert_eq!(route_pedals(0.5, 0.3, false, 5.0), (0.5, 0.3));
         // Rolling back in neutral or a forward gear: the brake is accelerate.
         assert_eq!(route_pedals(0.0, 0.8, false, -1.0), (0.8, 0.0));
