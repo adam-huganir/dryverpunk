@@ -81,6 +81,13 @@ generated:
 - **No settings migrations until the first non-prerelease version.** While versions are prereleases (`0.x` alphas, `v*-alpha.*` tags), don't write code to migrate saved settings when a key, choice list or default changes; note the change in the [log](../log.md) and the [Settings](../using/settings.md) row instead, and mark it breaking in the commit (`!`). Migrations start with the first stable release.
 - **Code comments describe the code as it is now**: what it does, why it does it that way, safety constraints and credits. History goes in the docs: earlier versions, dates, test runs, recordings and who decided what. Task results go on their [task page](../tasks/index.md) and changes go in the [log](../log.md). A comment may point to the page that explains a value.
 - **YAML files use the `.yaml` extension**, never `.yml` (for example `Taskfile.yaml`). The exceptions are names a tool requires: `.github/ISSUE_TEMPLATE/config.yml` and selene's `cet.yml`.
+- **Release notes, the Nexus page and the README go with the change.** A change players would notice updates, in the same PR:
+  - the version's section in `CHANGELOG.md`, with **Breaking:** for a changed setting or file format;
+  - its entry in `nexus/file-descriptions.yaml` (at most 255 characters);
+  - `nexus/description.bbcode`;
+  - the feature list in `README.md`.
+
+  A changed requirement or tested game version also updates `nexus/metadata.yaml` and the README's requirements. A new credit also goes in `nexus/credits.bbcode`. Otherwise these files fall behind the code until the release, when nobody remembers what changed. `uv run scripts/release.py --pr-check origin/main` checks that the version, its changelog section and its file description agree, but not that they're current.
 - **Credit every outside source.** When code, data, offsets, hashes, techniques or ideas from another project, site or write-up go into the repo, add or update its entry in [Credits and attribution](../references/credits.md) in the same change. Say what was taken, where it's used, and its license.
 - **The project is MIT** (`LICENSE`). **Don't copy code from GPL-licensed sources** (for example Immersive Driving or Cyber Engine Tweaks) without asking first. Facts such as hashes, offsets and call order, and calling their APIs, are fine with credit. If real GPL code turns out to be needed, the owner is open to relicensing the project under the GPL. Raise it as a decision; don't do it implicitly.
 
