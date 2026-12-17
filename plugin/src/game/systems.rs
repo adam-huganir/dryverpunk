@@ -8,7 +8,9 @@ use red4ext_rs::{RttiSystem, call};
 /// systems), then its class. Null if absent. Call from the game thread.
 fn system(interface: &str, class: &str) -> Ref<ScriptableSystem> {
     let rtti = RttiSystem::get();
-    let game = GameEngine::get().game_instance();
+    let Some(game) = GameEngine::get().and_then(|engine| engine.game_instance()) else {
+        return Ref::default();
+    };
     [interface, class]
         .into_iter()
         .filter_map(|name| rtti.get_class(CName::new(name)))

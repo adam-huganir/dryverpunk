@@ -1,5 +1,5 @@
-# red4ext-rs v0.11.2 needs Rust 1.95 or later.
+# red4ext-rs 0.12 / 2.51 needs Rust 1.100.1 or later.
 [toolchain]
-channel = "1.95.0"
+channel = "1.100.1"
 targets = ["x86_64-pc-windows-msvc"]
 components = ["clippy", "rustfmt"]

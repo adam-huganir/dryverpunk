@@ -11,10 +11,15 @@ generated:
 
 # Game 2.51
 
-From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets module (2026-12-14): one plugin for 2.50 and 2.51, picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Needs redscript with 2.51 support to launch modded. On 2.51 the build was picked, and inputs, the steering taper, the physics reads and the transmission passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
+From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe; in-game checks remain.
 
+- [ ] **Build picked.** On 2.51 the plugin log has no `isn't a game version Dryverpunk knows` or `isn't enabled` line, and the first drive logs `steering speed-taper: game code matches 2.51` and `hooked Transmission::ChangeGear`.
+- [ ] **Inputs.** Direct mode drives the car: steering, throttle and brake (`+0x264`…`+0x278`).
+- [ ] **Steering taper.** With **Full steering lock at speed** on, the front wheels keep their full lock past 100 km/h, and the plugin log has `linear steering speed-taper compensation active`.
+- [ ] **Physics and native telemetry.** The plugin log has no `physics pointers found at`, `no rigid body`, or engine/transmission fallback warnings; a `.drvp` recording's `phys` stream has the mass, the four loads summing to m·g at a stop, the steering angles, `wheelAngularVel`, `wheelCount`, surfaces as names and `flat_tires` (`WheelRuntime +0x158`), and `frame.rpm` matches live RPM.
+- [ ] **Transmission.** Manual gearbox shifts cleanly (and NPC cars still shift) and PRND drives.
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
-- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
+- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... plugin not started`, and the car drives on the game's own input.
 
 # Car controls
 

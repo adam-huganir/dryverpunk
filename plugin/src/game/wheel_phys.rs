@@ -264,7 +264,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
         return as_pair(PHYSICS_DATA);
     }
     if SEARCH_WAIT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |w| w.checked_sub(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |w| w.checked_sub(1))
         .is_ok()
     {
         return as_pair(PHYSICS_DATA);

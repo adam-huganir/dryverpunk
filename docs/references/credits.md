@@ -19,7 +19,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in every crate), 
 
 | Project | License | Used for | Where |
 | --- | --- | --- | --- |
-| [red4ext-rs](https://github.com/jac3km4/red4ext-rs) (jac3km4) | MIT | Plugin shell: lifecycle, state listeners, logging, global exports, `hooks!` / `attach_hook`, `addr_hashes::resolve` | `plugin/` (git dependency, tag `v0.11.2`) |
+| [red4ext-rs](https://github.com/jac3km4/red4ext-rs) (jac3km4; 2.51 PR [#112](https://github.com/jac3km4/red4ext-rs/pull/112) by Roms1383) | MIT | Plugin shell: lifecycle, state listeners, logging, global exports, `hooks!` / `attach_hook`, `addr_hashes::resolve` | `plugin/` (patched via `[patch]` in `Cargo.toml` to [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) `c43a3eb` with merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) until upstream releases) |
 | [red4ext-rs-bindings](https://github.com/jac3km4/red4ext-rs-bindings) (jac3km4) | MIT | Generated RTTI types; used for the `GameObject` and `VehicleObject` handle types, and `BikeObject` (`vehicleBikeBaseObject`) for the motorcycle check | `plugin/` (git dependency, pinned to commit `2150067`, the patch 2.50 update) |
 | [RED4ext.SDK](https://github.com/wopss/RED4ext.SDK) (WopsS) | MIT | C++ SDK that red4ext-rs builds and binds | Via red4ext-rs (submodule) |
 | [windows-rs](https://github.com/microsoft/windows-rs) (Microsoft) | MIT or Apache-2.0 (dual; the repo reports Apache-2.0) | DirectInput8, Win32 windows and keyboard, module lookup | `src/directinput/`, `plugin/src/`, `examples/ffb_probe.rs` |

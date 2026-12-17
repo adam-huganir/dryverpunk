@@ -31,7 +31,7 @@ generated:
 | `src/telemetry_export/` | External UDP telemetry export ([Phase 6](../design/overview.md#roadmap)) and `.drvp` recordings: protocol-neutral `Sample`, local acceleration tracker, Forza Data Out UDP encoders (`forza.rs`: 311 B Car Dash and 324 B Horizon Dash), the `frame` stream (`frame.rs`), the recording's metadata (`metadata.rs`), the per-drive recorder (`recorder.rs`), and non-blocking rate-limited `Exporter` (`sender.rs`). |
 | `binds/` | `input-binds`, the binds on their own, with no dependencies and nothing of Dryverpunk's in them, so another mod or tool can use them. A bind is kept as text that names its device by USB VID and PID (`bind.rs`); an action's bind can carry a kind (tap, hold, double tap) and the modifier's layer (`Trigger`). Also in it: the row that listens for its bind (`Listener`), and the gestures (`gesture.rs`: `Gestures` and `Capture`, with tap-dance double taps). Its texts use the caller's words (`Words`: the default and unset texts, and the main device's name, `Source::Primary`); the plugin passes its own (`WORDS`: `Profile (Click to bind)`, `Unset (Click to bind)`, `wheel`), so saved binds read as before. Devices are read through its `Device` trait, which the core crate implements for its DirectInput `State`; `Snapshot` is a plain implementation for other input layers. The plugin's `input/bind.rs` adds Dryverpunk's side: the rows' kinds (`accepts`), the H-shifter and the overlay text. |
 | `overlay/` | `dryverpunk-overlay`, a command-line tool that renders the [FFB video overlay](../design/ffb/overlay.md) from a recording, through ffmpeg: a ProRes 4444 `.mov` with alpha or PNGs for a video editor, or burned onto footage. The recording is read into the tool's own model (`recording.rs`) by one module per format (`input/`); the drawing (`draw/`) builds each frame as SVG, which resvg rasterizes (`raster.rs`). Not part of the mod. |
-| `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](../references/tools.md) `v0.11.2` and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
+| `plugin/` | `dryverpunk-plugin`, the RED4ext plugin. A `cdylib` built on [red4ext-rs](../references/tools.md) `0.12.0` (patched in root `Cargo.toml` for game 2.51 SDK support until upstream releases) and its generated types, red4ext-rs-bindings (pinned to a commit); it produces `dryverpunk_plugin.dll`. |
 | `plugin/build.rs` | Stamps the build version into the DLL ([Versions](#versions)). |
 | `plugin/src/lib.rs` | The plugin's entry: load and unload, and the module list. |
 | `plugin/src/tick/` | The game loop: each tick reads the wheel, the settings and the car and drives everything else, one method per phase (`mod.rs`), and the wheel's mapping from its profile and the settings (`mapping.rs`). |
@@ -86,7 +86,7 @@ generated:
 
 # Prerequisites
 
-- **Rust 1.95.0.** Pinned in `rust-toolchain.toml`; rustup installs it on the first build. red4ext-rs needs 1.95 or later.
+- **Rust 1.100.1.** Pinned in `rust-toolchain.toml`; rustup installs it on the first build. red4ext-rs 0.12 / 2.51 needs 1.100.1 or later.
 - **Visual Studio 2022 C++ build tools** (MSVC, C++20) and the **Windows SDK**. red4ext-rs builds the RED4ext SDK with them.
 - **CMake 3.21+** on PATH.
 - **LLVM / libclang.** bindgen uses it to generate bindings from the SDK headers. `winget install LLVM.LLVM` puts it in `C:\Program Files\LLVM`, where it's found automatically. Otherwise, set `LIBCLANG_PATH`.
@@ -95,7 +95,7 @@ generated:
 
 # Dependency pin
 
-**red4ext-rs-bindings** is a second git dependency that has to move in lockstep with red4ext-rs: bump both on a game patch. red4ext-rs is referenced by `tag` (not `rev`) because the bindings reference it that way; with different spellings Cargo builds two copies and the types don't match. A full release build of the bindings adds about 7 s. The bindings' `Vector4` lacks `Default`, which `call!` needs for return values, so `game/types.rs` has its own. Watch how much this dependency costs over time.
+**red4ext-rs-bindings** is a second git dependency that has to move in lockstep with red4ext-rs: bump both on a game patch. red4ext-rs is referenced by `tag` (not `rev`) in `plugin/Cargo.toml` because the bindings reference it that way, and workspace `Cargo.toml` applies `[patch."https://github.com/jac3km4/red4ext-rs"]` to unify both onto the 2.51 fork (`adam-huganir/red4ext-rs`) until upstream releases a 2.51 tag. A full release build of the bindings adds about 7 s. The bindings' `Vector4` lacks `Default`, which `call!` needs for return values, so `game/types.rs` has its own. Watch how much this dependency costs over time.
 
 `Cargo.lock` makes bindgen use `syn` 3.0.6, the same as red4ext-rs's own lockfile. Left alone, Cargo resolves bindgen to `syn` 2, because the `windows` crate already depends on it. bindgen's prettyplease formatter is built on `syn` 3, so the build then fails with `syn::File: ParseQuote is not satisfied`. If a `cargo update` brings the error back, set the `syn` entry under `bindgen` in `Cargo.lock` back to `syn 3.0.6`.
 
