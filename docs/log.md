@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-17
+
+- **Update** [#86](https://github.com/adam-huganir/dryverpunk/pull/86) review: the over-rev limit, the refused-gear hold, the held down paddle and the HUD's N for a refused gear (also for `gearbox.clutch_to_shift`'s "needs the clutch") go on [In-game checks](contributing/in-game-checks.md#over-rev-limit-and-refused-gears). Follow-ups: [#88](https://github.com/adam-huganir/dryverpunk/issues/88) (a refused gear shown apart from neutral on the HUD) and [#89](https://github.com/adam-huganir/dryverpunk/issues/89) (the limit from the game's own gear line, after #87).
+
 ## 2026-12-16
 
 - **Fix** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): with `gearbox.over_rev_guard` off a gear is refused past the engine's maximum (`gearbox::limiter_speed`, plus 5%) instead of at 1.5 times its `maxSpeed`: the Avenger's 1st, at its limiter at about 61 km/h, went in at 71 to 73 km/h, by itself, seconds after it was refused (G29, game 2.50). A refused H-shifter gear now waits for a new clutch press (`OverRevHold`), the rim grinds when the clutch comes up on it, and the HUD shows N. A paddle held through a downshift no longer shifts again when the car slows enough for the next gear.
