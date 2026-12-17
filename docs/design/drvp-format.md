@@ -113,4 +113,4 @@ Add a line, fill the field where the row is built, and the decoder shows it. Arr
 
 # Size
 
-Measured with the telemetry probe (`task probe:telemetry`, a synthetic drive, frame stream only, 124 channels at 60/s): 566 frames in 27,494 bytes, about 49 B a frame with the metadata. The fixed 240 B rows of the earlier format would have taken 135,840 bytes for fewer channels. A real drive changes more from frame to frame and adds the `device` stream at the device rate; its size is still to be measured in game.
+Measured with the telemetry probe (`task probe:telemetry`, a synthetic drive, frame stream only, 124 channels at 60/s): 566 frames in 27,494 bytes, about 49 B a frame with the metadata. The fixed 240 B rows of the earlier format would have taken 135,840 bytes for fewer channels. A real drive changes more from frame to frame and adds the `device` stream at the device rate. In game (G923, 2.51, debug build, 2026-12-17; `frame` 187 channels, `phys` 123, `ffb_model` 113, `device` 44 at 500/s, `cet` 52): 17.3 MB for 9 min (23,522 frames at about 44/s), about 32 KB/s; 22.2 MB for 14 min, about 27 KB/s; 5.0 MB for 2 min 16 s, about 37 KB/s.
