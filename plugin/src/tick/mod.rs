@@ -1450,7 +1450,7 @@ impl Probe {
                 choked: self.gearbox.choked(),
                 dead: self.gearbox.dead(),
                 own_clutch: self.gearbox.own_clutch(from_lever),
-                was_stalled: self.gearbox.stalled,
+                was_stalled: self.gearbox.stalled || self.gearbox.was_stalled,
                 revving,
                 brake: pedal(1),
                 throttle: pedal(0),
