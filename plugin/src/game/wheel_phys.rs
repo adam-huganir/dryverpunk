@@ -18,7 +18,7 @@
 //! value can be a step old or torn.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use crate::log::{info, warn};
 use dryverpunk_core::car::Chassis;
@@ -31,7 +31,7 @@ use super::offsets::{
     DATA_CHASSIS_MASS, DATA_POSITION, DATA_TOTAL_MASS, DATA_VEHICLE, DATA_VELOCITY, DATA_YAW_RATE,
     MAX_WHEEL_TURN, PHYS_FIELDS, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_COMP_LEN, SETUP_DROOP,
     SETUP_IS_DRIVE, SETUP_TIRE_RADIUS, SETUP_TOTAL_TRAVEL, SURFACE, WHEEL_COUNT, WHEEL_FIELDS,
-    WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEELS,
+    WHEEL_IS_FLAT, WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEELS,
 };
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
@@ -66,6 +66,31 @@ const MAX_WHEEL_TURN_RANGE: std::ops::RangeInclusive<f32> = 5.0..=120.0;
 
 fn plausible_max_wheel_turn(deg: f32) -> Option<f32> {
     (deg.is_finite() && MAX_WHEEL_TURN_RANGE.contains(&deg)).then_some(deg)
+}
+
+/// Whether `WheeledPhysics::wheelCount` (`+0x5D0`) matches the vehicle class (`2` for bikes,
+/// `4` for cars). Using the fixed count rather than zero rear contact positions avoids
+/// false-positive motorcycle detection when a car's rear wheels go airborne.
+fn wheel_layout_matches(wheel_count: Option<u32>, bike: bool) -> bool {
+    wheel_count == Some(if bike { 2 } else { 4 })
+}
+
+/// Pack per-wheel `isFlat` flags (`WheelRuntime + 0x158`, `0` intact / `1` flat) into a 4-bit
+/// mask (bit 0 front left, 1 front right, 2 rear right, 3 rear left). Returns `None` if any
+/// slot is unreadable or outside `0..=1`.
+fn parse_flat_tires(flags: &[Option<u8>]) -> Option<u8> {
+    if flags.is_empty() || flags.len() > 4 {
+        return None;
+    }
+    let mut mask = 0u8;
+    for (w, &flag) in flags.iter().enumerate() {
+        match flag? {
+            0 => {}
+            1 => mask |= 1 << w,
+            _ => return None,
+        }
+    }
+    Some(mask)
 }
 
 /// Whether a chassis read looks like a car's or a motorcycle's wheel data: each
@@ -120,6 +145,15 @@ pub fn chassis() -> Option<Chassis> {
 /// driving or unreadable.
 pub fn max_wheel_turn() -> Option<f32> {
     plausible_max_wheel_turn(MAX_TURN.load())
+}
+
+/// Native per-wheel flat-tire bitmask (`WheelRuntime + 0x158`, bit 0 front left, 1 front
+/// right, 2 rear right, 3 rear left; bits 0..2 on motorcycles), validated against the
+/// rigid-body back-pointer and strict `0`/`1` flag values; `None` when not driving or
+/// unreadable.
+pub fn flat_tires() -> Option<u8> {
+    let raw = FLAT_TIRES.load(Ordering::Acquire);
+    (raw != FLAT_TIRES_UNKNOWN).then_some(raw)
 }
 
 fn vec3_at(addr: usize) -> [f32; 3] {
@@ -190,8 +224,11 @@ const PHYS_START: usize = CAR_FIELDS.len();
 const WHEEL_START: usize = PHYS_START + PHYS_FIELDS.len();
 const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
+const FLAT_TIRES_UNKNOWN: u8 = 0xFF;
+
 static VALUES: [AtomicF32; COUNT] = [const { AtomicF32::nan() }; COUNT];
 static MAX_TURN: AtomicF32 = AtomicF32::nan();
+static FLAT_TIRES: AtomicU8 = AtomicU8::new(FLAT_TIRES_UNKNOWN);
 
 /// The vehicle `locate` last found the rigid body pointer for, and its offset.
 static LOCATED: Mutex<(usize, usize)> = Mutex::new((0, PHYSICS_DATA));
@@ -333,12 +370,15 @@ pub fn update(vehicle: usize, bike: bool) {
     let mut v = [f32::NAN; COUNT];
     let mut chassis = None;
     let mut surfaces: [(String, u64); 4] = Default::default();
+    let mut wheel_count = None;
+    let mut flat_flags = [None; 4];
     if vehicle != 0 {
         let (physics_at, data_at) = locate(vehicle);
         if let Some(physics) = ptr_at(vehicle + physics_at) {
             // The car's own lock, not the speed-taper patch's compensated value.
             v[0] = taper_own_max(physics).unwrap_or_else(|| f32_at(physics + MAX_WHEEL_TURN));
-            if let Some(count) = u32_at(physics + WHEEL_COUNT).filter(|&c| c <= 4) {
+            wheel_count = u32_at(physics + WHEEL_COUNT).filter(|&c| c <= 4);
+            if let Some(count) = wheel_count {
                 v[8] = count as f32;
             }
             for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
@@ -350,6 +390,7 @@ pub fn update(vehicle: usize, bike: bool) {
                     v[WHEEL_START + w * WHEEL_FIELDS.len() + i] = f32_at(base + off);
                 }
                 surfaces[w] = surface(base);
+                flat_flags[w] = u8_at(base + WHEEL_IS_FLAT);
             }
         }
         if let (Some(physics), Some(data)) =
@@ -367,11 +408,8 @@ pub fn update(vehicle: usize, bike: bool) {
             let raw_angular_vel = [0, 1, 2, 3].map(|w| wheel(w, ANGULAR_VEL_FIELD));
             let mass = f32_at(data + DATA_TOTAL_MASS);
             let positions = [0, 1, 2, 3].map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE));
-            // A failed read is NaN, never zero, so it can't pass for a motorcycle. The class
-            // and the layout must agree: a car whose rear wheels read zero (physics not set up
-            // yet on mount) would otherwise be measured as a bike.
-            let two_wheels = positions[2..].iter().all(|p| *p == [0.0; 3]);
-            if two_wheels == bike
+            let two_wheels = bike;
+            if wheel_layout_matches(wheel_count, bike)
                 && yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
                 && plausible(contact, load, mass, two_wheels)
@@ -454,6 +492,14 @@ pub fn update(vehicle: usize, bike: bool) {
         f32::NAN
     };
     MAX_TURN.store(max_turn);
+    let flat_mask = if v[1] == 1.0
+        && let Some(count) = wheel_count.filter(|&c| c == 2 || c == 4)
+    {
+        parse_flat_tires(&flat_flags[..count as usize]).unwrap_or(FLAT_TIRES_UNKNOWN)
+    } else {
+        FLAT_TIRES_UNKNOWN
+    };
+    FLAT_TIRES.store(flat_mask, Ordering::Release);
     for (slot, x) in VALUES.iter().zip(v) {
         slot.store(x);
     }
@@ -495,8 +541,8 @@ pub fn surface_name(w: usize) -> String {
 mod tests {
     use super::{
         ANGULAR_VEL_FIELD, COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD,
-        LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible,
-        plausible_max_wheel_turn, schema,
+        LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, parse_flat_tires,
+        plausible, plausible_max_wheel_turn, schema, wheel_layout_matches,
     };
     use dryverpunk_core::car::Chassis;
 
@@ -634,5 +680,38 @@ mod tests {
         assert_eq!(plausible_max_wheel_turn(-45.0), None);
         assert_eq!(plausible_max_wheel_turn(150.0), None);
         assert_eq!(plausible_max_wheel_turn(f32::NAN), None);
+    }
+
+    #[test]
+    fn wheel_layout_matches_uses_native_count() {
+        assert!(wheel_layout_matches(Some(4), false));
+        assert!(wheel_layout_matches(Some(2), true));
+        assert!(!wheel_layout_matches(Some(2), false));
+        assert!(!wheel_layout_matches(Some(4), true));
+        assert!(!wheel_layout_matches(Some(0), false));
+        assert!(!wheel_layout_matches(None, false));
+    }
+
+    #[test]
+    fn parse_flat_tires_packs_valid_flags_and_rejects_garbage() {
+        assert_eq!(
+            parse_flat_tires(&[Some(0), Some(0), Some(0), Some(0)]),
+            Some(0b0000)
+        );
+        assert_eq!(
+            parse_flat_tires(&[Some(1), Some(0), Some(1), Some(0)]),
+            Some(0b0101)
+        );
+        assert_eq!(
+            parse_flat_tires(&[Some(1), Some(1), Some(1), Some(1)]),
+            Some(0b1111)
+        );
+        assert_eq!(parse_flat_tires(&[Some(0), Some(1)]), Some(0b0010));
+        assert_eq!(
+            parse_flat_tires(&[Some(0), Some(2), Some(0), Some(0)]),
+            None
+        );
+        assert_eq!(parse_flat_tires(&[Some(0), None, Some(0), Some(0)]), None);
+        assert_eq!(parse_flat_tires(&[]), None);
     }
 }

@@ -55,8 +55,11 @@ On an exe that matches no known build the plugin logs an error and shows it in t
 
 **Located at runtime (since 2026-12-01).** `wheel_phys::locate` checks once per vehicle that the rigid body at `+0x2D8` points back at the vehicle (its `+0x180`). If not, it searches `+0x200`..`+0x400` for a pointer whose target does, takes the wheeled physics from the 8 bytes before it, and logs the offsets it found. The pair was `+0x2C8`/`+0x2D0` on 2.31 ([Direct Wheel](../references/direct-wheel-comparison.md)'s fallbacks), so a patch that moves them by a few fields keeps working. The fields inside the two objects, the inputs above and the transmission pointer are still fixed offsets. None of them can be read from the game's RTTI: `vehicle::BaseObject`'s RTTI properties end at `+0x1B5` (plus `archetype` `+0x3B0` and `isVehicleOnStateLocked` `+0x6F2`), and `vehicle::PhysicsData` and `vehicle::WheeledPhysics` aren't RTTI classes on 2.50 ([NativeDB](../references/game-api/nativedb.md) dump, checked 2026-12-01).
 
-| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26: tracks the gear in every memory scan with gear changes (2026-11-25 and 26) | Our scan | `transmission.rs`, `player_vehicle.rs` |
-| `+0xBD0` | ptr | Engine state, [below](#engine) | Ghidra 2.50 & 2.51 (back-pointer validated at runtime, pending in-game check) | #69, Ghidra | `engine.rs` |
+| `+0xBC8` | ptr | Transmission state, [below](#transmission) | Confirmed 2026-11-26 (car, motorcycle 2026-12-16) | Our scan | `transmission.rs`, `player_vehicle.rs` |
+| `+0xBD0` | ptr | Engine state, [below](#engine) | Confirmed 2026-12-16 (car, motorcycle, engine-off), Ghidra 2.50 & 2.51 | #69, Ghidra | `engine.rs` |
+| `+0x5F0` | ptr | Vehicle kinematic state (`VehicleState`), [below](#vehicle-state) | Confirmed (`+0xCC` used by `steer_taper.rs`), Ghidra 2.50 | Ghidra | `steer_taper.rs` |
+| `+0x6C5` | u8 | `isPlayerVehicle` (checked by `VehicleBaseObject_IsPlayerControlledOrOwned` `0x1401bc74c`; blocks self-inflicted tire punctures in `VehicleDestruction_OnHit`) | Ghidra 2.50 | Ghidra | — |
+| `+0xBE0`, `+0xBE4` | u8 | `canFlattenTires`, `ignoreFlatTires` (`VehicleWheeledObject_CanFlattenTires` `0x140a1b038`) | Ghidra 2.50 | Ghidra | — |
 | `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
 | `+0x8`, `+0xD20` | ptr | Objects holding another copy of the wheeled physics (at `+0x1980` and `+0x1990`) | Seen 2026-11-26 (find) | Our scan | — |
 
@@ -64,13 +67,13 @@ Hook: `vehicle::BaseObject::UpdateVehicleCameraInput`, address hash `501486464`,
 
 # Transmission
 
-At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[vehicle+0x5F8]`, `0x1E0` higher (`+0x3A4` there is `+0x1C4` here). `transmission.rs` snapshots `+0x00`..`+0x1D0` each tick (`read_state`) after checking `[trans+0x00] == vehicle`, `gears[0].isReverse == 1`, gear count `2..=8`, and plausible speed/RPM/torque ranges (Ghidra 2.50 & 2.51, pending in-game confirmation).
+At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[vehicle+0x5F8]`, `0x1E0` higher (`+0x3A4` there is `+0x1C4` here). `transmission.rs` snapshots `+0x00`..`+0x1D0` each tick (`read_state`) after checking `[trans+0x00] == vehicle`, `gears[0].isReverse == 1`, gear count `2..=8`, and plausible speed/RPM/torque ranges (confirmed on cars and a motorcycle 2026-12-16).
 
 | Offset | Type | Meaning | Status | Source |
 | --- | --- | --- | --- | --- |
-| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Ghidra 2.50 & 2.51 (checked at runtime) | Ghidra |
-| `+0x18` | `GearData[8]` | Inline gear table (`0x30` bytes each, index `0` = R, `1..gearCount-1` forward: `+0x00` `minSpeed`, `+0x04` `maxSpeed`, `+0x08` `minEngineRPM`, `+0x0C` `maxEngineRPM`, `+0x10` `torqueMultiplier`, derived wheel RPM / slope / intercept, `+0x2C` `isReverse`) | Ghidra 2.50 & 2.51 (`read_state`, pending in-game check) | Ghidra |
-| `+0x198` | i32 | Gear count (including reverse at index `0`) | Ghidra 2.50 & 2.51 (`read_state`, pending in-game check) | Ghidra |
+| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Confirmed 2026-12-16 (cars, motorcycle); Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x18` | `GearData[8]` | Inline gear table (`0x30` bytes each, index `0` = R, `1..gearCount-1` forward: `+0x00` `minSpeed`, `+0x04` `maxSpeed`, `+0x08` `minEngineRPM`, `+0x0C` `maxEngineRPM`, `+0x10` `torqueMultiplier`, derived wheel RPM / slope / intercept, `+0x2C` `isReverse`) | Confirmed 2026-12-16 (cars, 7-speed, motorcycle) | Ghidra |
+| `+0x198` | i32 | Gear count (including reverse at index `0`) | Confirmed 2026-12-16 (cars, 7-speed, motorcycle) | Ghidra |
 | `+0x1A0` | f32 | Driven tire radius (m), cached from the first driven wheel setup | Ghidra 2.50 | Ghidra |
 | `+0x1AC` | f32 | Shift timer: −FLT_MAX idle, counts down from `gearChangeTime` during a shift | Confirmed (scan, Ghidra 2.50) | Our scan, Ghidra |
 | `+0x1B0` | f32 | `gearChangeTime` (TweakDB) | Confirmed (Ghidra 2.50) | Ghidra |
@@ -83,22 +86,22 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 
 Hook: `Transmission::ChangeGear`, address hash `2988707990` (2.50 RVA `0x81DB9C`, 2.51 RVA `0x26B8970`), `bool (Transmission*, int requestedGear, bool instant, bool force)`. Sole reader of the global `Vehicle/BlockChangeGear` option (`0x143917138` on 2.50). `gear_hook.rs` detours it and returns `false` only when `trans` matches the player's driven vehicle's `[vehicle+0xBC8]` while the manual gearbox is actively writing gears, leaving NPC vehicles and passenger scenes untouched.
 
-**Don't write:** the target gear `+0x1C4` = −1 while moving **crashes the game** (it indexes the gear table). Exception: the gearbox's standstill hold writes −1 near a stop (started under 0.3 m/s with the gear out and the brake or handbrake on, ended by 1 m/s, the engaged gear set to −1 first), which is the state the game itself leaves a stopped car in; no crash so far. Neutral is engaged `+0x1C8` = −1 with a real target gear. Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](../tasks/09-manual-gearbox.md).
+**Don't write:** setting target gear `+0x1C4` = −1 while `engagedGear != -1` or `shiftTimer > 0` **crashes the game** (`Engine_Update` `0x1406e01e8` indexes `gears[targetGear]` whenever `Transmission_IsNeutralIdle` (`engagedGear == -1 && shiftTimer <= 0`) is false). When `engagedGear == -1` and `shiftTimer <= 0`, `targetGear = -1` is vanilla's idle-neutral state and is safe: both the standstill hold and manual-gearbox deactivation from Neutral use it (leaving `targetGear == 1, engagedGear == -1` when manual turns off locks out `Transmission::ChangeGear(1)`, which requires `requestedGear != targetGear`). Details in [Memory scan](memory-scan.md#transmission-state-2026-11-25) and [task 9](../tasks/09-manual-gearbox.md).
 
 # Engine
 
-At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](https://github.com/adam-huganir/dryverpunk/issues/78) and [#82](https://github.com/adam-huganir/dryverpunk/issues/82)) and verified present on 2.51; pending in-game confirmation. `engine.rs` checks `[engine+0x00] == vehicle` and value ranges before trusting any read.
+At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](https://github.com/adam-huganir/dryverpunk/issues/78) and [#82](https://github.com/adam-huganir/dryverpunk/issues/82)) and verified present on 2.51; confirmed in game 2026-12-16 on cars (`telemetry-1797455106.drvp`, `telemetry-1797472654.drvp`) and a motorcycle (`telemetry-1797472351.drvp`). `engine.rs` checks `[engine+0x00] == vehicle` and value ranges before trusting any read.
 
 | Offset | Type | Meaning | Status | Source |
 | --- | --- | --- | --- | --- |
-| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Ghidra 2.50 & 2.51 | Ghidra |
-| `+0x14` | f32 | Live simulated engine RPM (unsmoothed physics tick) | Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject` | Confirmed 2026-12-16 (cars, motorcycle); Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x14` | f32 | Live simulated engine RPM (unsmoothed physics tick) | Confirmed 2026-12-16 (0.0 RPM median steady-state diff vs `bb RPMValue`, no lag; cars and motorcycle) | Ghidra |
 | `+0x18` | f32 | Display RPM (`SmoothDamp`'d, with redline jitter and `forceReverseRPMToMin`) | Ghidra 2.50 | Ghidra |
 | `+0x34` | f32 | Clutch share, 0 open to 1 closed (`Engine::UpdateClutchAndTorque`, [#78](https://github.com/adam-huganir/dryverpunk/issues/78)) | Ghidra 2.50 & 2.51 | #69, Ghidra |
 | `+0x38` | u8 | Clutch state: 0 engaged, 1 disengaging, 2 open, 3 engaging | Ghidra 2.50 | Ghidra |
-| `+0x60` | u8 | Engine running flag (`0` off, `1` on) | Ghidra 2.50 & 2.51 | Ghidra |
-| `+0x68` | f32 | `minRPM` (idle, from TweakDB `vehEngineData`) | Ghidra 2.50 & 2.51 | Ghidra |
-| `+0x6C` | f32 | `maxRPM` (redline, from TweakDB `vehEngineData`) | Ghidra 2.50 & 2.51 | Ghidra |
+| `+0x60` | u8 | Engine running flag (`0` off, `1` on) | Confirmed 2026-12-16 (cars, motorcycle, engine-off) | Ghidra |
+| `+0x68` | f32 | `minRPM` (idle, from TweakDB `vehEngineData`) | Confirmed 2026-12-16 (800 car, 900 bike) | Ghidra |
+| `+0x6C` | f32 | `maxRPM` (redline, from TweakDB `vehEngineData`) | Confirmed 2026-12-16 (7100 car, 6450 bike) | Ghidra |
 
 # Wheeled physics
 
@@ -111,12 +114,24 @@ At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](htt
 | `+0xC68` | f32 | Likely `turnUpdateMaxSpeedThreshold`, then the mid-speed turn change and turn multipliers (`+0xC6C`, `+0xC70`) | Fits (45, 1.58, 1 with our override) | Fork, +0x40 |
 | `+0xC10` | — | `maxWheelTurnDeg` in the fork | **Wrong on 2.50** (reads 0.03) | Fork |
 | Others from `+0xC10` | f32 | The fork's drive model parameters (turn update, braking friction, weight transfer, slip curve scales) | Fork; probably +0x40 like the ones above | Fork |
+| `+0xE4`, `+0xE8` | f32 | Wheelbase and track width (m), used by `WheeledPhysics_GetWheelVerticalLoad` (`0x14061cb4c`) | Ghidra 2.50 | Ghidra |
+| `+0xEC` | f32 | Static front weight share (0..1; rear is `1 - share`) | Ghidra 2.50 | Ghidra |
 | `+0xF4` | f32 | Commanded steering angle (deg), ±`maxWheelTurnDeg` | Confirmed 2026-11-26 (scan: corr 0.98 with the wheel) | Our scan |
 | `+0xF8` | f32 | Steering input, −1..1 | Confirmed 2026-11-26 (scan) | Our scan |
+| `+0xCA0`, `+0xCA4` | f32 | Longitudinal and lateral weight-transfer factors (`WheeledPhysics_GetWheelVerticalLoad`) | Ghidra 2.50 | Ghidra |
+| `+0xCB0` | u64 | `VehicleWheelsFrictionMap` TweakDB record ID (`WheeledPhysics_GetWheelFrictionPreset` `0x1406e3e2c`) | Ghidra 2.50 | Ghidra |
+| `+0xCC8`…`+0xCD0` | f32 | Slope traction reduction parameters (`WheeledPhysics_GetSlopeTractionFactor` `0x14061c90c`) | Ghidra 2.50 | Ghidra |
+| `+0xCD4` | f32 | `brakingEstimationMagicFactor` (TweakDB `VehicleDriveModelData`; `WheeledPhysics_EstimateBrakingDistance` `0x1406e86cc`) | Ghidra 2.50 | Ghidra |
+| `+0xE30` | f32 | `differentialOvershootFactor` (TweakDB `VehicleDriveModelData`; `WheeledPhysics_GetWheelTurnSpeedRatio` `0x1406e43ec`) | Ghidra 2.50 | Ghidra |
 | `+0xE38`, `+0xE3C` | f32 | Inner and outer front wheel angle (deg; ±54.4 and ±37.9 on the user's car at 45° lock) | Confirmed 2026-11-26 (scan) | Our scan |
 | `+0xE40`, `+0xE44` | f32 | Commanded angle and input again | Confirmed 2026-11-26 (scan) | Our scan |
-| `+0x5D0` | u32 | Active wheel count (`4` cars, `2` motorcycles; `WheeledPhysics::GetDrivenWheelRpm`) | Ghidra 2.50 (pending in-game check) | Ghidra |
-| `+0x5E0 + i·0x190` | struct | Wheel `i` runtime data, [below](#wheel-runtime-data). The fork has `0x188` per wheel | Confirmed 2026-11-26: each block's rigid body pointer found at `0x620`, `0x7B0`, `0x940`, `0xAD0` | Fork, our scan |
+| `+0x5D0` | u32 | Active wheel setup count (`StaticArray<WheelSetup, 4>` at `+0x110`: `4` on `CarPhysics`, `2` on `BikePhysics`; `wheel_phys.rs` uses this to match class instead of rear contact positions) | Confirmed 2026-12-16 (cars including 6-wheel Alvarado = `4`, motorcycle = `2`) | Ghidra |
+| `+0x5E0 + i·0x190` | struct | Wheel `i` runtime data (`StaticArray<WheelRuntime, 4>`), [below](#wheel-runtime-data). The fork has `0x188` per wheel | Confirmed 2026-11-26: each block's rigid body pointer found at `0x620`, `0x7B0`, `0x940`, `0xAD0` | Fork, our scan |
+| `+0xC20` | u32 | Active wheel runtime count (`StaticArray<WheelRuntime, 4>`: `4` cars, `2` bikes; scanned by `VehicleWheeledObject_GetFlatTireIndex`) | Ghidra 2.50 | Ghidra |
+| `+0xDD0` | ptr | `wheelAuxArray` (`StaticArray<0xD00, 4>`, heap `0x3410` bytes, count at `+0x3400`) | Ghidra 2.50 | Ghidra |
+| `+0xDE0` | ptr | Typed owner pointer (`vehicle::BaseObject*`) | Ghidra 2.50 | Ghidra |
+
+**Physics hierarchy and 6-wheel vehicles (Ghidra 2.50 + Alvarado V4FH 570 Herman test, 2026-12-16):** `VehiclePhysics_Ctor` (`0x1405cee98`) has only two subclasses: `WheeledPhysics_Ctor` (`0x1405ce890`) and `TankPhysics_Ctor` (`0x1414bce24`, Basilisk). `WheeledPhysics_Ctor` has only `CarPhysics_Ctor` (`0x1405ce71c`, always `wheelCount = 4`, inline capacity 4) and `BikePhysics_Ctor` (`0x14133e3e8`, always `wheelCount = 2`). Visual 6-wheel cars (e.g. Alvarado V4FH 570 Herman, verified across `telemetry-1797471719/1804/1919.drvp`, 6,410 frames) run standard 4-wheel `CarPhysics` (`wheelCount = 4`, `sum(w0..w3 load) = m·g` exact); extra visual wheels live only in `VehicleDestruction` (`StaticArray<DestructibleWheel, 8>` at `+0x2C0`, stride `0x60`, count at `+0x5C0`) and remap punctures onto physics wheels `0..3` via `DestructibleWheel +0x18` (`i16 linkedTire`) in `VehicleDestruction_FlattenWheel` (`0x142bb24c0`).
 
 # Wheel runtime data
 
@@ -127,30 +142,40 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | Offset (2.50) | Fork | Type | Meaning | Status |
 | --- | --- | --- | --- | --- |
 | `+0x00` | `+0x00` | Vector3 | Wheel world position; goes to infinity while the wheel is in the air | **Confirmed** (memory scans, two cars: wheelbase 3.20 m on car 1 and 3.37 m on car 3, track 1.80–1.84 m, steady; the heading they give matches the body's yaw rate) |
+| `+0x14` | | f32 | Ground contact normal Z (`WheeledPhysics_GetSlopeTractionFactor` `0x14061c90c`) | Ghidra 2.50 |
 | `+0x40` | `+0x40` | ptr | The rigid body (`[vehicle+0x2D8]`) | **Confirmed** |
-| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Names seen: `asphalt.physmat`, `concrete.physmat`, `dirt.physmat`, `grass.physmat`, `metal.physmat`, `metal_catwalk.physmat`, `metal_painted.physmat`, `metal_techpiercable.physmat`, `sand.physmat`, `cardboard.physmat`, `fabrics.physmat`, `plastic.physmat`, `stone.physmat`, `metal_car.physmat`, `vehicle_chassis.physmat`, `character_flesh.physmat`, `mud.physmat`, `tiles.physmat`, `trash.physmat`, `trash_bag.physmat`, `paper.physmat`, `plaster.physmat`, `plastic_electronics.physmat`, `metal_hollow.physmat`, `metal_heavypiercable.physmat`, `metal_transparent.physmat`, and `default_material.physmat` (a third to a half of a drive, including roads driven at 27 m/s) | **Confirmed** 2026-11-26 (names resolve through the engine's name pool) |
+| `+0x50`…`+0x58` | | Vector3 | Unit longitudinal tire force direction (world space; `WheeledPhysics_ApplyTireForces` `0x1406e14e8`) | Ghidra 2.50 |
+| `+0x5C`…`+0x64` | | Vector3 | Unit lateral tire force direction (world space; `WheeledPhysics_ApplyTireForces` `0x1406e14e8`) | Ghidra 2.50 |
+| `+0x70` | | f32 | Raw suspension normal force (used by `WheeledPhysics_GetWheelVerticalLoad` when mode `0`) | Ghidra 2.50 |
+| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Data-driven `CName`s from `base\physics\physicsmaterials.physmatlib` (84 materials total: `default_material.physmat` plus 83 named materials, all listed in `src/ffb/surfaces.rs`; only `sand`, `mud` and `dirt` carry `vehicleTraction = Gravel`). `default_material.physmat` appears for a third to a half of a drive, including roads driven at 27 m/s | **Confirmed** 2026-11-26 (names resolve through the engine's name pool); full library dumped via WolvenKit 2026-12-16 |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
-| `+0xE4` | | f32 | **Wheel angular velocity** (rad/s; `angularVel`), averaged across driven wheels in `WheeledPhysics::GetDrivenWheelRpm` ([#82](https://github.com/adam-huganir/dryverpunk/issues/82)) | Ghidra 2.50 (recorded in `phys` stream, pending in-game check) |
-| `+0xE8` | | f32 | Brake torque? (`brakeTorque?`): proportional to the brake pedal, per car and axle (car 1 about 7,000 × pedal on all four; car 2 about 2,000 front, 2,300 rear). Off the brake it holds a smaller value on some wheels (car 1 about 1,500 on all four; car 2 1,370 rear, 40 front), likely engine braking on driven wheels | Fits, two cars |
-| `+0xEC`, `+0xF0` | | f32 | Drive torque? (`driveTorque?`; the two are equal): rises with throttle, up to 7,800 at full throttle | Fits |
+| `+0xE4` | | f32 | **Wheel angular velocity** (rad/s; `angularVel`), positive forward / negative reverse, averaged across driven wheels in `WheeledPhysics::GetDrivenWheelRpm` ([#82](https://github.com/adam-huganir/dryverpunk/issues/82)) | **Confirmed** 2026-12-16 (car `0.425 m`, 6-wheel Alvarado `0.400 m`, motorcycle `0.290 m` front / `0.320 m` rear) |
+| `+0xE8` | | f32 | **Applied longitudinal tire force (N)** (`WheeledPhysics_UpdateTires` `0x14061ce1c` → `WheeledPhysics_ApplyTireForces` `0x1406e14e8`; earlier recordings guessed `brakeTorque?`) | Ghidra 2.50 |
+| `+0xEC` | | f32 | **Raw/unclamped lateral tire force (N)** (`WheeledPhysics_UpdateTires`; earlier recordings guessed `driveTorque?`) | Ghidra 2.50 |
+| `+0xF0` | | f32 | **Applied lateral tire force (N)** (after 1-tick zero-crossing clamp × handbrake multiplier `+0x150`; applied along `+0x5C` in `WheeledPhysics_ApplyTireForces`) | Ghidra 2.50 |
 | `+0xF4` | | f32 | Ground speed at the contact patch **along the wheel** (`groundSpeed?`): within 0.04 m/s of the car's `v_x`, corr 0.93–0.98; it doesn't rise in wheelspin, so it isn't the wheel's spin. Occasional spikes over 100. Used for the front tire slip angle ([08.1](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires)) | Fits; used |
 | `+0xF8` | | f32 | Ground speed at the contact patch **across the wheel** (`groundSpeedAcross?`): the tire's slip angle is atan(across / along). Read this way in Hardwired ([Credits](../references/credits.md)), where it drives the steering's lightness at the limit. Its sign convention isn't established, so only the size is used. A wheel off the ground holds stale values | Fits (Hardwired); used |
 | `+0xFC` | | f32 | **Vertical load (N)** (`load`): stopped, the four sum to m·g (car 2: 9,418 N exactly at 960 kg); 0 in the air; shifts forward under braking (car 1 front +25%, rear −4%). Each wheel reads its share of the static weight while its contact is 1, so the sum doesn't rise on landings, even at 45 m/s; the impact shows in the damper force instead. Downforce raises the sum at speed, to 1.40 m·g at most seen, and one wheel to 0.395 m·g ([wheel load range](../tasks/10-wheel-physics.md#wheel-load-range)) | **Confirmed**, three cars |
 | `+0x100` | `+0xF8` (`turnAngle`) | f32 | **Ground contact**, a fraction 0..1 (`contact`): 1 or 0 on smooth ground, but 0.7–0.99 on rough dirt and stone, even parked (`telemetry-20261126-201924.csv`; the plugin counts above 0 as on the ground, and until 2026-11-26 dropped the whole chassis read when it wasn't exactly 0 or 1; the layout check is now on the wheel loads, which sum past m·g only from downforce: 1.40 m·g at most on a car, 1.04 m·g on the Arch motorcycle); `+0x168` and `+0x16C` are copies. Per wheel: on rough ground single wheels lift for 0.1–0.4 s while the car's `IsInAir` stays false (car 3: 21 such lifts, and two diagonal wheels off for 1.6 s while crossed up on an obstacle) | **Confirmed**, three cars |
 | `+0x104` | `+0xFC` | f32 | **Steering angle** (deg, left positive; inner wheel turns more: 54.4/37.9 on car 1, 62.4/34.1 on car 2, both at 45° lock) | **Confirmed**, two cars, same wheel order |
 | `+0x108` | `+0x100` | f32 | Wheel rotation angle (0–360°); by differencing gives a tire radius of 0.36–0.38 m on car 1 and 0.21–0.25 m on car 2 | Fits; too coarse for wheel speed at the CSV rate |
-| `+0x118` | | f32 | Slip? (`slip?`): 0 when rolling, up to 9 in wheelspin. Under full braking it stays within ±0.1 on cars 1 and 2, but car 3's fronts reach 0.3–0.94 (rears 0.05–0.13) while `IsSkidding` reads 0.2–0.5. Negative (−1.1 to −1.8, all four) in one bumpy stretch of medium braking with a downshift. The unit and the sign aren't understood: at 0.89 the front wheels still turned at about 87% of road speed | Fits, scale and sign open |
+| `+0x114` | | f32 | **Longitudinal slip** (scaled by `slipRatioCurveScale`; positive = wheelspin, negative = brake slip; `WheeledPhysics_UpdateTires`) | Ghidra 2.50 |
+| `+0x118` | | f32 | **Lateral slip** (scaled by `slipAngleCurveScale`; `WheeledPhysics_UpdateTires`; earlier recordings logged this as `slip?`) | Ghidra 2.50 |
 | `+0x11C` | `+0x114` | f32 | Visual displacement (0.36–0.57) | Fits |
 | `+0x120` | `+0x118` | f32 | Logical spring compression (0–0.62); fronts compress under braking | Fits |
 | `+0x124` | `+0x11C` | f32 | Swaybar displacement (mirrored between left and right) | Fits well |
 | `+0x128` | `+0x120` | f32 | Damped spring force (−13,000 to 40,000; −44,000 to 52,000 across four drives). Not load (correlation 0.2–0.4 with `+0xFC`) but spring compression (0.7–0.85); its fast part is about 2.5 times larger on concrete and dirt than on asphalt. Drives the road texture ([08.5](../tasks/08-ffb/08.5-road-suspension.md)) | Fits; used |
 | `+0x134` | `+0x12C` | f32 | **Time in the air** (s; `airTime`), per wheel: 0 on the ground, counts up off it; car 2's jumps of 0.70 and 0.48 s read 0.75 and 0.52 | **Confirmed**, three cars |
+| `+0x144` | | f32 | Post-handbrake inverse-boost factor (`HandbrakeFrictionModifier_Update` `0x1406e28c0`) | Ghidra 2.50 |
+| `+0x148`, `+0x14C` | | f32 | DriveHelper longitudinal and lateral friction multipliers (`WheeledPhysics_EvalLongTraction` / `EvalLatTraction`) | Ghidra 2.50 |
+| `+0x150`, `+0x154` | | f32 | Handbrake lateral and longitudinal friction multipliers (`HandbrakeFrictionModifier_Update`) | Ghidra 2.50 |
+| `+0x158` | | u8 | **`isFlat`** (`0` intact, `1` flat; written by `VehicleDestruction_SetWheelState` `0x142bb2ed0`, scanned by `VehicleWheeledObject_GetFlatTireIndex` `0x1406ea840`; read natively for all 4 wheels by `wheel_phys::flat_tires`) | **Confirmed** 2026-12-16 (`telemetry-1797475867.drvp`: `ToggleBrokenTire(0, true)` + `(2, true)` → `flat_tires = 5`) |
 | `+0x170`, `+0x180` | | f32 | 0.1 and 0.025 on both cars | Constant |
 | `+0x18C` | | f32 | Recorded in the CSV as `u18C`; not yet looked at | Unknown |
 | `+0x178`, `+0x17C` | | f32 | Equal pair, scales with the tire (0.37–0.45 on car 1, about 0.27 on car 2); slightly larger than the radius from rotation | Tire size related |
 | `+0x164` | | f32 | 56–65 grounded (39–73 on the Caliburn in Dogtown, `telemetry-20261129-205829.csv`), inf in the air | Unknown |
 
-**Braking slip depends on the car** (and maybe the surface, which isn't read yet): cars 1 and 2 keep slip within ±0.1 under full braking, but the Delamain's front wheels slip (0.3–0.94) on a straight full stop from 18 m/s, and `IsSkidding` registers it. No car showed a wheel fully stopped. So braking slip is readable per wheel on cars that have it, and a lock-up cue (task [08.7](../tasks/08-ffb/08.7-slip-effects.md)) can use `slip?` there; on cars that don't slip, it would have to be synthesized.
+**Tire solver and soft ABS (`WheeledPhysics_UpdateTires`, `0x14061ce1c`):** longitudinal and lateral traction come from per-surface `VehicleWheelsFrictionPreset` curves (`long_speed_diff_to_traction`, `lat_speed_diff_to_traction`, `long_to_lat_speed_coeff`, `lat_to_long_speed_coeff`, plus `_rear` variants, in `FrictionPreset_GetCurveName` `0x14061fd4c`), scaled by vertical load (`+0xFC`), slope reduction (`WheeledPhysics_GetSlopeTractionFactor` `0x14061c90c`), DriveHelper multipliers (`+0x148`/`+0x14C`), handbrake multipliers (`+0x150`/`+0x154`), and burnout overrides (`BurnoutController_ApplyLongFrictionScale` `0x142bb18d4` and `BurnoutController_ApplyYawAssistForce` `0x142bb1748`). Above `8.0 m/s`, off handbrake and outside burnout, the solver caps braking torque at `0.8×` the single-tick stop torque — a built-in soft ABS that explains why no car fully locks a wheel under straight braking in recordings. Under `8.0 m/s`, on handbrake, or on cars with higher brake slip, longitudinal slip (`+0x114`) goes negative and can drive lock-up effects ([08.7](../tasks/08-ffb/08.7-slip-effects.md)).
 
 # Wheel setup
 
@@ -178,7 +203,10 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0xD4` | Fork: logicalSuspensionCompressionLength | 0.45 | Not the TweakDB value (converted?) |
 | `+0xD8` | visualSuspensionCompressionLength | 0.11 / 0.15 | **Confirmed** |
 | `+0xDC` | wheelsVerticalOffset | 0 | Fits |
-| `+0xE0` | `isDrive` (u8, `1` driven / `0` non-driven; `WheeledPhysics::GetDrivenWheelRpm`) | — | Ghidra 2.50 (pending in-game check) |
+| `+0xE0` | `isDrive` (u8, `1` driven / `0` non-driven; `WheeledPhysics::GetDrivenWheelRpm`) | — | Ghidra 2.50 |
+| `+0xE2` | `isHandbrake` (u8, `1` handbrake-affected wheel / `0` not; `HandbrakeFrictionModifier_Update`) | — | Ghidra 2.50 |
+| `+0xE8` | `owner` (`WheeledPhysics*`) | — | Ghidra 2.50 |
+| `+0x120`, `+0x128` | `suspensionBoneName`, `wheelBoneName` (`CName`; bound by `CarPhysics_GetWheelBoneName` / `BikePhysics_GetWheelBoneName`) | — | Ghidra 2.50 |
 | `+0xF0`… | Changing values, not floats in range | | Not part of the preset |
 
 Named from the Delamain's search values (which come in TweakDB flat order) against the Archer Hella's resolved flat names, then a dump of the Delamain's four structs from memory scan `memscan-1795718077`. The CET mod writes each car's presets to `wheel-presets-<record>.txt`.
@@ -205,6 +233,22 @@ Named from the Delamain's search values (which come in TweakDB flat order) again
 
 Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*, void* chassis, PhysicsData*, float, float dt)`. Not used.
 
+# Vehicle state
+
+`VehicleState` at `[vehicle+0x5F0]`, holding the vehicle's live kinematic state read by steering speed taper, vertical-load weight transfer and DriveHelpers (Ghidra 2.50).
+
+| Offset | Type | Meaning | Status | Source |
+| --- | --- | --- | --- | --- |
+| `+0x20` | Quaternion | World-space orientation `(x, y, z, w)` (`VehicleState_GetPlanarSpeed` `0x1406e45f0`) | Ghidra 2.50 | Ghidra |
+| `+0x30` | Vector4 | World-space linear velocity `(vx, vy, vz, w)` | Ghidra 2.50 | Ghidra |
+| `+0x80` | Vector4 | World-space linear acceleration (used for lateral weight transfer in `WheeledPhysics_GetWheelVerticalLoad`) | Ghidra 2.50 | Ghidra |
+| `+0xB0` | Vector4 | World-space angular velocity `(wx, wy, wz, 0)` (`VehicleState_GetYawRate` `0x140619628`) | Ghidra 2.50 | Ghidra |
+| `+0xC8` | f32 | Signed planar speed (`VehicleState_GetSignedPlanarSpeed` `0x1406e45b4`) | Ghidra 2.50 | Ghidra |
+| `+0xCC` | f32 | Speed scalar read by steering speed taper (`steer_taper.rs`) | Confirmed | Ghidra |
+| `+0xDC` | f32 | Signed longitudinal acceleration (m/s²) | Ghidra 2.50 | Ghidra |
+| `+0xF8` | f32 | Aerodynamic downforce (N), split evenly across `wheelCount` in `WheeledPhysics_GetWheelVerticalLoad` | Ghidra 2.50 | Ghidra |
+| `+0xFC` | f32 | `gravityMultiplier` (`1.0` grounded, `>1.0` airborne; written by `InAirGravityModifier_Update` `0x1406e2c08`) | Ghidra 2.50 | Ghidra |
+
 # Steering speed taper (code)
 
 Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. They are kept per game build in `plugin/src/game/build.rs`, which holds everything that differs between builds and picks the running one by the exe's numeric file version. Steering checks that build's instruction bytes at each address first and does nothing if they don't match, or if the exe is no known build.
@@ -230,7 +274,7 @@ Checked 2026-11-27 on the Arch (`Vehicle.cs_savable_arch`, 380 kg), direct mode,
 | `[+0x2D0]+0xC50` | `maxWheelTurnDeg` reads 64 | Fits |
 | `[+0x2D0]+0xF4` | Commanded steering angle (equals w0's) | **Confirmed** (CSV) |
 | `[+0x2D0]+0xF8`, `+0xE38`…`+0xE44` | Not the car's fields: 0, constant 0.08, ±12, 0, 0 | Car only |
-| Wheel blocks | **w0 front** (steers, ±37°, corr −0.96 with the wheel), **w1 rear** (steer 0); w2 and w3 read all zeros, positions included, which is how `wheel_phys.rs` tells a bike (`Chassis::two_wheels`); it must agree with the `vehicleBikeBaseObject` class check, or the chassis read is skipped that tick. Contact up to 1.5 is accepted on two wheels only (cars 0..1). Wheelbase from the positions 1.70 m (`wheel_phys.rs` accepts 1.0–6.0 m on two wheels, 1.5–6.0 m on four). Load sums to at most 1.04 m·g | **Confirmed** (CSV, scan) |
+| Wheel blocks | **w0 front** (steers, ±37°, corr −0.96 with the wheel), **w1 rear** (steer 0); `WheeledPhysics +0x5D0` (`wheelCount`) reads `2` on bikes and `4` on cars, which `wheel_phys.rs` checks against the `vehicleBikeBaseObject` class check (replacing the earlier zero rear-positions check that dropped `Chassis` when a car's rear wheels went airborne). Contact up to 1.5 is accepted on two wheels only (cars 0..1). Wheelbase from the positions 1.70 m (`wheel_phys.rs` accepts 1.0–6.0 m on two wheels, 1.5–6.0 m on four). Load sums to at most 1.04 m·g | **Confirmed** (CSV, scan, 2026-12-16) |
 | Wheel `+0x100` contact | Up to **1.13** on a bike (cars never passed 1), on 7% of ticks; the chassis check (`plausible`) allows up to 1.5 since 2026-11-27 (it dropped those ticks at 0..1) | **Confirmed** (CSV) |
 | `[+0x2D8]` rigid body | Back-pointer, mass (380), velocity and yaw rate as on a car | **Confirmed** (CSV) |
 

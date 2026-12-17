@@ -648,8 +648,13 @@ impl Probe {
             self.injected(&i, &map)
         });
 
-        let manual = settings.enabled && settings.gearbox_manual && game::gear_hook::installed();
-        let prnd = settings.enabled && settings.gearbox_prnd && !settings.gearbox_manual;
+        let autodrive = hud::autodrive() == Some(true);
+        let manual = settings.enabled
+            && settings.gearbox_manual
+            && game::gear_hook::installed()
+            && !autodrive;
+        let prnd =
+            settings.enabled && settings.gearbox_prnd && !settings.gearbox_manual && !autodrive;
         // With the handbrake gate on an H-shifter gate the H-shifter chooses no gears, so only
         // the paddles shift.
         let gate_takes_shifter = map.gate.takes_shifter(map.shifter);
@@ -1035,7 +1040,7 @@ impl Probe {
                 _ => None,
             },
             chassis,
-            flat_tires: hud::flat_tires(),
+            flat_tires: game::wheel_phys::flat_tires().unwrap_or_else(hud::flat_tires),
             // Autodrive turns the front tires: the rim follows them (`ffb::Target::follow`).
             follow: match (
                 hud::autodrive() == Some(true) && t.mode == InputMode::Direct,
@@ -1072,7 +1077,7 @@ impl Probe {
         for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
             triage::report("surface", name, || {
                 format!(
-                    "unknown surface material: road texture uses {}; give it a value in ffb::road::SURFACES",
+                    "unknown surface material: road texture uses {}; give it a value in ffb::surfaces::SURFACES",
                     ffb::SURFACE_UNKNOWN
                 )
             });
@@ -1351,8 +1356,12 @@ impl Probe {
                 .as_ref(),
         );
         game::gear_hook::set_active(self.gearbox.active);
-        if t.settings.enabled && t.settings.gearbox_manual && !game::gear_hook::installed() {
-            self.gearbox.status = "off (gear hook not installed)".into();
+        if t.settings.enabled && t.settings.gearbox_manual {
+            if !game::gear_hook::installed() {
+                self.gearbox.status = "off (gear hook not installed)".into();
+            } else if hud::autodrive() == Some(true) {
+                self.gearbox.status = "off (autodrive)".into();
+            }
         }
     }
 
@@ -1409,7 +1418,7 @@ impl Probe {
         let (rumble_left, rumble_right, _) = input::xinput::rumble();
         Hud::Autodrive.set(hud::autodrive().map_or(f32::NAN, flag));
         Hud::FollowDeg.set(opt(conditions.follow.map(|p| p * map.rotation_deg / 2.0)));
-        Hud::FlatTires.set(f32::from(hud::flat_tires()));
+        Hud::FlatTires.set(f32::from(conditions.flat_tires));
         // The dash panel comes from CyberpunkVR Port, whose spawn natives exist only in VR.
         let vr_dash = settings.vr_enabled
             && settings.vr_hud_dash

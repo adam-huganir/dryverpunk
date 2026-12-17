@@ -17,11 +17,12 @@ use dryverpunk_core::gearbox::{
 use dryverpunk_core::input::Gear;
 use dryverpunk_core::signal::Rate;
 
-use super::mem::{i32_at, ptr_at, read, write};
+use super::mem::{f32_at, i32_at, ptr_at, read, write};
 use super::offsets::{
     ENGAGED_GEAR, GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_MAX_RPM, GEAR_MAX_SPEED, GEAR_MIN_RPM,
-    GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, PREV_GEAR, SHIFT_RPM, TARGET_GEAR, TRANSMISSION,
-    TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS, TRANSMISSION_VEHICLE,
+    GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, PREV_GEAR, SHIFT_RPM, SHIFT_TIMER, TARGET_GEAR,
+    TRANSMISSION, TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS,
+    TRANSMISSION_VEHICLE,
 };
 
 /// Maximum forward gears stored in `Transmission::gears[8]` (index `0` is reverse).
@@ -273,8 +274,9 @@ pub struct Gearbox {
     pub active: bool,
     /// The car is held at a standstill this tick (target gear −1).
     pub holding: bool,
-    /// The held transmission (its base address), to restore the target gear if writing stops.
-    held_at: Option<usize>,
+    /// Transmission base address written on the previous tick, so deactivating from neutral can
+    /// leave the transmission in vanilla's idle-neutral state (`target = -1, engaged = -1`).
+    written_at: Option<usize>,
     /// Rev matching cuts the throttle this tick: a gear is about to engage, or just did, with
     /// the engine over the speed that gear needs.
     pub cut_throttle: bool,
@@ -345,7 +347,7 @@ impl Default for Gearbox {
             reverse: false,
             active: false,
             holding: false,
-            held_at: None,
+            written_at: None,
             cut_throttle: false,
             throttle_scale: 1.0,
             cut_at: None,
@@ -378,9 +380,13 @@ impl Gearbox {
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
     ///
-    /// If the car was held (target −1) and nothing is written this tick (alt-tab, out of the
-    /// car, no wheel, no gear table), the held transmission gets its real target gear back, so
-    /// −1 can't stay in memory while the car starts rolling.
+    /// When writing stops after an active tick (manual off, autodrive, alt-tab, out of the car):
+    /// - If the transmission is in idle neutral (`engaged == -1` and `shiftTimer <= 0`, matching
+    ///   `Transmission::IsNeutralIdle`), `targetGear` is reset to `-1`. Leaving `targetGear == 1`
+    ///   with `engagedGear == -1` locks out `Transmission::ChangeGear(1)` because it checks
+    ///   `requestedGear != targetGear`.
+    /// - Otherwise, if `targetGear == -1`, `last_gear` is restored so `Engine::Update` cannot
+    ///   index `gears[-1]`.
     ///
     /// `revs`: rev matching (`None` = off). When a forward gear engages above
     /// `REV_MATCH_SPEED`, the engine speed that gear needs at this road speed
@@ -396,7 +402,7 @@ impl Gearbox {
         input: &Inputs,
         revs: Option<&Revs>,
     ) -> Option<i32> {
-        let held_at = self.held_at.take();
+        let prev_written_at = self.written_at.take();
         let written = self.write_gear(enabled, vehicle, input, revs);
         if written.is_none() {
             self.last_engaged = None;
@@ -412,10 +418,14 @@ impl Gearbox {
                 .clamp(0.0, 1.0)
         });
         if written.is_none()
-            && let Some(base) = held_at
-            && i32_at(base + TARGET_GEAR) == Some(-1)
+            && let Some(base) = prev_written_at
+            && ptr_at(base + TRANSMISSION_VEHICLE) == Some(self.vehicle)
+            && let (Some(target), Some(engaged)) =
+                (i32_at(base + TARGET_GEAR), i32_at(base + ENGAGED_GEAR))
+            && let Some(next_target) =
+                release_target_gear(target, engaged, f32_at(base + SHIFT_TIMER), self.last_gear)
         {
-            write(base + TARGET_GEAR, &self.last_gear.to_le_bytes());
+            write(base + TARGET_GEAR, &next_target.to_le_bytes());
         }
         written
     }
@@ -551,8 +561,8 @@ impl Gearbox {
         // A stop stall goes quiet once stopped (module doc).
         self.shudder = self.stalled && !(d.stopped_in_gear && input.speed.abs() < STOPPED_SPEED);
         self.holding = ok && d.holding;
-        if self.holding {
-            self.held_at = Some(base);
+        if ok {
+            self.written_at = Some(base);
         }
         self.reverse = ok && d.selected == Some(0);
         self.active = ok;
@@ -721,6 +731,25 @@ impl Gearbox {
     }
 }
 
+/// Target gear to write when the manual gearbox stops writing after an active tick.
+///
+/// In vanilla idle neutral (`engaged == -1 && shift_timer <= 0`, matching
+/// `Transmission::IsNeutralIdle`), `Engine::Update` skips `gears[targetGear]`, while
+/// `Transmission::ChangeGear` rejects any shift whose `requestedGear == targetGear`. Resetting
+/// `targetGear` to `-1` lets the automatic shift into 1st (or the speed-matched gear) at once.
+/// Outside idle neutral, never leave `targetGear == -1` where `Engine::Update` could index
+/// `gears[-1]`.
+fn release_target_gear(target: i32, engaged: i32, shift_timer: f32, last_gear: i32) -> Option<i32> {
+    let neutral_idle = engaged == -1 && shift_timer.is_finite() && shift_timer <= 0.0;
+    if neutral_idle {
+        (target != -1).then_some(-1)
+    } else if target == -1 {
+        Some(last_gear)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -859,5 +888,24 @@ mod tests {
             0.0,
         );
         assert!(parse_snapshot(&b, vehicle).is_none());
+    }
+
+    #[test]
+    fn release_target_gear_clears_idle_neutral_and_guards_non_idle() {
+        // Manual neutral (target=1, engaged=-1, idle shift timer) -> reset target to -1 so
+        // Transmission::ChangeGear(1) isn't rejected.
+        assert_eq!(release_target_gear(1, -1, -f32::MAX, 1), Some(-1));
+        assert_eq!(release_target_gear(3, -1, 0.0, 3), Some(-1));
+        // Standstill hold (already target=-1, engaged=-1, idle timer) -> keep -1.
+        assert_eq!(release_target_gear(-1, -1, -f32::MAX, 1), None);
+        // Active gear engaged -> leave untouched.
+        assert_eq!(release_target_gear(3, 3, -f32::MAX, 3), None);
+        // Never leave target=-1 if engaged != -1 or a shift timer is active / unreadable.
+        assert_eq!(release_target_gear(-1, 1, -f32::MAX, 1), Some(1));
+        assert_eq!(release_target_gear(-1, -1, 0.15, 2), Some(2));
+        assert_eq!(release_target_gear(-1, -1, f32::NAN, 1), Some(1));
+        // Active or unreadable timer with non-neutral target -> leave untouched.
+        assert_eq!(release_target_gear(1, -1, 0.15, 1), None);
+        assert_eq!(release_target_gear(1, -1, f32::NAN, 1), None);
     }
 }

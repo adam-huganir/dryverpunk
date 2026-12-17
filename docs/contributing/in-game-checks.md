@@ -9,46 +9,6 @@ generated:
   at: 2026-12-03
 ---
 
-# Wheel angular velocity and drive flags
-
-From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 4 (`plugin/src/game/wheel_phys.rs`, `src/car.rs`, 2026-12-15). Unit tested; not driven in game yet.
-
-- [ ] **`wheelCount` and `angularVel` in `.drvp` `phys` stream.** Record with F6 on a car (forward, reverse, wheelspin, braking) and a motorcycle: confirm `wheelCount` reads `4` on cars and `2` on bikes, and check `w0..w3 angularVel * tireRadius` against `w0..w3 groundSpeed?` (note sign convention forward vs reverse and behavior during wheelspin/braking).
-
-# Native full steering lock (`maxWheelTurnDeg`)
-
-From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 3 (`plugin/src/game/wheel_phys.rs`, 2026-12-15; replaces `Dryverpunk_SetMaxWheelTurn`). Unit tested; not driven in game yet.
-
-- [ ] **Matches TweakDB (car and motorcycle).** Drive a car and a motorcycle with `steer.linear_lock` on (including at highway speed) and record with F6: `CarMetadata.max_wheel_turn_deg`, `Hud::FullLockDeg` and `phys` stream `maxWheelTurnDeg` all hold the vehicle's own TweakDB lock (not the speed-taper compensated value).
-- [ ] **Autodrive follow.** Enable autodrive in direct mode: the rim follows the front tires smoothly without jumping when autodrive turns on or off.
-
-# Native transmission gear table and live gear
-
-From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 2 (`plugin/src/game/transmission.rs`, 2026-12-15; replaces `cet/dryverpunk/gearbox.lua`, the five `Dryverpunk_SetGear*` natives, and primary blackboard `GearValue` reads). Unit tested; not driven in game yet.
-
-- [ ] **No fallback warning (car and motorcycle).** Drive a car and a motorcycle: the plugin log has no `transmission state at [vehicle+0xBC8] unreadable` warning, and the `gear table:` log line matches the car's TweakDB gear table in CET's Drive model section (`minSpeed`, `maxSpeed`, `minEngineRPM`, `maxEngineRPM`).
-- [ ] **Manual gearbox and shift adoption.** With `gearbox.manual` on, H-shifter, paddles, stalls, high gears (>6 forward gears if driving a 7-speed car), rev matching and over-rev guard work as before; toggling `gearbox.manual` on while moving adopts the current forward gear cleanly.
-- [ ] **Automatic-mode consumers.** With `gearbox.manual` off, HUD gear readout (`N`/`R`/`1`..), rev-light per-gear shift points, FFB shift kick and `.drvp` metadata (`gear_count`, `gear_min_speeds_mps`, `gear_max_speeds_mps`, `gear_max_rpms`) all populate and match the car.
-- [ ] **Works without CET gear push.** Manual gearbox, rev lights and HUD gear no longer depend on CET pushing the gear table (confirm no Lua errors in CET console after removing `gearbox.lua`).
-
-# Native engine RPM and RPM range
-
-From [#82](https://github.com/adam-huganir/dryverpunk/issues/82) item 1 (`plugin/src/game/engine.rs`, 2026-12-15; replaces `Dryverpunk_SetRpmRange` and blackboard `RPMValue`). Unit tested; not driven in game yet.
-
-- [ ] **No fallback warning (car and motorcycle).** Drive a car and a motorcycle: the plugin log has no `engine state at [vehicle+0xBD0] unreadable` warning, and the `gear table:` log line shows the car's real `minRPM` and `maxRPM` (not the 800–9,000 fallback).
-- [ ] **RPM matches blackboard.** Record with F6 and compare `frame` stream `rpm` against `cet` stream `bb RPMValue`: they track together from idle to redline, with `frame` `rpm` responding without smoothing lag.
-- [ ] **Engine off.** Turn the engine off (Vehicle bind or sitting in an unstarted car): HUD tachometer, rev lights and engine buzz drop to 0/off.
-- [ ] **Consumers work.** HUD tachometer, rev lights, FFB engine buzz and manual-gearbox rev matching / blip all behave cleanly.
-
-# Per-vehicle manual gearbox hook
-
-From the `Transmission::ChangeGear` hook (`plugin/src/game/gear_hook.rs`, 2026-12-15; replaces global `Vehicle/BlockChangeGear`, [task 9](../tasks/09-manual-gearbox.md)). Unit tested and verified in 2.50 and 2.51 address libraries; not driven in game yet.
-
-- [ ] **Hook installs cleanly.** On launch the plugin log shows `hooked Transmission::ChangeGear at 0x...` and the debug overlay's `gearbox` line shows `gear hook on  blocked N` with `N` climbing while driving in manual mode.
-- [ ] **Manual shifting unchanged on V's car and motorcycle.** With `gearbox.manual` on, H-shifter, paddles, neutral, reverse, rev matching and standstill hold work with no automatic shift surges; toggling `gearbox.manual` off mid-drive hands shifting cleanly back to the automatic.
-- [ ] **NPC cars move in races.** With `gearbox.manual` on, start a race (e.g. *The Beast in Me*): opponent cars launch from the starting line and shift through gears normally while V's car stays manual.
-- [ ] **Passenger scenes move.** With `gearbox.manual` on, ride as a passenger in an NPC-driven car: the NPC car pulls away and shifts normally.
-
 # Game 2.51
 
 From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets module (2026-12-14): one plugin for 2.50 and 2.51, picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). 2.51's steering taper addresses were read from the exe; every other offset is 2.50's, unchecked on 2.51. Needs redscript with 2.51 support to launch modded.

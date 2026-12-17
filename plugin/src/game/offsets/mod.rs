@@ -39,6 +39,8 @@ pub const GEAR_IS_REVERSE: usize = 0x2C;
 pub const TRANSMISSION_GEAR_COUNT: usize = 0x198;
 /// Driven tire radius (m), cached from the first driven wheel setup.
 pub const TRANSMISSION_TIRE_RADIUS: usize = 0x1A0;
+/// Active shift timer (`f32`): `-FLT_MAX` idle, counts down from `gearChangeTime` during a shift.
+pub const SHIFT_TIMER: usize = 0x1AC;
 pub const TARGET_GEAR: usize = 0x1C4;
 pub const ENGAGED_GEAR: usize = 0x1C8;
 pub const PREV_GEAR: usize = 0x1CC;
@@ -97,6 +99,9 @@ pub const PHYS_FIELDS: [(&str, usize); 6] = [
 /// The wheel's surface (`physMaterial`, a CName hash). An unknown hash looks up as "" (the
 /// SDK's `CNamePool::Get` never returns null).
 pub const SURFACE: usize = 0xA0;
+/// Flat tire flag (`u8`: `0` intact, `1` flat; `VehicleDestruction_SetWheelState` /
+/// `VehicleWheeledObject_GetFlatTireIndex`).
+pub const WHEEL_IS_FLAT: usize = 0x158;
 /// Per-wheel floats: (name, offset; docs/internals/memory-layout.md#wheel-runtime-data). The
 /// names with `?` fit their behavior but aren't proven; the `u..` ones are unknown. The names
 /// are `.drvp` columns, and `wheel_phys` indexes some by position.
