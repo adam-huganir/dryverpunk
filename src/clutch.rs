@@ -22,7 +22,8 @@ const HOLDS: f32 = 2.0;
 /// Under its idle the engine gets up to this share of its greatest torque by itself, all of it
 /// at [`IDLE_HELP_AT`] of the idle speed: the idle control, which lets a car creep. At 0.3 it
 /// pushed a car in 3rd from standstill to 16 km/h at 1.7 m/s² without the throttle (G29,
-/// 2026-12-17).
+/// 2026-12-17). Under the gear's line ([`LOW`]) it shrinks with how little the engine turns
+/// for the wheels' speed, so a tall gear lugging under its band isn't pushed along at idle.
 const IDLE_HELP: f32 = 0.15;
 const IDLE_HELP_AT: f32 = 0.75;
 /// At this share of its idle the engine is about to die ([`Clutch::choked`]). It isn't pulled
@@ -206,7 +207,7 @@ impl Clutch {
         let mut engine = made;
         if d.rpm < d.idle {
             let short = (d.idle - d.rpm) / (d.idle * (1.0 - IDLE_HELP_AT));
-            engine = engine.max(IDLE_HELP * d.max_torque * short.min(1.0));
+            engine = engine.max(IDLE_HELP * moves.min(1.0) * d.max_torque * short.min(1.0));
         }
 
         // RPM gained this tick per unit of torque: the flywheel, and the shaft as the game has it
@@ -559,6 +560,13 @@ mod tests {
                 car.rpm
             );
         }
+        // Off the throttle it doesn't push the car along (4th from 35 mph, 2026-12-17).
+        let mut car = Car::new(0.32, (23.4, 800.0), (34.0, 9000.0)).rolling(15.6, 520.0);
+        for _ in 0..600 {
+            car.tick(0.0, 1.0);
+        }
+        // No road drag here: next to nothing gained in 10 s.
+        assert!(car.speed < 15.7, "{}", car.speed);
         // Far under it, the engine dies.
         let mut car = Car::new(0.23, (34.0, 800.0), (43.0, 9000.0)).rolling(8.0, 800.0);
         assert!((0..120).any(|_| {
