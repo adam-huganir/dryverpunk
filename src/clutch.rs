@@ -32,9 +32,12 @@ const CHOKED: f32 = 0.5;
 /// passes through. Wheels locked by the handbrake held one there at 67 km/h, still pulling (G29,
 /// 2026-12-17).
 const DIES_AFTER: f32 = 0.15;
-/// Below this share of the gear's top wheel speed the engine follows a straight line down to
-/// zero, as a real gear does. The game's own line can cross standstill far over idle (2,244 RPM
-/// in the Avenger's 2nd), and engaging it there would drive the car backward.
+/// Below this share of the gear's top wheel speed, or below where its line reaches idle, the
+/// engine follows a straight line down to zero, as a real gear does ([`Drive::met_at`]). The
+/// game's line is the gear's speed band laid over idle to the engine's top speed, not a ratio:
+/// it can cross standstill far over idle (2,244 RPM in the Avenger's 2nd), where engaging it
+/// would drive the car backward, or far under zero (−30,038 RPM in the Caliburn's 6th, idle at
+/// 34 m/s), where it would hold a car at 90 km/h under zero RPM and kill the engine.
 const LOW: f32 = 0.15;
 
 /// What the game's engine tick has to work with, as it starts. Torques are at the engine unless
@@ -108,14 +111,7 @@ impl Drive {
     /// The engine speed that neither drives nor brakes with the gear's shaft at `shaft` (a point
     /// on the line), and how much it moves with the shaft ([`LOW`]).
     fn met_at(&self, shaft: f32) -> (f32, f32) {
-        if self.line.0 <= 0.0 {
-            return if shaft > 0.0 {
-                (shaft, 1.0)
-            } else {
-                (0.0, 0.0)
-            };
-        }
-        let low = LOW * self.wheels_for(self.max);
+        let low = (LOW * self.wheels_for(self.max)).max(self.wheels_for(self.idle));
         let wheels = self.wheels_for(shaft);
         if wheels >= low {
             (shaft, 1.0)
@@ -545,6 +541,30 @@ mod tests {
             assert!(!car.clutch.choked, "tick {i}");
         }
         assert!(!car.clutch.slipping() && car.speed > 5.0, "{}", car.speed);
+    }
+
+    /// A gear whose line reaches idle only at 34 m/s (the Caliburn's 6th) held at 25 m/s with
+    /// the clutch closed: the engine stalled, at full throttle too (G923, 2026-12-17).
+    #[test]
+    fn a_tall_gear_under_its_band_lugs_without_dying() {
+        for throttle in [0.0, 1.0] {
+            let mut car = Car::new(0.23, (34.0, 800.0), (43.0, 9000.0)).rolling(25.0, 2000.0);
+            for i in 0..240 {
+                car.tick(throttle, 1.0);
+                assert!(!car.clutch.choked, "{throttle}, tick {i}: {} rpm", car.rpm);
+            }
+            assert!(
+                car.rpm > 400.0 && car.rpm < 800.0,
+                "{throttle}: {} rpm",
+                car.rpm
+            );
+        }
+        // Far under it, the engine dies.
+        let mut car = Car::new(0.23, (34.0, 800.0), (43.0, 9000.0)).rolling(8.0, 800.0);
+        assert!((0..120).any(|_| {
+            car.tick(0.0, 1.0);
+            car.clutch.dead()
+        }));
     }
 
     /// Whatever the car's numbers, the clutch takes up once: it doesn't chatter between
