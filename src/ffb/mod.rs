@@ -23,15 +23,17 @@ mod impact;
 mod road;
 mod safety;
 mod shaper;
+mod surfaces;
 mod types;
 mod vibration;
 
 use std::time::Instant;
 
 pub use aligning::{mass_weight, rear_slide};
-pub use road::{SURFACE_UNKNOWN, surface_level, unknown_surfaces};
+pub use road::{surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
+pub use surfaces::{SURFACE_UNKNOWN, SURFACES};
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Target, Waveform};
 
 use aligning::{TireWeight, YawRate};
