@@ -8,9 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.11.0-alpha.0": >-
-  Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51), picked automatically; on another game
-  version it leaves the car alone and says so. Not tested in game on 2.51 yet: please report
-  what you see.
+  Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51). Manual gearbox: clutch slip
+  (experimental), gear-change sound, rolling freely in neutral, hill start assist, and gears
+  refused when too fast. Road texture for every surface.
 
 "0.10.0-alpha.0": >-
   New PRND automatic: pick P, R, N or D with the paddles or the H-shifter while the game's

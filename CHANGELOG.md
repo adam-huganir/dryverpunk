@@ -2,20 +2,27 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.11.0-alpha.0 — Game 2.51 (2026-12-14)
+## v0.11.0-alpha.0 — Game 2.51 and clutch slip (2026-12-17)
 
-- **Game 2.51:** one Dryverpunk for 2.50 and 2.51; it picks the game's version by itself. On 2.51 use RED4ext 1.32.0 or newer.
-- **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.50.
+- **Game 2.51:** one Dryverpunk for 2.50 and 2.51; it picks the game's version by itself. On 2.51 use RED4ext 1.32.0 or newer. Driven on 2.51 with a G923.
 - **Safer on other game versions:** on a game version Dryverpunk doesn't know, it leaves the car alone (no steering, pedals or gearbox writes) and says so in the plugin log and the CET overlay, instead of writing memory that may have moved.
-- **Not tested in game on 2.51 yet.** Everything but the linear steering lock uses 2.50's memory offsets, read from the 2.51 exe but not driven; please report what you see on 2.51.
+- **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.50.
+- **Read from the car itself:** the engine speed, the gears and the full steering lock are read straight from the game's car instead of through the CET scripts.
+- **Road texture** for every surface in the game (84 of them), not only the common ones.
+- **A car with its rear wheels in the air** is no longer taken for a motorcycle.
+- **Manual gearbox holds the automatic** for as long as it's on, for your car only: alt-tab or a wheel dropout no longer lets the game shift under you, and NPC cars still shift. With manual off, the HUD and rev lights no longer flash N during the automatic's shifts.
+- **Autodrive:** the manual gearbox and PRND step aside while autodrive drives, and pick the gear up again when it stops.
 - **Too fast for a gear:** with the over-rev guard off, a gear is refused when it would turn the engine past its maximum, worked out from the car's own gear data. Before, 1st could still go in well past its limiter.
 - **A refused gear stays out:** on the H-shifter it no longer goes in by itself as the car slows. Press the clutch again to take it. Until then the wheel grinds if you let the clutch up on it, and the HUD shows N.
-- **Paddles:** holding the down paddle while the car slows gives one downshift, not several.
+- **Paddles:** holding the down paddle while the car slows gives one downshift, not several. With the clutch pressed, the down paddle takes 1st to N at any speed.
 - **Gear-change sound:** with the manual gearbox the car plays its own gear-change sound, as it does in automatic.
 - **Stalling:** without strict clutch a gear stalls where the engine would drop near idle, not at half the gear's minimum speed, and not while the driven wheels are spinning.
-- **Rolling:** in neutral or with the clutch in, the car rolls on and down a slope instead of being braked by the game (**Roll freely out of gear** in Dryverpunk: Advanced).
+- **Rolling:** in neutral or with the clutch in, the car rolls on and down a slope instead of being braked by the game (**Roll freely out of gear** in Dryverpunk: Advanced). The throttle revs the engine while the car rolls back, instead of stopping the car.
 - **Hill start assist (off by default):** stopped uphill with the clutch in, the car stays put for 2 seconds after you let go of the brake, or until the clutch pulls.
-- **Clutch slip (experimental, off by default):** the clutch pedal slips around its bite point, so you can pull away on it, hold it half in, or kick it.
+- **Clutch slip (experimental, off by default):** the clutch pedal slips around its bite point, so you can pull away on it, hold it half in, or kick it. A tall gear well under its speed lugs instead of stalling.
+- **CET debug window:** a Gearbox settings section changes the manual gearbox's settings for the session, for testing without Mod Settings.
+- **Breaking:** **Stall: highest share of the gear's minimum speed** (Dryverpunk: Advanced) changed meaning: a saved value is kept, now as the most a gear may stall at instead of where it stalls. Check it if you changed it.
+- **For bug reports:** `.drvp` recordings also record the clutch, stalls and the throttle rolling back, and gears as labels (N, R, 1…). Older tools that read the gear numbers need updating.
 
 ## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
 

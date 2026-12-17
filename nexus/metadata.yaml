@@ -79,7 +79,7 @@ requirements:
       nexus_mod_id: "4885"
   off_site:
     - name: Cyberpunk 2077 2.50 (executable 3.0.88.46235) or 2.51 (executable 3.0.88.65183)
-      notes: Reads and writes game memory found by scanning; tested in game on 2.50 only, and turns driving off on any other version.
+      notes: Reads and writes game memory found by scanning; tested in game on both, and turns driving off on any other version.
     - name: DirectInput Force-Feedback Steering Wheel
       notes: Tested with Logitech G923 Xbox/PC (046D:C26E). Unverified profiles for Logitech G29, G920, G923 PlayStation, G25 / G27 and Moza bases, plus a generic FFB wheel profile. Separate USB pedal sets and handbrakes supported (pedal sets untested).
     - name: Logitech G HUB

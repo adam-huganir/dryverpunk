@@ -4,7 +4,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 
 - A real steering angle and analog pedals, with the car's full steering lock at any speed.
 - Force feedback computed from the car's physics: self-aligning torque, a soft lock, road texture, impacts, wheelspin, the engine and shifts. Each effect can be turned off.
-- A manual gearbox, with an H-shifter, the paddles or a sequential shifter, an optional clutch pedal, stalls and rev matching.
+- A manual gearbox, with an H-shifter, the paddles or a sequential shifter, an optional clutch pedal, stalls, rev matching, the car's own gear-change sound, free rolling in neutral, hill start assist and an experimental slipping clutch.
 - A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep.
 - The wheel's buttons as pad buttons, with tap, hold, double tap and modifier binds for game actions and car controls.
 - A HUD with the gear, a tachometer and the indicators, and the wheel's rev lights (experimental).
