@@ -13,6 +13,7 @@ use dryverpunk_core::gearbox::{
     Decision, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
     STOPPED_SPEED, SeatWait, ShiftCues, ShiftLift, blip_throttle, clutch_pull, decide,
     engine_off_the_gears_speed, gear_value, matched_rpm, rev_error, spins_past_stall,
+    throttle_brakes,
 };
 use dryverpunk_core::input::Gear;
 use dryverpunk_core::signal::Rate;
@@ -346,8 +347,6 @@ pub struct Gearbox {
     choked: bool,
     /// The clutch held it down for too long ([`Gearbox::dead`]).
     dead: bool,
-    /// The same by the handbrake: the automatic clutch opens until it is let go.
-    pub hand_clutch: bool,
     /// The engine tick runs the clutch this tick.
     hooked: bool,
     /// The gear in came in from the clutch pedal, so its slip is the driver's.
@@ -439,7 +438,6 @@ impl Default for Gearbox {
             slipping: None,
             choked: false,
             dead: false,
-            hand_clutch: false,
             hooked: false,
             from_pedal: false,
             clutch_logged: (0, 0),
@@ -729,7 +727,6 @@ impl Gearbox {
         );
         self.choked &= d.stalled;
         self.dead &= d.stalled;
-        self.hand_clutch &= d.auto_clutch;
         if d.stalled && self.last_engaged.is_some_and(|g| g >= 1) {
             self.log_stall(input, &d);
         }
@@ -807,18 +804,16 @@ impl Gearbox {
                 if self.last_engaged != Some(d.engaged) {
                     self.from_pedal = self.pedal_out;
                 }
-                self.from_pedal |= c < 1.0;
-                // A gear from the paddles or the automatic clutch is the game's own drive:
-                // there is no pedal to slip it with.
+                // A gear from the paddles is the game's own drive: there is no pedal to slip it
+                // with. The H-shifter's stay on this clutch, also after the automatic clutch or a
+                // shift without the pedal.
+                self.from_pedal |= c < 1.0 || input.own_clutch;
                 if self.from_pedal {
                     clutch_hook::engage(c);
                     self.hooked = true;
                     // A choked engine isn't slipping any more: the gear may stall.
                     self.choked = clutch_hook::take_choked();
-                    if clutch_hook::dead() {
-                        self.hand_clutch = input.handbrake && !input.strict_clutch;
-                        self.dead = !self.hand_clutch;
-                    }
+                    self.dead = clutch_hook::dead();
                     self.slipping = (!self.choked && clutch_hook::slipping()).then_some(c);
                     self.log_clutch(vehicle, d.engaged);
                 }
@@ -1104,6 +1099,20 @@ impl Gearbox {
         self.dead && self.clutch_share.is_some_and(|c| c > SLIP_OPEN)
     }
 
+    /// Whether the plugin's clutch can work a gear the H-shifter selects (`lever`).
+    pub fn own_clutch(&self, lever: bool) -> bool {
+        lever && self.clutch_share.is_some() && clutch_hook::installed()
+    }
+
+    /// Whether the throttle would only brake the car (`gearbox::throttle_brakes`).
+    pub fn throttle_brakes(&self, speed: f32) -> bool {
+        self.active
+            && self
+                .decision
+                .as_ref()
+                .is_some_and(|d| throttle_brakes(d.engaged == -1, self.reverse, speed))
+    }
+
     /// Whether the engine turns clearly faster than the last gear does at its stall speed.
     pub fn revving(&self, stall_speeds: &[f32], bands: &GearBands, range: (f32, f32)) -> bool {
         self.engine_rpm()
@@ -1239,6 +1248,8 @@ impl Gearbox {
         }
         if self.stalled && d.stopped_in_gear {
             status += "  STALLED (clutch in to stop)";
+        } else if self.stalled && self.dead {
+            status += "  STALLED (clutch in to restart)";
         } else if self.stalled {
             let stall = gear_value(self.last_gear, input.stall_speeds).unwrap_or(f32::NAN);
             status += &format!("  STALLED (needs {stall:.1} m/s; shift down)");

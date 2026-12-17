@@ -1416,7 +1416,8 @@ impl Probe {
                 slipping,
                 choked: self.gearbox.choked(),
                 dead: self.gearbox.dead(),
-                hand_clutch: self.gearbox.hand_clutch,
+                own_clutch: self.gearbox.own_clutch(from_lever),
+                was_stalled: self.gearbox.stalled,
                 revving,
                 brake: pedal(1),
                 throttle: pedal(0),
@@ -2048,7 +2049,7 @@ impl Probe {
         let injected = t.pedals.map(|mut values| {
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
-            if self.gearbox.stalled {
+            if self.gearbox.stalled || self.gearbox.throttle_brakes(t.speed) {
                 values.throttle = 0.0;
             }
             // Rev matching: cut, then back over a moment; and the blip that brings the engine

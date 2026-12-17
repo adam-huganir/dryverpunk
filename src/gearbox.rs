@@ -97,9 +97,13 @@ pub struct Inputs<'a> {
     /// The clutch has held the engine down there for too long: it dies in any forward gear, at
     /// any speed (1st only on the move: it may lug the car off from a stop).
     pub dead: bool,
-    /// The same with the handbrake on and without strict clutch: the automatic clutch opens
-    /// instead, until the handbrake is let go.
-    pub hand_clutch: bool,
+    /// The plugin's own clutch works this gear (setting `gearbox.clutch_slip`, a gear from the
+    /// H-shifter). With the throttle pressed the engine decides on a stall, not the road speed,
+    /// and without strict clutch the handbrake opens the automatic clutch at any speed, as a
+    /// rally car's does: locked wheels would stop the engine.
+    pub own_clutch: bool,
+    /// The engine was stalled last tick.
+    pub was_stalled: bool,
     /// The engine turns clearly faster than the gear does at its stall speed
     /// ([`spins_past_stall`]).
     pub revving: bool,
@@ -1432,6 +1436,14 @@ pub fn route_pedals(throttle: f32, brake: f32, reverse_gear: bool, speed: f32) -
     (accel, decel)
 }
 
+/// Whether the throttle would brake the car: the game takes it against the direction of travel as
+/// a brake, about 1 g, with the gear out too (clutch in, 1st, rolling back at 12.6 km/h; G29,
+/// 2026-12-17). Not near a stop, where the driver revs for a hill start.
+pub fn throttle_brakes(gear_out: bool, reverse_gear: bool, speed: f32) -> bool {
+    let along = if reverse_gear { -speed } else { speed };
+    gear_out && along <= -HOLD_RELEASE_SPEED
+}
+
 /// What the gearbox writes this tick (see the module doc).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Decision {
@@ -1484,7 +1496,8 @@ pub fn decide(
         input.speed,
         stall,
     );
-    let auto_clutch = !input.strict_clutch && (assist || (input.hand_clutch && input.handbrake));
+    let auto_clutch = !input.strict_clutch
+        && (assist || (input.own_clutch && input.handbrake && selected.is_some_and(|g| g >= 1)));
     let clutch_in = input.clutch_in || auto_clutch;
     // Strict clutch: stopping in gear without the clutch stalls (module doc).
     let stopped_in_gear = input.strict_clutch
@@ -1496,14 +1509,20 @@ pub fn decide(
             input.speed,
             input.min_speeds,
         );
-    // 1st may lug the car off from a stop.
+    // 1st may lug the car off from a stop, but a dead engine doesn't start again by itself.
     let moving = input.speed.abs() >= HOLD_RELEASE_SPEED;
-    let dies = selected.is_some_and(|g| g >= 2 || (g == 1 && moving));
+    let dies = selected.is_some_and(|g| g >= 2 || (g == 1 && (moving || input.was_stalled)));
+    // Driven, the engine pulls or bogs down by its own torque. It was cut at 1,029 RPM and full
+    // throttle for a road speed just under the gear's, with the wheels faster (G29, 2026-12-17).
+    let driven = input.own_clutch
+        && input.throttle > STOP_STALL_THROTTLE
+        && !input.choked
+        && !input.was_stalled;
     let stalled = stopped_in_gear
         || (input.dead && !auto_clutch && dies)
         || stalls(
             selected,
-            auto_clutch || (input.clutch_in && !input.choked) || input.slipping,
+            auto_clutch || (input.clutch_in && !input.choked) || input.slipping || driven,
             input.speed,
             input.stall_speeds,
         );
@@ -1539,7 +1558,8 @@ mod tests {
                 slipping,
                 choked,
                 dead: false,
-                hand_clutch: false,
+                own_clutch: false,
+                was_stalled: false,
                 revving: false,
                 brake: 0.0,
                 throttle: 1.0,
@@ -1563,16 +1583,17 @@ mod tests {
     }
 
     #[test]
-    fn a_dead_engine_stalls_any_gear_unless_the_handbrake_did_it() {
+    fn a_dead_engine_stalls_any_gear_but_the_handbrake_opens_the_clutch() {
         use super::{Gear, Inputs, decide};
-        let at = |gear: u8, dead, hand_clutch, handbrake, strict_clutch| {
+        let at = |gear: u8, dead, own_clutch, handbrake, strict_clutch| {
             let input = Inputs {
                 shifter: Some(Gear::Forward(gear)),
                 clutch_in: false,
                 slipping: false,
                 choked: dead,
                 dead,
-                hand_clutch,
+                own_clutch,
+                was_stalled: false,
                 revving: false,
                 brake: 0.0,
                 throttle: 1.0,
@@ -1590,10 +1611,49 @@ mod tests {
         assert_eq!(at(3, true, false, false, false), (true, false, -1));
         assert_eq!(at(1, true, false, false, false), (true, false, -1));
         assert_eq!(at(3, false, false, true, false), (false, false, 3));
+        // With the plugin's clutch the handbrake opens it at once, whatever the engine does.
         assert_eq!(at(3, false, true, true, false), (false, true, -1));
-        // Let go, the gear goes back in. Strict clutch has no such help.
+        assert_eq!(at(3, true, true, true, false), (false, true, -1));
         assert_eq!(at(3, false, true, false, false), (false, false, 3));
+        // Strict clutch has no such help.
+        assert_eq!(at(3, false, true, true, true), (false, false, 3));
         assert_eq!(at(3, true, true, true, true), (true, false, -1));
+    }
+
+    #[test]
+    fn a_driven_engine_decides_on_the_stall_itself_and_stays_dead() {
+        use super::{Gear, Inputs, decide};
+        let at = |gear: u8, speed, throttle, choked, dead, was_stalled| {
+            let input = Inputs {
+                shifter: Some(Gear::Forward(gear)),
+                clutch_in: false,
+                slipping: false,
+                choked,
+                dead,
+                own_clutch: true,
+                was_stalled,
+                revving: false,
+                brake: 0.0,
+                throttle,
+                handbrake: false,
+                speed,
+                forward_gears: Some(7),
+                min_speeds: AVENGER.min_speeds,
+                strict_clutch: false,
+                stall_speeds: &[f32::NAN, f32::NAN, 6.0],
+                refused: None,
+            };
+            decide(Gear::Forward(gear), 7, &mut 3, &mut false, false, &input).stalled
+        };
+        // Just under 3rd's speed: it pulls with the throttle, and stalls without.
+        assert!(!at(3, 5.8, 1.0, false, false, false));
+        assert!(at(3, 5.8, 0.0, false, false, false));
+        // Dragged down, or already off: the throttle doesn't bring it back.
+        assert!(at(3, 5.8, 1.0, true, false, false));
+        assert!(at(3, 5.8, 1.0, false, false, true));
+        // 1st lugs off from a stop, but off, it stays off there.
+        assert!(!at(1, 0.5, 1.0, false, true, false));
+        assert!(at(1, 0.5, 1.0, false, true, true));
     }
 
     #[test]
@@ -2123,6 +2183,10 @@ mod pedal_tests {
     #[test]
     fn pedals_follow_gear_and_direction() {
         // Forward gear, rolling forward: throttle accelerates, brake decelerates.
+        use super::throttle_brakes;
+        assert!(throttle_brakes(true, false, -3.5) && throttle_brakes(true, true, 3.5));
+        assert!(!throttle_brakes(false, false, -3.5) && !throttle_brakes(true, false, 3.5));
+        assert!(!throttle_brakes(true, false, -0.5));
         assert_eq!(route_pedals(0.5, 0.3, false, 5.0), (0.5, 0.3));
         // Rolling back in neutral or a forward gear: the brake is accelerate.
         assert_eq!(route_pedals(0.0, 0.8, false, -1.0), (0.8, 0.0));
