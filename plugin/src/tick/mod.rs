@@ -149,6 +149,7 @@ struct Probe {
     clutch_pedal: gearbox::ClutchPedal,
     clutch_shift: gearbox::ClutchToShift,
     over_rev_hold: gearbox::OverRevHold,
+    hill: gearbox::HillHold,
     /// A stamp of the gear table last written to the log.
     gear_table_logged: u64,
     /// The down paddle was held back last tick (the gear below would over-rev), for one log
@@ -503,6 +504,7 @@ impl Probe {
             clutch_pedal: gearbox::ClutchPedal::default(),
             clutch_shift: gearbox::ClutchToShift::default(),
             over_rev_hold: gearbox::OverRevHold::default(),
+            hill: gearbox::HillHold::default(),
             gear_table_logged: 0,
             down_waited: false,
             clutch_shift_for: 0,
@@ -1402,6 +1404,21 @@ impl Probe {
         self.gearbox.clutch_share = settings
             .clutch_slip
             .then(|| gearbox::clutch_share(pedal(2), settings.clutch_bite));
+        // The slope only while it matters: it takes script calls.
+        let held = settings.hill_start && self.gearbox.holding;
+        let hill = gearbox::Hill {
+            held,
+            gear: shifter,
+            clutch_in,
+            share: self.gearbox.clutch_share,
+            brake: pedal(1),
+            handbrake: self.handbrake,
+            pitch: held
+                .then(game::player_vehicle::motion)
+                .flatten()
+                .map_or(f32::NAN, |m| m.pitch),
+        };
+        let hill_hold = self.hill.update(&hill, now);
         // As of last tick: the gearbox decides on the slip with this tick's gear.
         let slipping = self.gearbox.clutch_slips()
             || self
@@ -1429,6 +1446,7 @@ impl Probe {
                 strict_clutch: settings.strict_clutch,
                 stall_speeds: &stall_speeds,
                 refused,
+                hill_hold,
             },
             settings
                 .rev_match

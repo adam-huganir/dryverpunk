@@ -128,6 +128,8 @@ pub struct Inputs<'a> {
     pub stall_speeds: &'a [f32],
     /// The selected gear isn't engaged yet and stays out, like a gear that won't go in.
     pub refused: Option<Refused>,
+    /// Hill start assist keeps the standstill hold on ([`HillHold`]).
+    pub hill_hold: bool,
 }
 
 /// Why a selected gear stays out ([`Inputs::refused`]).
@@ -1189,6 +1191,55 @@ fn holds(was_holding: bool, engaged: i32, braking: bool, speed: f32) -> bool {
         && (was_holding || speed.abs() < HOLD_SPEED)
 }
 
+/// How long hill start assist holds the car after the brake is let go, as road cars do.
+const HILL_TIME: Duration = Duration::from_secs(2);
+/// The least slope it holds on (rad, about 3%).
+const HILL_SLOPE: f32 = 0.03;
+/// The share of its hold the clutch passes when the assist lets go (setting
+/// `gearbox.clutch_slip`): enough for a steep road, so the car doesn't drop back first.
+const HILL_BITE: f32 = 0.1;
+
+/// Hill start assist (setting `gearbox.hill_start`): the standstill hold stays on for
+/// [`HILL_TIME`] after the brake is let go, or until the clutch bites. Only uphill for the
+/// selected gear, with the clutch pedal in. Not from the handbrake, which the driver lets go when
+/// ready.
+#[derive(Debug, Default)]
+pub struct HillHold {
+    until: Option<Instant>,
+}
+
+/// What [`HillHold`] goes by.
+pub struct Hill {
+    /// The car was held last tick.
+    pub held: bool,
+    pub gear: Option<Gear>,
+    pub clutch_in: bool,
+    /// The slipping clutch's share ([`clutch_share`]), `None` without it.
+    pub share: Option<f32>,
+    pub brake: f32,
+    pub handbrake: bool,
+    /// Nose up, rad.
+    pub pitch: f32,
+}
+
+impl HillHold {
+    /// Whether the hold stays on without the brake.
+    pub fn update(&mut self, hill: &Hill, now: Instant) -> bool {
+        let uphill = match hill.gear {
+            Some(Gear::Forward(_)) => hill.pitch > HILL_SLOPE,
+            Some(Gear::Reverse) => hill.pitch < -HILL_SLOPE,
+            _ => false,
+        };
+        let open = hill.clutch_in && hill.share.is_none_or(|c| c < HILL_BITE);
+        if !(hill.held && uphill && open) || hill.handbrake {
+            self.until = None;
+        } else if hill.brake > CLUTCH_STOP_BRAKE {
+            self.until = Some(now + HILL_TIME);
+        }
+        self.until.is_some_and(|t| now < t)
+    }
+}
+
 /// The automatic clutch (module doc), without strict clutch. Braking hard (over
 /// `CLUTCH_HARD_BRAKE`) with the `throttle` released (under `LIFT_THROTTLE`) opens it at any
 /// speed and sets `latched`: it then stays open until the brake is back under
@@ -1539,7 +1590,12 @@ pub fn decide(
     } else {
         -1
     };
-    let holding = holds(was_holding, engaged, braking, input.speed);
+    let holding = holds(
+        was_holding,
+        engaged,
+        braking || input.hill_hold,
+        input.speed,
+    );
     Decision {
         selected,
         target: if holding { -1 } else { *last_gear },
@@ -1578,6 +1634,7 @@ mod tests {
                 strict_clutch: false,
                 stall_speeds: &[f32::NAN, f32::NAN, 6.0],
                 refused: None,
+                hill_hold: false,
             };
             let d = decide(Gear::Forward(3), 7, &mut 3, &mut false, false, &input);
             (d.stalled, d.engaged)
@@ -1612,6 +1669,7 @@ mod tests {
                 strict_clutch,
                 stall_speeds: &[f32::NAN, f32::NAN, 6.0],
                 refused: None,
+                hill_hold: false,
             };
             let d = decide(Gear::Forward(gear), 7, &mut 3, &mut false, false, &input);
             (d.stalled, d.auto_clutch, d.engaged)
@@ -1650,6 +1708,7 @@ mod tests {
                 strict_clutch: false,
                 stall_speeds: &[f32::NAN, f32::NAN, 6.0],
                 refused: None,
+                hill_hold: false,
             };
             decide(Gear::Forward(gear), 7, &mut 3, &mut false, false, &input).stalled
         };
@@ -1662,6 +1721,51 @@ mod tests {
         // 1st lugs off from a stop, but off, it stays off there.
         assert!(!at(1, 0.5, 1.0, false, true, false));
         assert!(at(1, 0.5, 1.0, false, true, true));
+    }
+
+    #[test]
+    fn hill_start_assist_holds_for_a_moment_or_until_the_clutch_bites() {
+        use super::{Gear, Hill, HillHold};
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let at = |ms| t + Duration::from_millis(ms);
+        let hill = |brake, share| Hill {
+            held: true,
+            gear: Some(Gear::Forward(1)),
+            clutch_in: true,
+            share: Some(share),
+            brake,
+            handbrake: false,
+            pitch: 0.08,
+        };
+        let mut h = HillHold::default();
+        // Never braked: nothing to keep. Braked, then let go: 2 s from there.
+        assert!(!h.update(&hill(0.0, 0.0), t));
+        assert!(h.update(&hill(0.5, 0.0), at(1000)));
+        assert!(h.update(&hill(0.0, 0.0), at(2900)));
+        assert!(!h.update(&hill(0.0, 0.0), at(3100)));
+        // The clutch bites: let go at once, and it doesn't come back.
+        assert!(h.update(&hill(0.5, 0.0), at(4000)));
+        assert!(h.update(&hill(0.0, 0.05), at(4100)));
+        assert!(!h.update(&hill(0.0, 0.12), at(4200)));
+        assert!(!h.update(&hill(0.0, 0.0), at(4300)));
+        // Not in neutral, on the flat, downhill, from the handbrake or with the pedal up; in
+        // reverse with the nose down.
+        let mut braked = |change: fn(&mut Hill)| {
+            let (mut on, mut off) = (hill(0.5, 0.0), hill(0.0, 0.0));
+            change(&mut on);
+            change(&mut off);
+            h.update(&on, at(5000));
+            h.update(&off, at(5100))
+        };
+        assert!(braked(|_| {}));
+        assert!(!braked(|h| h.gear = Some(Gear::Neutral)));
+        assert!(!braked(|h| h.pitch = 0.01));
+        assert!(!braked(|h| h.pitch = -0.08));
+        assert!(!braked(|h| h.pitch = f32::NAN));
+        assert!(!braked(|h| h.handbrake = true));
+        assert!(!braked(|h| h.clutch_in = false));
+        assert!(braked(|h| (h.gear, h.pitch) = (Some(Gear::Reverse), -0.08)));
     }
 
     #[test]

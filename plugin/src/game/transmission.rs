@@ -1251,6 +1251,9 @@ impl Gearbox {
         );
         if self.holding {
             status += "  held";
+            if input.hill_hold && input.brake <= 0.1 {
+                status += " (hill start)";
+            }
         }
         if input.strict_clutch {
             status += "  strict";
