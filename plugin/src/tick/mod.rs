@@ -1406,6 +1406,7 @@ impl Probe {
             || self
                 .gearbox
                 .wheels_spin(&stall_speeds, &bands, t.rpm_range());
+        let revving = self.gearbox.revving(&stall_speeds, &bands, t.rpm_range());
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
             t.vehicle,
@@ -1414,6 +1415,9 @@ impl Probe {
                 clutch_in,
                 slipping,
                 choked: self.gearbox.choked(),
+                dead: self.gearbox.dead(),
+                hand_clutch: self.gearbox.hand_clutch,
+                revving,
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,

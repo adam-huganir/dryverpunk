@@ -344,6 +344,10 @@ pub struct Gearbox {
     pub slipping: Option<f32>,
     /// The half-engaged clutch dragged the engine down to where it dies ([`Gearbox::choked`]).
     choked: bool,
+    /// The clutch held it down for too long ([`Gearbox::dead`]).
+    dead: bool,
+    /// The same by the handbrake: the automatic clutch opens until it is let go.
+    pub hand_clutch: bool,
     /// The engine tick runs the clutch this tick.
     hooked: bool,
     /// The gear in came in from the clutch pedal, so its slip is the driver's.
@@ -434,6 +438,8 @@ impl Default for Gearbox {
             clutch_share: None,
             slipping: None,
             choked: false,
+            dead: false,
+            hand_clutch: false,
             hooked: false,
             from_pedal: false,
             clutch_logged: (0, 0),
@@ -722,6 +728,8 @@ impl Gearbox {
             input,
         );
         self.choked &= d.stalled;
+        self.dead &= d.stalled;
+        self.hand_clutch &= d.auto_clutch;
         if d.stalled && self.last_engaged.is_some_and(|g| g >= 1) {
             self.log_stall(input, &d);
         }
@@ -807,6 +815,10 @@ impl Gearbox {
                     self.hooked = true;
                     // A choked engine isn't slipping any more: the gear may stall.
                     self.choked = clutch_hook::take_choked();
+                    if clutch_hook::dead() {
+                        self.hand_clutch = input.handbrake && !input.strict_clutch;
+                        self.dead = !self.hand_clutch;
+                    }
                     self.slipping = (!self.choked && clutch_hook::slipping()).then_some(c);
                     self.log_clutch(vehicle, d.engaged);
                 }
@@ -833,8 +845,16 @@ impl Gearbox {
         } else if self.slip_live {
             timer = Some(SHIFT_IDLE);
         }
-        self.pedal_out =
-            (input.clutch_in && d.engaged == -1) || (self.slipping.is_some() && !self.hooked);
+        // The automatic clutch open under the gear's stall speed with the engine revving: the gear
+        // comes back in on a slipping clutch, like the pedal's. It stalled at 2,698 RPM and full
+        // throttle as the handbrake was let go (G29, 2026-12-17).
+        let revving = d.auto_clutch
+            && input.revving
+            && d.selected
+                .and_then(|g| gear_value(g, input.stall_speeds))
+                .is_some_and(|stall| input.speed < stall);
+        self.pedal_out = ((input.clutch_in || revving) && d.engaged == -1)
+            || (self.slipping.is_some() && !self.hooked);
         self.selected_gear = Some(d.selected.unwrap_or(-1));
         self.matched_rpm = matched;
 
@@ -1069,13 +1089,25 @@ impl Gearbox {
     /// has only just come up and the engine tick will tell.
     pub fn clutch_slips(&self) -> bool {
         let coming_in = self.clutch_share.is_some() && clutch_hook::installed() && self.pedal_out;
-        !self.choked() && (self.slipping.is_some() || coming_in)
+        !self.choked() && !self.dead() && (self.slipping.is_some() || coming_in)
     }
 
     /// Whether the half-engaged clutch killed the engine (under the gear's stall speed): until
     /// the pedal opens the clutch all the way.
     pub fn choked(&self) -> bool {
         self.choked && self.clutch_share.is_some_and(|c| c > SLIP_OPEN)
+    }
+
+    /// Whether the clutch killed the engine at any speed (`Clutch::dead`): until the pedal opens
+    /// the clutch all the way.
+    pub fn dead(&self) -> bool {
+        self.dead && self.clutch_share.is_some_and(|c| c > SLIP_OPEN)
+    }
+
+    /// Whether the engine turns clearly faster than the last gear does at its stall speed.
+    pub fn revving(&self, stall_speeds: &[f32], bands: &GearBands, range: (f32, f32)) -> bool {
+        self.engine_rpm()
+            .is_some_and(|rpm| spins_past_stall(self.last_gear, rpm, stall_speeds, bands, range))
     }
 
     /// Whether the gear that is in is held up by its spinning wheels

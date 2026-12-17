@@ -28,6 +28,10 @@ const IDLE_HELP_AT: f32 = 0.75;
 /// At this share of its idle the engine is about to die ([`Clutch::choked`]). It isn't pulled
 /// lower: whether the gear stalls is `gearbox::stalls`'s matter.
 const CHOKED: f32 = 0.5;
+/// An engine held down there this long (s) dies ([`Clutch::dead`]): a gear let in at idle only
+/// passes through. Wheels locked by the handbrake held one there at 67 km/h, still pulling (G29,
+/// 2026-12-17).
+const DIES_AFTER: f32 = 0.15;
 /// Below this share of the gear's top wheel speed the engine follows a straight line down to
 /// zero, as a real gear does. The game's own line can cross standstill far over idle (2,244 RPM
 /// in the Avenger's 2nd), and engaging it there would drive the car backward.
@@ -140,6 +144,8 @@ pub struct Clutch {
     locked: bool,
     /// The engine is near dying at the clutch's hands.
     pub choked: bool,
+    /// How long it has been, s.
+    choked_for: f32,
     /// The torque through the clutch, as a share of the engine's greatest.
     pub torque: f32,
 }
@@ -150,6 +156,7 @@ impl Clutch {
         shaft: None,
         locked: false,
         choked: false,
+        choked_for: 0.0,
         torque: 0.0,
     };
 
@@ -161,6 +168,11 @@ impl Clutch {
     /// The engine and the wheels turn at different speeds, so the gear isn't fully in yet.
     pub fn slipping(&self) -> bool {
         self.shaft.is_some() && !self.locked
+    }
+
+    /// The clutch has held the engine down for too long: it dies, whatever the gear and speed.
+    pub fn dead(&self) -> bool {
+        self.choked_for >= DIES_AFTER
     }
 
     /// One engine tick with the gear in and the clutch engaged `share` (0 open, 1 closed).
@@ -221,6 +233,12 @@ impl Clutch {
         let next = shaft + per_shaft * (torque * d.gear_ratio + d.reaction);
         self.torque = torque / d.max_torque;
         self.shaft = Some(next);
+
+        self.choked_for = if self.choked {
+            self.choked_for + dt
+        } else {
+            0.0
+        };
 
         // Locked on the game's own line and over idle, its tick does the same sum.
         let was = std::mem::replace(&mut self.locked, locks && !self.choked);
@@ -396,6 +414,38 @@ mod tests {
             choked && hardest > 0.2 && hardest < 1.2,
             "{choked} {hardest}"
         );
+    }
+
+    #[test]
+    fn a_clutch_dropped_at_idle_in_1st_creeps() {
+        let mut car = Car::new(3.0, (1.4, 800.0), (14.0, 6600.0));
+        for i in 0..240 {
+            car.tick(0.0, 1.0);
+            // Held down only while it gets the car moving (`gearbox::decide` lets 1st do that).
+            assert!(
+                !car.clutch.dead() || car.speed < 1.0,
+                "tick {i}, {} rpm",
+                car.rpm
+            );
+        }
+        assert!(car.speed > 0.8, "{}", car.speed);
+    }
+
+    /// Wheels that can't turn (a handbrake at speed) kill the engine, at full throttle too.
+    #[test]
+    fn locked_wheels_kill_the_engine() {
+        let mut car = Car::third().rolling(18.0, 5000.0);
+        let died = (0..60).position(|_| {
+            let mut d = car.drive(1.0);
+            d.wheel_rpm = 0.0;
+            d.reaction = -4000.0;
+            car.clutch.shaft = Some(d.on_line(0.0));
+            if let Some(slip) = car.clutch.tick(&d, 1.0, DT) {
+                car.rpm = slip.rpm;
+            }
+            car.clutch.dead()
+        });
+        assert!(died.is_some_and(|i| i > 8), "{died:?}");
     }
 
     /// The Avenger at 17 km/h in 3rd, clutch closed at 6,848 RPM: it died at once (2026-12-17).

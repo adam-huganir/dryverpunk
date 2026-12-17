@@ -48,6 +48,7 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 static SHARE: AtomicF32 = AtomicF32::nan();
 static SLIPPING: AtomicBool = AtomicBool::new(false);
 static CHOKED: AtomicBool = AtomicBool::new(false);
+static DEAD: AtomicBool = AtomicBool::new(false);
 static TORQUE: AtomicF32 = AtomicF32::new(0.0);
 static TICKS: AtomicU32 = AtomicU32::new(0);
 
@@ -116,6 +117,7 @@ pub fn engage(share: f32) {
         // Until the first physics step says otherwise: the pedal has only just come up.
         SLIPPING.store(true, Ordering::Relaxed);
         CHOKED.store(false, Ordering::Relaxed);
+        DEAD.store(false, Ordering::Relaxed);
     }
     SHARE.store(share);
 }
@@ -134,6 +136,11 @@ pub fn slipping() -> bool {
 /// The clutch has pulled the engine down to where it dies, since the last call.
 pub fn take_choked() -> bool {
     CHOKED.swap(false, Ordering::Relaxed)
+}
+
+/// The clutch has held the engine down there for too long, as of the last physics step.
+pub fn dead() -> bool {
+    DEAD.load(Ordering::Relaxed)
 }
 
 /// For the status line: the torque through the clutch, what the engine makes, and the physics
@@ -347,6 +354,7 @@ unsafe extern "C" fn detour(
     if state.clutch.choked {
         CHOKED.store(true, Ordering::Relaxed);
     }
+    DEAD.store(state.clutch.dead(), Ordering::Relaxed);
     TORQUE.store(state.clutch.torque);
     TICKS.fetch_add(1, Ordering::Relaxed);
 }
