@@ -1,5 +1,10 @@
 # Dryverpunk wiki log
 
+## 2026-12-18
+
+- **Fix** Manual gearbox, from a G29 drive on game 2.50 (Avenger), not driven yet. A stalled engine stays off through a menu or a lost focus: it came back running in 1st after the pause menu and pulled the car off (`Gearbox::was_stalled`). On the plugin's clutch a gear coasting off the throttle stalls when the engine does, not at a road speed: 4th died at 1,130 RPM, while the same gear lugs at 700 with a little throttle. The H-shifter's reverse is refused while the car rolls forward faster than 1 m/s, and held out like a gear that would over-rev: it went in at 21 km/h and drove the car backward.
+- **Result** The same drive, [#87](https://github.com/adam-huganir/dryverpunk/pull/87) at 2b5a5ba's parent with the effects rework: the throttle revs the engine rolling back with no gear in (four stabs at 22 to 40 km/h, no braking), 1st let in rolling back off the throttle kills the engine, 4th lugs at 702 to 776 RPM and pulls. Coasting in neutral, both ways on one road: resistance = 0.006 + 0.00138 v² m/s² (1830 kg: 11 N + 2.52 v² N), so next to no rolling resistance and about five times a real car's air drag (`airResistanceFactor`); the tires' own force is 0.03 to 0.11 m/s².
+
 ## 2026-12-17
 
 - **Update** [Development](contributing/development.md#conventions), `CONTRIBUTING.md` and `AGENTS.md`: the owner's request. A change players would notice updates the release notes in the same PR, so they don't fall behind until the release. These are the version's `CHANGELOG.md` section, the Nexus file description and page description, and the README's feature list. Changed requirements also update `nexus/metadata.yaml`, and new credits `nexus/credits.bbcode`.

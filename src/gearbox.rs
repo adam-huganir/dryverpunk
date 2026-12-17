@@ -593,7 +593,8 @@ pub fn downshift_waits(current: Gear, speed: f32, car: &OverRev) -> bool {
 }
 
 /// The gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and would
-/// over-rev, so it stays out; one already in is kept. A gear below `last_forward` (the last
+/// over-rev, so it stays out; one already in is kept. So does reverse while the car rolls forward
+/// faster than [`PADDLE_REVERSE_SPEED`]. A gear below `last_forward` (the last
 /// forward gear engaged) is a downshift.
 pub fn refuses_over_rev(
     shifter: Option<Gear>,
@@ -607,6 +608,9 @@ pub fn refuses_over_rev(
             let gear = i32::from(n).min(car.forward);
             written != Some(gear) && over_revs(gear, speed, car, gear < last_forward)
         }
+        // Reverse turns the engine backward while the car rolls forward. It went in at 21 km/h
+        // and drove the car backward (G29, 2026-12-18).
+        Some(Gear::Reverse) => written != Some(0) && speed > PADDLE_REVERSE_SPEED,
         _ => false,
     }
 }
@@ -1619,12 +1623,10 @@ pub fn decide(
     // 1st may lug the car off from a stop, but a dead engine doesn't start again by itself.
     let moving = input.speed.abs() >= HOLD_RELEASE_SPEED;
     let dies = selected.is_some_and(|g| g >= 2 || (g == 1 && (moving || input.was_stalled)));
-    // Driven, the engine pulls or bogs down by its own torque. It was cut at 1,029 RPM and full
-    // throttle for a road speed just under the gear's, with the wheels faster (G29, 2026-12-17).
-    let driven = input.own_clutch
-        && input.throttle > STOP_STALL_THROTTLE
-        && !input.choked
-        && !input.was_stalled;
+    // On the plugin's clutch the engine pulls, lugs or dies by its own torque, off the throttle
+    // too. It was cut at 1,029 RPM and full throttle for a road speed just under the gear's, with
+    // the wheels faster, and coasting in 4th at 1,130 RPM (G29, 2026-12-17 and 18).
+    let driven = input.own_clutch && !input.choked && !input.was_stalled;
     let stalled = stopped_in_gear
         || (input.dead && !auto_clutch && dies)
         || stalls(
@@ -1760,9 +1762,10 @@ mod tests {
             };
             decide(Gear::Forward(gear), 7, &mut 3, &mut false, false, &input).stalled
         };
-        // Just under 3rd's speed: it pulls with the throttle, and stalls without.
+        // Just under 3rd's speed: it pulls with the throttle, and lugs on without.
         assert!(!at(3, 5.8, 1.0, false, false, false));
-        assert!(at(3, 5.8, 0.0, false, false, false));
+        assert!(!at(3, 5.8, 0.0, false, false, false));
+        assert!(at(3, 5.8, 0.0, true, false, false));
         // Dragged down, or already off: the throttle doesn't bring it back.
         assert!(at(3, 5.8, 1.0, true, false, false));
         assert!(at(3, 5.8, 1.0, false, false, true));
@@ -2696,6 +2699,12 @@ mod shifter_tests {
             &guard(&max)
         ));
         assert!(!refuses_over_rev(None, None, 3, 80.0, &guard(&max)));
+        // Reverse: not while rolling forward; rolling back, near a stop or already in, yes.
+        let reverse = Some(Gear::Reverse);
+        assert!(refuses_over_rev(reverse, Some(-1), 3, 5.8, &guard(&max)));
+        assert!(!refuses_over_rev(reverse, Some(-1), 3, 0.5, &guard(&max)));
+        assert!(!refuses_over_rev(reverse, Some(-1), 3, -5.8, &guard(&max)));
+        assert!(!refuses_over_rev(reverse, Some(0), 3, 5.8, &guard(&max)));
     }
 
     #[test]

@@ -305,6 +305,9 @@ pub struct Gearbox {
     pub selected_gear: Option<i32>,
     /// Stalled this tick: no throttle, no engine FFB.
     pub stalled: bool,
+    /// It was stalled in the last tick the gearbox ran: a menu or a lost focus in between doesn't
+    /// start the engine again (it came back in gear after the pause menu; G29, 2026-12-18).
+    pub was_stalled: bool,
     /// For recordings: the selected gear's stall speed (m/s, NaN in neutral or unknown), what
     /// stalled the engine, and whether hill start assist holds the car with the brake let go.
     pub stall_speed: f32,
@@ -430,6 +433,7 @@ impl Default for Gearbox {
             status: "off".into(),
             selected_gear: None,
             stalled: false,
+            was_stalled: false,
             stall_speed: f32::NAN,
             stall_cause: None,
             hill_start: false,
@@ -713,6 +717,9 @@ impl Gearbox {
         self.refused = None;
         self.free_rpm = None;
         self.selected_gear = None;
+        if self.active {
+            self.was_stalled = self.stalled;
+        }
         self.stalled = false;
         self.shudder = false;
         self.reverse = false;
@@ -741,6 +748,7 @@ impl Gearbox {
         // Nothing carries over from the last car.
         if vehicle != self.vehicle {
             self.vehicle = vehicle;
+            self.was_stalled = false;
             self.last_gear = 1;
             self.last_forward = 0;
         }
