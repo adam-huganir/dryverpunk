@@ -2,6 +2,8 @@
 
 ## 2026-12-17
 
+- **Update** The slipping clutch, the gear-change sound and the stall by engine speed moved onto `feat/native-offsets`: the gear table, engine and transmission reads and their offsets are that branch's. Not driven on it yet; the results below are from before the move.
+- **Result** G29 drive on game 2.50 (Avenger and Emperor), before the move: the gear-change sound is heard, the slipping clutch pulls away in 3rd with revs, holds half engaged and takes a clutch kick, and coasting stalls at 26 km/h in 3rd and 9.6 in 2nd. Some fast clutch releases with the wheels spinning still cut the engine in one frame.
 - **Fix** A gear let in with the clutch pedal no longer stalls by road speed while its wheels spin (`gearbox::spins_past_stall`): with `gearbox.clutch_slip` on, 3rd closed at 17 km/h locked at 4,425 RPM and died at once. Driven (G29, 2026-12-17): some of these stalls are left, and a gear taken without the pedal never had the check (2nd cut from 7,964 RPM in a burnout). It now covers every gear, and each stall logs the engine's and the wheels' speeds. That part is not driven yet.
 - **Update** Manual gear changes from one gear to another also start the game's exhaust effect ([Gear-change sound](internals/memory-layout.md#gear-change-sound)), and every gear-change sound gets a log line. Not driven yet.
 - **Result** G29 drive on game 2.50 (Avenger) with the torque fix below: the slipping clutch pulls away in 1st, 2nd and 3rd, shifts 1 to 7 cleanly, pushes or brakes smoothly half engaged, and a clutch dropped at idle kills the engine. The gear-change sound, heard at a standstill, wasn't heard while driving.

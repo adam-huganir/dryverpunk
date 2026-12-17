@@ -11,6 +11,9 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Too fast for a gear:** with the over-rev guard off, a gear is refused when it would turn the engine past its maximum, worked out from the car's own gear data. Before, 1st could still go in well past its limiter.
 - **A refused gear stays out:** on the H-shifter it no longer goes in by itself as the car slows. Press the clutch again to take it. Until then the wheel grinds if you let the clutch up on it, and the HUD shows N.
 - **Paddles:** holding the down paddle while the car slows gives one downshift, not several.
+- **Gear-change sound:** with the manual gearbox the car plays its own gear-change sound, as it does in automatic.
+- **Stalling:** without strict clutch a gear stalls where the engine would drop near idle, not at half the gear's minimum speed, and not while the driven wheels are spinning.
+- **Clutch slip (experimental, off by default):** the clutch pedal slips around its bite point, so you can pull away on it, hold it half in, or kick it.
 
 ## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
 
