@@ -431,6 +431,22 @@ mod tests {
         assert!(car.speed > 0.8, "{}", car.speed);
     }
 
+    /// Let in while rolling back at 20 km/h the engine dies, dropped at once or off the throttle. A
+    /// strong one at full throttle, with half a second on the pedal, drives out of it.
+    #[test]
+    fn rolling_back_into_1st_kills_the_engine_unless_it_pulls() {
+        let dies = |throttle, ramp: f32| {
+            let mut car = Car::new(3.0, (1.4, 800.0), (14.0, 6600.0)).rolling(-5.6, 800.0);
+            car.torque = 1600.0;
+            (0..180).any(|i| {
+                car.tick(throttle, (i as f32 * DT / ramp).clamp(0.0, 1.0));
+                car.clutch.dead()
+            })
+        };
+        assert!(dies(0.0, 0.5) && dies(1.0, 0.01));
+        assert!(!dies(1.0, 0.5));
+    }
+
     /// Wheels that can't turn (a handbrake at speed) kill the engine, at full throttle too.
     #[test]
     fn locked_wheels_kill_the_engine() {

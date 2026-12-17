@@ -12,6 +12,9 @@
 //! wheels stand for. The two are the same while nothing slips; while the clutch does, the second
 //! detour gives it the engine's own speed (seen as the wheel speed that stands for it).
 //!
+//! The second detour also revs the engine with no gear in while the game doesn't get the
+//! throttle ([`rev`]).
+//!
 //! The functions' addresses are per game build and their first bytes are checked before either
 //! is hooked
 //! (`game::offsets::build`). Layout: docs/internals/memory-layout.md#the-engine-tick.
@@ -31,8 +34,8 @@ use super::offsets::{
     ENGINE_WHEEL_BRAKE, ENGINE_WHEEL_INERTIA, ENGINE_WHEEL_RATIO, ENGINE_WHEEL_REACTION,
     ENGINE_WHEEL_TARGET, GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM, GEAR_LINE_SLOPE,
     GEAR_TORQUE_MUL, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_IS_DRIVE, SHIFT_TIMER, TRANSMISSION,
-    TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, VEH_TORQUE_FACTOR, WHEEL_COUNT, WHEEL_SETUP_SIZE,
-    WHEEL_SETUPS, WHEEL_SIZE, WHEEL_SPIN, WHEELS, build,
+    TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, VEH_THROTTLE, VEH_TORQUE_FACTOR, WHEEL_COUNT,
+    WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEEL_SPIN, WHEELS, build,
 };
 use super::player_vehicle::PLAYER_VEHICLE;
 use crate::atomic::AtomicF32;
@@ -46,6 +49,8 @@ hooks! {
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// How far the clutch is engaged, NaN while the model is off.
 static SHARE: AtomicF32 = AtomicF32::nan();
+/// The throttle the engine gets with no gear in, NaN while it gets the game's ([`rev`]).
+static THROTTLE: AtomicF32 = AtomicF32::nan();
 static SLIPPING: AtomicBool = AtomicBool::new(false);
 static CHOKED: AtomicBool = AtomicBool::new(false);
 static DEAD: AtomicBool = AtomicBool::new(false);
@@ -126,6 +131,13 @@ pub fn engage(share: f32) {
 pub fn release() {
     SHARE.store(f32::NAN);
     SLIPPING.store(false, Ordering::Relaxed);
+}
+
+/// The pedal for the engine alone, with no gear in: the game takes a throttle against the direction
+/// of travel as a brake (`gearbox::throttle_brakes`), so it doesn't get it. `None`: as the game
+/// has it.
+pub fn rev(throttle: Option<f32>) {
+    THROTTLE.store(throttle.map_or(f32::NAN, |t| t.clamp(0.0, 1.0)));
 }
 
 /// The clutch slips, as of the last physics step.
@@ -260,6 +272,24 @@ unsafe fn drive(engine: usize, vehicle: usize) -> Option<(Drive, i32)> {
     }
 }
 
+/// The torque tick with `throttle` in place of the game's, which is put back after it.
+/// SAFETY: as [`drive`].
+unsafe fn revved(throttle: f32, vehicle: usize, tick: impl FnOnce()) {
+    let pedal = (vehicle + VEH_THROTTLE) as *mut f32;
+    unsafe {
+        let transmission = ptr_in(vehicle + TRANSMISSION);
+        let was = pedal.read_unaligned();
+        let out = transmission != 0 && i32_in(transmission + ENGAGED_GEAR) == -1;
+        // Only over a value that reads like a pedal.
+        if !out || !(0.0..=1.0).contains(&was) || throttle.is_nan() || throttle <= was {
+            return tick();
+        }
+        pedal.write_unaligned(throttle);
+        tick();
+        pedal.write_unaligned(was);
+    }
+}
+
 unsafe extern "C" fn torque_detour(
     engine: *mut c_void,
     dt: f32,
@@ -267,6 +297,11 @@ unsafe extern "C" fn torque_detour(
 ) {
     let base = engine as usize;
     let player = PLAYER_VEHICLE.load(Ordering::Acquire);
+    let throttle = THROTTLE.load();
+    if !throttle.is_nan() && base != 0 && player != 0 && unsafe { ptr_in(base) } == player {
+        // No gear in, so nothing slips.
+        return unsafe { revved(throttle, player, || original(engine, dt)) };
+    }
     if SHARE.load().is_nan() || base == 0 || player == 0 || unsafe { ptr_in(base) } != player {
         return unsafe { original(engine, dt) };
     }

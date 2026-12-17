@@ -236,6 +236,7 @@ pub fn release() {
     }
     game::steer_taper::restore();
     game::clutch_hook::release();
+    game::clutch_hook::rev(None);
     // Dark rev lights, sent by the device thread if it ticks again before it stops.
     rev_lights::off();
     // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
@@ -2065,10 +2066,17 @@ impl Probe {
     /// Feed the game through the selected path while the wheel is readable.
     fn inject(&mut self, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
+        let mut rev = None;
         let injected = t.pedals.map(|mut values| {
             // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
             // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
-            if self.gearbox.stalled || self.gearbox.throttle_brakes(t.speed) {
+            if self.gearbox.stalled {
+                values.throttle = 0.0;
+            } else if self.gearbox.throttle_brakes(t.speed) {
+                // The engine still revs: nothing is connected to it.
+                rev = t
+                    .focused
+                    .then_some(values.throttle * self.gearbox.throttle_scale);
                 values.throttle = 0.0;
             }
             // Rev matching: cut, then back over a moment; and the blip that brings the engine
@@ -2087,6 +2095,7 @@ impl Probe {
             }
             values
         });
+        game::clutch_hook::rev(rev);
         match (injected, t.mode) {
             // Direct writes bypass the game's input contexts, so only while the game (or VR
             // headset session) has focus and no VR menu/world map is open.

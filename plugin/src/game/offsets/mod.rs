@@ -88,6 +88,8 @@ pub const ENGINE_FLYWHEEL: usize = 0x78;
 pub const ENGINE_MAX_TORQUE: usize = 0x64;
 pub const ENGINE_TORQUE_FACTORS: [usize; 2] = [0x54, 0x08];
 pub const VEH_TORQUE_FACTOR: usize = 0xA48;
+/// `vehicle::BaseObject`: the throttle the game drives the engine with, 0 to 1 (f32).
+pub const VEH_THROTTLE: usize = 0x2B4;
 
 /// `vehicle::BaseObject`: the car's audio object (`shift_sound.rs`,
 /// docs/internals/memory-layout.md#gear-change-sound).
