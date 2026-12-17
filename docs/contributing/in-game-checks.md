@@ -16,14 +16,6 @@ From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets m
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
 - [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
 
-# Clutch slip, gear-change sound and free rolling
-
-From [#87](https://github.com/adam-huganir/dryverpunk/pull/87) (2026-12-17): the slipping clutch in the game's engine tick (`gearbox.clutch_slip`), the gear-change sound (`gearbox.shift_sound`), stalls by engine speed, free rolling (`gearbox.free_roll`) and hill start assist (`gearbox.hill_start`) ([task 9](../tasks/09-manual-gearbox.md), [The engine tick](../internals/memory-layout.md#the-engine-tick), [Gear-change sound](../internals/memory-layout.md#gear-change-sound)). Driven on 2.50 (G29: Avenger, Emperor, Quadra), and on 2.51 with a G923 (Caliburn, Aerondight, Apollo, 2026-12-17): the 2.51 hooks, pulling away in 1st, rolling back in neutral with the throttle, the paddle out of 1st, a tall gear under its band, rolling down a slope in neutral, hill start assist, the CET debug window's gearbox settings, the G923's clutch pedal against `gearbox.clutch_bite`, pulling away, shifting and stalling on the Apollo, pulling away in 3rd on the clutch, a clutch held half in, clutch kicks, a dropped clutch at idle in 1st, and the recorded clutch and gearbox state passed.
-
-- [ ] **Coasting drag.** In neutral on the flat, the car slows about as a real one would; on 2.50 it still seemed to have extra drag (being measured). On 2.51 (Caliburn, 2026-12-17) one drive slowed at about 0.2 m/s² from 8 to 15 m/s, 0.35 from 15 to 25 and 1.4 over 25, and the next at 0.17 from 8 to 15, 0.63 from 15 to 25 and 0.81 over 25.
-- [ ] **Gear-change sound heard.** The sound and the exhaust effect between gears are heard on 2.51 (the plugin log says `played, with the exhaust`).
-- [ ] **Throttle revs the engine held on a slope.** With the clutch in or in neutral, rolling back on a slope: the throttle revs the engine, at any speed, and the car keeps rolling instead of stopping.
-
 # Car controls
 
 From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of task 14 and task 15 passed in game on 2026-12-12.
