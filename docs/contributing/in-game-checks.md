@@ -28,6 +28,16 @@ From the `feat/native-offsets` review (2026-12-16): the gear hook blocks the aut
 - [ ] **Manual, unfocused.** Manual on, 3rd at speed: alt-tab and let the car coast down. The game doesn't downshift (`gear hook on  blocked N` counts up), and back in focus the car is still in 3rd with no sudden shift.
 - [ ] **Automatic shift display.** Manual off (or autodrive): during each automatic shift the HUD gear goes straight to the next gear without N, and the rev lights don't jump to the engine's max RPM.
 
+# Over-rev limit and refused gears
+
+From [#86](https://github.com/adam-huganir/dryverpunk/pull/86) (2026-12-17): with `gearbox.over_rev_guard` off a gear is refused past the engine's maximum (`gearbox::limiter_speed`, plus 5%), a refused H-shifter gear waits for a new clutch press (`gearbox::OverRevHold`), and a held down paddle shifts once ([task 9](../tasks/09-manual-gearbox.md#paddle-shifting)). Driven on 2.50 (G29) before it moved onto `feat/native-offsets`; not since, not on 2.51, not on a G923.
+
+- [ ] **Limit.** Guard off, Avenger: the plugin log's `gear table` line ends with `at its maximum at [...] m/s`, 1st at about 17 m/s (62 km/h). With the clutch, the lever into 1st is refused above about 65 km/h and taken below it.
+- [ ] **Refused gear stays out.** The lever into 1st at about 90 km/h with the clutch, then the clutch up: the rim grinds for about half a second, the HUD shows N, and the gear doesn't go in as the car slows below 60 km/h. Clutch pressed and let up again: 1st goes in. Moving the lever to another gear drops the hold.
+- [ ] **Needs the clutch shows N.** With `gearbox.clutch_to_shift` on, the lever into a gear without the clutch: the HUD shows N (not the gear) until the clutch is pressed.
+- [ ] **Held down paddle.** In 4th at speed, hold the down paddle and brake to a stop: one downshift (to 3rd, or a wait then 3rd if 3rd would over-rev), not a run down the gears. A press that has to wait still shifts once the car is slow enough.
+- [ ] **Game 2.51 and a G923.** The above on 2.51 with a G923.
+
 # Car controls
 
 From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of task 14 and task 15 passed in game on 2026-12-12.

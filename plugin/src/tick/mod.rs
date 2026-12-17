@@ -1341,6 +1341,9 @@ impl Probe {
                 settings.stall_share
             },
         };
+        // The gear was picked with the H-shifter (for `OverRevHold`): compared by where it came
+        // from, since a lever position can stand for another gear (`gearbox::HighGears`).
+        let mut from_lever = false;
         let shifter = lever.map(|lever| {
             // Ignored until it moves in a new car or after switching on.
             let moved = self.lever_start.update(lever);
@@ -1353,9 +1356,12 @@ impl Probe {
                 })
             };
             if !t.paddle_shift {
-                return h_gear().unwrap_or(self.start_gear);
+                let gear = h_gear();
+                from_lever = gear.is_some();
+                return gear.unwrap_or(self.start_gear);
             }
             if t.menu {
+                from_lever = self.paddles.from_lever();
                 return self.paddles.hold(up, down);
             }
             // A downshift that would over-rev waits until the car is slow enough for it. Only a
@@ -1378,7 +1384,9 @@ impl Probe {
             let down = down && !waits;
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
-            self.paddles.update(up, down, h, forward, t.speed)
+            let gear = self.paddles.update(up, down, h, forward, t.speed);
+            from_lever = self.paddles.from_lever();
+            gear
         });
         let over = gearbox::refuses_over_rev(
             shifter,
@@ -1387,7 +1395,6 @@ impl Probe {
             t.speed,
             &over_rev,
         );
-        let from_lever = t.shift_mode != 1 && shifter.is_some() && shifter == lever;
         let refused = if self
             .over_rev_hold
             .update(over, shifter, from_lever, clutch_in, now)
