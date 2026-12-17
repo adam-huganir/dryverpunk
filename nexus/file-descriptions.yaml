@@ -10,8 +10,7 @@
 "0.11.0-alpha.0": >-
   Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51), picked automatically; on another game
   version it leaves the car alone and says so. Not tested in game on 2.51 yet: please report
-  what you see. Manual gearbox: a gear that would turn the engine past
-  its maximum is refused, and a refused gear waits for a new clutch press.
+  what you see.
 
 "0.10.0-alpha.0": >-
   New PRND automatic: pick P, R, N or D with the paddles or the H-shifter while the game's
