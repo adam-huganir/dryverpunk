@@ -16,12 +16,6 @@ From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets m
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
 - [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
 
-# Over-rev limit and refused gears
-
-From [#86](https://github.com/adam-huganir/dryverpunk/pull/86) (2026-12-17): with `gearbox.over_rev_guard` off a gear is refused past the engine's maximum (`gearbox::limiter_speed`, plus 5%), a refused H-shifter gear waits for a new clutch press (`gearbox::OverRevHold`), and a held down paddle shifts once ([task 9](../tasks/09-manual-gearbox.md#paddle-shifting)). On 2.51 with a G923 (Caliburn, 2026-12-17) the limits, refusals shown as N with the grind, the hold as the car slowed under the limit, the lever dropping it, the clutch-needed N and the held down paddle passed.
-
-- [ ] **Refused gear goes in on a new clutch press.** After a refused gear has been held out as the car slowed under its limit: the clutch pressed and let up again puts it in (every refusal in the 2.51 drives ended with the lever moved instead).
-
 # Clutch slip, gear-change sound and free rolling
 
 From [#87](https://github.com/adam-huganir/dryverpunk/pull/87) (2026-12-17): the slipping clutch in the game's engine tick (`gearbox.clutch_slip`), the gear-change sound (`gearbox.shift_sound`), stalls by engine speed, free rolling (`gearbox.free_roll`) and hill start assist (`gearbox.hill_start`) ([task 9](../tasks/09-manual-gearbox.md), [The engine tick](../internals/memory-layout.md#the-engine-tick), [Gear-change sound](../internals/memory-layout.md#gear-change-sound)). Driven on 2.50 (G29: Avenger, Emperor, Quadra), and on 2.51 with a G923 (Caliburn, Aerondight, Apollo, 2026-12-17): the 2.51 hooks, pulling away in 1st, rolling back in neutral with the throttle, the paddle out of 1st, a tall gear under its band, rolling down a slope in neutral, hill start assist, the CET debug window's gearbox settings, the G923's clutch pedal against `gearbox.clutch_bite`, pulling away, shifting and stalling on the Apollo, pulling away in 3rd on the clutch, a clutch held half in, clutch kicks, a dropped clutch at idle in 1st, and the recorded clutch and gearbox state passed.
@@ -42,7 +36,6 @@ From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of tas
 
 From [#72](https://github.com/adam-huganir/dryverpunk/issues/72) (2026-12-12): the minimum force per wheel profile, a wider centering curve, the parking weight and a soft-lock wall with a damper ([08.2](../tasks/08-ffb/08.2-centering.md), [08.3](../tasks/08-ffb/08.3-damping-friction.md), [08.4](../tasks/08-ffb/08.4-soft-lock.md), [08.9](../tasks/08-ffb/08.9-output-shaping.md)). Unit tests only.
 
-- [ ] **G923 center.** With `wheel.custom_min_force` off (the profile's 0.04), on a straight at 20–30 m/s: the wheel still returns to center when let go, without a lazy drift or a swing (the centering now saturates at 90° instead of 40°). If it's lazy, try `ffb.centering` 1.5.
 - [ ] **G923 soft lock.** Stopped and at speed, turn past the steering range: as firm as before (the 10° wall) but without a bounce, and let go it returns inside the range without a throw. Compare `ffb.soft_lock` 1 and 0.5.
 - [ ] **Parking weight.** Stopped, compare `ffb.parking_weight` 0, 1 and 2: heavier each step, no stick or chatter at rest, and the same feel once rolling past 10 m/s.
 - [ ] **Direct-drive base** (Moza or other, with `wheel.custom_min_force` off: the profile's 0): no notch at center while driving, no snap at full lock when stopped, and the parking weight raises the weight when stopped.
@@ -61,7 +54,6 @@ From [task 13](../tasks/13-bindable-actions.md) (2026-12-11): the game's pad act
 
 From [task 12](../tasks/12-device-binds.md) (2026-12-11): every override, the handbrake lever, the pedals and the actions are binds set by pressing the input ([Binds](../using/settings.md#binds)). Unit tests and a redscript compile pass only.
 
-- [ ] **G923 unchanged.** With every bind at its default, on the G923: the handbrake button, + and − behave as before; the debug window's **Wheel mapping** shows `steering X+, throttle Y-, brake Rz-, clutch slider 0-`. (Steering, pedals, H-shifter and paddles passed on 2.51, 2026-12-17.)
 - [ ] **Listening a button.** Click **Upshift paddle** on the Dryverpunk page: the label reads "Press the upshift input". Press a wheel button: the row shows `D-input: <wheel name> (046D:C26E) button N`; Apply, and that button shifts up. Middle click the row: it reads `Profile (Click to bind)` again.
 - [ ] **Listening an axis.** Click **Throttle axis** on the Advanced page and press the throttle all the way: the row shows `Axis: <wheel name> (046D:C26E) Y-`. Apply and drive: the throttle works. Resting pedals and the steering don't get taken by accident while it listens.
 - [ ] **Another device.** With a second controller plugged in (any DirectInput gamepad or button box), bind **Upshift paddle** to one of its buttons: the row names it with its VID:PID, the plugin log says `opened controller <name>`, and the button shifts with the manual gearbox. Unplug it mid-drive and plug it back: it shifts again within about 5 s.
@@ -119,7 +111,6 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
-- [ ] **G923 regression.** On the G923, + and − toggle FFB and the gearbox, the rev lights work, and FFB centers. (The profile without "(unverified)", shifter reverse 11 and 1st gear 12, type `0x16`, reverse and every gear and the paddles passed on 2.51, 2026-12-17.)
 - [ ] **Shifter overrides.** Bind `wheel.shifter_reverse` to button 18 and leave `wheel.shifter_first_gear` at Profile: the debug window shows reverse 18 and 1st gear 12; bind 1st gear and it moves on its own.
 - [ ] **G29 / G923 PlayStation** (needs a reporter). Profile `Logitech G29 / G923 PlayStation (unverified)`; FFB pulls toward center (the force sign is the G923's, a guess); the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.

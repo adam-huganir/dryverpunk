@@ -2,6 +2,7 @@
 
 ## 2026-12-17
 
+- **Result** Reported from the G923 drives on game 2.51 (2026-12-17) and off [In-game checks](contributing/in-game-checks.md): a refused gear held out as the car slowed goes in on a new clutch press, which closes [#86](https://github.com/adam-huganir/dryverpunk/pull/86)'s list. On the G923, + and − toggle FFB and the gearbox, the rev lights work, FFB centers on a straight with the profile's minimum force, the handbrake button works and the debug window's wheel mapping is as before.
 - **Fix** Manual gearbox: the throttle revs the engine with the gear out whenever the car rolls against the selected direction, at any speed (`gearbox::throttle_brakes`). In `telemetry-1797549271.drvp` (G923, 2.51, Caliburn) after a stall in 3rd on an 11% slope, the clutch in and full throttle held the engine at idle for 9 s: rolling back at 0.1 m/s, the throttle went to the game, whose brake held the car at 0.023 m/s, under the 0.05 m/s where the throttle was kept from the game. Not driven yet.
 - **Result** Two G923 drives on game 2.51 with `gearbox.clutch_slip` on (`telemetry-1797549271`, `-549524`.drvp; Caliburn). Passed and off [In-game checks](contributing/in-game-checks.md):
   - **Recorded clutch and gearbox state.** `clutch_mode` goes slipping, then locked, with choked and dead at stalls. The clutch columns are NaN only out of gear. Every stall has its stall cause and stall speed. `gearbox_throttle_brakes` and `gearbox_rev_throttle` are set rolling back. The gears are labels.
