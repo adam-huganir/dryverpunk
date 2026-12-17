@@ -148,6 +148,7 @@ struct Probe {
     h_lever: gearbox::Lever,
     clutch_pedal: gearbox::ClutchPedal,
     clutch_shift: gearbox::ClutchToShift,
+    over_rev_hold: gearbox::OverRevHold,
     /// A stamp of the gear table last written to the log.
     gear_table_logged: u64,
     /// The down paddle was held back last tick (the gear below would over-rev), for one log
@@ -496,6 +497,7 @@ impl Probe {
             h_lever: gearbox::Lever::default(),
             clutch_pedal: gearbox::ClutchPedal::default(),
             clutch_shift: gearbox::ClutchToShift::default(),
+            over_rev_hold: gearbox::OverRevHold::default(),
             gear_table_logged: 0,
             down_waited: false,
             clutch_shift_for: 0,
@@ -1058,7 +1060,9 @@ impl Probe {
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
-            stall_shudder: self.gearbox.shudder || self.clutch_shift.grinding(Instant::now()),
+            stall_shudder: self.gearbox.shudder
+                || self.clutch_shift.grinding(Instant::now())
+                || self.over_rev_hold.grinding(Instant::now()),
             // The gear: the one the manual gearbox wrote last tick, else `[vehicle+0xBC8]`
             // (falling back to the CET blackboard if unreadable). The RPM from `[vehicle+0xBD0]`
             // (falling back to the blackboard if unreadable).
@@ -1235,6 +1239,21 @@ impl Probe {
             ),
             None => (&[][..], &[][..], &[][..], &[][..]),
         };
+        let bands = gearbox::GearBands {
+            min_speeds,
+            max_speeds,
+            min_rpms,
+            max_rpms,
+        };
+        let limiter_speeds: Vec<f32> = (1..=forward)
+            .map(|g| gearbox::limiter_speed(g, &bands, t.rpm_range()).unwrap_or(f32::NAN))
+            .collect();
+        let over_rev = gearbox::OverRev {
+            max_speeds,
+            limiter_speeds: &limiter_speeds,
+            forward,
+            guard: settings.over_rev_guard,
+        };
         // Once per gear table: what the gearbox works from, for reports.
         let table = [min_speeds, max_speeds, min_rpms, max_rpms];
         let stamp = table
@@ -1248,7 +1267,7 @@ impl Probe {
             let (idle, max) = t.rpm_range();
             info!(
                 Dryverpunk::env(),
-                "gear table: min speed {:?} m/s, max speed {:?} m/s, min rpm {:?}, max rpm {:?}; engine {idle:.0} to {max:.0} rpm",
+                "gear table: min speed {:?} m/s, max speed {:?} m/s, min rpm {:?}, max rpm {:?}; engine {idle:.0} to {max:.0} rpm; at its maximum at {limiter_speeds:.1?} m/s",
                 table[0],
                 table[1],
                 table[2],
@@ -1264,6 +1283,9 @@ impl Probe {
                 settings.stall_share
             },
         };
+        // The gear was picked with the H-shifter (for `OverRevHold`): compared by where it came
+        // from, since a lever position can stand for another gear (`gearbox::HighGears`).
+        let mut from_lever = false;
         let shifter = lever.map(|lever| {
             // Ignored until it moves in a new car or after switching on.
             let moved = self.lever_start.update(lever);
@@ -1276,20 +1298,20 @@ impl Probe {
                 })
             };
             if !t.paddle_shift {
-                return h_gear().unwrap_or(self.start_gear);
+                let gear = h_gear();
+                from_lever = gear.is_some();
+                return gear.unwrap_or(self.start_gear);
             }
             if t.menu {
+                from_lever = self.paddles.from_lever();
                 return self.paddles.hold(up, down);
             }
-            // A downshift that would over-rev waits until the car is slow enough for it.
+            // A downshift that would over-rev waits until the car is slow enough for it. Only a
+            // new press: one that already shifted isn't another downshift, however long it is
+            // held while the car slows.
             let waits = down
-                && gearbox::downshift_waits(
-                    self.paddles.gear(),
-                    t.speed,
-                    max_speeds,
-                    forward,
-                    settings.over_rev_guard,
-                );
+                && !self.paddles.down_held()
+                && gearbox::downshift_waits(self.paddles.gear(), t.speed, &over_rev);
             if waits && !self.down_waited {
                 let below = match self.paddles.gear() {
                     Gear::Forward(n) => i32::from(n) - 1,
@@ -1304,17 +1326,21 @@ impl Probe {
             let down = down && !waits;
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
-            self.paddles.update(up, down, h, forward, t.speed)
+            let gear = self.paddles.update(up, down, h, forward, t.speed);
+            from_lever = self.paddles.from_lever();
+            gear
         });
-        let refused = if gearbox::refuses_over_rev(
+        let over = gearbox::refuses_over_rev(
             shifter,
             self.gear_written,
             self.gearbox.last_forward,
             t.speed,
-            max_speeds,
-            forward,
-            settings.over_rev_guard,
-        ) {
+            &over_rev,
+        );
+        let refused = if self
+            .over_rev_hold
+            .update(over, shifter, from_lever, clutch_in, now)
+        {
             Some(gearbox::Refused::OverRev)
         } else if no_clutch {
             Some(gearbox::Refused::NoClutch)
@@ -1341,12 +1367,7 @@ impl Probe {
                 .rev_match
                 .then(|| game::transmission::Revs {
                     rpm: t.rpm().unwrap_or(f32::NAN),
-                    bands: gearbox::GearBands {
-                        min_speeds,
-                        max_speeds,
-                        min_rpms,
-                        max_rpms,
-                    },
+                    bands,
                     range: t.rpm_range(),
                     settle: Duration::from_millis(
                         u64::try_from(settings.rev_match_ms).unwrap_or(0),
@@ -1376,7 +1397,7 @@ impl Probe {
         Hud::Driving.set(flag(conditions.driving));
         Hud::Gear.set(opt(self
             .gearbox
-            .selected_gear
+            .shown_gear()
             .or(self.gear_written)
             .or(conditions.gear)
             .map(|g| g as f32)));
@@ -1515,7 +1536,7 @@ impl Probe {
         };
         let gear = self
             .gearbox
-            .selected_gear
+            .shown_gear()
             .or(self.gear_written)
             .or(conditions.gear)
             .unwrap_or(-1);

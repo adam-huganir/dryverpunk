@@ -680,6 +680,13 @@ impl Gearbox {
         }
     }
 
+    /// The gear to show the driver: the selected one, but neutral while it is refused
+    /// (`Gearbox::refused`): it isn't in, and won't go in when the clutch comes up.
+    pub fn shown_gear(&self) -> Option<i32> {
+        self.selected_gear
+            .map(|g| if self.refused.is_some() { -1 } else { g })
+    }
+
     fn status_text(&self, d: &Decision, ok: bool, input: &Inputs) -> String {
         let name = |g: i32| match g {
             -1 => "N".to_string(),
@@ -688,7 +695,12 @@ impl Gearbox {
         };
         let mut status = format!(
             "on, gear {} (engaged {}){}{}",
-            name(self.last_gear),
+            // A refused gear isn't the last gear, but it is the one asked for.
+            name(
+                d.selected
+                    .filter(|_| self.refused.is_some())
+                    .unwrap_or(self.last_gear)
+            ),
             name(d.engaged),
             if d.clutch_in {
                 if d.auto_clutch {

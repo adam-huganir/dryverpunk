@@ -8,6 +8,9 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.50.
 - **Safer on other game versions:** on a game version Dryverpunk doesn't know, it leaves the car alone (no steering, pedals or gearbox writes) and says so in the plugin log and the CET overlay, instead of writing memory that may have moved.
 - **Not tested in game on 2.51 yet.** Everything but the linear steering lock uses 2.50's memory offsets, read from the 2.51 exe but not driven; please report what you see on 2.51.
+- **Too fast for a gear:** with the over-rev guard off, a gear is refused when it would turn the engine past its maximum, worked out from the car's own gear data. Before, 1st could still go in well past its limiter.
+- **A refused gear stays out:** on the H-shifter it no longer goes in by itself as the car slows. Press the clutch again to take it. Until then the wheel grinds if you let the clutch up on it, and the HUD shows N.
+- **Paddles:** holding the down paddle while the car slows gives one downshift, not several.
 
 ## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
 
