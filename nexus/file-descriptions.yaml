@@ -7,6 +7,10 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.10.1-alpha.0": >-
+  Manual gearbox fixes: a gear that would turn the engine past its maximum is refused, a refused
+  gear waits for a new clutch press, and a held paddle gives one downshift.
+
 "0.10.0-alpha.0": >-
   New PRND automatic: pick P, R, N or D with the paddles or the H-shifter while the game's
   automatic shifts. The brake no longer puts the car in reverse at a stop, and D and R creep

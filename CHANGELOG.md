@@ -2,6 +2,12 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.10.1-alpha.0 — Manual gearbox: no gears past the engine's maximum (2026-12-17)
+
+- **Too fast for a gear:** with the over-rev guard off, a gear is refused when it would turn the engine past its maximum, worked out from the car's own gear data. Before, 1st could still go in well past its limiter.
+- **A refused gear stays out:** on the H-shifter it no longer goes in by itself as the car slows. Press the clutch again to take it. Until then the wheel grinds if you let the clutch up on it, and the HUD shows N.
+- **Paddles:** holding the down paddle while the car slows gives one downshift, not several.
+
 ## v0.10.0-alpha.0 — PRND automatic (2026-12-14)
 
 - **New: PRND automatic** (Mod Settings, Dryverpunk, Transmission), on by default. With the manual gearbox off, you pick P, R, N or D and the game's automatic shifts the forward gears.

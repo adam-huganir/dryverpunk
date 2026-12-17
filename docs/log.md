@@ -3,6 +3,7 @@
 ## 2026-12-16
 
 - **Fix** Manual gearbox ([task 9](tasks/09-manual-gearbox.md#paddle-shifting)): with `gearbox.over_rev_guard` off a gear is refused past the engine's maximum (`gearbox::limiter_speed`, plus 5%) instead of at 1.5 times its `maxSpeed`: the Avenger's 1st, at its limiter at about 61 km/h, went in at 71 to 73 km/h, by itself, seconds after it was refused (G29, game 2.50). A refused H-shifter gear now waits for a new clutch press (`OverRevHold`), the rim grinds when the clutch comes up on it, and the HUD shows N. A paddle held through a downshift no longer shifts again when the car slows enough for the next gear.
+- **Update** Version `0.10.1-alpha.0` ([Development](contributing/development.md#versions)), a patch bump for the gearbox fixes above. Bumped in the usual places, with a `CHANGELOG.md` section and a Nexus file description.
 
 ## 2026-12-14
 
