@@ -122,6 +122,9 @@ pub const PHYSICS_BEFORE_DATA: usize = 8;
 
 // `WheeledPhysics`.
 pub const MAX_WHEEL_TURN: usize = 0xC50;
+/// The brake (m/s²) the game puts on a car with no gear in, over 0.1 m/s (TweakDB
+/// `lowVelStoppingDeceleration`).
+pub const NEUTRAL_BRAKE: usize = 0xC98;
 /// Active wheel count (`u32`: 4 on cars, 2 on motorcycles).
 pub const WHEEL_COUNT: usize = 0x5D0;
 /// Four wheel runtime blocks.

@@ -448,6 +448,9 @@ settings! {
     Advanced clutch_pull: Bool = true,
         "gearbox.clutch_pull", "Steering & gearbox tuning", "Clutch pulls the engine up (experimental)",
         "Manual gearbox, with rev matching on: a gear going in with the engine under its speed pulls the engine up quickly, as a clutch does, so the car gets a short tug. Off, the game slows the car down to the engine for up to two seconds. Clutch slip always pulls the engine up while the clutch slips. Experimental.";
+    Advanced free_roll: Bool = true,
+        "gearbox.free_roll", "Steering & gearbox tuning", "Roll freely out of gear",
+        "Manual gearbox: in neutral, or with the clutch in, the car rolls on and down a slope as a real one does. Off, the game brakes a car with no gear in, at any speed, and holds it on a slope. The brake or handbrake holds it at a stop either way.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
         "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";

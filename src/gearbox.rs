@@ -1463,6 +1463,14 @@ pub struct Decision {
     pub holding: bool,
 }
 
+impl Decision {
+    /// The car rolls by itself: no gear in, by the lever, the clutch or a refusal. Not while it is
+    /// held, and not stalled, where the engine would still be on the wheels.
+    pub fn rolls_free(&self) -> bool {
+        self.engaged == -1 && !self.stalled && !self.holding
+    }
+}
+
 /// Decide the gears for `shifter` on a car with `forward` gears. `last_gear` is the last real
 /// gear selected (0 reverse, 1..), kept through neutral and updated to the selection (the
 /// caller starts it again for each car). `was_holding`: the car was held last tick.
@@ -1654,6 +1662,23 @@ mod tests {
         // 1st lugs off from a stop, but off, it stays off there.
         assert!(!at(1, 0.5, 1.0, false, true, false));
         assert!(at(1, 0.5, 1.0, false, true, true));
+    }
+
+    #[test]
+    fn a_car_out_of_gear_rolls_free_unless_held_or_stalled() {
+        let d = |engaged, stalled, holding| super::Decision {
+            selected: Some(1),
+            target: 1,
+            engaged,
+            clutch_in: engaged == -1,
+            auto_clutch: false,
+            stalled,
+            stopped_in_gear: false,
+            holding,
+        };
+        assert!(d(-1, false, false).rolls_free());
+        assert!(!d(1, false, false).rolls_free());
+        assert!(!d(-1, true, false).rolls_free() && !d(-1, false, true).rolls_free());
     }
 
     #[test]

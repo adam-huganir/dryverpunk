@@ -119,6 +119,7 @@ At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](htt
 | `+0xEC` | f32 | Static front weight share (0..1; rear is `1 - share`) | Ghidra 2.50 | Ghidra |
 | `+0xF4` | f32 | Commanded steering angle (deg), ±`maxWheelTurnDeg` | Confirmed 2026-11-26 (scan: corr 0.98 with the wheel) | Our scan |
 | `+0xF8` | f32 | Steering input, −1..1 | Confirmed 2026-11-26 (scan) | Our scan |
+| `+0xC98` | f32 | Neutral brake (m/s²), TweakDB `lowVelStoppingDeceleration`. `0x1406e5558` takes it off the car's velocity each step while engaged gear is −1 with no gear change running, at 0.1 to 100 m/s, if the game option `Vehicle/EnableLowVelStoppingResistance` is on (it is by default). Holds a car on a slope at 0.1 m/s. The gearbox sets it to 0 while no gear is in (`gearbox.free_roll`) and puts it back | Ghidra 2.50; not tried in game | Ghidra |
 | `+0xCA0`, `+0xCA4` | f32 | Longitudinal and lateral weight-transfer factors (`WheeledPhysics_GetWheelVerticalLoad`) | Ghidra 2.50 | Ghidra |
 | `+0xCB0` | u64 | `VehicleWheelsFrictionMap` TweakDB record ID (`WheeledPhysics_GetWheelFrictionPreset` `0x1406e3e2c`) | Ghidra 2.50 | Ghidra |
 | `+0xCC8`…`+0xCD0` | f32 | Slope traction reduction parameters (`WheeledPhysics_GetSlopeTractionFactor` `0x14061c90c`) | Ghidra 2.50 | Ghidra |

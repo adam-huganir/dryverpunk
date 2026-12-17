@@ -1397,6 +1397,7 @@ impl Probe {
         };
         self.gearbox.shift_sound = settings.shift_sound;
         self.gearbox.game_shift = settings.game_shift;
+        self.gearbox.free_roll = settings.free_roll;
         self.gearbox.clutch_pull = settings.clutch_pull;
         self.gearbox.clutch_share = settings
             .clutch_slip

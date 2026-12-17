@@ -1144,6 +1144,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "13")
+    @runtimeProperty("ModSettings.displayName", "Roll freely out of gear")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: in neutral, or with the clutch in, the car rolls on and down a slope as a real one does. Off, the game brakes a car with no gear in, at any speed, and holds it on a slope. The brake or handbrake holds it at a stop either way.")
+    public let free_roll: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "14")
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
     @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.")
     public let clutch_to_shift: Bool = false;
@@ -1490,6 +1498,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.game_shift=" + ToString(this.game_shift) + "\n";
         text = text + "gearbox.clutch_slip=" + ToString(this.clutch_slip) + "\n";
         text = text + "gearbox.clutch_pull=" + ToString(this.clutch_pull) + "\n";
+        text = text + "gearbox.free_roll=" + ToString(this.free_roll) + "\n";
         text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
