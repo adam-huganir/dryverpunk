@@ -11,10 +11,10 @@ generated:
 
 # Game 2.51
 
-From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets module (2026-12-14): one plugin for 2.50 and 2.51, picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Needs redscript with 2.51 support to launch modded. On 2.51 the build was picked, and inputs, the steering taper, the physics reads and the transmission passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
+From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe. On 2.51 the build pick (`game code matches 2.51`, `hooked Transmission::ChangeGear`, no fallback warning), inputs, the steering taper (`maxWheelTurnDeg` held at 45° to 60 m/s), the physics reads (loads, steering angles, wheel spin, wheel count, surfaces, RPM) and the manual gearbox and PRND passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
 
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
-- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
+- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... plugin not started`, and the car drives on the game's own input.
 
 # Car controls
 

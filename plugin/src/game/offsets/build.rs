@@ -161,7 +161,7 @@ pub const BUILDS: [Build; 2] = [
     Build {
         name: "2.51",
         exe_version: "3.0.88.65183",
-        enabled: false,
+        enabled: true,
         steer_taper: SteerTaperCode {
             sites: &[
                 (0x26C64F4, &[0x48, 0x8B, 0x8F, 0x08, 0x01, 0x00, 0x00]),
@@ -264,7 +264,7 @@ pub fn current() -> Option<&'static Build> {
     find_build(running_exe_version()).filter(|b| b.enabled)
 }
 
-/// Every enabled build's name, for messages: `2.50`.
+/// Every enabled build's name, for messages: `2.50, 2.51`.
 pub fn known_names() -> String {
     BUILDS
         .iter()
@@ -333,11 +333,10 @@ mod tests {
     #[test]
     fn build_gate_allows_enabled_and_blocks_disabled_or_unknown() {
         assert_eq!(check_version(Some("3.0.88.46235")), None);
-        let msg_251 = check_version(Some("3.0.88.65183")).expect("2.51 should be gated");
-        assert!(msg_251.contains("2.51"));
-        assert!(msg_251.contains("not started"));
+        assert_eq!(check_version(Some("3.0.88.65183")), None);
         let msg_unknown = check_version(Some("9.9.9.9")).expect("unknown should be gated");
         assert!(msg_unknown.contains("9.9.9.9"));
+        assert!(msg_unknown.contains("2.50, 2.51"));
         assert!(check_version(None).is_some());
     }
 
