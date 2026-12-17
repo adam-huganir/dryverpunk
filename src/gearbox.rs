@@ -157,6 +157,31 @@ impl Refused {
     }
 }
 
+/// What stalled the engine, for recordings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StallCause {
+    /// Under the gear's stall speed ([`stall_speeds`]).
+    Speed,
+    /// Braked to a stop in gear without the clutch.
+    StoppedInGear,
+    /// The slipping clutch held the engine down until it died (`clutch::Clutch::dead`).
+    Clutch,
+}
+
+impl StallCause {
+    /// Names for recordings, by [`StallCause::code`]: 0 is not stalled.
+    pub const NAMES: [&'static str; 4] = ["none", "speed", "stopped_in_gear", "clutch"];
+
+    pub fn code(cause: Option<StallCause>) -> u8 {
+        match cause {
+            None => 0,
+            Some(StallCause::Speed) => 1,
+            Some(StallCause::StoppedInGear) => 2,
+            Some(StallCause::Clutch) => 3,
+        }
+    }
+}
+
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
 /// can't select reverse.
 const PADDLE_REVERSE_SPEED: f32 = 1.0;

@@ -170,6 +170,13 @@ pub fn status() -> String {
     )
 }
 
+/// The model as of the last physics step, and the pedal's engagement given to it (NaN while it
+/// isn't engaging), for recordings.
+pub fn probe() -> (Clutch, f32) {
+    let clutch = STATE.lock().unwrap_or_else(PoisonError::into_inner).clutch;
+    (clutch, SHARE.load())
+}
+
 /// The gear the model runs in, −1 while it doesn't.
 pub fn gear() -> i32 {
     STATE.lock().unwrap_or_else(PoisonError::into_inner).gear

@@ -5,9 +5,10 @@
 //! plugin builds the frame (`plugin/src/tick/mod.rs`). Readers take the channels from the
 //! file, so nothing else changes.
 
+use crate::clutch::Mode as ClutchMode;
 use crate::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 use crate::ffb::{Cue, CueLevels, Gate, Waveform};
-use crate::gearbox::Refused;
+use crate::gearbox::{Refused, StallCause};
 
 use super::Sample;
 
@@ -73,6 +74,21 @@ const UNIT: f32 = 1.0;
 /// Suspension compression steps of 0.1 mm.
 const SUSPENSION_STEP: f32 = 0.0001;
 
+/// Gear labels for recordings, by [`gear_code`]: none, N, R, then the forward gears.
+pub const GEARS: [&str; 19] = [
+    "none", "N", "R", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
+    "15", "16",
+];
+
+/// A gear (−1 neutral, 0 reverse, 1.. forward; `None` unknown) as its [`GEARS`] label's number.
+pub fn gear_code(gear: Option<i32>) -> u8 {
+    gear.map_or(0, |g| (g.clamp(-1, 16) + 2) as u8)
+}
+
+pub fn gears() -> Ty {
+    enumeration(&GEARS)
+}
+
 fn cue() -> Ty {
     enumeration(&Cue::NAMES)
 }
@@ -113,10 +129,10 @@ crate::drvp_stream! {
         ffb_waveform: u8 = enumeration(&Waveform::NAMES), "";
         /// What gates the force feedback.
         ffb_gate: u8 = gate(), "";
-        /// Game/gearbox gear: -1 neutral, 0 reverse, 1.. forward.
-        gear: i8 = Ty::I8, "";
-        /// Raw H-shifter: -2 none, -1 neutral, 0 reverse, 1..6 forward.
-        shifter_gear: i8 = Ty::I8, "";
+        /// Game/gearbox gear.
+        gear: u8 = gears(), "";
+        /// Raw H-shifter ("none" without one).
+        shifter_gear: u8 = gears(), "";
         /// The manual gearbox is on.
         manual_gearbox: bool = Ty::Bool, "";
         /// Time since the last game tick started (NaN on the first).
@@ -130,17 +146,17 @@ crate::drvp_stream! {
         device_write_max_ms: f32 = Ty::F32, "ms";
         /// The manual gearbox wrote the gears this tick.
         gearbox_active: bool = Ty::Bool, "";
-        /// The shifter's gear as the gearbox got it (-1 neutral, 0 reverse; -2 no wheel).
-        gearbox_shifter: i8 = Ty::I8, "";
-        /// The gearbox's decision: the gear selected (-1 neutral), the target gear (the last
-        /// real gear, -1 while holding) and the engaged gear (-1 with the clutch in, stalled or
-        /// pre-seating); -2 when nothing was decided.
-        gearbox_selected: i8 = Ty::I8, "";
-        gearbox_target: i8 = Ty::I8, "";
-        gearbox_engaged: i8 = Ty::I8, "";
-        /// The transmission's target and engaged gears as read before the write (-2 unread).
-        gearbox_game_target: i8 = Ty::I8, "";
-        gearbox_game_engaged: i8 = Ty::I8, "";
+        /// The shifter's gear as the gearbox got it ("none" without a wheel).
+        gearbox_shifter: u8 = gears(), "";
+        /// The gearbox's decision: the gear selected, the target gear (the last real gear, N
+        /// while holding) and the engaged gear (N with the clutch in, stalled or pre-seating);
+        /// "none" when nothing was decided.
+        gearbox_selected: u8 = gears(), "";
+        gearbox_target: u8 = gears(), "";
+        gearbox_engaged: u8 = gears(), "";
+        /// The transmission's target and engaged gears as read before the write ("none" unread).
+        gearbox_game_target: u8 = gears(), "";
+        gearbox_game_engaged: u8 = gears(), "";
         /// The clutch counts as in (the pedal, or the automatic clutch).
         gearbox_clutch_in: bool = Ty::Bool, "";
         gearbox_auto_clutch: bool = Ty::Bool, "";
@@ -165,6 +181,34 @@ crate::drvp_stream! {
         gearbox_last_forward: i8 = Ty::I8, "";
         /// The gearbox's status line.
         gearbox_status: String = Ty::Str, "";
+        /// The selected gear's stall speed (NaN in neutral or without a gear table).
+        gearbox_stall_speed: f32 = Ty::F32, "m/s";
+        /// What stalled the engine.
+        gearbox_stall_cause: u8 = enumeration(&StallCause::NAMES), "";
+        /// Hill start assist holds the car with the brake let go.
+        gearbox_hill_start: bool = Ty::Bool, "";
+        /// The throttle blipped to bring the engine up to a gear's speed (0 none).
+        gearbox_blip: f32 = q8(0.0, UNIT), "";
+        /// The clutch pulls the engine toward the gear's speed (setting `gearbox.clutch_pull`).
+        gearbox_clutch_pull: bool = Ty::Bool, "";
+        /// The game's own neutral brake, taken off while the car rolls free (NaN otherwise).
+        gearbox_neutral_brake: f32 = Ty::F32, "m/s^2";
+        /// The throttle would only brake the car, so the game doesn't get it
+        /// (`gearbox::throttle_brakes`), and what revs the engine instead in the torque tick
+        /// (NaN when nothing does).
+        gearbox_throttle_brakes: bool = Ty::Bool, "";
+        gearbox_rev_throttle: f32 = Ty::F32, "";
+        /// The slipping clutch (setting `gearbox.clutch_slip`): what it does, the pedal's
+        /// engagement given to it (NaN while it isn't engaging), the torque through it as a
+        /// share of the engine's greatest, the engine speed on the game's gear line at the
+        /// wheels' speed, the speed it pulls the engine toward, and the idle control's push as
+        /// a share of the greatest torque. NaN while the gear is out.
+        clutch_mode: u8 = enumeration(&ClutchMode::NAMES), "";
+        clutch_share: f32 = Ty::F32, "";
+        clutch_torque: f32 = Ty::F32, "";
+        clutch_line_rpm: f32 = Ty::F32, "rpm";
+        clutch_met_rpm: f32 = Ty::F32, "rpm";
+        clutch_idle_help: f32 = Ty::F32, "";
         /// The game's handbrake is held through the pad (the wheel's button or the lever).
         handbrake_held: bool = Ty::Bool, "";
         /// The upshift and downshift paddles are held, whatever they do.
@@ -322,22 +366,24 @@ impl Frame {
             contact: s.contact,
             flat_tires: s.flat_tires,
             ffb_cue: s.ffb_cue,
-            gear: s.gear.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
-            shifter_gear: -2,
+            gear: gear_code(Some(s.gear)),
+            shifter_gear: 0,
             // Not in a `Sample`: unknown until the plugin fills them.
             tick_gap_ms: f32::NAN,
             tick_cost_ms: f32::NAN,
             device_rate: f32::NAN,
             device_busy: f32::NAN,
             device_write_max_ms: f32::NAN,
-            gearbox_shifter: -2,
-            gearbox_selected: -2,
-            gearbox_target: -2,
-            gearbox_engaged: -2,
-            gearbox_game_target: -2,
-            gearbox_game_engaged: -2,
             gearbox_matched_rpm: f32::NAN,
             gearbox_free_rpm: f32::NAN,
+            gearbox_stall_speed: f32::NAN,
+            gearbox_neutral_brake: f32::NAN,
+            gearbox_rev_throttle: f32::NAN,
+            clutch_share: f32::NAN,
+            clutch_torque: f32::NAN,
+            clutch_line_rpm: f32::NAN,
+            clutch_met_rpm: f32::NAN,
+            clutch_idle_help: f32::NAN,
             speed: s.speed,
             rpm: s.rpm,
             distance_m: s.distance_m,
@@ -439,7 +485,10 @@ mod tests {
             ..Sample::default()
         });
         assert_eq!(f.suspension, [0.1, 0.0, 0.3, 0.4]);
-        assert_eq!(f.gear, i8::MAX);
+        assert_eq!(GEARS[usize::from(f.gear)], "16");
+        assert_eq!(GEARS[usize::from(gear_code(Some(-1)))], "N");
+        assert_eq!(GEARS[usize::from(gear_code(Some(0)))], "R");
+        assert_eq!(GEARS[usize::from(gear_code(None))], "none");
         assert_eq!(f.wheel_pov, 0xFFFF);
     }
 

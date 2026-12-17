@@ -133,7 +133,28 @@ pub struct Slip {
     pub wheel_rpm: f32,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+/// What the clutch is doing, for recordings ([`Clutch::mode`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// The gear is out or the model doesn't apply.
+    Off,
+    Slipping,
+    Locked,
+    /// Holding the engine down near dying.
+    Choked,
+    /// Held down too long: the engine dies.
+    Dead,
+}
+
+impl Mode {
+    pub const NAMES: [&str; 5] = ["off", "slipping", "locked", "choked", "dead"];
+
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Clutch {
     /// The shaft's speed on the gear's line (engine RPM); `None` while the gear is out.
     shaft: Option<f32>,
@@ -145,6 +166,19 @@ pub struct Clutch {
     choked_for: f32,
     /// The torque through the clutch, as a share of the engine's greatest.
     pub torque: f32,
+    /// Last tick, for recordings: the engine speed on the game's line at the wheels' speed,
+    /// the speed the clutch pulls the engine toward ([`Drive::met_at`]), and the idle
+    /// control's push as a share of the greatest torque (0 when it gave none). NaN while the
+    /// gear is out.
+    pub line_rpm: f32,
+    pub met_rpm: f32,
+    pub idle_help: f32,
+}
+
+impl Default for Clutch {
+    fn default() -> Self {
+        Clutch::OUT
+    }
 }
 
 impl Clutch {
@@ -155,6 +189,9 @@ impl Clutch {
         choked: false,
         choked_for: 0.0,
         torque: 0.0,
+        line_rpm: f32::NAN,
+        met_rpm: f32::NAN,
+        idle_help: f32::NAN,
     };
 
     /// The gear is out, or the game is changing gear itself.
@@ -170,6 +207,20 @@ impl Clutch {
     /// The clutch has held the engine down for too long: it dies, whatever the gear and speed.
     pub fn dead(&self) -> bool {
         self.choked_for >= DIES_AFTER
+    }
+
+    pub fn mode(&self) -> Mode {
+        if self.shaft.is_none() {
+            Mode::Off
+        } else if self.dead() {
+            Mode::Dead
+        } else if self.choked {
+            Mode::Choked
+        } else if self.locked {
+            Mode::Locked
+        } else {
+            Mode::Slipping
+        }
     }
 
     /// One engine tick with the gear in and the clutch engaged `share` (0 open, 1 closed).
@@ -203,11 +254,18 @@ impl Clutch {
             _ => d.on_line(d.wheel_rpm),
         };
         let (met, moves) = d.met_at(shaft);
+        self.line_rpm = d.on_line(d.wheel_rpm);
+        self.met_rpm = met;
 
         let mut engine = made;
+        self.idle_help = 0.0;
         if d.rpm < d.idle {
             let short = (d.idle - d.rpm) / (d.idle * (1.0 - IDLE_HELP_AT));
-            engine = engine.max(IDLE_HELP * moves.min(1.0) * d.max_torque * short.min(1.0));
+            let help = IDLE_HELP * moves.min(1.0) * d.max_torque * short.min(1.0);
+            if help > engine {
+                self.idle_help = help / d.max_torque;
+                engine = help;
+            }
         }
 
         // RPM gained this tick per unit of torque: the flywheel, and the shaft as the game has it
@@ -650,6 +708,22 @@ mod tests {
         let high = Car::new(2.2, (0.0, 2244.0), (29.6, 8100.0)).drive(0.5);
         assert_eq!(high.seen_as(1000.0), Some(0.0));
         assert_eq!(high.seen_as(f32::NAN), None);
+    }
+
+    #[test]
+    fn the_mode_follows_the_clutch() {
+        let mut car = Car::third();
+        assert_eq!(car.clutch.mode(), Mode::Off);
+        car.rpm = 4000.0;
+        car.tick(0.7, 0.2);
+        assert_eq!(car.clutch.mode(), Mode::Slipping);
+        assert!(car.clutch.line_rpm.is_finite() && car.clutch.met_rpm.is_finite());
+        let mut stopped = Car::third();
+        let dead = (0..60).any(|_| {
+            stopped.tick(0.0, 1.0);
+            stopped.clutch.mode() == Mode::Dead
+        });
+        assert!(dead && stopped.clutch.idle_help > 0.0);
     }
 
     #[test]

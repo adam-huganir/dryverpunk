@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
     Decision, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
-    STOPPED_SPEED, SeatWait, ShiftCues, ShiftLift, blip_throttle, clutch_pull, decide,
+    STOPPED_SPEED, SeatWait, ShiftCues, ShiftLift, StallCause, blip_throttle, clutch_pull, decide,
     engine_off_the_gears_speed, gear_value, matched_rpm, rev_error, spins_past_stall,
     throttle_brakes,
 };
@@ -305,6 +305,11 @@ pub struct Gearbox {
     pub selected_gear: Option<i32>,
     /// Stalled this tick: no throttle, no engine FFB.
     pub stalled: bool,
+    /// For recordings: the selected gear's stall speed (m/s, NaN in neutral or unknown), what
+    /// stalled the engine, and whether hill start assist holds the car with the brake let go.
+    pub stall_speed: f32,
+    pub stall_cause: Option<StallCause>,
+    pub hill_start: bool,
     /// Stalled and the FFB plays the stall shudder: not for a stop stall once stopped.
     pub shudder: bool,
     /// Reverse selected and written this tick: the throttle drives with decelerate.
@@ -425,6 +430,9 @@ impl Default for Gearbox {
             status: "off".into(),
             selected_gear: None,
             stalled: false,
+            stall_speed: f32::NAN,
+            stall_cause: None,
+            hill_start: false,
             shudder: false,
             reverse: false,
             active: false,
@@ -628,6 +636,16 @@ impl Gearbox {
         written
     }
 
+    /// The game's own neutral brake while it is off (m/s²), for recordings.
+    pub fn neutral_brake(&self) -> Option<f32> {
+        self.rolling.map(|(_, value)| value)
+    }
+
+    /// Whether the clutch pulls the engine toward the gear's speed this tick, for recordings.
+    pub fn pulling(&self) -> bool {
+        self.pulling
+    }
+
     /// Take the game's neutral brake off `car`, and put it back on the last one. Its value says what
     /// the car's own is, so it is only written over a sane one, and back over our 0.
     fn roll(&mut self, car: Option<usize>) {
@@ -708,6 +726,9 @@ impl Gearbox {
         self.game_gears = None;
         self.matched_rpm = None;
         self.lifted = false;
+        self.stall_speed = f32::NAN;
+        self.stall_cause = None;
+        self.hill_start = false;
         let was_holding = std::mem::take(&mut self.holding);
         if !enabled {
             self.status = "off".into();
@@ -933,6 +954,18 @@ impl Gearbox {
             }
         }
         self.decision = Some(d);
+        self.stall_speed = d
+            .selected
+            .and_then(|g| gear_value(g, input.stall_speeds))
+            .unwrap_or(f32::NAN);
+        self.stall_cause = self.stalled.then_some(if d.stopped_in_gear {
+            StallCause::StoppedInGear
+        } else if self.dead {
+            StallCause::Clutch
+        } else {
+            StallCause::Speed
+        });
+        self.hill_start = self.holding && input.hill_hold && input.brake <= 0.1;
         self.status = self.status_text(&d, ok, input);
         ok.then_some(d.engaged)
     }
