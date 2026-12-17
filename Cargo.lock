@@ -642,8 +642,8 @@ dependencies = [
 
 [[package]]
 name = "red4ext-rs"
-version = "0.11.2"
-source = "git+https://github.com/jac3km4/red4ext-rs?tag=v0.11.2#1ea91e760c0626245449f21e184e9f860b943c48"
+version = "0.12.0"
+source = "git+https://github.com/adam-huganir/red4ext-rs?rev=c43a3ebb287ddd9915c3c29419fec38d47983d0c#c43a3ebb287ddd9915c3c29419fec38d47983d0c"
 dependencies = [
  "bindgen",
  "cmake",

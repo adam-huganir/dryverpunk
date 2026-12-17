@@ -34,13 +34,21 @@ pub const GEAR_MAX_SPEED: usize = 0x04;
 pub const GEAR_MIN_RPM: usize = 0x08;
 pub const GEAR_MAX_RPM: usize = 0x0C;
 pub const GEAR_TORQUE_MUL: usize = 0x10;
+/// The straight line the game runs the gear on: the engine speed at a wheel speed of 0 (RPM) and
+/// the engine RPM per RPM of the driven wheels.
+pub const GEAR_LINE_RPM: usize = 0x1C;
+pub const GEAR_LINE_SLOPE: usize = 0x20;
 pub const GEAR_IS_REVERSE: usize = 0x2C;
 /// Total gear count (including reverse at index `0`).
 pub const TRANSMISSION_GEAR_COUNT: usize = 0x198;
 /// Driven tire radius (m), cached from the first driven wheel setup.
 pub const TRANSMISSION_TIRE_RADIUS: usize = 0x1A0;
 /// Active shift timer (`f32`): `-FLT_MAX` idle, counts down from `gearChangeTime` during a shift.
+/// With the previous gear -1 and a forward target gear, the game's clutch is engaged
+/// `1 - timer / SHIFT_TIME`.
 pub const SHIFT_TIMER: usize = 0x1AC;
+/// How long the game's gear change takes (s; TweakDB `gearChangeTime`).
+pub const SHIFT_TIME: usize = 0x1B0;
 pub const TARGET_GEAR: usize = 0x1C4;
 pub const ENGAGED_GEAR: usize = 0x1C8;
 pub const PREV_GEAR: usize = 0x1CC;
@@ -61,6 +69,52 @@ pub const ENGINE_ON: usize = 0x60;
 pub const ENGINE_MIN_RPM: usize = 0x68;
 /// TweakDB `maxRPM` (redline).
 pub const ENGINE_MAX_RPM: usize = 0x6C;
+/// In the engine: the game's clutch, 0 open to 1 closed, recomputed every tick (read only).
+pub const ENGINE_CLUTCH: usize = 0x34;
+/// In the engine, for its tick (`clutch_hook.rs`, docs/internals/memory-layout.md#the-engine-tick):
+/// the speed it sets the driven wheels to (RPM), its torque times the gear's ratio, its flywheel,
+/// and the driven wheels' inertia, reaction and brake torque added up by the wheel tick, with the
+/// ratio that divides the first two.
+pub const ENGINE_WHEEL_TARGET: usize = 0x1C;
+pub const ENGINE_WHEEL_INERTIA: usize = 0x20;
+pub const ENGINE_TORQUE: usize = 0x24;
+pub const ENGINE_WHEEL_REACTION: usize = 0x28;
+pub const ENGINE_WHEEL_BRAKE: usize = 0x2C;
+pub const ENGINE_WHEEL_RATIO: usize = 0x74;
+pub const ENGINE_FLYWHEEL: usize = 0x78;
+/// What the game multiplies its torque curve (0 to 1) by, read only: the engine's greatest torque
+/// (Nm) and two factors in the engine, and one more in the `vehicle::BaseObject` (1 from the
+/// start). What moves the factors isn't known.
+pub const ENGINE_MAX_TORQUE: usize = 0x64;
+pub const ENGINE_TORQUE_FACTORS: [usize; 2] = [0x54, 0x08];
+pub const VEH_TORQUE_FACTOR: usize = 0xA48;
+/// `vehicle::BaseObject`: the throttle the game drives the engine with, 0 to 1 (f32).
+pub const VEH_THROTTLE: usize = 0x2B4;
+
+/// `vehicle::BaseObject`: the car's audio object (`shift_sound.rs`,
+/// docs/internals/memory-layout.md#gear-change-sound).
+pub const VEH_AUDIO: usize = 0x608;
+/// `vehicle::BaseObject`: the object the game starts the car's effects through; it begins with a
+/// pointer to the car (checked before use).
+pub const VEH_EFFECTS: usize = 0x5F8;
+/// In the audio object: the sound emitter the game posts the car's events on, and the id (u64,
+/// a key in the game's table of sound objects, not a pointer) its sound parameters go to
+/// (`[+0x138]+0x48`).
+pub const AUDIO_EMITTER: usize = 0x198;
+pub const AUDIO_PARAM_OWNER: usize = 0x138;
+pub const AUDIO_PARAM_ID: usize = 0x48;
+/// In the audio object: which of its two sound sets is in use (u8), and the two.
+pub const AUDIO_SET_PICK: usize = 0x41A;
+pub const AUDIO_SET_PICKED: usize = 0x1B0;
+pub const AUDIO_SET: usize = 0x1B8;
+/// In the audio object: the gear as its sounds know it (i32: -1 reverse, 0 neutral, 1..).
+pub const AUDIO_GEAR: usize = 0x4A4;
+/// In a sound set: the events (CName) of a change up and down starting
+/// (`audioVehicleMechanicalData` `gearUpBeginEvent`, `gearDownBeginEvent`).
+pub const SET_GEAR_UP: usize = 0x238;
+pub const SET_GEAR_DOWN: usize = 0x248;
+/// The sound parameter that carries the gear, by the game's own number.
+pub const PARAM_GEAR: u32 = 0x23;
 
 /// `vehicle::BaseObject`: where the rigid body pointer is; `wheel_phys::locate` checks it and
 /// searches when it's wrong.
@@ -70,11 +124,16 @@ pub const PHYSICS_BEFORE_DATA: usize = 8;
 
 // `WheeledPhysics`.
 pub const MAX_WHEEL_TURN: usize = 0xC50;
+/// The brake (m/s²) the game puts on a car with no gear in, over 0.1 m/s (TweakDB
+/// `lowVelStoppingDeceleration`).
+pub const NEUTRAL_BRAKE: usize = 0xC98;
 /// Active wheel count (`u32`: 4 on cars, 2 on motorcycles).
 pub const WHEEL_COUNT: usize = 0x5D0;
 /// Four wheel runtime blocks.
 pub const WHEELS: usize = 0x5E0;
 pub const WHEEL_SIZE: usize = 0x190;
+/// In a wheel block: how fast the wheel turns (rad/s, positive rolling forward).
+pub const WHEEL_SPIN: usize = 0xE4;
 /// Four `vehicle::Wheel` setup structs (fronts 0/1, rears 2/3;
 /// docs/internals/memory-layout.md#wheel-setup).
 pub const WHEEL_SETUPS: usize = 0x110;
@@ -85,6 +144,26 @@ pub const SETUP_DROOP: usize = 0xD0;
 pub const SETUP_COMP_LEN: usize = 0xD4;
 /// Driven wheel flag (`u8`: `1` driven, `0` non-driven).
 pub const SETUP_IS_DRIVE: usize = 0xE0;
+
+/// The mean turning speed (rad/s, positive rolling forward) of the driven wheels among the
+/// first `count` of the wheeled physics at `physics`, read through `u8_at` and `f32_at`: each
+/// caller's own way into game memory (checked from the tick, direct inside the game's physics
+/// step). `None` with no driven wheel or a read that fails.
+pub fn driven_wheel_spin(
+    physics: usize,
+    count: usize,
+    u8_at: impl Fn(usize) -> Option<u8>,
+    f32_at: impl Fn(usize) -> Option<f32>,
+) -> Option<f32> {
+    let (mut sum, mut driven) = (0.0, 0.0);
+    for w in 0..count {
+        if u8_at(physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE + SETUP_IS_DRIVE)? != 0 {
+            sum += f32_at(physics + WHEELS + w * WHEEL_SIZE + WHEEL_SPIN)?;
+            driven += 1.0;
+        }
+    }
+    (driven > 0.0).then(|| sum / driven)
+}
 /// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
 pub const PHYS_FIELDS: [(&str, usize); 6] = [
     ("steer target deg", 0xF4),
@@ -131,7 +210,7 @@ pub const WHEEL_FIELDS: [(&str, usize); 26] = [
     ("u17C", 0x17C),
     ("u180", 0x180),
     ("u18C", 0x18C),
-    ("angularVel", 0xE4),
+    ("angularVel", WHEEL_SPIN),
 ];
 
 // `PhysicsData`, the rigid body.

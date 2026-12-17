@@ -365,14 +365,11 @@ fn scope_blocks(vehicle: usize, scope: &Scope) -> Vec<Vec<usize>> {
         if !read(addr, &mut buf) {
             return Vec::new();
         }
-        buf.chunks_exact(8)
+        buf.as_chunks::<8>()
+            .0
+            .iter()
             .enumerate()
-            .map(|(i, b)| {
-                (
-                    i * 8,
-                    usize::from_le_bytes(b.try_into().unwrap_or_default()),
-                )
-            })
+            .map(|(i, &b)| (i * 8, usize::from_le_bytes(b)))
             .filter(|&(_, v)| looks_like_pointer(v))
             .collect()
     };
@@ -419,8 +416,8 @@ fn find_set_in(
         if !read(addr + page, &mut buf) {
             continue;
         }
-        for (i, chunk) in buf.chunks_exact(4).enumerate() {
-            let v = f32::from_le_bytes(chunk.try_into().unwrap_or_default());
+        for (i, &chunk) in buf.as_chunks::<4>().0.iter().enumerate() {
+            let v = f32::from_le_bytes(chunk);
             if let Some(k) = values
                 .iter()
                 .position(|t| (v - t).abs() <= 1e-4 * t.abs().max(1e-3))

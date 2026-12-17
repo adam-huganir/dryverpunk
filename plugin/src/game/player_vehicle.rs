@@ -55,8 +55,9 @@ static SPEED: AtomicF32 = AtomicF32::new(0.0);
 /// The vehicle the player is driving: the object pointer the detour receives, its speed, its
 /// motion and whether it's a motorcycle. Call from the game thread.
 fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
+    let game = GameInstance::new()?;
     let player: Ref<GameObject> =
-        call!("GetPlayerObject;GameInstance" (GameInstance::new()) -> Ref<GameObject>).ok()?;
+        call!("GetPlayerObject;GameInstance" (game) -> Ref<GameObject>).ok()?;
     if player.is_null() {
         return None;
     }

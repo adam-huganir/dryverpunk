@@ -140,7 +140,11 @@ settings! {
         "Manual gearbox or PRND automatic. Manual: the paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. PRND: they step P, R, N, D (up toward D; P and R only near a stop), and the H-shifter's R gate is R, neutral N and any other gate D. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
-        "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of the stall share of it. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in from neutral, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up. Paddle downshifts keep their blip.";
+        "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of near the engine's idle. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in from neutral, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up. Paddle downshifts keep their blip.";
+
+    Main [gearbox_manual] hill_start: Bool = false,
+        "gearbox.hill_start", "Transmission", "Hill start assist",
+        "Stopped uphill with a gear selected and the clutch in, the car stays put for 2 seconds after you let go of the brake, or until the clutch starts to pull. Not in neutral, not downhill and not from the handbrake. Off, the car rolls back as soon as the brake is let go.";
 
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",
@@ -419,8 +423,8 @@ settings! {
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";
     Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
-        "gearbox.stall_share", "Steering & gearbox tuning", "Stall share of the gear's minimum speed",
-        "Without strict clutch, a gear stalls below this share of its minimum speed.";
+        "gearbox.stall_share", "Steering & gearbox tuning", "Stall: highest share of the gear's minimum speed",
+        "Without strict clutch, a gear stalls where it turns the engine near idle (3rd at about 25 km/h), never above this share of its minimum speed. With the throttle pressed you can pull away in 2nd. 0: only at a standstill.";
     Advanced prnd_creep: Float { 0.0, 1.0 } = 0.25,
         "gearbox.prnd_creep", "Steering & gearbox tuning", "PRND creep",
         "PRND automatic: the throttle D and R give at a standstill with neither pedal pressed, fading to none at 1.5 m/s (5 km/h), like an automatic creeping. 0: no creep.";
@@ -436,6 +440,21 @@ settings! {
     Advanced free_rev: Bool = false,
         "gearbox.free_rev", "Steering & gearbox tuning", "Free revving with the clutch in",
         "Manual gearbox, with rev matching on: while rolling with a gear selected and the clutch pedal in, the engine follows the throttle between idle and the limiter (so you can blip it before a downshift). Off, the game keeps the engine tied to the wheels. Experimental.";
+    Advanced shift_sound: Bool = true,
+        "gearbox.shift_sound", "Steering & gearbox tuning", "Gear-change sound",
+        "Manual gearbox: the car's own gear-change sound plays as a gear goes in, the one the game's automatic plays. Off, manual shifts are silent.";
+    Advanced game_shift: Bool = false,
+        "gearbox.game_shift", "Steering & gearbox tuning", "Game's own gear change (experimental)",
+        "A change between forward gears on the move is handed to the game's own gear change: it opens its clutch, brings the engine to the new gear's speed and closes the clutch over the car's own gear-change time. Replaces the blip and the wait for those changes. Not from the clutch pedal and not with strict clutch.";
+    Advanced clutch_slip: Bool = false,
+        "gearbox.clutch_slip", "Steering & gearbox tuning", "Clutch slip (experimental)",
+        "Manual gearbox: the clutch pedal slips. Around the bite point (0.2 of the travel either side) the clutch passes only as much of the engine's torque as the pedal lets it, and the engine revs freely above that, so you can hold the revs and slip it to pull away, and a dropped clutch at idle chokes the engine. Forward gears only. Experimental.";
+    Advanced clutch_pull: Bool = true,
+        "gearbox.clutch_pull", "Steering & gearbox tuning", "Clutch pulls the engine up (experimental)",
+        "Manual gearbox, with rev matching on: a gear going in with the engine under its speed pulls the engine up quickly, as a clutch does, so the car gets a short tug. Off, the game slows the car down to the engine for up to two seconds. Clutch slip always pulls the engine up while the clutch slips. Experimental.";
+    Advanced free_roll: Bool = true,
+        "gearbox.free_roll", "Steering & gearbox tuning", "Roll freely out of gear",
+        "Manual gearbox: in neutral, or with the clutch in, the car rolls on and down a slope as a real one does. Off, the game brakes a car with no gear in, at any speed, and holds it on a slope. The brake or handbrake holds it at a stop either way.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
         "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";

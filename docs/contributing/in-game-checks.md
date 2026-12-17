@@ -11,32 +11,10 @@ generated:
 
 # Game 2.51
 
-From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets module (2026-12-14): one plugin for 2.50 and 2.51, picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). 2.51's steering taper addresses were read from the exe; every other offset is 2.50's, unchecked on 2.51. Needs redscript with 2.51 support to launch modded.
+From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe. On 2.51 the build pick (`game code matches 2.51`, `hooked Transmission::ChangeGear`, no fallback warning), inputs, the steering taper (`maxWheelTurnDeg` held at 45° to 60 m/s), the physics reads (loads, steering angles, wheel spin, wheel count, surfaces, RPM) and the manual gearbox and PRND passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
 
-- [ ] **Build picked.** On 2.51 the plugin log has no `isn't a game version Dryverpunk knows` line, and the first drive logs `steering speed-taper: game code matches 2.51`.
-- [ ] **Inputs.** Direct mode drives the car: steering, throttle and brake (`+0x264`…`+0x278`).
-- [ ] **Steering taper.** With **Full steering lock at speed** on, the front wheels keep their full lock past 100 km/h, and the plugin log has `linear steering speed-taper compensation active`.
-- [ ] **Physics.** The plugin log has no `physics pointers found at` or `no rigid body` line; a `.drvp` recording's `phys` stream has the mass, the four loads summing to m·g at a stop, the steering angles following the wheel and the surfaces as names.
-- [ ] **Transmission.** A memory scan with gear changes (`task memscan -- --ref gear`) still puts the gear at `[+0xBC8]+0x1C4`; then the manual gearbox shifts and PRND drives.
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
-- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
-
-# Manual gear hold and automatic shift display
-
-From the `feat/native-offsets` review (2026-12-16): the gear hook blocks the automatic for as long as manual is on, and the live gear reads `targetGear` while the automatic shifts ([task 9](../tasks/09-manual-gearbox.md), [Memory layout](../internals/memory-layout.md#transmission)).
-
-- [ ] **Manual, unfocused.** Manual on, 3rd at speed: alt-tab and let the car coast down. The game doesn't downshift (`gear hook on  blocked N` counts up), and back in focus the car is still in 3rd with no sudden shift.
-- [ ] **Automatic shift display.** Manual off (or autodrive): during each automatic shift the HUD gear goes straight to the next gear without N, and the rev lights don't jump to the engine's max RPM.
-
-# Over-rev limit and refused gears
-
-From [#86](https://github.com/adam-huganir/dryverpunk/pull/86) (2026-12-17): with `gearbox.over_rev_guard` off a gear is refused past the engine's maximum (`gearbox::limiter_speed`, plus 5%), a refused H-shifter gear waits for a new clutch press (`gearbox::OverRevHold`), and a held down paddle shifts once ([task 9](../tasks/09-manual-gearbox.md#paddle-shifting)). Driven on 2.50 (G29) before it moved onto `feat/native-offsets`; not since, not on 2.51, not on a G923.
-
-- [ ] **Limit.** Guard off, Avenger: the plugin log's `gear table` line ends with `at its maximum at [...] m/s`, 1st at about 17 m/s (62 km/h). With the clutch, the lever into 1st is refused above about 65 km/h and taken below it.
-- [ ] **Refused gear stays out.** The lever into 1st at about 90 km/h with the clutch, then the clutch up: the rim grinds for about half a second, the HUD shows N, and the gear doesn't go in as the car slows below 60 km/h. Clutch pressed and let up again: 1st goes in. Moving the lever to another gear drops the hold.
-- [ ] **Needs the clutch shows N.** With `gearbox.clutch_to_shift` on, the lever into a gear without the clutch: the HUD shows N (not the gear) until the clutch is pressed.
-- [ ] **Held down paddle.** In 4th at speed, hold the down paddle and brake to a stop: one downshift (to 3rd, or a wait then 3rd if 3rd would over-rev), not a run down the gears. A press that has to wait still shifts once the car is slow enough.
-- [ ] **Game 2.51 and a G923.** The above on 2.51 with a G923.
+- [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... plugin not started`, and the car drives on the game's own input.
 
 # Car controls
 
@@ -50,7 +28,6 @@ From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of tas
 
 From [#72](https://github.com/adam-huganir/dryverpunk/issues/72) (2026-12-12): the minimum force per wheel profile, a wider centering curve, the parking weight and a soft-lock wall with a damper ([08.2](../tasks/08-ffb/08.2-centering.md), [08.3](../tasks/08-ffb/08.3-damping-friction.md), [08.4](../tasks/08-ffb/08.4-soft-lock.md), [08.9](../tasks/08-ffb/08.9-output-shaping.md)). Unit tests only.
 
-- [ ] **G923 center.** With `wheel.custom_min_force` off (the profile's 0.04), on a straight at 20–30 m/s: the wheel still returns to center when let go, without a lazy drift or a swing (the centering now saturates at 90° instead of 40°). If it's lazy, try `ffb.centering` 1.5.
 - [ ] **G923 soft lock.** Stopped and at speed, turn past the steering range: as firm as before (the 10° wall) but without a bounce, and let go it returns inside the range without a throw. Compare `ffb.soft_lock` 1 and 0.5.
 - [ ] **Parking weight.** Stopped, compare `ffb.parking_weight` 0, 1 and 2: heavier each step, no stick or chatter at rest, and the same feel once rolling past 10 m/s.
 - [ ] **Direct-drive base** (Moza or other, with `wheel.custom_min_force` off: the profile's 0): no notch at center while driving, no snap at full lock when stopped, and the parking weight raises the weight when stopped.
@@ -59,7 +36,7 @@ From [#72](https://github.com/adam-huganir/dryverpunk/issues/72) (2026-12-12): t
 
 From [task 13](../tasks/13-bindable-actions.md) (2026-12-11): the game's pad actions as Game actions binds, the HUD and strict clutch toggles, and latched button pulses. Unit tests and a redscript compile pass only.
 
-- [ ] **Defaults unchanged.** On the G923 with every Game actions row at Profile: X honks, D-pad left lights, B held exits, the Xbox button the radio, LS autodrive, and A, B and the D-pad still work in menus.
+- [ ] **Defaults unchanged.** On the G923 with every Game actions row at Profile: X honks, D-pad left lights, B held exits, the Xbox button the radio, and A, B and the D-pad still work in menus. (LS autodrive passed on 2.51, 2026-12-17.)
 - [ ] **Rebinding.** Bind **X button** to another wheel button or a key: it honks, and wheel X no longer does. Unset **B button**: wheel B does nothing, in menus too. Binding B on any row no longer goes back a screen while listening.
 - [ ] **Toggles.** **HUD on/off** shows and hides the HUD once per press; **Strict clutch on/off** flips it with the manual gearbox on (plugin log `strict clutch on/off`) and does nothing with it off.
 - [ ] **Vehicle binds.** Bind each Vehicle row (unset the matching Game actions row first, for X, D-pad left and RB) and drive: Engine on/off stops and starts the engine; Horn sounds while held and stops on release (and when opening a menu while holding it); Headlights steps off, on, high beams; High beams flips between high and normal (the plugin log names the mode reached, and the dashboard's light icon is full for high beams, half for on; the first try looked the same as on, in one car); each blinker and the hazards flash about 1.4 times a second and stop again, one set at a time, and stop when leaving the car; Interior and Utility light toggle (utility only on cars that have one); Radio on/off and Next station work. The plugin log says `vehicle action: ...` for each.
@@ -69,7 +46,6 @@ From [task 13](../tasks/13-bindable-actions.md) (2026-12-11): the game's pad act
 
 From [task 12](../tasks/12-device-binds.md) (2026-12-11): every override, the handbrake lever, the pedals and the actions are binds set by pressing the input ([Binds](../using/settings.md#binds)). Unit tests and a redscript compile pass only.
 
-- [ ] **G923 unchanged.** With every bind at its default, on the G923: steering, pedals, H-shifter, paddles, the handbrake button, + and − behave as before; the debug window's **Wheel mapping** shows `steering X+, throttle Y-, brake Rz-, clutch slider 0-`.
 - [ ] **Listening a button.** Click **Upshift paddle** on the Dryverpunk page: the label reads "Press the upshift input". Press a wheel button: the row shows `D-input: <wheel name> (046D:C26E) button N`; Apply, and that button shifts up. Middle click the row: it reads `Profile (Click to bind)` again.
 - [ ] **Listening an axis.** Click **Throttle axis** on the Advanced page and press the throttle all the way: the row shows `Axis: <wheel name> (046D:C26E) Y-`. Apply and drive: the throttle works. Resting pedals and the steering don't get taken by accident while it listens.
 - [ ] **Another device.** With a second controller plugged in (any DirectInput gamepad or button box), bind **Upshift paddle** to one of its buttons: the row names it with its VID:PID, the plugin log says `opened controller <name>`, and the button shifts with the manual gearbox. Unplug it mid-drive and plug it back: it shifts again within about 5 s.
@@ -85,7 +61,6 @@ From [task 12](../tasks/12-device-binds.md) (2026-12-11): every override, the ha
 From PR #19 (`ca5d77e`, 2026-12-03). See [task 4](../tasks/04-xinput-steering-linearity.md) and [Settings](../using/settings.md).
 
 - [ ] **Taper cancellation with wheel disabled.** Set `general.enabled` to off and drive with a pad or keyboard at highway speed (`input.mode` was removed 2026-12-04; with `general.enabled` off, `steer_taper` is also off so vanilla behavior applies). Verify steering behaves cleanly with no stutter or stuck lock when toggling `general.enabled` off and back on.
-- [ ] **Recorded `maxWheelTurnDeg`.** Record with F6 at highway speed. The `phys` stream's `maxWheelTurnDeg` channel (`task telemetry:decode -- --format csv --stream phys`) should stay at the car's own value and not change with speed.
 
 # VR (CyberpunkVR Port)
 
@@ -128,7 +103,6 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
-- [ ] **G923 regression.** On the G923: the plugin log says `profile Logitech G923` without "(unverified)", and the CET Dryverpunk debug window's **Wheel mapping** shows shifter reverse 11 and 1st gear 12. Reverse and gears 1–6 all engage with the manual gearbox, the paddles shift, + and − toggle FFB and the gearbox, the rev lights work, and FFB centers. `task probe -- --list` shows `type=0x16` for the wheel.
 - [ ] **Shifter overrides.** Bind `wheel.shifter_reverse` to button 18 and leave `wheel.shifter_first_gear` at Profile: the debug window shows reverse 18 and 1st gear 12; bind 1st gear and it moves on its own.
 - [ ] **G29 / G923 PlayStation** (needs a reporter). Profile `Logitech G29 / G923 PlayStation (unverified)`; FFB pulls toward center (the force sign is the G923's, a guess); the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.
@@ -159,7 +133,6 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 - [ ] **Downshift off the throttle, no clutch.** 3 → 2 at about 80 km/h with the throttle released, by paddle and by lever without the clutch. The revs rise toward the new gear's speed (status "blip", about 0.1 s) and the gear goes in with no lock of the driven wheels (no chirp, no sudden slowing) and no push forward. With strict clutch on, the paddle downshift does the same; the lever without the clutch gets no blip.
 - [ ] **A blip that overshoots.** Paddle downshifts off the throttle where the status shows "blip" then "waiting for the engine speed" with the engine over the gear's speed: the gear goes in within about 0.1 s of the overshoot, never sitting in neutral for half a second.
 - [ ] **Clutch held, throttle held.** In gear at speed, hold the clutch down and the throttle flat: after about half a second the engine revs freely to the limiter.
-- [ ] **Over-rev ceiling.** Over-rev guard off: 1st at about 1.3 times its top speed goes in and sits on the limiter; at twice its top speed (motorway speed) it stays out with "too fast for this gear", by lever and by paddle.
 - [ ] **Out of reverse.** Creeping backward in R with no pedals, the up paddle gives neutral.
 - [ ] **Paddle after the scanner.** Close the scanner with a paddle: no gear change.
 - [ ] **H-shifter upshift without the clutch, throttle held.** The revs don't climb while the lever is between gears (the throttle is lifted for at most 0.5 s), and the rear wheels don't spin up as the next gear goes in. Left in neutral for longer, the throttle revs the engine again.
@@ -185,16 +158,11 @@ From the `steer.linear_lock` setting (2026-12-08, on by default; the crash it is
 
 # .drvp v3 recordings
 
-From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-alpha.0, 2026-12-10): one self-describing recording replaces the `DRVL` v2 file, the CET CSV and the device trace ([format](../design/drvp-format.md)). Unit tests, a Rust-written fixture the Python decoder reads, and the telemetry probe only.
+From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-alpha.0, 2026-12-10): one self-describing recording replaces the `DRVL` v2 file, the CET CSV and the device trace ([format](../design/drvp-format.md)). The per-drive recording, the device stream, the gearbox and model columns, the timing and the played cues passed in game (G923, 2.51, 2026-12-17).
 
-- [ ] **Per-drive recording.** With `debug.enabled` and `debug.telemetry_dump` on, drive about two minutes and step out. The plugin log has `telemetry dump saved (... 0 dropped ...)`, and `task telemetry:decode` lists the `frame`, `phys`, `device` and `cet` streams with rows. Note the file's bytes per second on the [format page](../design/drvp-format.md#size).
 - [ ] **Record key.** With `debug.telemetry_dump` off, press F6 in a car: the debug window's button reads "Stop recording" and the memory scan runs; press F6 again: the file closes and decodes. Stepping out also closes it.
-- [ ] **Device stream.** Turn the rim fast: the `device` stream (`--stream device`) has rows at the device rate (`ffb.device_rate`, 500/s by default) through the turn.
-- [ ] **CET stream.** The `cet` stream has the blackboard and derived values (`bb SpeedValue`, `forward speed`...), and its text columns decode as text. The debug window's export telemetry pedals and wheel still move.
-- [ ] **Events.** Change a setting mid-drive, press Pause twice and the Mark bind (`debug.mark`, bind it first): the summary lists `setting` and `marker` events, and `log` events for the plugin's log lines (the FFB kill).
+- [ ] **CET stream.** The debug window's export telemetry pedals and wheel still move with a recording open. (The `cet` stream's blackboard and derived values passed, 2026-12-17; no text column was in it to check.)
+- [ ] **Events.** Press Pause twice and the Mark bind (`debug.mark`, bind it first): the summary lists `marker` events and a `log` event for the FFB kill. (`setting` and `log` events passed, 2026-12-17.)
 - [ ] **Cut short.** Kill the game mid-drive (Task Manager): the file decodes up to about the last second, and the summary says it was cut short.
-- [ ] **Gearbox and model.** With the manual gearbox on, shift through the gears, then `--stream frame` shows `gearbox_selected`, `gearbox_engaged` and `gearbox_game_engaged` following the shifts and `gearbox_status` reading as in the debug window; `--stream ffb_model` has rows with `chassis` 1 and the car's mass.
-- [ ] **Timing.** The summary's Game Ticks gap matches the game's frame rate, and Device Ticks shows a tick gap near `1000 / ffb.device_rate` ms with 0 failed.
 - [ ] **Recordings section.** After a drive, the debug window shows the last recording's name and size (", recording" while one is open). **Show in folder** opens Explorer with it selected; **Make bug report zip** opens Explorer with `dryverpunk-report-<unix>.zip` selected, which Windows opens and holds the recording and the plugin log. With the game in exclusive fullscreen, note what happens.
-- [ ] **Played cue on the same frame.** Drive through slides, bumps and shifts, then check `--stream frame`: each `ffb_played_<cue>` is at most its `ffb_<cue>` (a cue no longer plays one frame after its level drops to 0), and `ffb_cue` changes on the same row as the cue levels. The wheel's vibration feels as before.
 - [ ] **Frame time.** The plugin's frame-time cost (debug window status) with a recording open is about what it is without one.
