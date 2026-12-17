@@ -21,6 +21,13 @@ From [#76](https://github.com/adam-huganir/dryverpunk/pull/76) and the offsets m
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
 - [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... driving is off`, and the car drives on the game's own input.
 
+# Manual gear hold and automatic shift display
+
+From the `feat/native-offsets` review (2026-12-16): the gear hook blocks the automatic for as long as manual is on, and the live gear reads `targetGear` while the automatic shifts ([task 9](../tasks/09-manual-gearbox.md), [Memory layout](../internals/memory-layout.md#transmission)).
+
+- [ ] **Manual, unfocused.** Manual on, 3rd at speed: alt-tab and let the car coast down. The game doesn't downshift (`gear hook on  blocked N` counts up), and back in focus the car is still in 3rd with no sudden shift.
+- [ ] **Automatic shift display.** Manual off (or autodrive): during each automatic shift the HUD gear goes straight to the next gear without N, and the rev lights don't jump to the engine's max RPM.
+
 # Car controls
 
 From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of task 14 and task 15 passed in game on 2026-12-12.

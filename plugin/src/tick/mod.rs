@@ -432,10 +432,10 @@ impl Tick {
             .and_then(|rpm| game::engine::shift_fraction(rpm, idle, max, gear_max))
     }
 
-    /// Live engaged gear from `[vehicle + 0xBC8]`, falling back to the CET blackboard when
-    /// the transmission struct cannot be validated.
+    /// Live gear from `[vehicle + 0xBC8]` (the target gear while the automatic shifts),
+    /// falling back to the CET blackboard when the transmission struct cannot be validated.
     fn live_gear(&self) -> Option<i32> {
-        self.transmission.map(|tr| tr.engaged_gear).or_else(|| {
+        self.transmission.map(|tr| tr.live_gear()).or_else(|| {
             self.refs
                 .map(|(gear, _)| gear)
                 .filter(|g| g.is_finite())
@@ -1355,7 +1355,10 @@ impl Probe {
                 })
                 .as_ref(),
         );
-        game::gear_hook::set_active(self.gearbox.active);
+        // Blocked for as long as manual is on, not only on ticks the gearbox writes: on a tick
+        // it skips (unfocused, no wheel, gear table unreadable) the automatic would shift and
+        // the gearbox would then force its last gear back at the new speed.
+        game::gear_hook::set_active(t.manual);
         if t.settings.enabled && t.settings.gearbox_manual {
             if !game::gear_hook::installed() {
                 self.gearbox.status = "off (gear hook not installed)".into();

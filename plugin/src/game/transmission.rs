@@ -92,6 +92,16 @@ impl TransmissionState {
         self.max_rpms().get(index).copied()
     }
 
+    /// The gear the transmission is in or going into: `engaged_gear`, or `target_gear` while
+    /// the automatic is mid-shift (`engaged_gear == -1` with a target gear set).
+    pub fn live_gear(&self) -> i32 {
+        if self.engaged_gear == -1 && self.target_gear >= 0 {
+            self.target_gear
+        } else {
+            self.engaged_gear
+        }
+    }
+
     /// Forward gear to adopt when switching manual gearbox on while moving: prefers
     /// `engaged_gear`, falling back to `target_gear` if the automatic is mid-shift.
     pub fn adopt_gear(&self) -> Option<u8> {
@@ -817,6 +827,25 @@ mod tests {
         assert_eq!(state.engaged_gear, 3);
         assert_eq!(state.prev_gear, 2);
         assert_eq!(state.driven_tire_radius, 0.34);
+    }
+
+    #[test]
+    fn live_gear_reports_target_mid_shift() {
+        let vehicle = 0x1234_5678_0000usize;
+        let mut buf = valid_snapshot(vehicle);
+        put_i32(&mut buf, ENGAGED_GEAR, -1);
+        put_i32(&mut buf, TARGET_GEAR, 3);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), 3);
+
+        put_i32(&mut buf, TARGET_GEAR, 0);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), 0);
+
+        put_i32(&mut buf, TARGET_GEAR, -1);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), -1);
+
+        put_i32(&mut buf, ENGAGED_GEAR, 2);
+        put_i32(&mut buf, TARGET_GEAR, 3);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), 2);
     }
 
     #[test]
