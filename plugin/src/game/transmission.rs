@@ -25,10 +25,9 @@ use super::offsets::{
     ENGAGED_GEAR, ENGINE, ENGINE_CLUTCH, ENGINE_MAX_RPM, ENGINE_MIN_RPM, ENGINE_RPM,
     GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM, GEAR_LINE_SLOPE, GEAR_MAX_RPM, GEAR_MAX_SPEED,
     GEAR_MIN_RPM, GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, NEUTRAL_BRAKE, PHYS_OWNER_B,
-    PHYSICS_BEFORE_DATA, PHYSICS_DATA, PREV_GEAR, SETUP_IS_DRIVE, SHIFT_RPM, SHIFT_TIME,
-    SHIFT_TIMER, TARGET_GEAR, TRANSMISSION, TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS,
-    TRANSMISSION_TIRE_RADIUS, TRANSMISSION_VEHICLE, WHEEL_COUNT, WHEEL_SETUP_SIZE, WHEEL_SETUPS,
-    WHEEL_SIZE, WHEEL_SPIN, WHEELS,
+    PHYSICS_BEFORE_DATA, PHYSICS_DATA, PREV_GEAR, SHIFT_RPM, SHIFT_TIME, SHIFT_TIMER, TARGET_GEAR,
+    TRANSMISSION, TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS,
+    TRANSMISSION_VEHICLE, WHEEL_COUNT, driven_wheel_spin,
 };
 use super::shift_sound;
 use crate::Dryverpunk;
@@ -509,14 +508,8 @@ fn driven_rpm(vehicle: usize, gear: i32) -> Option<f32> {
     let count = usize::try_from(i32_at(physics + WHEEL_COUNT)?)
         .ok()
         .filter(|n| (1..=4).contains(n))?;
-    let (mut sum, mut driven) = (0.0, 0.0);
-    for w in 0..count {
-        if u8_at(physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE + SETUP_IS_DRIVE)? != 0 {
-            sum += read_f32(physics + WHEELS + w * WHEEL_SIZE + WHEEL_SPIN)?;
-            driven += 1.0;
-        }
-    }
-    let rpm = zero + slope * RPM_PER_RAD_S * (sum / driven);
+    let spin = driven_wheel_spin(physics, count, u8_at, read_f32)?;
+    let rpm = zero + slope * RPM_PER_RAD_S * spin;
     rpm.is_finite().then_some(rpm)
 }
 

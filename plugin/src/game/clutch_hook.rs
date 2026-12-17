@@ -33,9 +33,9 @@ use super::offsets::{
     ENGINE_MIN_RPM, ENGINE_ON, ENGINE_RPM, ENGINE_TORQUE, ENGINE_TORQUE_FACTORS,
     ENGINE_WHEEL_BRAKE, ENGINE_WHEEL_INERTIA, ENGINE_WHEEL_RATIO, ENGINE_WHEEL_REACTION,
     ENGINE_WHEEL_TARGET, GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM, GEAR_LINE_SLOPE,
-    GEAR_TORQUE_MUL, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_IS_DRIVE, SHIFT_TIMER, TRANSMISSION,
+    GEAR_TORQUE_MUL, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SHIFT_TIMER, TRANSMISSION,
     TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, VEH_THROTTLE, VEH_TORQUE_FACTOR, WHEEL_COUNT,
-    WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEEL_SPIN, WHEELS, build,
+    build, driven_wheel_spin,
 };
 use super::player_vehicle::PLAYER_VEHICLE;
 use crate::atomic::AtomicF32;
@@ -239,14 +239,12 @@ unsafe fn drive(engine: usize, vehicle: usize) -> Option<(Drive, i32)> {
         if !(1..=4).contains(&count) {
             return None;
         }
-        let (mut spin, mut driven) = (0.0, 0.0);
-        for w in 0..count as usize {
-            let setup = physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE;
-            if (setup as *const u8).add(SETUP_IS_DRIVE).read() != 0 {
-                spin += f32_in(physics + WHEELS + w * WHEEL_SIZE + WHEEL_SPIN);
-                driven += 1.0;
-            }
-        }
+        let spin = driven_wheel_spin(
+            physics,
+            count as usize,
+            |at| Some((at as *const u8).read()),
+            |at| Some(f32_in(at)),
+        )?;
         let at = |offset: usize| f32_in(engine + offset);
         let wheel_ratio = at(ENGINE_WHEEL_RATIO);
         Some((
@@ -263,7 +261,7 @@ unsafe fn drive(engine: usize, vehicle: usize) -> Option<(Drive, i32)> {
                     f32_in(record + GEAR_LINE_RPM),
                     f32_in(record + GEAR_LINE_SLOPE),
                 ),
-                wheel_rpm: spin / driven * RPM_PER_RAD_S,
+                wheel_rpm: spin * RPM_PER_RAD_S,
                 idle: at(ENGINE_MIN_RPM),
                 max: at(ENGINE_MAX_RPM),
             },

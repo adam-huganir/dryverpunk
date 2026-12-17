@@ -38,6 +38,17 @@ From [#86](https://github.com/adam-huganir/dryverpunk/pull/86) (2026-12-17): wit
 - [ ] **Held down paddle.** In 4th at speed, hold the down paddle and brake to a stop: one downshift (to 3rd, or a wait then 3rd if 3rd would over-rev), not a run down the gears. A press that has to wait still shifts once the car is slow enough.
 - [ ] **Game 2.51 and a G923.** The above on 2.51 with a G923.
 
+# Clutch slip, gear-change sound and free rolling
+
+From [#87](https://github.com/adam-huganir/dryverpunk/pull/87) (2026-12-17): the slipping clutch in the game's engine tick (`gearbox.clutch_slip`), the gear-change sound (`gearbox.shift_sound`), stalls by engine speed, free rolling (`gearbox.free_roll`) and hill start assist (`gearbox.hill_start`) ([task 9](../tasks/09-manual-gearbox.md), [The engine tick](../internals/memory-layout.md#the-engine-tick), [Gear-change sound](../internals/memory-layout.md#gear-change-sound)). Driven on 2.50 (G29: Avenger, Emperor, Quadra) except as noted; nothing on 2.51, a G923 or a motorcycle.
+
+- [ ] **Rolling back with no gear in.** Rolling backward in neutral or with the clutch in, the throttle revs the engine instead of leaving it at idle (`clutch_hook::rev`, the last commit; unit tested only).
+- [ ] **Coasting drag.** In neutral on the flat, the car slows about as a real one would; on 2.50 it still seemed to have extra drag (being measured).
+- [ ] **Game 2.51: the hooks.** The plugin log has `hooked the engine tick (game 2.51)` and `gear-change sound: game code matches 2.51`, and no `check failed at` line.
+- [ ] **Game 2.51: driving.** With `gearbox.clutch_slip` on: pulling away in 1st and 3rd on the clutch, a clutch held half in, a clutch kick and a dropped clutch at idle behave as on 2.50; the gear-change sound and the exhaust effect between gears are heard; in neutral the car rolls down a slope (`+0xC98`), and with `gearbox.hill_start` on it holds for 2 s uphill.
+- [ ] **Motorcycles.** On a bike with the manual gearbox and `gearbox.clutch_slip` on: pulling away, shifting and stalling work, and nothing is written to a car-only field.
+- [ ] **G923.** The above on a G923 (its clutch pedal's range against `gearbox.clutch_bite`).
+
 # Car controls
 
 From [task 14](../tasks/14-car-controls.md) (2026-12-12). The other binds of task 14 and task 15 passed in game on 2026-12-12.

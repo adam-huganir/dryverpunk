@@ -144,6 +144,26 @@ pub const SETUP_DROOP: usize = 0xD0;
 pub const SETUP_COMP_LEN: usize = 0xD4;
 /// Driven wheel flag (`u8`: `1` driven, `0` non-driven).
 pub const SETUP_IS_DRIVE: usize = 0xE0;
+
+/// The mean turning speed (rad/s, positive rolling forward) of the driven wheels among the
+/// first `count` of the wheeled physics at `physics`, read through `u8_at` and `f32_at`: each
+/// caller's own way into game memory (checked from the tick, direct inside the game's physics
+/// step). `None` with no driven wheel or a read that fails.
+pub fn driven_wheel_spin(
+    physics: usize,
+    count: usize,
+    u8_at: impl Fn(usize) -> Option<u8>,
+    f32_at: impl Fn(usize) -> Option<f32>,
+) -> Option<f32> {
+    let (mut sum, mut driven) = (0.0, 0.0);
+    for w in 0..count {
+        if u8_at(physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE + SETUP_IS_DRIVE)? != 0 {
+            sum += f32_at(physics + WHEELS + w * WHEEL_SIZE + WHEEL_SPIN)?;
+            driven += 1.0;
+        }
+    }
+    (driven > 0.0).then(|| sum / driven)
+}
 /// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
 pub const PHYS_FIELDS: [(&str, usize); 6] = [
     ("steer target deg", 0xF4),
@@ -190,7 +210,7 @@ pub const WHEEL_FIELDS: [(&str, usize); 26] = [
     ("u17C", 0x17C),
     ("u180", 0x180),
     ("u18C", 0x18C),
-    ("angularVel", 0xE4),
+    ("angularVel", WHEEL_SPIN),
 ];
 
 // `PhysicsData`, the rigid body.
