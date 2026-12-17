@@ -91,6 +91,9 @@ pub struct Inputs<'a> {
     /// wheels spin ([`spins_past_stall`]): the engine turns faster than the gear at this road
     /// speed, and the gear doesn't stall on it.
     pub slipping: bool,
+    /// A half-engaged clutch has dragged the engine down to where it dies: the gear can stall
+    /// though the pedal counts as pressed.
+    pub choked: bool,
     /// Brake pedal 0..1 (NaN if not seen yet, which never counts as pressed).
     pub brake: f32,
     /// Throttle pedal 0..1 (NaN if not seen yet): with strict clutch it keeps the engine
@@ -1487,7 +1490,7 @@ pub fn decide(
     let stalled = stopped_in_gear
         || stalls(
             selected,
-            clutch_in || input.slipping,
+            auto_clutch || (input.clutch_in && !input.choked) || input.slipping,
             input.speed,
             input.stall_speeds,
         );
@@ -1516,11 +1519,12 @@ mod tests {
     #[test]
     fn a_slipping_clutch_doesnt_stall_the_gear() {
         use super::{Gear, Inputs, decide};
-        let stalled = |clutch_in, slipping| {
+        let stalled = |clutch_in, slipping, choked| {
             let input = Inputs {
                 shifter: Some(Gear::Forward(3)),
                 clutch_in,
                 slipping,
+                choked,
                 brake: 0.0,
                 throttle: 1.0,
                 handbrake: false,
@@ -1535,9 +1539,11 @@ mod tests {
             (d.stalled, d.engaged)
         };
         // Pulling away in 3rd: the engine is the clutch's business until it closes.
-        assert_eq!(stalled(true, false), (false, -1));
-        assert_eq!(stalled(false, true), (false, 3));
-        assert_eq!(stalled(false, false), (true, -1));
+        assert_eq!(stalled(true, false, false), (false, -1));
+        assert_eq!(stalled(false, true, false), (false, 3));
+        assert_eq!(stalled(false, false, false), (true, -1));
+        // Dragged down to where the engine dies, with the pedal still half in.
+        assert_eq!(stalled(true, false, true), (true, -1));
     }
 
     #[test]

@@ -20,8 +20,10 @@ pub const RPM_PER_RAD_S: f32 = 60.0 / std::f32::consts::TAU;
 /// A closed clutch holds this many times the engine's greatest torque, about what road cars have.
 const HOLDS: f32 = 2.0;
 /// Under its idle the engine gets up to this share of its greatest torque by itself, all of it
-/// at [`IDLE_HELP_AT`] of the idle speed: the idle control, which lets a car creep.
-const IDLE_HELP: f32 = 0.3;
+/// at [`IDLE_HELP_AT`] of the idle speed: the idle control, which lets a car creep. At 0.3 it
+/// pushed a car in 3rd from standstill to 16 km/h at 1.7 m/s² without the throttle (G29,
+/// 2026-12-17).
+const IDLE_HELP: f32 = 0.15;
 const IDLE_HELP_AT: f32 = 0.75;
 /// At this share of its idle the engine is about to die ([`Clutch::choked`]). It isn't pulled
 /// lower: whether the gear stalls is `gearbox::stalls`'s matter.
@@ -379,6 +381,21 @@ mod tests {
             car.clutch.choked
         }));
         assert!(car.rpm >= 400.0 - 1.0);
+    }
+
+    /// Let in slowly at idle in 3rd, the engine creeps the car along gently, then dies.
+    #[test]
+    fn a_slow_pedal_at_idle_creeps_then_chokes() {
+        let mut car = Car::third();
+        let mut hardest = 0.0_f32;
+        let choked = (0..300).any(|i| {
+            hardest = hardest.max(car.tick(0.0, (i as f32 / 200.0).min(1.0)));
+            car.clutch.choked
+        });
+        assert!(
+            choked && hardest > 0.2 && hardest < 1.2,
+            "{choked} {hardest}"
+        );
     }
 
     /// The Avenger at 17 km/h in 3rd, clutch closed at 6,848 RPM: it died at once (2026-12-17).

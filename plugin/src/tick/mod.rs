@@ -1413,6 +1413,7 @@ impl Probe {
                 shifter,
                 clutch_in,
                 slipping,
+                choked: self.gearbox.choked(),
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,

@@ -342,6 +342,8 @@ pub struct Gearbox {
     /// The clutch is slipping this tick, engaged this share: in the engine tick
     /// (`clutch_hook.rs`), or where that isn't hooked, written as the game's gear-change timer.
     pub slipping: Option<f32>,
+    /// The half-engaged clutch dragged the engine down to where it dies ([`Gearbox::choked`]).
+    choked: bool,
     /// The engine tick runs the clutch this tick.
     hooked: bool,
     /// The gear in came in from the clutch pedal, so its slip is the driver's.
@@ -431,6 +433,7 @@ impl Default for Gearbox {
             pedal_out: false,
             clutch_share: None,
             slipping: None,
+            choked: false,
             hooked: false,
             from_pedal: false,
             clutch_logged: (0, 0),
@@ -718,6 +721,7 @@ impl Gearbox {
             was_holding,
             input,
         );
+        self.choked &= d.stalled;
         if d.stalled && self.last_engaged.is_some_and(|g| g >= 1) {
             self.log_stall(input, &d);
         }
@@ -802,8 +806,8 @@ impl Gearbox {
                     clutch_hook::engage(c);
                     self.hooked = true;
                     // A choked engine isn't slipping any more: the gear may stall.
-                    let choked = clutch_hook::take_choked();
-                    self.slipping = (!choked && clutch_hook::slipping()).then_some(c);
+                    self.choked = clutch_hook::take_choked();
+                    self.slipping = (!self.choked && clutch_hook::slipping()).then_some(c);
                     self.log_clutch(vehicle, d.engaged);
                 }
             }
@@ -1065,7 +1069,13 @@ impl Gearbox {
     /// has only just come up and the engine tick will tell.
     pub fn clutch_slips(&self) -> bool {
         let coming_in = self.clutch_share.is_some() && clutch_hook::installed() && self.pedal_out;
-        self.slipping.is_some() || coming_in
+        !self.choked() && (self.slipping.is_some() || coming_in)
+    }
+
+    /// Whether the half-engaged clutch killed the engine (under the gear's stall speed): until
+    /// the pedal opens the clutch all the way.
+    pub fn choked(&self) -> bool {
+        self.choked && self.clutch_share.is_some_and(|c| c > SLIP_OPEN)
     }
 
     /// Whether the gear that is in is held up by its spinning wheels
