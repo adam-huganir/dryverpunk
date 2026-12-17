@@ -1,7 +1,8 @@
 //! Road texture (`docs/tasks/08-ffb/08.5-road-suspension.md`): the dampers' force minus its
-//! short average, with a floor per surface material ([`SURFACES`]) under the front wheels.
+//! short average, with a floor per surface material (`surfaces::SURFACES`) under the front wheels.
 
 use super::by_speed;
+use super::surfaces::{SURFACE_UNKNOWN, texture as surface_texture};
 use crate::car::Chassis;
 
 /// Each wheel's damper force minus its short average (time constant `ROAD_TAU`, s;
@@ -19,53 +20,8 @@ const ROAD_SPEEDS: (f32, f32) = (0.3, 1.5);
 /// Weight of a rear wheel's bumps against a front wheel's: the wheel is the only channel, so a
 /// rear wheel going over a curb is felt there too.
 const ROAD_REAR: f32 = 1.0;
-/// Per-surface texture floor: the damper force follows the ground's shape more than its
-/// material, so each material also gets a steady texture, 0..1 of the road cue's full scale,
-/// fading in over `SURFACE_SPEEDS` (m/s). Names without `.physmat`. A material not listed
-/// gets `SURFACE_UNKNOWN`; the plugin writes it to its triage file
-/// ([`unknown_surfaces`]) to be given a value here.
-const SURFACES: [(&str, f32); 27] = [
-    // A light floor so smooth roads aren't dead.
-    ("asphalt", 0.08),
-    // Running people over: the impact cues cover it.
-    ("character_flesh", 0.0),
-    // Most of a drive, including roads at speed.
-    ("default_material", 0.08),
-    ("concrete", 0.1),
-    ("fabrics", 0.1),
-    ("paper", 0.15),
-    ("tiles", 0.15),
-    ("cardboard", 0.2),
-    ("plastic", 0.2),
-    ("plastic_electronics", 0.2),
-    // Scraping along a wall.
-    ("plaster", 0.2),
-    ("trash", 0.2),
-    ("trash_bag", 0.2),
-    ("metal", 0.25),
-    ("metal_heavypiercable", 0.25),
-    ("metal_hollow", 0.25),
-    ("metal_painted", 0.25),
-    ("metal_techpiercable", 0.25),
-    ("metal_transparent", 0.25),
-    // Driving over other cars.
-    ("metal_car", 0.3),
-    ("vehicle_chassis", 0.3),
-    ("grass", 0.35),
-    ("stone", 0.4),
-    ("dirt", 0.45),
-    ("metal_catwalk", 0.5),
-    ("mud", 0.5),
-    ("sand", 0.55),
-];
-pub const SURFACE_UNKNOWN: f32 = 0.2;
+/// Speed range (m/s) over which the per-surface texture floor (`surfaces::SURFACES`) fades in.
 const SURFACE_SPEEDS: (f32, f32) = (2.0, 15.0);
-
-/// A surface material's texture floor (`SURFACES`), by name with or without `.physmat`.
-fn surface_texture(name: &str) -> Option<f32> {
-    let name = name.strip_suffix(".physmat").unwrap_or(name);
-    SURFACES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
-}
 
 /// Roughness level (`0..1`) for a `physMaterial` name (`SURFACES`, falling back to
 /// [`SURFACE_UNKNOWN`] for non-empty unknown names and `0.0` when empty).

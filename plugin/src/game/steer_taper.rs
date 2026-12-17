@@ -1,16 +1,17 @@
-//! Linear steering: cancel the speed taper on the player car's steering lock (game 2.5).
+//! Linear steering: cancel the speed taper on the player car's steering lock (game 2.50 and 2.51).
 //!
 //! With `useAlternativeTurnUpdate = false` (cet/dryverpunk/startup_tweaks.lua), the engine's turn
-//! update (`sub_14061F538` on 2.5) computes:
+//! update (`sub_14061F538` on 2.50) computes:
 //!   road_angle = sign(n) * maxWheelTurnDeg * c0(speed) * c1(|n|)
 //! ignoring `turnUpdateMid/MaxSpeedTurnMul` and instead reading the car's baked `.curveset` speed
 //! curve `c0` (curve index 0) evaluated at `[vehicle_state + 0xCC]`, which cuts steering lock
 //! as speed rises.
 //!
-//! Here we verify the 2.5 instruction sites once, read `c0` via the engine's own curve evaluator,
-//! and scale the player car's live `WheeledPhysics.maxWheelTurnDeg` (`+0xC50`) by `1 / c0` so
-//! steering stays 100% linear across all speeds. Always restored on dismount, car change, disable,
-//! or plugin unload; NPC vehicles are untouched.
+//! Here we verify the running build's instruction sites once (`game::offsets::build`), read `c0` via
+//! the engine's own curve evaluator, and scale the player car's live
+//! `WheeledPhysics.maxWheelTurnDeg` (`+0xC50`) by `1 / c0` so steering stays 100% linear across
+//! all speeds. Always restored on dismount, car change, disable, or plugin unload; NPC vehicles
+//! are untouched.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -19,46 +20,13 @@ use red4ext_rs::PluginOps;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
 use super::mem::{f32_at, ptr_at, read, u8_at, u32_at, u64_at, write};
-use super::wheel_phys::{MAX_WHEEL_TURN, located};
+use super::offsets::build;
+use super::offsets::{
+    CURVE_ENTRY_STRIDE, CURVE_SET_COUNT, CURVE_SET_ENTRIES, MAX_WHEEL_TURN, PHYS_ALT_TURN,
+    PHYS_OWNER_A, PHYS_OWNER_B, STATE_SPEED_CURVE_X, VEH_CURVES, VEH_STATE,
+};
+use super::wheel_phys::located;
 use crate::Dryverpunk;
-
-const VEH_CURVES: usize = 0x2E0;
-const VEH_STATE: usize = 0x5F0;
-const STATE_SPEED_CURVE_X: usize = 0xCC;
-const PHYS_OWNER_A: usize = 0x60;
-const PHYS_OWNER_B: usize = 0x108;
-const PHYS_ALT_TURN: usize = 0xC5C;
-const CURVE_SET_ENTRIES: usize = 0x40;
-const CURVE_SET_COUNT: usize = 0x4C;
-const CURVE_ENTRY_STRIDE: usize = 0x40;
-const CURVE_EVAL_RVA: usize = 0x61FB14;
-const CURVE_VALUE_RVA: usize = 0x62008C;
-
-/// Verified 2.5 instruction byte witnesses (offsets & RVAs from CyberpunkVR Port's
-/// `VehicleSteerCurve.cpp`, MIT; docs/references/credits.md).
-const TURN_SITES: [(usize, &[u8]); 9] = [
-    (0x61F5A1, &[0x48, 0x8B, 0x93, 0x08, 0x01, 0x00, 0x00]),
-    (0x61F5AF, &[0x48, 0x8B, 0xBA, 0xF0, 0x05, 0x00, 0x00]),
-    (
-        0x61F5F6,
-        &[0xF3, 0x44, 0x0F, 0x10, 0x9F, 0xCC, 0x00, 0x00, 0x00],
-    ),
-    (0x61F709, &[0x48, 0x8B, 0x43, 0x60]),
-    (0x61F71E, &[0x80, 0xBB, 0x5C, 0x0C, 0x00, 0x00, 0x00]),
-    (0x61F965, &[0xF3, 0x0F, 0x10, 0xA3, 0x50, 0x0C, 0x00, 0x00]),
-    (
-        CURVE_EVAL_RVA,
-        &[0x48, 0x83, 0xEC, 0x28, 0x41, 0x8B, 0xD0, 0x48, 0x8D, 0x05],
-    ),
-    (
-        CURVE_VALUE_RVA,
-        &[
-            0x40, 0x55, 0x48, 0x8B, 0xEC, 0x48, 0x83, 0xEC, 0x50, 0x0F, 0xB6, 0x51, 0x38,
-        ],
-    ),
-    (0x6E3964, &[0x48, 0x8B, 0x91, 0xE0, 0x02, 0x00, 0x00]),
-];
-
 type CurveValueFn = unsafe extern "system" fn(usize, f32) -> f32;
 
 struct CurveApi {
@@ -75,25 +43,42 @@ fn curve_api() -> Option<&'static CurveApi> {
             if exe == 0 {
                 return None;
             }
-            for &(rva, want) in &TURN_SITES {
+            let Some(build) = build::current() else {
+                warn!(
+                    Dryverpunk::env(),
+                    "steering speed-taper: game exe {} isn't a known build ({}); leaving car speed curve untouched",
+                    build::running_exe_version().unwrap_or("of unknown version"),
+                    build::known_names()
+                );
+                return None;
+            };
+            let code = &build.steer_taper;
+            for &(rva, want) in code.sites {
                 let mut have = vec![0u8; want.len()];
                 if !read(exe + rva, &mut have) || have != want {
                     warn!(
                         Dryverpunk::env(),
-                        "steering speed-taper check failed at +{rva:#X}; leaving car speed curve untouched"
+                        "steering speed-taper check failed at +{rva:#X} on game {}; leaving car speed curve untouched",
+                        build.name
                     );
                     return None;
                 }
             }
+            let (rel_at, next) = code.keys_rel;
             let mut rel_bytes = [0u8; 4];
-            if !read(exe + CURVE_EVAL_RVA + 10, &mut rel_bytes) {
+            if !read(exe + rel_at, &mut rel_bytes) {
                 return None;
             }
             let rel = i32::from_le_bytes(rel_bytes);
-            let curve_keys = (exe + CURVE_EVAL_RVA + 14).wrapping_add_signed(rel as isize);
+            let curve_keys = (exe + next).wrapping_add_signed(rel as isize);
             let key_c0 = u64_at(curve_keys).filter(|&k| k != 0)?;
-            // SAFETY: instruction prologue at CURVE_VALUE_RVA was just verified byte-for-byte.
-            let curve_value = unsafe { std::mem::transmute::<usize, CurveValueFn>(exe + CURVE_VALUE_RVA) };
+            info!(
+                Dryverpunk::env(),
+                "steering speed-taper: game code matches {}", build.name
+            );
+            // SAFETY: the instruction prologue at `curve_value` was just verified byte-for-byte.
+            let curve_value =
+                unsafe { std::mem::transmute::<usize, CurveValueFn>(exe + code.curve_value) };
             Some(CurveApi {
                 curve_value,
                 key_c0,

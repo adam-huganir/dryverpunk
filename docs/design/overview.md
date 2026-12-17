@@ -36,7 +36,7 @@ Build one RED4ext plugin that makes a Logitech G923 drive Cyberpunk 2077 like a 
 | Wheel base | Logitech G923 (gear-driven, 900° range) |
 | Pedals | G923 3-pedal set: throttle, brake, clutch |
 | Shifter | Logitech Driving Force Shifter, 6 speeds + reverse |
-| Game | Cyberpunk 2077 PC, pinned at 2.5 (the VR Port works on it; see [task 1](../tasks/01-vr-port-baseline.md)) |
+| Game | Cyberpunk 2077 PC, 2.50 (the VR Port works on it; see [task 1](../tasks/01-vr-port-baseline.md)) and 2.51, whose offsets aren't checked in game yet ([Game builds](../internals/memory-layout.md#game-builds)) |
 | VR | CyberpunkVR Port (OpenXR or SteamVR) |
 
 Hardware details: [G923](../using/hardware/g923.md).

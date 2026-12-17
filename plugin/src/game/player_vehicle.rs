@@ -43,6 +43,10 @@ fn wheel_slip(vehicle: &Ref<VehicleObject>) -> f32 {
 
 static MOTION: Mutex<Option<Motion>> = Mutex::new(None);
 pub(super) static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
+/// The player car's transmission object (`[vehicle + TRANSMISSION]`, 0 when not driving or
+/// unreadable). Read by `gear_hook` so only the player's driven vehicle has its automatic
+/// gear changes suppressed.
+pub(super) static PLAYER_TRANSMISSION: AtomicUsize = AtomicUsize::new(0);
 /// The player's vehicle is a motorcycle (`vehicleBikeBaseObject`).
 static BIKE: AtomicBool = AtomicBool::new(false);
 /// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse).
@@ -109,9 +113,17 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
     Some((instance as *const IScriptable as usize, speed, motion, bike))
 }
 
-/// Refresh which vehicle the player drives. Call every tick from the game thread.
+/// Refresh which vehicle the player drives. Call every tick from the game thread. Always none
+/// when the game exe is no known build (`super::offsets::build`).
 pub fn track_player_vehicle() {
-    let (vehicle, speed, motion, bike) = player_vehicle().unwrap_or((0, 0.0, None, false));
+    let (vehicle, speed, motion, bike) = super::offsets::build::current()
+        .and_then(|_| player_vehicle())
+        .unwrap_or((0, 0.0, None, false));
+    let transmission = (vehicle != 0)
+        .then(|| super::mem::ptr_at(vehicle + super::offsets::TRANSMISSION))
+        .flatten()
+        .unwrap_or(0);
+    PLAYER_TRANSMISSION.store(transmission, Ordering::Release);
     PLAYER_VEHICLE.store(vehicle, Ordering::Release);
     BIKE.store(bike, Ordering::Relaxed);
     SPEED.store(speed);

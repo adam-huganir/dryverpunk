@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for the report. Check the [docs](https://adam-huganir.github.io/dryverpunk/) and the open issues first.
-        Dryverpunk supports Cyberpunk 2077 **2.5** only; other game versions are expected to fail.
+        Dryverpunk supports Cyberpunk 2077 **2.50** and **2.51**; on other game versions it turns driving off.
   - type: textarea
     id: what
     attributes:
@@ -19,14 +19,14 @@ body:
     attributes:
       label: Dryverpunk version
       description: Shown in the Dryverpunk window while the CET overlay is open.
-      placeholder: 0.10.1-alpha.0
+      placeholder: 0.11.0-alpha.0
     validations:
       required: true
   - type: input
     id: game
     attributes:
       label: Game version
-      placeholder: 2.5 (3.0.88.46235), Steam
+      placeholder: 2.51 (3.0.88.65183), Steam
     validations:
       required: true
   - type: input

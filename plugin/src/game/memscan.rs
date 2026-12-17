@@ -24,6 +24,7 @@ use std::io::{BufWriter, Write};
 use std::time::{Duration, Instant};
 
 use super::mem::{block, looks_like_pointer, read, resolve, write};
+use super::offsets::{PHYSICS_BEFORE_DATA, PHYSICS_DATA};
 use crate::paths::out_dir;
 
 /// Bytes copied from the root (the vehicle object) and from each pointer target.
@@ -33,9 +34,9 @@ const CHILD_SIZE: usize = 0x400;
 const MAX_DEPTH: usize = 2;
 
 /// Children copied larger than `CHILD_SIZE`, by path from the vehicle: known big objects
-/// whose interesting fields lie further in. `[vehicle+0x2D0]` is the wheeled physics (drive
-/// model parameters near `0xC50`, wheel runtime data from about `0x5E0`).
-const LARGE_CHILDREN: [(&[usize], usize); 1] = [(&[0x2D0], 0x1000)];
+/// whose interesting fields lie further in. The first is the wheeled physics (drive model
+/// parameters near `MAX_WHEEL_TURN`, wheel runtime data from `WHEELS`).
+const LARGE_CHILDREN: [(&[usize], usize); 1] = [(&[PHYSICS_DATA - PHYSICS_BEFORE_DATA], 0x1000)];
 /// Cap on regions, to bound the frame size.
 const MAX_REGIONS: usize = 400;
 /// Time between frames.

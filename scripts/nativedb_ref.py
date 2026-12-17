@@ -257,7 +257,7 @@ def api_page(d: Dump, today: str) -> str:
     g = d.groups()
     out = frontmatter(
         "Vehicle API",
-        "Every engine and script member of the game's vehicle types (game 2.5): vehicle objects, components, persistent state, systems, blackboards, structs, anim features, events and enums, generated from NativeDB.",
+        "Every engine and script member of the game's vehicle types (game 2.50): vehicle objects, components, persistent state, systems, blackboards, structs, anim features, events and enums, generated from NativeDB.",
         ["references", "rtti", "nativedb", "vehicle", "generated"],
         today,
     )
@@ -323,7 +323,7 @@ def tweakdb_page(d: Dump, today: str) -> str:
     g = d.groups()
     out = frontmatter(
         "Vehicle TweakDB records",
-        "The TweakDB record types for vehicles (game 2.5), each getter a flat such as engine, gear, drive model and wheel values, generated from NativeDB.",
+        "The TweakDB record types for vehicles (game 2.50), each getter a flat such as engine, gear, drive model and wheel values, generated from NativeDB.",
         ["references", "tweakdb", "nativedb", "vehicle", "generated"],
         today,
     )

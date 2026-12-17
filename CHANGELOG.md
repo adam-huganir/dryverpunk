@@ -2,8 +2,12 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.10.1-alpha.0 — Manual gearbox: no gears past the engine's maximum (2026-12-17)
+## v0.11.0-alpha.0 — Game 2.51 (2026-12-14)
 
+- **Game 2.51:** one Dryverpunk for 2.50 and 2.51; it picks the game's version by itself. On 2.51 use RED4ext 1.32.0 or newer.
+- **Linear steering lock** (the front wheels keep their full lock at every speed) finds the game's code on 2.51 as well as 2.50.
+- **Safer on other game versions:** on a game version Dryverpunk doesn't know, it leaves the car alone (no steering, pedals or gearbox writes) and says so in the plugin log and the CET overlay, instead of writing memory that may have moved.
+- **Not tested in game on 2.51 yet.** Everything but the linear steering lock uses 2.50's memory offsets, read from the 2.51 exe but not driven; please report what you see on 2.51.
 - **Too fast for a gear:** with the over-rev guard off, a gear is refused when it would turn the engine past its maximum, worked out from the car's own gear data. Before, 1st could still go in well past its limiter.
 - **A refused gear stays out:** on the H-shifter it no longer goes in by itself as the car slows. Press the clutch again to take it. Until then the wheel grinds if you let the clutch up on it, and the HUD shows N.
 - **Paddles:** holding the down paddle while the car slows gives one downshift, not several.
@@ -172,4 +176,4 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## v0.1.0-alpha.0 — Initial alpha (2026-11-25)
 
-- Initial RED4ext + CET release with direct steering injection, analog pedals, and first-draft telemetry-driven force feedback for the Logitech G923 on Cyberpunk 2077 2.5.
+- Initial RED4ext + CET release with direct steering injection, analog pedals, and first-draft telemetry-driven force feedback for the Logitech G923 on Cyberpunk 2077 2.50.

@@ -1,8 +1,8 @@
 //! Car physics readout: the game's per-wheel runtime data and the rigid body, read from memory
 //! each tick for the FFB and `.drvp` recordings (the `phys` stream) (docs/tasks/10-wheel-physics.md).
 //!
-//! Game 2.5 layout, based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert,
-//! MIT); offsets and how each was checked are in docs/internals/memory-layout.md:
+//! The layout is based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT);
+//! the offsets are in `offsets`, and how each was checked in docs/internals/memory-layout.md:
 //!
 //! - `vehicle::BaseObject` holds `physics` (`vehicle::WheeledPhysics` for cars) at `+0x2D0`
 //!   and `physicsData` (`vehicle::PhysicsData`, the rigid body) at `+0x2D8`.
@@ -18,7 +18,7 @@
 //! value can be a step old or torn.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use crate::log::{info, warn};
 use dryverpunk_core::car::Chassis;
@@ -26,83 +26,23 @@ use dryverpunk_core::drvp;
 use red4ext_rs::PluginOps;
 use red4ext_rs::types::CName;
 
-use super::mem::{f32_at, ptr_at, read};
+use super::mem::{f32_at, ptr_at, read, u8_at, u32_at};
+use super::offsets::{
+    DATA_CHASSIS_MASS, DATA_POSITION, DATA_TOTAL_MASS, DATA_VEHICLE, DATA_VELOCITY, DATA_YAW_RATE,
+    MAX_WHEEL_TURN, PHYS_FIELDS, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_COMP_LEN, SETUP_DROOP,
+    SETUP_IS_DRIVE, SETUP_TIRE_RADIUS, SETUP_TOTAL_TRAVEL, SURFACE, WHEEL_COUNT, WHEEL_FIELDS,
+    WHEEL_IS_FLAT, WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEELS,
+};
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
 use crate::atomic::AtomicF32;
 
-/// Where the rigid body pointer is on 2.5; `locate` checks it and searches when it's wrong.
-const PHYSICS_DATA: usize = 0x2D8;
-/// The wheeled physics pointer sits just before the rigid body's.
-const PHYSICS_BEFORE_DATA: usize = 8;
 /// Where `locate` searches the vehicle for the rigid body pointer, as Direct Wheel's probe
 /// does (`rtti_offsets.cpp`, MIT; docs/references/direct-wheel-comparison.md).
 const SEARCH: std::ops::Range<usize> = 0x200..0x400;
 /// While nothing is found (physics not set up yet on mount, or the layout moved), search
 /// again only every this many ticks.
 const SEARCH_EVERY: u32 = 60;
-/// In `WheeledPhysics` (2.5).
-pub(super) const MAX_WHEEL_TURN: usize = 0xC50;
-const WHEELS: usize = 0x5E0;
-const WHEEL_SIZE: usize = 0x190;
-/// Four `vehicle::Wheel` setup structs inside `WheeledPhysics` (fronts 0/1, rears 2/3;
-/// docs/internals/memory-layout.md#wheel-setup).
-const WHEEL_SETUPS: usize = 0x110;
-const WHEEL_SETUP_SIZE: usize = 0x130;
-const SETUP_TOTAL_TRAVEL: usize = 0x64;
-const SETUP_TIRE_RADIUS: usize = 0x6C;
-const SETUP_DROOP: usize = 0xD0;
-const SETUP_COMP_LEN: usize = 0xD4;
-/// In `PhysicsData`.
-const DATA_VELOCITY: usize = 0x18;
-/// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate.
-const DATA_YAW_RATE: usize = 0x2C;
-/// The body's world position (the center of mass).
-const DATA_POSITION: usize = 0x170;
-const DATA_VEHICLE: usize = 0x180;
-const DATA_TOTAL_MASS: usize = 0x1BC;
-const DATA_CHASSIS_MASS: usize = 0x1C0;
-
-/// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
-const PHYS_FIELDS: [(&str, usize); 6] = [
-    ("steer target deg", 0xF4),
-    ("steer input", 0xF8),
-    ("steer deg", 0xE40),
-    ("steer input 2", 0xE44),
-    ("inner wheel deg", 0xE38),
-    ("outer wheel deg", 0xE3C),
-];
-
-/// Per-wheel floats: (name, offset in the 2.5 wheel block;
-/// docs/internals/memory-layout.md#wheel-runtime-data). The names with `?` fit their behavior
-/// but aren't proven; the `u..` ones are unknown.
-const WHEEL_FIELDS: [(&str, usize); 25] = [
-    ("steerAngle", 0x104),
-    ("rotation", 0x108),
-    ("load", 0xFC),
-    ("contact", 0x100),
-    ("slip?", 0x118),
-    ("groundSpeed?", 0xF4),
-    ("brakeTorque?", 0xE8),
-    ("driveTorque?", 0xEC),
-    ("springCompression", 0x120),
-    ("dampedSpringForce", 0x128),
-    ("swaybarDisplacement", 0x124),
-    ("visualDisplacement", 0x11C),
-    ("airTime", 0x134),
-    ("uBC", 0xBC),
-    ("uF0", 0xF0),
-    ("groundSpeedAcross?", 0xF8),
-    ("u12C", 0x12C),
-    ("u130", 0x130),
-    ("u164", 0x164),
-    ("u168", 0x168),
-    ("u170", 0x170),
-    ("u178", 0x178),
-    ("u17C", 0x17C),
-    ("u180", 0x180),
-    ("u18C", 0x18C),
-];
 
 /// Index of `springCompression` in `WHEEL_FIELDS`.
 const SPRING_COMPRESSION_FIELD: usize = 8;
@@ -114,12 +54,46 @@ const LOAD_FIELD: usize = 2;
 /// (`groundSpeedAcross?`, `+0xF8`) in `WHEEL_FIELDS`.
 const GROUND_ALONG_FIELD: usize = 5;
 const GROUND_ACROSS_FIELD: usize = 15;
+/// Index of `angularVel` (`+0xE4`, rad/s) in `WHEEL_FIELDS`.
+const ANGULAR_VEL_FIELD: usize = 25;
 
 /// Highest wheel contact a plausible motorcycle read may have: motorcycles can read slightly
 /// above 1. Cars stay within 0..1.
 const BIKE_CONTACT_MAX: f32 = 1.5;
+/// Plausible `maxWheelTurnDeg` range (cars ~30–60°, motorcycles ~50–70°; rejects 0, the old
+/// `+0xC10` fork offset's 0.03, and garbage floats).
+const MAX_WHEEL_TURN_RANGE: std::ops::RangeInclusive<f32> = 5.0..=120.0;
 
-/// Whether a chassis read looks like a car's or a motorcycle's wheel data (2.5 layout): each
+fn plausible_max_wheel_turn(deg: f32) -> Option<f32> {
+    (deg.is_finite() && MAX_WHEEL_TURN_RANGE.contains(&deg)).then_some(deg)
+}
+
+/// Whether `WheeledPhysics::wheelCount` (`+0x5D0`) matches the vehicle class (`2` for bikes,
+/// `4` for cars). Using the fixed count rather than zero rear contact positions avoids
+/// false-positive motorcycle detection when a car's rear wheels go airborne.
+fn wheel_layout_matches(wheel_count: Option<u32>, bike: bool) -> bool {
+    wheel_count == Some(if bike { 2 } else { 4 })
+}
+
+/// Pack per-wheel `isFlat` flags (`WheelRuntime + 0x158`, `0` intact / `1` flat) into a 4-bit
+/// mask (bit 0 front left, 1 front right, 2 rear right, 3 rear left). Returns `None` if any
+/// slot is unreadable or outside `0..=1`.
+fn parse_flat_tires(flags: &[Option<u8>]) -> Option<u8> {
+    if flags.is_empty() || flags.len() > 4 {
+        return None;
+    }
+    let mut mask = 0u8;
+    for (w, &flag) in flags.iter().enumerate() {
+        match flag? {
+            0 => {}
+            1 => mask |= 1 << w,
+            _ => return None,
+        }
+    }
+    Some(mask)
+}
+
+/// Whether a chassis read looks like a car's or a motorcycle's wheel data: each
 /// contact 0..1, or 0..[`BIKE_CONTACT_MAX`] on two wheels (a fraction on rough ground, so it
 /// can't check the layout alone), each load finite and between 0 and m·g, and with any wheel
 /// touching the loads summing to at least `0.05` m·g. Downforce takes the sum over m·g at
@@ -137,10 +111,6 @@ fn plausible(contact: [f32; 4], load: [f32; 4], mass: f32, two_wheels: bool) -> 
             .all(|l| l.is_finite() && (0.0..=weight).contains(l))
         && (contact.iter().all(|c| *c == 0.0) || total >= 0.05 * weight)
 }
-
-/// The wheel's surface (`physMaterial`, a CName hash) in the wheel block. An unknown hash
-/// looks up as "" (the SDK's `CNamePool::Get` never returns null).
-const SURFACE: usize = 0xA0;
 
 /// This tick's chassis (`None` when not driving or unreadable), and the axle distances held
 /// for the current car. The wheel positions and the body position aren't updated at the same
@@ -170,13 +140,29 @@ pub fn chassis() -> Option<Chassis> {
     *CHASSIS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The mounted vehicle's own `maxWheelTurnDeg` (degrees, before any speed-taper compensation),
+/// validated against the rigid-body back-pointer and [`MAX_WHEEL_TURN_RANGE`]; `None` when not
+/// driving or unreadable.
+pub fn max_wheel_turn() -> Option<f32> {
+    plausible_max_wheel_turn(MAX_TURN.load())
+}
+
+/// Native per-wheel flat-tire bitmask (`WheelRuntime + 0x158`, bit 0 front left, 1 front
+/// right, 2 rear right, 3 rear left; bits 0..2 on motorcycles), validated against the
+/// rigid-body back-pointer and strict `0`/`1` flag values; `None` when not driving or
+/// unreadable.
+pub fn flat_tires() -> Option<u8> {
+    let raw = FLAT_TIRES.load(Ordering::Acquire);
+    (raw != FLAT_TIRES_UNKNOWN).then_some(raw)
+}
+
 fn vec3_at(addr: usize) -> [f32; 3] {
     [0, 4, 8].map(|o| f32_at(addr + o))
 }
 
-/// Read `(tire_radius, total_suspension_travel)` in meters from the `vehicle::Wheel` setup
-/// struct for wheel `w`; either value is `0.0` when unreadable or outside plausible bounds.
-fn wheel_setup(physics: usize, w: usize) -> (f32, f32) {
+/// Read `(tire_radius, total_suspension_travel, is_drive)` from the `vehicle::Wheel` setup
+/// struct for wheel `w`; numeric fields are `0.0` when unreadable or outside plausible bounds.
+fn wheel_setup(physics: usize, w: usize) -> (f32, f32, bool) {
     let base = physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE;
     let radius = f32_at(base + SETUP_TIRE_RADIUS);
     let tire_radius = if radius.is_finite() && (0.1..=1.5).contains(&radius) {
@@ -195,7 +181,8 @@ fn wheel_setup(physics: usize, w: usize) -> (f32, f32) {
             0.0
         }
     };
-    (tire_radius, travel)
+    let is_drive = u8_at(base + SETUP_IS_DRIVE) == Some(1);
+    (tire_radius, travel, is_drive)
 }
 
 /// Center of mass to the front and rear axle, from the wheel positions (four, or a
@@ -221,7 +208,7 @@ fn axle_distances(p: &[[f32; 3]; 4], two_wheels: bool, com: [f32; 3]) -> Option<
 static SURFACES: Mutex<[(String, u64); 4]> = Mutex::new([const { (String::new(), 0) }; 4]);
 
 /// Car-level values before the wheels.
-const CAR_FIELDS: [&str; 8] = [
+const CAR_FIELDS: [&str; 9] = [
     "maxWheelTurnDeg",
     "data backptr ok",
     "total mass",
@@ -230,13 +217,18 @@ const CAR_FIELDS: [&str; 8] = [
     "yaw rate left+",
     "front axle m",
     "rear axle m",
+    "wheelCount",
 ];
 /// Index of the first steering value, then of the first wheel value.
 const PHYS_START: usize = CAR_FIELDS.len();
 const WHEEL_START: usize = PHYS_START + PHYS_FIELDS.len();
 const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
+const FLAT_TIRES_UNKNOWN: u8 = 0xFF;
+
 static VALUES: [AtomicF32; COUNT] = [const { AtomicF32::nan() }; COUNT];
+static MAX_TURN: AtomicF32 = AtomicF32::nan();
+static FLAT_TIRES: AtomicU8 = AtomicU8::new(FLAT_TIRES_UNKNOWN);
 
 /// The vehicle `locate` last found the rigid body pointer for, and its offset.
 static LOCATED: Mutex<(usize, usize)> = Mutex::new((0, PHYSICS_DATA));
@@ -255,10 +247,10 @@ fn points_back(vehicle: usize, offset: usize) -> bool {
     read(data + DATA_VEHICLE, &mut b) && usize::from_le_bytes(b) == vehicle
 }
 
-/// The offsets of the wheeled physics and rigid body pointers in `vehicle`: 2.5's when the
+/// The offsets of the wheeled physics and rigid body pointers in `vehicle`: 2.50's when the
 /// rigid body there points back at the vehicle, else the first pointer in `SEARCH` whose
 /// target does, with the wheeled physics 8 bytes before it. Found once per vehicle and
-/// logged when it isn't 2.5's, so a patch that moves them by a few fields keeps working.
+/// logged when it isn't 2.50's, so a patch that moves them by a few fields keeps working.
 /// The fields inside the two objects are still fixed offsets.
 fn locate(vehicle: usize) -> (usize, usize) {
     let mut located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
@@ -286,7 +278,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
             FAILED_SEARCHES.store(0, Ordering::Relaxed);
             info!(
                 Dryverpunk::env(),
-                "physics pointers found at +{:#X}/+{offset:#X}, not 2.5's +{:#X}/+{PHYSICS_DATA:#X} (docs/internals/memory-layout.md)",
+                "physics pointers found at +{:#X}/+{offset:#X}, not 2.50's +{:#X}/+{PHYSICS_DATA:#X} (docs/internals/memory-layout.md)",
                 offset - PHYSICS_BEFORE_DATA,
                 PHYSICS_DATA - PHYSICS_BEFORE_DATA
             );
@@ -308,7 +300,7 @@ fn locate(vehicle: usize) -> (usize, usize) {
     }
 }
 
-/// The offsets [`locate`] last found for `vehicle`, else 2.5's, without searching: for a
+/// The offsets [`locate`] last found for `vehicle`, else 2.50's, without searching: for a
 /// second reader in the same tick, so the search pacing and the warning count once per tick.
 pub(super) fn located(vehicle: usize) -> (usize, usize) {
     let located = LOCATED.lock().unwrap_or_else(|e| e.into_inner());
@@ -378,11 +370,17 @@ pub fn update(vehicle: usize, bike: bool) {
     let mut v = [f32::NAN; COUNT];
     let mut chassis = None;
     let mut surfaces: [(String, u64); 4] = Default::default();
+    let mut wheel_count = None;
+    let mut flat_flags = [None; 4];
     if vehicle != 0 {
         let (physics_at, data_at) = locate(vehicle);
         if let Some(physics) = ptr_at(vehicle + physics_at) {
             // The car's own lock, not the speed-taper patch's compensated value.
             v[0] = taper_own_max(physics).unwrap_or_else(|| f32_at(physics + MAX_WHEEL_TURN));
+            wheel_count = u32_at(physics + WHEEL_COUNT).filter(|&c| c <= 4);
+            if let Some(count) = wheel_count {
+                v[8] = count as f32;
+            }
             for (i, (_, off)) in PHYS_FIELDS.iter().enumerate() {
                 v[PHYS_START + i] = f32_at(physics + off);
             }
@@ -392,6 +390,7 @@ pub fn update(vehicle: usize, bike: bool) {
                     v[WHEEL_START + w * WHEEL_FIELDS.len() + i] = f32_at(base + off);
                 }
                 surfaces[w] = surface(base);
+                flat_flags[w] = u8_at(base + WHEEL_IS_FLAT);
             }
         }
         if let (Some(physics), Some(data)) =
@@ -406,13 +405,11 @@ pub fn update(vehicle: usize, bike: bool) {
             let load = [0, 1, 2, 3].map(|w| wheel(w, LOAD_FIELD));
             let ground_speed =
                 [0, 1, 2, 3].map(|w| [wheel(w, GROUND_ALONG_FIELD), wheel(w, GROUND_ACROSS_FIELD)]);
+            let raw_angular_vel = [0, 1, 2, 3].map(|w| wheel(w, ANGULAR_VEL_FIELD));
             let mass = f32_at(data + DATA_TOTAL_MASS);
             let positions = [0, 1, 2, 3].map(|w| vec3_at(physics + WHEELS + w * WHEEL_SIZE));
-            // A failed read is NaN, never zero, so it can't pass for a motorcycle. The class
-            // and the layout must agree: a car whose rear wheels read zero (physics not set up
-            // yet on mount) would otherwise be measured as a bike.
-            let two_wheels = positions[2..].iter().all(|p| *p == [0.0; 3]);
-            if two_wheels == bike
+            let two_wheels = bike;
+            if wheel_layout_matches(wheel_count, bike)
                 && yaw_rate.is_finite()
                 && steer_deg.iter().all(|s| s.is_finite())
                 && plausible(contact, load, mass, two_wheels)
@@ -442,9 +439,18 @@ pub fn update(vehicle: usize, bike: bool) {
                 }
                 let setups = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
-                        (0.0, 0.0)
+                        (0.0, 0.0, false)
                     } else {
                         wheel_setup(physics, w)
+                    }
+                });
+                let angular_vel = [0, 1, 2, 3].map(|w| {
+                    if two_wheels && w >= 2 {
+                        0.0
+                    } else if raw_angular_vel[w].is_finite() {
+                        raw_angular_vel[w]
+                    } else {
+                        0.0
                     }
                 });
                 chassis = Some(Chassis {
@@ -456,8 +462,10 @@ pub fn update(vehicle: usize, bike: bool) {
                     load,
                     spring_compression: spring_compression
                         .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
-                    suspension_travel: setups.map(|(_, travel)| travel),
-                    tire_radius: setups.map(|(radius, _)| radius),
+                    suspension_travel: setups.map(|(_, travel, _)| travel),
+                    tire_radius: setups.map(|(radius, _, _)| radius),
+                    angular_vel,
+                    driven: setups.map(|(_, _, is_drive)| is_drive),
                     position: com.map(|c| if c.is_finite() { c } else { 0.0 }),
                     axles: axles.distances,
                     two_wheels,
@@ -478,6 +486,20 @@ pub fn update(vehicle: usize, bike: bool) {
             v[4] = (x * x + y * y + z * z).sqrt();
         }
     }
+    let max_turn = if v[1] == 1.0 {
+        plausible_max_wheel_turn(v[0]).unwrap_or(f32::NAN)
+    } else {
+        f32::NAN
+    };
+    MAX_TURN.store(max_turn);
+    let flat_mask = if v[1] == 1.0
+        && let Some(count) = wheel_count.filter(|&c| c == 2 || c == 4)
+    {
+        parse_flat_tires(&flat_flags[..count as usize]).unwrap_or(FLAT_TIRES_UNKNOWN)
+    } else {
+        FLAT_TIRES_UNKNOWN
+    };
+    FLAT_TIRES.store(flat_mask, Ordering::Release);
     for (slot, x) in VALUES.iter().zip(v) {
         slot.store(x);
     }
@@ -518,8 +540,9 @@ pub fn surface_name(w: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD, LOAD_FIELD,
-        SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, plausible, schema,
+        ANGULAR_VEL_FIELD, COUNT, DAMPER_FORCE_FIELD, GROUND_ACROSS_FIELD, GROUND_ALONG_FIELD,
+        LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, parse_flat_tires,
+        plausible, plausible_max_wheel_turn, schema, wheel_layout_matches,
     };
     use dryverpunk_core::car::Chassis;
 
@@ -545,6 +568,8 @@ mod tests {
             spring_compression: [0.0; 4],
             suspension_travel: [0.0; 4],
             tire_radius: [0.0; 4],
+            angular_vel: [0.0; 4],
+            driven: [false; 4],
             position: [0.0; 3],
             axles: None,
             two_wheels,
@@ -596,6 +621,7 @@ mod tests {
     fn ground_speed_field_indices() {
         assert_eq!(WHEEL_FIELDS[GROUND_ALONG_FIELD].1, 0xF4);
         assert_eq!(WHEEL_FIELDS[GROUND_ACROSS_FIELD].1, 0xF8);
+        assert_eq!(WHEEL_FIELDS[ANGULAR_VEL_FIELD], ("angularVel", 0xE4));
     }
 
     #[test]
@@ -643,5 +669,49 @@ mod tests {
         // zero.
         let bike_load = [1_550.0, 1_950.0, 0.0, 0.0];
         assert!(plausible([1.13, 0.98, 0.0, 0.0], bike_load, 380.0, true));
+    }
+
+    #[test]
+    fn max_wheel_turn_plausibility() {
+        assert_eq!(plausible_max_wheel_turn(45.0), Some(45.0));
+        assert_eq!(plausible_max_wheel_turn(64.0), Some(64.0));
+        assert_eq!(plausible_max_wheel_turn(0.03), None);
+        assert_eq!(plausible_max_wheel_turn(0.0), None);
+        assert_eq!(plausible_max_wheel_turn(-45.0), None);
+        assert_eq!(plausible_max_wheel_turn(150.0), None);
+        assert_eq!(plausible_max_wheel_turn(f32::NAN), None);
+    }
+
+    #[test]
+    fn wheel_layout_matches_uses_native_count() {
+        assert!(wheel_layout_matches(Some(4), false));
+        assert!(wheel_layout_matches(Some(2), true));
+        assert!(!wheel_layout_matches(Some(2), false));
+        assert!(!wheel_layout_matches(Some(4), true));
+        assert!(!wheel_layout_matches(Some(0), false));
+        assert!(!wheel_layout_matches(None, false));
+    }
+
+    #[test]
+    fn parse_flat_tires_packs_valid_flags_and_rejects_garbage() {
+        assert_eq!(
+            parse_flat_tires(&[Some(0), Some(0), Some(0), Some(0)]),
+            Some(0b0000)
+        );
+        assert_eq!(
+            parse_flat_tires(&[Some(1), Some(0), Some(1), Some(0)]),
+            Some(0b0101)
+        );
+        assert_eq!(
+            parse_flat_tires(&[Some(1), Some(1), Some(1), Some(1)]),
+            Some(0b1111)
+        );
+        assert_eq!(parse_flat_tires(&[Some(0), Some(1)]), Some(0b0010));
+        assert_eq!(
+            parse_flat_tires(&[Some(0), Some(2), Some(0), Some(0)]),
+            None
+        );
+        assert_eq!(parse_flat_tires(&[Some(0), None, Some(0), Some(0)]), None);
+        assert_eq!(parse_flat_tires(&[]), None);
     }
 }

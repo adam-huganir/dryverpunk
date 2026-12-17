@@ -7,9 +7,9 @@
 //! player's own vehicle. No stick deadzone or input-action mapping applies.
 //!
 //! Hook hash and offsets: Immersive Driving (ArthurHub, GPL-3.0; facts only, no code
-//! copied), for game 2.5 / exe 3.0.88.46235. See docs/references/credits.md.
+//! copied), for game 2.50 / exe 3.0.88.46235. See docs/references/credits.md.
 //!
-//! Pinned to game 2.5 (risks in docs/design/risks.md):
+//! Pinned to game 2.50 (risks in docs/design/risks.md):
 //! - only the vehicle the player is driving is touched (pointer set each tick from the
 //!   game thread via `GetPlayerObject` → `GetMountedVehicle` → `IsPlayerDriver`);
 //! - a tick whose game values at the offsets don't look like inputs is skipped and
@@ -24,17 +24,9 @@ use crate::log::{error, info};
 use dryverpunk_core::steering::CENTER_EPSILON;
 use red4ext_rs::{SdkEnv, addr_hashes, hooks};
 
+use super::offsets::{ACCELERATE, DECELERATE, FORWARD_AXIS, TURN_X, UPDATE_VEHICLE_CAMERA_INPUT};
 use super::player_vehicle::{PLAYER_VEHICLE, bike};
 use crate::atomic::AtomicF32;
-
-/// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`.
-const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
-
-/// Driving input fields of `vehicle::BaseObject` (f32 each; docs/internals/memory-layout.md#vehicle).
-const ACCELERATE: usize = 0x264; // 0..1
-const DECELERATE: usize = 0x268; // 0..1
-const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)
-const TURN_X: usize = 0x278; // -1..1, right positive
 
 hooks! {
     static UPDATE_HOOK: fn(vehicle: *mut c_void) -> ();
@@ -64,7 +56,7 @@ static INVALID: AtomicU32 = AtomicU32::new(0);
 /// Attach the `UpdateVehicleCameraInput` detour. Call once from `on_load`.
 pub fn install(env: &SdkEnv) {
     // RED4ext terminates the game (error box) if the hash is missing from its address
-    // library, so this only works on builds that have it (game 2.5 here).
+    // library, so this only works on builds that have it (game 2.50 here).
     let address = addr_hashes::resolve(UPDATE_VEHICLE_CAMERA_INPUT);
     // SAFETY: the address is vehicle::BaseObject::UpdateVehicleCameraInput, `void (vehicle::BaseObject*)`.
     let target: unsafe extern "C" fn(*mut c_void) = unsafe { std::mem::transmute(address) };

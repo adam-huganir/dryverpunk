@@ -74,6 +74,10 @@ pub struct Chassis {
     pub suspension_travel: [f32; 4],
     /// Each wheel's tire radius, m (wheel setup `+0x6C`, or `0` if unreadable).
     pub tire_radius: [f32; 4],
+    /// Each wheel's angular velocity, rad/s (wheel runtime `+0xE4`, or `0` if unreadable).
+    pub angular_vel: [f32; 4],
+    /// Whether each wheel is driven (wheel setup `+0xE0 != 0`).
+    pub driven: [bool; 4],
     /// Rigid body center-of-mass world position `[x, y, z]` (m, z up; `PhysicsData + 0x170`).
     pub position: [f32; 3],
     /// Center of mass to the front and rear axle, m (`None` until the wheel positions have
@@ -120,6 +124,30 @@ impl Chassis {
             .to_radians()
             / front.len() as f32
     }
+
+    /// Wheel `w`'s tread linear speed (`angular_vel * tire_radius`, m/s), if its tire radius
+    /// and angular velocity are known.
+    pub fn wheel_linear_speed(&self, w: usize) -> Option<f32> {
+        let radius = *self.tire_radius.get(w)?;
+        let omega = *self.angular_vel.get(w)?;
+        (radius > 0.0 && omega.is_finite()).then_some(omega * radius)
+    }
+
+    /// Mean linear tread speed (m/s) across driven wheels whose radius and angular velocity are
+    /// known (`None` if no driven wheel has both).
+    pub fn driven_wheel_speed(&self) -> Option<f32> {
+        let mut sum = 0.0;
+        let mut count = 0usize;
+        for &w in self.wheels() {
+            if self.driven[w]
+                && let Some(v) = self.wheel_linear_speed(w)
+            {
+                sum += v;
+                count += 1;
+            }
+        }
+        (count > 0).then(|| sum / count as f32)
+    }
 }
 
 #[cfg(test)]
@@ -134,9 +162,33 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
         spring_compression: [0.0; 4],
         suspension_travel: [0.0; 4],
         tire_radius: [0.0; 4],
+        angular_vel: [0.0; 4],
+        driven: [false; 4],
         position: [0.0; 3],
         axles: None,
         two_wheels: false,
         mass: 1500.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wheel_linear_and_driven_speeds_use_driven_wheels_with_radius() {
+        let mut car = test_chassis([0.0; 2], true);
+        car.tire_radius = [0.35, 0.35, 0.40, 0.40];
+        car.angular_vel = [20.0, 20.0, 50.0, 60.0];
+        car.driven = [false, false, true, true];
+        assert_eq!(car.wheel_linear_speed(0), Some(7.0));
+        assert_eq!(car.wheel_linear_speed(2), Some(20.0));
+        assert_eq!(car.wheel_linear_speed(3), Some(24.0));
+        assert_eq!(car.driven_wheel_speed(), Some(22.0));
+
+        // Zero radius or no driven wheels returns None.
+        car.tire_radius = [0.0; 4];
+        assert_eq!(car.wheel_linear_speed(2), None);
+        assert_eq!(car.driven_wheel_speed(), None);
     }
 }

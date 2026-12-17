@@ -27,7 +27,7 @@ Changed facts searched for: kill switch F8 → Pause, the F10/F11 test push remo
 | [Architecture](../../design/architecture.md) | Rumble capture "planned, not built" | `XInputSetState` is detoured and logged; mixing in is Phase 3 |
 | [Task 4](../../tasks/04-xinput-steering-linearity.md), [Direct Wheel comparison](../../references/direct-wheel-comparison.md) | `steer.curve` 1.9 as the default | 1.0, with the game's squared turn branch turned off |
 | [Task 5](../../tasks/05-vehicle-telemetry.md) | Reads feed "a few plots" | Plots removed 2026-12-01 |
-| [Task 10](../../tasks/10-wheel-physics.md) | `task_result: pending`, "In progress" | Pass: the layout holds with 2.5 corrections and the FFB uses it; tire friction still open |
+| [Task 10](../../tasks/10-wheel-physics.md) | `task_result: pending`, "In progress" | Pass: the layout holds with 2.50 corrections and the FFB uses it; tire friction still open |
 | [Task 11](../../tasks/11-hud-widgets.md) | `pending`, "Not yet seen in game" | Partial: runs in game (owner, 2026-12-01); later layout changes unseen |
 | [Tasks index](../../tasks/index.md) | No result text for tasks 6, 8, 10, 11 | A short result for each |
 

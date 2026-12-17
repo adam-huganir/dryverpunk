@@ -68,6 +68,11 @@ pub fn u32_at(addr: usize) -> Option<u32> {
     read(addr, &mut b).then_some(u32::from_le_bytes(b))
 }
 
+pub fn i32_at(addr: usize) -> Option<i32> {
+    let mut b = [0u8; 4];
+    read(addr, &mut b).then_some(i32::from_le_bytes(b))
+}
+
 pub fn u64_at(addr: usize) -> Option<u64> {
     let mut b = [0u8; 8];
     read(addr, &mut b).then_some(u64::from_le_bytes(b))

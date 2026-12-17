@@ -31,16 +31,12 @@ end
 
 local function add(id, value, unit) table.insert(state.channels, { id = id, value = value, unit = unit or "" }) end
 
--- `debug`: the debug tools are on (the plugin setting debug.enabled). Off, only the RPM range goes to the plugin
--- and no channels are built.
+-- `debug`: the debug tools are on (the plugin setting debug.enabled). Off, no channels are
+-- built.
 function Export.update(Telemetry, debug)
     state.channels = {}
-    if not Telemetry.inVehicle() then return end
-    -- The RPM range for the plugin's engine buzz (`src/ffb/`), read in vehicle_data.lua;
-    -- nil sends NaN, and the plugin falls back to its defaults.
+    if not debug or not Telemetry.inVehicle() then return end
     local rpmIdle, rpmMax = Telemetry.rpmRange()
-    Plugin.setRpmRange(rpmIdle or 0 / 0, rpmMax or 0 / 0)
-    if not debug then return end
     local v = Telemetry.value
 
     local speed = num(v("|v|"))

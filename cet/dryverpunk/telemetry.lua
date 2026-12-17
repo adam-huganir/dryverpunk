@@ -32,7 +32,7 @@ local INPUT_MODE_NAMES = { [0] = "off", [1] = "direct" }
 -- IsSkidding thresholds swept each tick, ascending.
 local SLIP_THRESHOLDS = { 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0 }
 
--- VehicleDef blackboard entries read every tick, by type (NativeDB, game 2.5).
+-- VehicleDef blackboard entries read every tick, by type (NativeDB, game 2.50).
 local BB_FLOATS = {
     "SuspensionTransversalForce",
     "SuspensionLongitudinalForce",
@@ -290,15 +290,11 @@ function Telemetry.update(dt, debug)
         Plugin.setVehicleInfo(state.name, recordName, generation)
         state.pushedVehicle = infoKey
     end
-    -- Steering values are set at CET onInit (startup_tweaks.lua).
-    -- Numbers identify the car in recordings too: its full lock.
-    local maxWheelTurnDeg = VehicleData.maxWheelTurnDeg()
-    put("max wheel turn deg", maxWheelTurnDeg, "deg")
-    -- The plugin needs the car's full lock to turn the wheel into a road-wheel angle
-    -- (aligning torque).
-    if type(maxWheelTurnDeg) == "number" then Plugin.setMaxWheelTurn(maxWheelTurnDeg) end
     if not debug then return end
 
+    -- Steering values are set at CET onInit (startup_tweaks.lua).
+    -- Numbers identify the car in recordings too: its full lock.
+    put("max wheel turn deg", VehicleData.maxWheelTurnDeg(), "deg")
     readVehicle(vehicle)
     readMotion(vehicle, dt)
     if state.showBlackboard and bb then readAllBlackboard(bb, defs) end

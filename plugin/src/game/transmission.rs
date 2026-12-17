@@ -1,10 +1,11 @@
-//! The manual gearbox's writes into the player car's transmission
-//! (docs/internals/memory-layout.md#transmission). The gear logic is in
-//! `dryverpunk_core::gearbox`, which describes the target and engaged gears, the stall and
-//! the hold.
+//! Reading and writing the player vehicle's native `Transmission` struct at
+//! `[vehicle + TRANSMISSION]` (docs/internals/memory-layout.md#transmission).
 //!
-//! Game 2.5 only. Before each write the current values are read back and must look like
-//! gears; if not (other build, other vehicle type), nothing is written and the status says why.
+//! [`read_state`] snapshots the inline `GearData[8]` table and live gear fields (`targetGear`,
+//! `engagedGear`, `prevGear`) after checking the back-pointer to `vehicle` and value ranges.
+//! [`Gearbox`] writes the manual gearbox's target/engaged gears and post-shift RPM; the gear
+//! logic lives in `dryverpunk_core::gearbox`. Before each write the current values are read
+//! back and must look like gears; if not, nothing is written and the status says why.
 
 use std::time::{Duration, Instant};
 
@@ -16,14 +17,220 @@ use dryverpunk_core::gearbox::{
 use dryverpunk_core::input::Gear;
 use dryverpunk_core::signal::Rate;
 
-use super::mem::{looks_like_pointer, read, write};
+use super::mem::{f32_at, i32_at, ptr_at, read, write};
+use super::offsets::{
+    ENGAGED_GEAR, GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_MAX_RPM, GEAR_MAX_SPEED, GEAR_MIN_RPM,
+    GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, PREV_GEAR, SHIFT_RPM, SHIFT_TIMER, TARGET_GEAR,
+    TRANSMISSION, TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS,
+    TRANSMISSION_VEHICLE,
+};
 
-// Offsets and what not to write: docs/internals/memory-layout.md#transmission.
-const TRANSMISSION: usize = 0xbc8;
-const TARGET_GEAR: usize = 0x1c4;
-const ENGAGED_GEAR: usize = 0x1c8;
-/// The engine speed the game sets after a shift (RPM).
-const SHIFT_RPM: usize = 0x1d0;
+/// Maximum forward gears stored in `Transmission::gears[8]` (index `0` is reverse).
+pub const MAX_FORWARD_GEARS: usize = MAX_GEARS - 1;
+
+/// Bytes read from `Transmission` in a single snapshot (through `PREV_GEAR`).
+const SNAPSHOT_SIZE: usize = PREV_GEAR + 4;
+const MAX_PLAUSIBLE_SPEED_MPS: f32 = 500.0;
+const MAX_PLAUSIBLE_RPM: f32 = 30_000.0;
+const MAX_PLAUSIBLE_TORQUE_MUL: f32 = 100.0;
+const MAX_PLAUSIBLE_TIRE_RADIUS_M: f32 = 5.0;
+
+/// Snapshot of the player vehicle's native `Transmission` state for one tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransmissionState {
+    forward_count: usize,
+    min_speeds: [f32; MAX_FORWARD_GEARS],
+    max_speeds: [f32; MAX_FORWARD_GEARS],
+    min_rpms: [f32; MAX_FORWARD_GEARS],
+    max_rpms: [f32; MAX_FORWARD_GEARS],
+    torque_muls: [f32; MAX_FORWARD_GEARS],
+    /// Target gear (`+0x1C4`): `-1` neutral, `0` reverse, `1..=forward_count`.
+    pub target_gear: i32,
+    /// Engaged gear (`+0x1C8`): `-1` neutral/shifting, `0` reverse, `1..=forward_count`.
+    pub engaged_gear: i32,
+    /// Previous engaged gear (`+0x1CC`).
+    pub prev_gear: i32,
+    /// Driven tire radius cached on the transmission (m, `+0x1A0`).
+    pub driven_tire_radius: f32,
+}
+
+impl TransmissionState {
+    /// Number of forward gears (`1..=MAX_FORWARD_GEARS`).
+    pub fn forward_count(&self) -> i32 {
+        self.forward_count as i32
+    }
+
+    /// Forward gears' `minSpeed` (m/s), 1st first.
+    pub fn min_speeds(&self) -> &[f32] {
+        &self.min_speeds[..self.forward_count]
+    }
+
+    /// Forward gears' `maxSpeed` (m/s), 1st first.
+    pub fn max_speeds(&self) -> &[f32] {
+        &self.max_speeds[..self.forward_count]
+    }
+
+    /// Forward gears' `minEngineRPM`, 1st first.
+    pub fn min_rpms(&self) -> &[f32] {
+        &self.min_rpms[..self.forward_count]
+    }
+
+    /// Forward gears' `maxEngineRPM`, 1st first.
+    pub fn max_rpms(&self) -> &[f32] {
+        &self.max_rpms[..self.forward_count]
+    }
+
+    /// Forward gears' `torqueMultiplier`, 1st first.
+    #[allow(dead_code)]
+    pub fn torque_muls(&self) -> &[f32] {
+        &self.torque_muls[..self.forward_count]
+    }
+
+    /// Forward gear `gear`'s `maxEngineRPM` (1st is `1`), if in range.
+    pub fn gear_max_rpm(&self, gear: i32) -> Option<f32> {
+        let index = usize::try_from(gear).ok()?.checked_sub(1)?;
+        self.max_rpms().get(index).copied()
+    }
+
+    /// The gear the transmission is in or going into: `engaged_gear`, or `target_gear` while
+    /// the automatic is mid-shift (`engaged_gear == -1` with a target gear set).
+    pub fn live_gear(&self) -> i32 {
+        if self.engaged_gear == -1 && self.target_gear >= 0 {
+            self.target_gear
+        } else {
+            self.engaged_gear
+        }
+    }
+
+    /// Forward gear to adopt when switching manual gearbox on while moving: prefers
+    /// `engaged_gear`, falling back to `target_gear` if the automatic is mid-shift.
+    pub fn adopt_gear(&self) -> Option<u8> {
+        let gear = if self.engaged_gear >= 1 {
+            self.engaged_gear
+        } else if self.target_gear >= 1 {
+            self.target_gear
+        } else {
+            return None;
+        };
+        u8::try_from(gear).ok()
+    }
+}
+
+fn le_usize(buf: &[u8; SNAPSHOT_SIZE], off: usize) -> usize {
+    usize::from_le_bytes(buf[off..off + 8].try_into().unwrap())
+}
+
+fn le_i32(buf: &[u8; SNAPSHOT_SIZE], off: usize) -> i32 {
+    i32::from_le_bytes(buf[off..off + 4].try_into().unwrap())
+}
+
+fn le_f32(buf: &[u8; SNAPSHOT_SIZE], off: usize) -> f32 {
+    f32::from_le_bytes(buf[off..off + 4].try_into().unwrap())
+}
+
+fn parse_snapshot(buf: &[u8; SNAPSHOT_SIZE], vehicle: usize) -> Option<TransmissionState> {
+    if vehicle == 0 || le_usize(buf, TRANSMISSION_VEHICLE) != vehicle {
+        return None;
+    }
+    let gear_count = le_i32(buf, TRANSMISSION_GEAR_COUNT);
+    if !(2..=(MAX_GEARS as i32)).contains(&gear_count) {
+        return None;
+    }
+    let forward_count = (gear_count - 1) as usize;
+    let max_gear = gear_count - 1;
+    let target_gear = le_i32(buf, TARGET_GEAR);
+    let engaged_gear = le_i32(buf, ENGAGED_GEAR);
+    let prev_gear = le_i32(buf, PREV_GEAR);
+    if !(-1..=max_gear).contains(&target_gear)
+        || !(-1..=max_gear).contains(&engaged_gear)
+        || !(-1..=max_gear).contains(&prev_gear)
+    {
+        return None;
+    }
+    let driven_tire_radius = le_f32(buf, TRANSMISSION_TIRE_RADIUS);
+    if !(driven_tire_radius.is_finite()
+        && (0.0..=MAX_PLAUSIBLE_TIRE_RADIUS_M).contains(&driven_tire_radius))
+    {
+        return None;
+    }
+    // Index 0 is reverse (`Transmission::PrecomputeGears` sets `gears[0].isReverse = true`).
+    if buf[TRANSMISSION_GEARS + GEAR_IS_REVERSE] != 1 {
+        return None;
+    }
+
+    let mut min_speeds = [0.0; MAX_FORWARD_GEARS];
+    let mut max_speeds = [0.0; MAX_FORWARD_GEARS];
+    let mut min_rpms = [0.0; MAX_FORWARD_GEARS];
+    let mut max_rpms = [0.0; MAX_FORWARD_GEARS];
+    let mut torque_muls = [0.0; MAX_FORWARD_GEARS];
+
+    for i in 0..forward_count {
+        let entry = TRANSMISSION_GEARS + (i + 1) * GEAR_DATA_SIZE;
+        if buf[entry + GEAR_IS_REVERSE] != 0 {
+            return None;
+        }
+        let min_s = le_f32(buf, entry + GEAR_MIN_SPEED);
+        let max_s = le_f32(buf, entry + GEAR_MAX_SPEED);
+        let min_r = le_f32(buf, entry + GEAR_MIN_RPM);
+        let max_r = le_f32(buf, entry + GEAR_MAX_RPM);
+        let tq = le_f32(buf, entry + GEAR_TORQUE_MUL);
+        if !(min_s.is_finite()
+            && max_s.is_finite()
+            && min_s >= 0.0
+            && max_s >= min_s
+            && max_s <= MAX_PLAUSIBLE_SPEED_MPS)
+        {
+            return None;
+        }
+        if !(min_r.is_finite()
+            && max_r.is_finite()
+            && min_r >= 0.0
+            && max_r >= min_r
+            && max_r <= MAX_PLAUSIBLE_RPM)
+        {
+            return None;
+        }
+        if !(tq.is_finite() && (0.0..=MAX_PLAUSIBLE_TORQUE_MUL).contains(&tq)) {
+            return None;
+        }
+        min_speeds[i] = min_s;
+        max_speeds[i] = max_s;
+        min_rpms[i] = min_r;
+        max_rpms[i] = max_r;
+        torque_muls[i] = tq;
+    }
+    if max_speeds[0] <= 0.0 {
+        return None;
+    }
+
+    Some(TransmissionState {
+        forward_count,
+        min_speeds,
+        max_speeds,
+        min_rpms,
+        max_rpms,
+        torque_muls,
+        target_gear,
+        engaged_gear,
+        prev_gear,
+        driven_tire_radius,
+    })
+}
+
+/// Read and validate `[vehicle + TRANSMISSION]` in a single snapshot. Returns `None` when not
+/// driving or when the pointer, back-pointer, gear table or gear indices don't match the
+/// expected layout.
+pub fn read_state(vehicle: usize) -> Option<TransmissionState> {
+    if vehicle == 0 {
+        return None;
+    }
+    let base = ptr_at(vehicle + TRANSMISSION)?;
+    let mut buf = [0u8; SNAPSHOT_SIZE];
+    if !read(base, &mut buf) {
+        return None;
+    }
+    parse_snapshot(&buf, vehicle)
+}
 
 /// The throttle comes back over this long after a rev-matching cut ends.
 const REV_MATCH_RAMP: Duration = Duration::from_millis(100);
@@ -77,8 +284,9 @@ pub struct Gearbox {
     pub active: bool,
     /// The car is held at a standstill this tick (target gear −1).
     pub holding: bool,
-    /// The held transmission (its base address), to restore the target gear if writing stops.
-    held_at: Option<usize>,
+    /// Transmission base address written on the previous tick, so deactivating from neutral can
+    /// leave the transmission in vanilla's idle-neutral state (`target = -1, engaged = -1`).
+    written_at: Option<usize>,
     /// Rev matching cuts the throttle this tick: a gear is about to engage, or just did, with
     /// the engine over the speed that gear needs.
     pub cut_throttle: bool,
@@ -149,7 +357,7 @@ impl Default for Gearbox {
             reverse: false,
             active: false,
             holding: false,
-            held_at: None,
+            written_at: None,
             cut_throttle: false,
             throttle_scale: 1.0,
             cut_at: None,
@@ -178,18 +386,17 @@ impl Default for Gearbox {
     }
 }
 
-fn read_i32(addr: usize) -> Option<i32> {
-    let mut b = [0u8; 4];
-    read(addr, &mut b).then(|| i32::from_le_bytes(b))
-}
-
 impl Gearbox {
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
     ///
-    /// If the car was held (target −1) and nothing is written this tick (alt-tab, out of the
-    /// car, no wheel, no gear table), the held transmission gets its real target gear back, so
-    /// −1 can't stay in memory while the car starts rolling.
+    /// When writing stops after an active tick (manual off, autodrive, alt-tab, out of the car):
+    /// - If the transmission is in idle neutral (`engaged == -1` and `shiftTimer <= 0`, matching
+    ///   `Transmission::IsNeutralIdle`), `targetGear` is reset to `-1`. Leaving `targetGear == 1`
+    ///   with `engagedGear == -1` locks out `Transmission::ChangeGear(1)` because it checks
+    ///   `requestedGear != targetGear`.
+    /// - Otherwise, if `targetGear == -1`, `last_gear` is restored so `Engine::Update` cannot
+    ///   index `gears[-1]`.
     ///
     /// `revs`: rev matching (`None` = off). When a forward gear engages above
     /// `REV_MATCH_SPEED`, the engine speed that gear needs at this road speed
@@ -205,7 +412,7 @@ impl Gearbox {
         input: &Inputs,
         revs: Option<&Revs>,
     ) -> Option<i32> {
-        let held_at = self.held_at.take();
+        let prev_written_at = self.written_at.take();
         let written = self.write_gear(enabled, vehicle, input, revs);
         if written.is_none() {
             self.last_engaged = None;
@@ -221,10 +428,14 @@ impl Gearbox {
                 .clamp(0.0, 1.0)
         });
         if written.is_none()
-            && let Some(base) = held_at
-            && read_i32(base + TARGET_GEAR) == Some(-1)
+            && let Some(base) = prev_written_at
+            && ptr_at(base + TRANSMISSION_VEHICLE) == Some(self.vehicle)
+            && let (Some(target), Some(engaged)) =
+                (i32_at(base + TARGET_GEAR), i32_at(base + ENGAGED_GEAR))
+            && let Some(next_target) =
+                release_target_gear(target, engaged, f32_at(base + SHIFT_TIMER), self.last_gear)
         {
-            write(base + TARGET_GEAR, &self.last_gear.to_le_bytes());
+            write(base + TARGET_GEAR, &next_target.to_le_bytes());
         }
         written
     }
@@ -275,7 +486,7 @@ impl Gearbox {
             self.last_forward = 0;
         }
         let Some(forward) = input.forward_gears.filter(|&n| n >= 1) else {
-            self.status = "on, waiting for the car's gear table (CET)".into();
+            self.status = "on, transmission gear table unreadable".into();
             return None;
         };
         let Some(shifter) = input.shifter else {
@@ -283,15 +494,18 @@ impl Gearbox {
             return None;
         };
 
-        // The transmission object, and a sanity check that both fields hold gears.
-        let mut p = [0u8; 8];
-        if !read(vehicle + TRANSMISSION, &mut p) || !looks_like_pointer(usize::from_le_bytes(p)) {
+        // The transmission object, its back-pointer, and a sanity check that both fields hold
+        // gears.
+        let Some(base) = ptr_at(vehicle + TRANSMISSION) else {
             self.status = "on, transmission pointer not found (not written)".into();
             return None;
+        };
+        if ptr_at(base + TRANSMISSION_VEHICLE) != Some(vehicle) {
+            self.status = "on, transmission back-pointer mismatch (not written)".into();
+            return None;
         }
-        let base = usize::from_le_bytes(p);
         let looks_like_gear = |v: Option<i32>| v.is_some_and(|g| (-1..=forward).contains(&g));
-        let (target, engaged) = (read_i32(base + TARGET_GEAR), read_i32(base + ENGAGED_GEAR));
+        let (target, engaged) = (i32_at(base + TARGET_GEAR), i32_at(base + ENGAGED_GEAR));
         self.game_gears = target.zip(engaged);
         if !looks_like_gear(target) || !looks_like_gear(engaged) {
             self.status =
@@ -357,8 +571,8 @@ impl Gearbox {
         // A stop stall goes quiet once stopped (module doc).
         self.shudder = self.stalled && !(d.stopped_in_gear && input.speed.abs() < STOPPED_SPEED);
         self.holding = ok && d.holding;
-        if self.holding {
-            self.held_at = Some(base);
+        if ok {
+            self.written_at = Some(base);
         }
         self.reverse = ok && d.selected == Some(0);
         self.active = ok;
@@ -536,5 +750,203 @@ impl Gearbox {
             status += &format!("  STALLED (needs {stall:.1} m/s; shift down)");
         }
         status
+    }
+}
+
+/// Target gear to write when the manual gearbox stops writing after an active tick.
+///
+/// In vanilla idle neutral (`engaged == -1 && shift_timer <= 0`, matching
+/// `Transmission::IsNeutralIdle`), `Engine::Update` skips `gears[targetGear]`, while
+/// `Transmission::ChangeGear` rejects any shift whose `requestedGear == targetGear`. Resetting
+/// `targetGear` to `-1` lets the automatic shift into 1st (or the speed-matched gear) at once.
+/// Outside idle neutral, never leave `targetGear == -1` where `Engine::Update` could index
+/// `gears[-1]`.
+fn release_target_gear(target: i32, engaged: i32, shift_timer: f32, last_gear: i32) -> Option<i32> {
+    let neutral_idle = engaged == -1 && shift_timer.is_finite() && shift_timer <= 0.0;
+    if neutral_idle {
+        (target != -1).then_some(-1)
+    } else if target == -1 {
+        Some(last_gear)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put_usize(buf: &mut [u8; SNAPSHOT_SIZE], off: usize, v: usize) {
+        buf[off..off + 8].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn put_i32(buf: &mut [u8; SNAPSHOT_SIZE], off: usize, v: i32) {
+        buf[off..off + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn put_f32(buf: &mut [u8; SNAPSHOT_SIZE], off: usize, v: f32) {
+        buf[off..off + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn valid_snapshot(vehicle: usize) -> [u8; SNAPSHOT_SIZE] {
+        let mut buf = [0u8; SNAPSHOT_SIZE];
+        put_usize(&mut buf, TRANSMISSION_VEHICLE, vehicle);
+        // 1 reverse + 5 forward gears (gearCount = 6).
+        put_i32(&mut buf, TRANSMISSION_GEAR_COUNT, 6);
+        put_f32(&mut buf, TRANSMISSION_TIRE_RADIUS, 0.34);
+        put_i32(&mut buf, TARGET_GEAR, 3);
+        put_i32(&mut buf, ENGAGED_GEAR, 3);
+        put_i32(&mut buf, PREV_GEAR, 2);
+        // Reverse entry at index 0.
+        buf[TRANSMISSION_GEARS + GEAR_IS_REVERSE] = 1;
+        // 5 forward gears at indices 1..=5.
+        let gears = [
+            (0.0f32, 12.0f32, 800.0f32, 6500.0f32, 1.0f32),
+            (8.0, 22.0, 2200.0, 6800.0, 0.85),
+            (16.0, 34.0, 2800.0, 7000.0, 0.72),
+            (26.0, 46.0, 3200.0, 7200.0, 0.62),
+            (38.0, 60.0, 3600.0, 7500.0, 0.54),
+        ];
+        for (i, (min_s, max_s, min_r, max_r, tq)) in gears.into_iter().enumerate() {
+            let entry = TRANSMISSION_GEARS + (i + 1) * GEAR_DATA_SIZE;
+            put_f32(&mut buf, entry + GEAR_MIN_SPEED, min_s);
+            put_f32(&mut buf, entry + GEAR_MAX_SPEED, max_s);
+            put_f32(&mut buf, entry + GEAR_MIN_RPM, min_r);
+            put_f32(&mut buf, entry + GEAR_MAX_RPM, max_r);
+            put_f32(&mut buf, entry + GEAR_TORQUE_MUL, tq);
+            buf[entry + GEAR_IS_REVERSE] = 0;
+        }
+        buf
+    }
+
+    #[test]
+    fn parse_snapshot_reads_valid_table_and_gears() {
+        let vehicle = 0x1234_5678_0000usize;
+        let buf = valid_snapshot(vehicle);
+        let state = parse_snapshot(&buf, vehicle).unwrap();
+        assert_eq!(state.forward_count(), 5);
+        assert_eq!(state.min_speeds(), &[0.0, 8.0, 16.0, 26.0, 38.0]);
+        assert_eq!(state.max_speeds(), &[12.0, 22.0, 34.0, 46.0, 60.0]);
+        assert_eq!(state.min_rpms(), &[800.0, 2200.0, 2800.0, 3200.0, 3600.0]);
+        assert_eq!(state.max_rpms(), &[6500.0, 6800.0, 7000.0, 7200.0, 7500.0]);
+        assert_eq!(state.torque_muls(), &[1.0, 0.85, 0.72, 0.62, 0.54]);
+        assert_eq!(state.gear_max_rpm(0), None);
+        assert_eq!(state.gear_max_rpm(1), Some(6500.0));
+        assert_eq!(state.gear_max_rpm(5), Some(7500.0));
+        assert_eq!(state.gear_max_rpm(6), None);
+        assert_eq!(state.adopt_gear(), Some(3));
+        assert_eq!(state.target_gear, 3);
+        assert_eq!(state.engaged_gear, 3);
+        assert_eq!(state.prev_gear, 2);
+        assert_eq!(state.driven_tire_radius, 0.34);
+    }
+
+    #[test]
+    fn live_gear_reports_target_mid_shift() {
+        let vehicle = 0x1234_5678_0000usize;
+        let mut buf = valid_snapshot(vehicle);
+        put_i32(&mut buf, ENGAGED_GEAR, -1);
+        put_i32(&mut buf, TARGET_GEAR, 3);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), 3);
+
+        put_i32(&mut buf, TARGET_GEAR, 0);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), 0);
+
+        put_i32(&mut buf, TARGET_GEAR, -1);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), -1);
+
+        put_i32(&mut buf, ENGAGED_GEAR, 2);
+        put_i32(&mut buf, TARGET_GEAR, 3);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().live_gear(), 2);
+    }
+
+    #[test]
+    fn adopt_gear_falls_back_to_target_mid_shift() {
+        let vehicle = 0x1234_5678_0000usize;
+        let mut buf = valid_snapshot(vehicle);
+        put_i32(&mut buf, ENGAGED_GEAR, -1);
+        put_i32(&mut buf, TARGET_GEAR, 4);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().adopt_gear(), Some(4));
+
+        put_i32(&mut buf, TARGET_GEAR, 0);
+        assert_eq!(parse_snapshot(&buf, vehicle).unwrap().adopt_gear(), None);
+    }
+
+    #[test]
+    fn parse_snapshot_rejects_corrupt_or_mismatched_data() {
+        let vehicle = 0x1234_5678_0000usize;
+        // Back-pointer mismatch or null vehicle
+        let buf = valid_snapshot(vehicle);
+        assert!(parse_snapshot(&buf, 0).is_none());
+        assert!(parse_snapshot(&buf, vehicle + 8).is_none());
+
+        // Bad gear count (< 2 or > 8)
+        for bad_count in [-1, 0, 1, 9, 100] {
+            let mut b = valid_snapshot(vehicle);
+            put_i32(&mut b, TRANSMISSION_GEAR_COUNT, bad_count);
+            assert!(parse_snapshot(&b, vehicle).is_none());
+        }
+
+        // Gear index out of bounds
+        let mut b = valid_snapshot(vehicle);
+        put_i32(&mut b, ENGAGED_GEAR, 6);
+        assert!(parse_snapshot(&b, vehicle).is_none());
+
+        let mut b = valid_snapshot(vehicle);
+        put_i32(&mut b, TARGET_GEAR, -2);
+        assert!(parse_snapshot(&b, vehicle).is_none());
+
+        // Missing reverse flag on entry 0, or reverse flag set on forward gear
+        let mut b = valid_snapshot(vehicle);
+        b[TRANSMISSION_GEARS + GEAR_IS_REVERSE] = 0;
+        assert!(parse_snapshot(&b, vehicle).is_none());
+
+        let mut b = valid_snapshot(vehicle);
+        b[TRANSMISSION_GEARS + GEAR_DATA_SIZE + GEAR_IS_REVERSE] = 1;
+        assert!(parse_snapshot(&b, vehicle).is_none());
+
+        // Inverted speeds, NaN RPM, or all-zero 1st gear
+        let mut b = valid_snapshot(vehicle);
+        put_f32(
+            &mut b,
+            TRANSMISSION_GEARS + GEAR_DATA_SIZE + GEAR_MIN_SPEED,
+            20.0,
+        );
+        assert!(parse_snapshot(&b, vehicle).is_none());
+
+        let mut b = valid_snapshot(vehicle);
+        put_f32(
+            &mut b,
+            TRANSMISSION_GEARS + 2 * GEAR_DATA_SIZE + GEAR_MAX_RPM,
+            f32::NAN,
+        );
+        assert!(parse_snapshot(&b, vehicle).is_none());
+
+        let mut b = valid_snapshot(vehicle);
+        put_f32(
+            &mut b,
+            TRANSMISSION_GEARS + GEAR_DATA_SIZE + GEAR_MAX_SPEED,
+            0.0,
+        );
+        assert!(parse_snapshot(&b, vehicle).is_none());
+    }
+
+    #[test]
+    fn release_target_gear_clears_idle_neutral_and_guards_non_idle() {
+        // Manual neutral (target=1, engaged=-1, idle shift timer) -> reset target to -1 so
+        // Transmission::ChangeGear(1) isn't rejected.
+        assert_eq!(release_target_gear(1, -1, -f32::MAX, 1), Some(-1));
+        assert_eq!(release_target_gear(3, -1, 0.0, 3), Some(-1));
+        // Standstill hold (already target=-1, engaged=-1, idle timer) -> keep -1.
+        assert_eq!(release_target_gear(-1, -1, -f32::MAX, 1), None);
+        // Active gear engaged -> leave untouched.
+        assert_eq!(release_target_gear(3, 3, -f32::MAX, 3), None);
+        // Never leave target=-1 if engaged != -1 or a shift timer is active / unreadable.
+        assert_eq!(release_target_gear(-1, 1, -f32::MAX, 1), Some(1));
+        assert_eq!(release_target_gear(-1, -1, 0.15, 2), Some(2));
+        assert_eq!(release_target_gear(-1, -1, f32::NAN, 1), Some(1));
+        // Active or unreadable timer with non-neutral target -> leave untouched.
+        assert_eq!(release_target_gear(1, -1, 0.15, 1), None);
+        assert_eq!(release_target_gear(1, -1, f32::NAN, 1), None);
     }
 }

@@ -76,7 +76,7 @@ When `vr.enabled` is on and `cyberpunkvrport.dll` is detected, the plugin status
 
 # In-headset verification (2026-12-02)
 
-Tested on Cyberpunk 2077 2.5 with CyberpunkVR Port `v0.2.7` and a Logitech G923:
+Tested on Cyberpunk 2077 2.50 with CyberpunkVR Port `v0.2.7` and a Logitech G923:
 
 - [x] Runtime detection, `CyberpunkVR_Hands_Shared` read-only mapping, `Dryverpunk_VrActive()`, and CET `vr:` status line
 - [x] Unfocused desktop mirror focus handling (`vr.allow_unfocused`), OpenXR heartbeat, and desktop-only hotkey gating (`Pause` kill switch)

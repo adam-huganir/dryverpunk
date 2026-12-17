@@ -30,7 +30,7 @@ It wasn't missed entirely, but it was never assessed as a competing mod.
 
 - **2026-11-24**, the project's first day: the Gemini write-up pointed to it. [Mods](mods.md) and [Credits](credits.md) list it, but only as a "lead" for physics pointers, and the entry says "Not used yet". That same day [task 2](../tasks/02-plugin-language.md) chose Rust, and [task 3](../tasks/03-device-ffb-in-game.md) started the device layer. Nobody read past `rtti_offsets.cpp` to see that it was a finished wheel and FFB mod.
 - **The name hid what it does.** The repo says "Adds support for Moza", and the plugin is called `direct_wheel`. Neither says "G923" or "force feedback", which were the words this project searched for.
-- **The game version made it look irrelevant.** It targets 2.31, but this project was pinned to 2.5 for the VR Port ([task 1](../tasks/01-vr-port-baseline.md)).
+- **The game version made it look irrelevant.** It targets 2.31, but this project was pinned to 2.50 for the VR Port ([task 1](../tasks/01-vr-port-baseline.md)).
 - **The upstream was never recorded.** clevergrant's repo literally says "Adds support for Logitech G923". It's the closest match to this project, and it appears nowhere in the wiki until this page.
 - **There was no prior-art check.** No task asked whether an existing mod already does this. Immersive Driving was studied in depth for Option B ([task 4](../tasks/04-xinput-steering-linearity.md)), but it isn't a wheel mod.
 
@@ -41,7 +41,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Area | Dryverpunk | Direct Wheel (natpoh 3.3.1) |
 | --- | --- | --- |
 | Language and SDK | Rust, red4ext-rs | C++, RED4ext.SDK |
-| Game version | 2.5 (pinned for the VR Port) | 2.31 (build 5294808). Not tried on 2.5. The hook hash and input offsets are the same on 2.5. Its fallback physics pointers (`+0x2C8`/`+0x2D0`) are each 8 bytes low for 2.5 (`+0x2D0`/`+0x2D8`, [Memory layout](../internals/memory-layout.md)), but a back-pointer probe scans `0x200`–`0x400` at runtime and may correct this. |
+| Game version | 2.50 (pinned for the VR Port) | 2.31 (build 5294808). Not tried on 2.50. The hook hash and input offsets are the same on 2.50. Its fallback physics pointers (`+0x2C8`/`+0x2D0`) are each 8 bytes low for 2.50 (`+0x2D0`/`+0x2D8`, [Memory layout](../internals/memory-layout.md)), but a back-pointer probe scans `0x200`–`0x400` at runtime and may correct this. |
 | Requires | RED4ext, redscript, CET, Mod Settings, Codeware | RED4ext, redscript, ArchiveXL, Mod Settings. No CET. Earlier versions shipped a patched `mod_settings.dll`. |
 | VR ([CyberpunkVR Port](../using/vr-compatibility.md)) | The design target ([Phase 4](../design/overview.md#roadmap)) | Not considered |
 | Distribution | Not released yet (GitHub release workflow, Nexus page drafted) | Nexus, with a FOMOD (Vortex) installer and a zip |
@@ -87,11 +87,11 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | HUD widgets | a stack with the steering wheel, tachometer, pedals and force feedback cue ([task 11](../tasks/11-hud-widgets.md)) | No |
 | Telemetry out | Planned (Phase 6) | Recommends a separate SimHub telemetry mod (Nexus 29767) |
 | Developer tools | `task probe`, a [memory scan](../internals/memory-scan.md), CSV recording, a poke box, triage | `input_probe`, `ffb_probe`, `wheel_reset` |
-| Offsets | Fixed offsets, checked on 2.5 ([Memory layout](../internals/memory-layout.md)). Since 2026-12-01 the physics pointers are found by back-pointer when the fixed ones are wrong | Read from RTTI properties (`CClass::GetProperty`) where the class exposes them, else fixed fallbacks; on 2.5 none of its fields are RTTI properties, so it always falls back. A runtime back-pointer probe finds the physics pointers. |
+| Offsets | Fixed offsets, checked on 2.50 ([Memory layout](../internals/memory-layout.md)). Since 2026-12-01 the physics pointers are found by back-pointer when the fixed ones are wrong | Read from RTTI properties (`CClass::GetProperty`) where the class exposes them, else fixed fallbacks; on 2.50 none of its fields are RTTI properties, so it always falls back. A runtime back-pointer probe finds the physics pointers. |
 
 # Where each is ahead
 
-**Dryverpunk**: game 2.5 and VR, the manual gearbox, soft lock, a fuller [safety gate](../design/ffb/safety.md), FFB from measured physics (aligning torque from lateral acceleration and grip, and the engine and drivetrain cues), a faster device thread, HUD widgets, and a measured steering curve instead of an assumed square.
+**Dryverpunk**: game 2.50 and VR, the manual gearbox, soft lock, a fuller [safety gate](../design/ffb/safety.md), FFB from measured physics (aligning torque from lateral acceleration and grip, and the engine and drivetrain cues), a faster device thread, HUD widgets, and a measured steering curve instead of an assumed square.
 
 **Direct Wheel**: it's released and used by players, with an installer. It has been tested on more hardware (Moza direct drive), and it supports pedals on a separate device, separate pedal inversion, clutch as brake, the Let There Be Flight bridge, per-button action binding, and a strength slider per effect.
 
@@ -102,7 +102,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Pedals on a separate device | Common in sim rigs (for example Moza pedals with a Logitech wheel) | **Built:** `pedals.*` settings, `plugin/src/input/pedals.rs` ([Separate pedals](../using/hardware/wheels.md#separate-pedals)). Not checked with real pedals |
 | Separate pedal inversion, clutch as brake | Cheap. Inverted pedals are common on Moza and Fanatec. | **Built:** each pedal's bind keeps its direction (`wheel.throttle`/`brake`/`clutch`; per-pedal invert switches until 2026-12-11), `wheel.clutch_as_brake` |
 | Logitech SDK for the rev LEDs | The upstream lit the G923's LEDs with `LogiPlayLeds` alongside FFB. Ours, written over HID++, broke FFB. | **Built without the SDK:** the SDK's `LogiPlayLedsDInput` is a driver escape on the DirectInput device, so the plugin sends that escape itself (`Wheel::play_leds`). It passed the FFB bench test and a drive, and HID++ was removed. The driver doesn't flash them over the red line, so the plugin blinks them ([G923 rev lights](../using/hardware/g923.md#rev-lights)) |
-| Reading offsets from RTTI | Survives game patches for properties the RTTI exposes | **Not possible on 2.5:** none of our offsets are RTTI properties, and the physics classes aren't RTTI classes, so the fork's lookups always fall back. **Built instead:** its back-pointer search for the physics pointers (`wheel_phys::locate`, [Memory layout](../internals/memory-layout.md)) |
+| Reading offsets from RTTI | Survives game patches for properties the RTTI exposes | **Not possible on 2.50:** none of our offsets are RTTI properties, and the physics classes aren't RTTI classes, so the fork's lookups always fall back. **Built instead:** its back-pointer search for the physics pointers (`wheel_phys::locate`, [Memory layout](../internals/memory-layout.md)) |
 | Let There Be Flight bridge | A popular mod. Its inputs are known. | Skipped (owner's decision, 2026-12-01) |
 | A speed-drop collision fallback | A backup in case the bump event fails on some cars | Not needed so far ([08.6](../tasks/08-ffb/08.6-impacts.md)) |
 

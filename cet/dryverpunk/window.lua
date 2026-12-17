@@ -17,7 +17,6 @@
 local Plugin = require("plugin_bridge")
 local Telemetry = require("telemetry")
 local ExportTelemetry = require("export_telemetry")
-local Gearbox = require("gearbox")
 
 local Window = {}
 
@@ -145,8 +144,6 @@ local function drawMain(debug, telemetryError)
     for _, line in ipairs(state.summary) do
         ImGui.TextWrapped(line)
     end
-    -- The gearbox message is the game option the manual gearbox needs; the player can retry it.
-    if Gearbox.message() then warning("Manual gearbox: " .. Gearbox.message()) end
     if telemetryError and not debug then
         warning("Something went wrong reading the car. Turn on Debug (Mod Settings, Dryverpunk: Advanced) for details.")
     end

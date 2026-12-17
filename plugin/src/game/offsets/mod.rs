@@ -1,0 +1,164 @@
+//! Every game memory location Dryverpunk reads, writes or calls: field offsets, the input
+//! hook's address hash and, per game build, code addresses (`build`). How each was found and
+//! checked is in docs/internals/memory-layout.md.
+//!
+//! The constants here hold on every known build. When a build moves one, it moves into
+//! `build::Build` with a value per build.
+
+pub mod build;
+
+/// RED4ext address hash of `vehicle::BaseObject::UpdateVehicleCameraInput`, the input hook.
+pub const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
+/// RED4ext address hash of `Transmission::ChangeGear`, the per-vehicle manual gearbox hook
+/// (`bool (Transmission*, int, bool, bool)`). Present on both 2.50 (`0x81DB9C`) and 2.51 (`0x26B8970`).
+pub const TRANSMISSION_CHANGE_GEAR: u32 = 2_988_707_990;
+
+// `vehicle::BaseObject` driving inputs, f32 each (docs/internals/memory-layout.md#vehicle).
+pub const ACCELERATE: usize = 0x264; // 0..1
+pub const DECELERATE: usize = 0x268; // 0..1
+pub const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)
+pub const TURN_X: usize = 0x278; // -1..1, right positive
+
+// Transmission, at `[vehicle + TRANSMISSION]`; what not to write:
+// docs/internals/memory-layout.md#transmission.
+pub const TRANSMISSION: usize = 0xBC8;
+/// Back-pointer to `vehicle::BaseObject`.
+pub const TRANSMISSION_VEHICLE: usize = 0x00;
+/// Inline `GearData[8]` table (`0x30` bytes each): index `0` is reverse, `1..gearCount-1` forward.
+pub const TRANSMISSION_GEARS: usize = 0x18;
+pub const GEAR_DATA_SIZE: usize = 0x30;
+pub const MAX_GEARS: usize = 8;
+/// Fields inside one `GearData` entry.
+pub const GEAR_MIN_SPEED: usize = 0x00;
+pub const GEAR_MAX_SPEED: usize = 0x04;
+pub const GEAR_MIN_RPM: usize = 0x08;
+pub const GEAR_MAX_RPM: usize = 0x0C;
+pub const GEAR_TORQUE_MUL: usize = 0x10;
+pub const GEAR_IS_REVERSE: usize = 0x2C;
+/// Total gear count (including reverse at index `0`).
+pub const TRANSMISSION_GEAR_COUNT: usize = 0x198;
+/// Driven tire radius (m), cached from the first driven wheel setup.
+pub const TRANSMISSION_TIRE_RADIUS: usize = 0x1A0;
+/// Active shift timer (`f32`): `-FLT_MAX` idle, counts down from `gearChangeTime` during a shift.
+pub const SHIFT_TIMER: usize = 0x1AC;
+pub const TARGET_GEAR: usize = 0x1C4;
+pub const ENGAGED_GEAR: usize = 0x1C8;
+pub const PREV_GEAR: usize = 0x1CC;
+/// The engine speed the game sets after a shift (RPM).
+pub const SHIFT_RPM: usize = 0x1D0;
+
+// Engine, at `[vehicle + ENGINE]` (docs/internals/memory-layout.md#engine).
+pub const ENGINE: usize = 0xBD0;
+/// Back-pointer to `vehicle::BaseObject`.
+pub const ENGINE_VEHICLE: usize = 0x00;
+/// Live physics-tick simulated engine RPM.
+pub const ENGINE_RPM: usize = 0x14;
+/// Smoothed/jittered display RPM (HUD and audio).
+pub const ENGINE_DISPLAY_RPM: usize = 0x18;
+/// Engine running flag (`0` off, `1` on).
+pub const ENGINE_ON: usize = 0x60;
+/// TweakDB `minRPM` (idle).
+pub const ENGINE_MIN_RPM: usize = 0x68;
+/// TweakDB `maxRPM` (redline).
+pub const ENGINE_MAX_RPM: usize = 0x6C;
+
+/// `vehicle::BaseObject`: where the rigid body pointer is; `wheel_phys::locate` checks it and
+/// searches when it's wrong.
+pub const PHYSICS_DATA: usize = 0x2D8;
+/// The wheeled physics pointer sits just before the rigid body's.
+pub const PHYSICS_BEFORE_DATA: usize = 8;
+
+// `WheeledPhysics`.
+pub const MAX_WHEEL_TURN: usize = 0xC50;
+/// Active wheel count (`u32`: 4 on cars, 2 on motorcycles).
+pub const WHEEL_COUNT: usize = 0x5D0;
+/// Four wheel runtime blocks.
+pub const WHEELS: usize = 0x5E0;
+pub const WHEEL_SIZE: usize = 0x190;
+/// Four `vehicle::Wheel` setup structs (fronts 0/1, rears 2/3;
+/// docs/internals/memory-layout.md#wheel-setup).
+pub const WHEEL_SETUPS: usize = 0x110;
+pub const WHEEL_SETUP_SIZE: usize = 0x130;
+pub const SETUP_TOTAL_TRAVEL: usize = 0x64;
+pub const SETUP_TIRE_RADIUS: usize = 0x6C;
+pub const SETUP_DROOP: usize = 0xD0;
+pub const SETUP_COMP_LEN: usize = 0xD4;
+/// Driven wheel flag (`u8`: `1` driven, `0` non-driven).
+pub const SETUP_IS_DRIVE: usize = 0xE0;
+/// Steering in `WheeledPhysics`: (name, offset). Found by correlation with the wheel.
+pub const PHYS_FIELDS: [(&str, usize); 6] = [
+    ("steer target deg", 0xF4),
+    ("steer input", 0xF8),
+    ("steer deg", 0xE40),
+    ("steer input 2", 0xE44),
+    ("inner wheel deg", 0xE38),
+    ("outer wheel deg", 0xE3C),
+];
+
+// In a wheel block.
+/// The wheel's surface (`physMaterial`, a CName hash). An unknown hash looks up as "" (the
+/// SDK's `CNamePool::Get` never returns null).
+pub const SURFACE: usize = 0xA0;
+/// Flat tire flag (`u8`: `0` intact, `1` flat; `VehicleDestruction_SetWheelState` /
+/// `VehicleWheeledObject_GetFlatTireIndex`).
+pub const WHEEL_IS_FLAT: usize = 0x158;
+/// Per-wheel floats: (name, offset; docs/internals/memory-layout.md#wheel-runtime-data). The
+/// names with `?` fit their behavior but aren't proven; the `u..` ones are unknown. The names
+/// are `.drvp` columns, and `wheel_phys` indexes some by position.
+pub const WHEEL_FIELDS: [(&str, usize); 26] = [
+    ("steerAngle", 0x104),
+    ("rotation", 0x108),
+    ("load", 0xFC),
+    ("contact", 0x100),
+    ("slip?", 0x118),
+    ("groundSpeed?", 0xF4),
+    ("brakeTorque?", 0xE8),
+    ("driveTorque?", 0xEC),
+    ("springCompression", 0x120),
+    ("dampedSpringForce", 0x128),
+    ("swaybarDisplacement", 0x124),
+    ("visualDisplacement", 0x11C),
+    ("airTime", 0x134),
+    ("uBC", 0xBC),
+    ("uF0", 0xF0),
+    ("groundSpeedAcross?", 0xF8),
+    ("u12C", 0x12C),
+    ("u130", 0x130),
+    ("u164", 0x164),
+    ("u168", 0x168),
+    ("u170", 0x170),
+    ("u178", 0x178),
+    ("u17C", 0x17C),
+    ("u180", 0x180),
+    ("u18C", 0x18C),
+    ("angularVel", 0xE4),
+];
+
+// `PhysicsData`, the rigid body.
+pub const DATA_VELOCITY: usize = 0x18;
+/// Angular velocity z (rad/s, counter-clockwise from above): the yaw rate.
+pub const DATA_YAW_RATE: usize = 0x2C;
+/// The body's world position (the center of mass).
+pub const DATA_POSITION: usize = 0x170;
+/// Back-pointer to the vehicle.
+pub const DATA_VEHICLE: usize = 0x180;
+pub const DATA_TOTAL_MASS: usize = 0x1BC;
+pub const DATA_CHASSIS_MASS: usize = 0x1C0;
+
+// The steering speed taper's data (docs/internals/memory-layout.md#steering-speed-taper-code);
+// its code addresses are per build, in `build`.
+/// `vehicle::BaseObject`: the curve set holder; the set is at its `+0x8`.
+pub const VEH_CURVES: usize = 0x2E0;
+/// `vehicle::BaseObject`: the vehicle state.
+pub const VEH_STATE: usize = 0x5F0;
+/// In the vehicle state: the speed the curve `c0` is evaluated at.
+pub const STATE_SPEED_CURVE_X: usize = 0xCC;
+/// `WheeledPhysics`: back-pointers to the vehicle.
+pub const PHYS_OWNER_A: usize = 0x60;
+pub const PHYS_OWNER_B: usize = 0x108;
+/// `WheeledPhysics`: `useAlternativeTurnUpdate` (u8).
+pub const PHYS_ALT_TURN: usize = 0xC5C;
+/// In the curve set: the entries, their count, and the size of one.
+pub const CURVE_SET_ENTRIES: usize = 0x40;
+pub const CURVE_SET_COUNT: usize = 0x4C;
+pub const CURVE_ENTRY_STRIDE: usize = 0x40;

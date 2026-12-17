@@ -11,4 +11,4 @@ External mods, SDKs and tools, and the credits for everything this project uses.
 
 # Sections
 
-- [game-api/](game-api/index.md) - The game's vehicle types and TweakDB records from NativeDB (game 2.5).
+- [game-api/](game-api/index.md) - The game's vehicle types and TweakDB records from NativeDB (game 2.50).

@@ -24,7 +24,7 @@ Leave rotation matching for v2.
 
 # Result
 
-**Pass** (from [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port)'s live measurements on game 2.5 — `docs/wheel-range-20261011.md`, `include/Anim/WheelRange.hpp`, `tools/driving_tests/wheel_ratio_graph.py`; MIT, credited in [Credits](../references/credits.md)).
+**Pass** (from [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port)'s live measurements on game 2.50 — `docs/wheel-range-20261011.md`, `include/Anim/WheelRange.hpp`, `tools/driving_tests/wheel_ratio_graph.py`; MIT, credited in [Credits](../references/credits.md)).
 
 Every road car shares `base/vehicles/common/gameplay/default_car_anim_graph.animgraph` (plus 39 road-car graph variants), where a single `animAnimNode_FloatTrackDirectConnConstraint` drives bone `steering_wheel_turn` on channel `RotY` from float track `steer_turn_rate` scaled by `mulFactor`:
 
