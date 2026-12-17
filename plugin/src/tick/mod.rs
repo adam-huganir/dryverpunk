@@ -178,6 +178,10 @@ struct Probe {
     gear_written: Option<i32>,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
     pedal_seen: [bool; 3],
+    /// What the game last read from each XInput controller, as logged (`Probe::log_pads`).
+    pads_logged: [input::xinput::Returned; 4],
+    /// The menu keys held, as last logged.
+    keys_logged: String,
     /// The pause signals last logged (time system, photo mode, menu, slowed, VR menu): logged
     /// when they change, not every report.
     pause_logged: (Option<bool>, Option<bool>, Option<bool>, bool, bool),
@@ -230,6 +234,7 @@ pub fn release() {
         p.accel.reset();
     }
     game::steer_taper::restore();
+    game::clutch_hook::release();
     // Dark rev lights, sent by the device thread if it ticks again before it stops.
     rev_lights::off();
     // Stop the device thread, which drops the wheel (stopping and unloading every effect), and
@@ -511,6 +516,8 @@ impl Probe {
             prnd: prnd::PrndBox::default(),
             gear_written: None,
             pedal_seen: [false; 3],
+            pads_logged: Default::default(),
+            keys_logged: String::new(),
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
@@ -1156,7 +1163,47 @@ impl Probe {
             input::xinput::deactivate_buttons();
         }
         self.handbrake = game::player_vehicle::driving() && pad & pad::HANDBRAKE != 0;
+        self.log_pads(t, pad);
         pad
+    }
+
+    /// With the debug tools on, log each change of what the game reads from the XInput
+    /// controllers (menus included), next to the buttons Dryverpunk adds, and of the keys that
+    /// move a menu while one is open: for a menu that moves by itself.
+    fn log_pads(&mut self, t: &Tick, ours: u16) {
+        if !t.settings.debug {
+            return;
+        }
+        let keys = if t.menu && t.focused {
+            window::held_menu_keys()
+        } else {
+            String::new()
+        };
+        if keys != self.keys_logged {
+            info!(
+                Dryverpunk::env(),
+                "keys held in the menu: {}",
+                if keys.is_empty() { "-" } else { &keys }
+            );
+            self.keys_logged = keys;
+        }
+        for (index, last) in self.pads_logged.iter_mut().enumerate() {
+            let now = input::xinput::returned(index);
+            if now != *last {
+                *last = now;
+                info!(
+                    Dryverpunk::env(),
+                    "controller {index} as the game reads it: {now}; ours {}; menu {}, focused {}",
+                    if index == 0 {
+                        pad::text(ours)
+                    } else {
+                        "-".into()
+                    },
+                    t.menu,
+                    t.focused
+                );
+            }
+        }
     }
 
     /// The PRND automatic: the paddles' and the H-shifter's position, and the pedals routed
@@ -1274,6 +1321,14 @@ impl Probe {
                 table[3]
             );
         }
+        let stall_speeds = gearbox::stall_speeds(
+            forward,
+            &bands,
+            t.rpm_range(),
+            settings.stall_share,
+            settings.strict_clutch,
+            pedal(0),
+        );
         let speeds = gearbox::GearSpeeds {
             min: min_speeds,
             max: max_speeds,
@@ -1340,12 +1395,24 @@ impl Probe {
         } else {
             None
         };
+        self.gearbox.shift_sound = settings.shift_sound;
+        self.gearbox.game_shift = settings.game_shift;
+        self.gearbox.clutch_pull = settings.clutch_pull;
+        self.gearbox.clutch_share = settings
+            .clutch_slip
+            .then(|| gearbox::clutch_share(pedal(2), settings.clutch_bite));
+        // As of last tick: the gearbox decides on the slip with this tick's gear.
+        let slipping = self.gearbox.clutch_slips()
+            || self
+                .gearbox
+                .wheels_spin(&stall_speeds, &bands, t.rpm_range());
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
             t.vehicle,
             &gearbox::Inputs {
                 shifter,
                 clutch_in,
+                slipping,
                 brake: pedal(1),
                 throttle: pedal(0),
                 handbrake: self.handbrake,
@@ -1353,7 +1420,7 @@ impl Probe {
                 forward_gears: (gear_count > 0).then_some(gear_count),
                 min_speeds,
                 strict_clutch: settings.strict_clutch,
-                stall_share: settings.stall_share,
+                stall_speeds: &stall_speeds,
                 refused,
             },
             settings

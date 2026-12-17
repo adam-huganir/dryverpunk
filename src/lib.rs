@@ -4,6 +4,7 @@
 //! tests share it.
 
 pub mod car;
+pub mod clutch;
 #[cfg(windows)]
 pub mod directinput;
 pub mod drvp;

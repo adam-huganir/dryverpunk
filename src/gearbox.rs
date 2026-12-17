@@ -24,8 +24,9 @@
 //!
 //! Stall: the game holds each gear's minimum speed (TweakDB `minSpeed`) whatever the throttle,
 //! so a high gear would launch the car from a stop. Instead, in 2nd or higher with the clutch
-//! out below that gear's stall speed (the stall share of its minimum speed, half by default;
-//! the full minimum with strict clutch) the engine stalls: the gear is disengaged (no push),
+//! out below that gear's stall speed ([`stall_speeds`]: where the gear turns the engine near
+//! idle, never above the stall share of its minimum speed; the full minimum with strict
+//! clutch) the engine stalls: the gear is disengaged (no push),
 //! the throttle gives nothing and the FFB plays a low shudder. Shifting down to a
 //! gear the speed allows (1st always does), or the clutch, ends it. Nothing is latched.
 //!
@@ -56,7 +57,7 @@
 //! `plugin/src/game/transmission.rs`; a paddle downshift keeps its blip). Braking or the handbrake in gear with the clutch out and no throttle
 //! stalls under that gear's stall speed (its full minimum speed, at least
 //! `STOP_STALL_FLOOR`), in any gear (1st and R too); a gear also stalls below its full
-//! minimum speed (else the stall share). The throttle keeps the engine running against the
+//! minimum speed (else [`stall_speeds`]). The throttle keeps the engine running against the
 //! brakes, so a hill start on the handbrake works. Once stopped, a stop stall is silent (the
 //! engine is off; the shudder only plays while the car slows), so waiting at a light in gear
 //! doesn't buzz. Every stall is mild: nothing latches and there's no restart, so the clutch,
@@ -86,6 +87,10 @@ pub struct Inputs<'a> {
     pub shifter: Option<Gear>,
     /// The clutch pedal counts as pressed ([`ClutchPedal`]).
     pub clutch_in: bool,
+    /// The clutch is slipping (setting `gearbox.clutch_slip`), or it is closed and the driven
+    /// wheels spin ([`spins_past_stall`]): the engine turns faster than the gear at this road
+    /// speed, and the gear doesn't stall on it.
+    pub slipping: bool,
     /// Brake pedal 0..1 (NaN if not seen yet, which never counts as pressed).
     pub brake: f32,
     /// Throttle pedal 0..1 (NaN if not seen yet): with strict clutch it keeps the engine
@@ -102,10 +107,9 @@ pub struct Inputs<'a> {
     pub min_speeds: &'a [f32],
     /// Strict clutch (setting `gearbox.strict_clutch`): no clutch assists, see the module doc.
     pub strict_clutch: bool,
-    /// Share of a gear's minimum speed under which it stalls without strict clutch (setting
-    /// `gearbox.stall_share`): some room to pull away or lug in a high gear. Between this and
-    /// the full minimum the game's minimum-speed hold still pushes the car up.
-    pub stall_share: f32,
+    /// The speed each forward gear stalls under, 1st first ([`stall_speeds`]; NaN or missing
+    /// never stalls).
+    pub stall_speeds: &'a [f32],
     /// The selected gear isn't engaged yet and stays out, like a gear that won't go in.
     pub refused: Option<Refused>,
 }
@@ -138,6 +142,9 @@ impl Refused {
 /// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
 /// can't select reverse.
 const PADDLE_REVERSE_SPEED: f32 = 1.0;
+/// 1st → N with the paddles only below this speed (m/s): near a stop, where the automatic
+/// clutch opens in any gear.
+const PADDLE_NEUTRAL_SPEED: f32 = CLUTCH_STOP_SPEED;
 
 /// Paddle shifting (docs/tasks/09-manual-gearbox.md): a sequential gear, R ↔ N ↔ 1 ↔ … ↔ the
 /// car's top gear, moved one step per paddle press. With the H-shifter in use too, every
@@ -585,6 +592,39 @@ impl OverRevHold {
     }
 }
 
+/// The engine speed (RPM) after `dt` seconds of the clutch pulling an engine that turns slower
+/// than the gear needs (`matched`) up to it, engaged `share` (0..1), setting
+/// `gearbox.clutch_pull`. The game drags the driven wheels down to a slow engine instead and
+/// gives the engine almost none of that: the Avenger lost 33 km/h in 1.5 s in 3rd with the
+/// engine sitting at idle (G29, 2026-12-16). `None` when the engine is within `margin` (a share
+/// of its range) of the gear's speed, over it (wheelspin and a launch are the game's), or
+/// unknown.
+///
+/// `margin`: [`REV_MATCH_MARGIN`] with the clutch closed, the rest is the light tug. 0 while it
+/// slips: the game brakes the wheels by what is missing but gives the engine only the engaged
+/// share of that, so a gap left open stays open, and half a clutch braked the Avenger about
+/// 0.15 g harder than a closed one (G29, 2026-12-16).
+pub fn clutch_pull(
+    rpm: f32,
+    matched: f32,
+    margin: f32,
+    share: f32,
+    (idle, max): (f32, f32),
+    dt: f32,
+) -> Option<f32> {
+    let error = rev_error(rpm, matched, (idle, max));
+    if error.is_nan() || error >= -margin || share.is_nan() || share <= 0.0 {
+        return None;
+    }
+    let rise = CLUTCH_PULL * share.min(1.0) * (max - idle) * dt.clamp(0.0, 0.1);
+    Some((rpm + rise).min(matched))
+}
+
+/// How fast a closed clutch pulls the engine up, in engine ranges per second. At full throttle
+/// from idle the engine itself gains 2 to 3 a second ([`coasted`]), and a clutch holds about
+/// twice the engine's torque.
+const CLUTCH_PULL: f32 = 5.0;
+
 /// Share of the engine's range within which the engine counts as at a gear's matched speed
 /// ([`rev_error`]).
 pub const REV_MATCH_MARGIN: f32 = 0.05;
@@ -674,6 +714,53 @@ impl ClutchPedal {
             self.down = false;
         }
         self.down
+    }
+}
+
+/// A gear going in, for the car's own gear-change sound (setting `gearbox.shift_sound`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShiftCue {
+    /// The sound of a change up, else down: the game has one of each per car.
+    pub up: bool,
+    /// The gear that went in (0 reverse, 1..).
+    pub gear: i32,
+    /// Out of another gear, not the first one from neutral: the game's exhaust effect goes with
+    /// these only.
+    pub from_gear: bool,
+}
+
+/// Finds the gears going in, from the gear shown to the driver: once per gear, as the lever or
+/// the paddle puts it in, whatever the clutch does. Neutral has no sound of its own, so a
+/// change through the H-shifter's neutral sounds once.
+#[derive(Default)]
+pub struct ShiftCues {
+    /// The gear shown last tick (−1 neutral), `None` before the first.
+    shown: Option<i32>,
+    /// The last real gear, kept through neutral.
+    last: Option<i32>,
+}
+
+impl ShiftCues {
+    /// `shown`: the gear in (−1 neutral, 0 reverse, 1..), `None` while the gearbox is off or in
+    /// another car, which starts over: the gear already in then makes no sound.
+    pub fn update(&mut self, shown: Option<i32>) -> Option<ShiftCue> {
+        let Some(gear) = shown else {
+            *self = Self::default();
+            return None;
+        };
+        let before = self.shown.replace(gear);
+        if gear < 0 || before == Some(gear) {
+            return None;
+        }
+        let from = self.last.replace(gear);
+        before?;
+        // Into reverse is the game's sound down; the same gear again, or out of reverse, up.
+        let up = gear > 0 && from.is_none_or(|from| gear >= from);
+        Some(ShiftCue {
+            up,
+            gear,
+            from_gear: from.is_some(),
+        })
     }
 }
 
@@ -841,8 +928,8 @@ pub struct HighGears {
 pub const HIGH_GEAR_SETTLE: Duration = Duration::from_millis(400);
 
 /// The speed band a gear fits, per forward gear, 1st first (TweakDB `minSpeed` and
-/// `maxSpeed`, m/s; NaN or missing is no limit). A gear fits from the speed it stalls under
-/// (`stall_share` of its minimum, as [`Inputs::stall_share`]) up to its maximum.
+/// `maxSpeed`, m/s; NaN or missing is no limit). A gear fits from `stall_share` of its minimum
+/// (setting `gearbox.stall_share`, all of it with strict clutch) up to its maximum.
 pub struct GearSpeeds<'a> {
     pub min: &'a [f32],
     pub max: &'a [f32],
@@ -947,6 +1034,21 @@ impl FreeRev {
     }
 }
 
+/// Clutch slip (setting `gearbox.clutch_slip`, experimental): how far the clutch is engaged,
+/// 0 (open) to 1 (closed), from the pedal's travel (0 up, 1 down). The slip range is
+/// `CLUTCH_SLIP_RANGE` of the travel either side of the bite point `bite`. NaN reads as up.
+pub fn clutch_share(pedal: f32, bite: f32) -> f32 {
+    if pedal.is_nan() || bite.is_nan() {
+        return 1.0;
+    }
+    // Near an end of the travel the range is smaller, so the pedal still opens and closes the
+    // clutch all the way.
+    let range = CLUTCH_SLIP_RANGE.min(0.9 * bite.min(1.0 - bite)).max(0.01);
+    ((bite + range - pedal) / (2.0 * range)).clamp(0.0, 1.0)
+}
+
+const CLUTCH_SLIP_RANGE: f32 = 0.2;
+
 fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
     match gear {
         // Out of reverse at any speed: neutral is always safe, and R creeps faster than
@@ -964,45 +1066,97 @@ fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
 fn next_down(gear: Gear, speed: f32) -> Gear {
     match gear {
         Gear::Forward(n) if n > 1 => Gear::Forward(n - 1),
+        // Out of 1st only near a stop: one tap too many on the way down left the car coasting
+        // in neutral at 64 km/h (G29, 2026-12-16). NaN (unknown) doesn't block.
+        Gear::Forward(_) if speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
         Gear::Forward(_) => Gear::Neutral,
         Gear::Neutral if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Reverse,
         g => g,
     }
 }
 
-impl Inputs<'_> {
-    /// The share of a gear's minimum speed it stalls under: all of it with strict clutch.
-    pub fn stall_share(&self) -> f32 {
-        if self.strict_clutch {
-            1.0
-        } else {
-            self.stall_share
-        }
-    }
-}
-
-/// Whether the engine stalls: forward gear 2 or higher, clutch out, speed under that gear's
-/// stall speed ([`stall_speed`]).
-fn stalls(
-    selected: Option<i32>,
-    clutch_in: bool,
-    speed: f32,
-    min_speeds: &[f32],
-    share: f32,
-) -> bool {
+/// Whether the engine stalls: forward gear 2 or higher, the clutch closed (not `clutch_open`:
+/// pressed or slipping), speed under that gear's stall speed in `speeds`
+/// ([`Inputs::stall_speeds`]).
+fn stalls(selected: Option<i32>, clutch_open: bool, speed: f32, speeds: &[f32]) -> bool {
     match selected {
-        Some(g) if g >= 2 && !clutch_in => {
-            stall_speed(g, min_speeds, share).is_some_and(|stall| speed < stall)
+        Some(g) if g >= 2 && !clutch_open => {
+            gear_value(g, speeds).is_some_and(|stall| speed < stall)
         }
         _ => false,
     }
 }
 
-/// The speed (m/s) under which forward gear `gear` stalls: `share` of its minimum speed
-/// ([`Inputs::stall_share`]). `None` (or NaN) when unknown.
-pub fn stall_speed(gear: i32, min_speeds: &[f32], share: f32) -> Option<f32> {
-    let min = *min_speeds.get(usize::try_from(gear - 1).ok()?)?;
-    Some(min * share)
+/// Whether the engine, at `rpm` with the clutch closed, turns clearly faster than `gear` does at
+/// its stall speed: the driven wheels spin, so the road speed says nothing about a stall. On the
+/// Avenger 3rd locked at 4,425 RPM with its wheels spinning at 17 km/h and died at once (G29,
+/// 2026-12-17).
+pub fn spins_past_stall(
+    gear: i32,
+    rpm: f32,
+    stall_speeds: &[f32],
+    bands: &GearBands,
+    range: (f32, f32),
+) -> bool {
+    gear_value(gear, stall_speeds)
+        .and_then(|stall| matched_rpm(gear, stall, bands, range))
+        .is_some_and(|stall| rpm > stall + REV_MATCH_MARGIN * (range.1 - range.0))
+}
+
+/// Forward gear `gear`'s entry in `values` (1st first).
+pub fn gear_value(gear: i32, values: &[f32]) -> Option<f32> {
+    values.get(usize::try_from(gear - 1).ok()?).copied()
+}
+
+/// The speed (m/s) each of the `forward` gears stalls under, for [`Inputs::stall_speeds`]. NaN
+/// never stalls.
+///
+/// With strict clutch, the gear's full minimum speed. Otherwise from the engine speed the gear
+/// gives, on the game's own line ([`matched_rpm`]):
+///
+/// - Where that line meets idle the game holds the engine at idle and drives the car along: the
+///   Avenger sat at 20 to 24 km/h in 3rd, uphill too (2026-12-13). Coasting, the gear stalls a
+///   little before that, [`REV_MATCH_MARGIN`] over idle; with the `throttle` pressed the driver
+///   wants the push, so it stalls at idle itself.
+/// - A line that is over idle even at a standstill (the Avenger's 2nd reads 2244 RPM there) has
+///   no such push. It isn't a gear ratio either, so coasting the gear stalls where its ratio, a
+///   line through zero to the gear's top, gives idle. With the throttle it pulls away.
+///
+/// Never above `share` (setting `gearbox.stall_share`) of the gear's minimum speed: the game's
+/// line for a high gear meets idle at motorway speed (7th at 97 km/h). That share alone when the
+/// gear's engine speeds aren't known.
+pub fn stall_speeds(
+    forward: i32,
+    bands: &GearBands,
+    (idle, max): (f32, f32),
+    share: f32,
+    strict: bool,
+    throttle: f32,
+) -> Vec<f32> {
+    let one = |gear: i32| -> Option<f32> {
+        let min = gear_value(gear, bands.min_speeds)?;
+        if strict {
+            return Some(min);
+        }
+        let most = min * share;
+        let known = gear_value(gear, bands.max_rpms).is_some_and(|r| r > idle) && idle > 0.0;
+        let Some((low, low_rpm, top, top_rpm)) =
+            band_line(gear, bands, (idle, max)).filter(|_| known)
+        else {
+            return Some(most);
+        };
+        let at = |rpm: f32| low + (rpm - low_rpm) / (top_rpm - low_rpm) * (top - low);
+        let pushes = at(idle) > 0.0;
+        // NaN (pedal not seen yet) counts as released.
+        let stall = match (throttle > STOP_STALL_THROTTLE, pushes) {
+            (true, true) => at(idle),
+            (true, false) => return None,
+            (false, true) => at(idle + REV_MATCH_MARGIN * (max - idle)),
+            (false, false) => idle / top_rpm * top,
+        };
+        Some(if most.is_nan() { most } else { stall.min(most) })
+    };
+    (1..=forward).map(|g| one(g).unwrap_or(f32::NAN)).collect()
 }
 
 /// The hold starts below `HOLD_SPEED` and ends above `HOLD_RELEASE_SPEED` (m/s).
@@ -1231,7 +1385,7 @@ fn stop_stalls(
     min_speeds: &[f32],
 ) -> bool {
     let Some(g) = selected else { return false };
-    let under = stall_speed(g, min_speeds, 1.0)
+    let under = gear_value(g, min_speeds)
         .unwrap_or(0.0)
         .max(STOP_STALL_FLOOR);
     // NaN (pedal not seen yet) counts as released.
@@ -1309,7 +1463,7 @@ pub fn decide(
     // Without strict clutch the handbrake near a stop disengages too, so it wins over
     // 1st; with strict clutch it stalls instead (module doc).
     let braking = input.brake > CLUTCH_STOP_BRAKE || input.handbrake;
-    let stall = selected.and_then(|g| stall_speed(g, input.min_speeds, input.stall_share()));
+    let stall = selected.and_then(|g| gear_value(g, input.stall_speeds));
     let assist = clutch_assist(
         brake_clutch,
         input.brake,
@@ -1333,10 +1487,9 @@ pub fn decide(
     let stalled = stopped_in_gear
         || stalls(
             selected,
-            clutch_in,
+            clutch_in || input.slipping,
             input.speed,
-            input.min_speeds,
-            input.stall_share(),
+            input.stall_speeds,
         );
     let engaged = if selected.is_some() && !clutch_in && !stalled && !refused {
         *last_gear
@@ -1358,36 +1511,170 @@ pub fn decide(
 
 #[cfg(test)]
 mod tests {
-    use super::stalls;
+    use super::{GearBands, stall_speeds, stalls};
+
+    #[test]
+    fn a_slipping_clutch_doesnt_stall_the_gear() {
+        use super::{Gear, Inputs, decide};
+        let stalled = |clutch_in, slipping| {
+            let input = Inputs {
+                shifter: Some(Gear::Forward(3)),
+                clutch_in,
+                slipping,
+                brake: 0.0,
+                throttle: 1.0,
+                handbrake: false,
+                speed: 2.0,
+                forward_gears: Some(7),
+                min_speeds: AVENGER.min_speeds,
+                strict_clutch: false,
+                stall_speeds: &[f32::NAN, f32::NAN, 6.0],
+                refused: None,
+            };
+            let d = decide(Gear::Forward(3), 7, &mut 3, &mut false, false, &input);
+            (d.stalled, d.engaged)
+        };
+        // Pulling away in 3rd: the engine is the clutch's business until it closes.
+        assert_eq!(stalled(true, false), (false, -1));
+        assert_eq!(stalled(false, true), (false, 3));
+        assert_eq!(stalled(false, false), (true, -1));
+    }
+
+    #[test]
+    fn a_shift_sounds_once_as_the_gear_goes_in() {
+        use super::{ShiftCue, ShiftCues};
+        let mut cues = ShiftCues::default();
+        let mut play = |shown: Option<i32>| cues.update(shown).map(|c| (c.up, c.gear));
+        // The gear already in makes no sound.
+        assert_eq!(play(Some(2)), None);
+        assert_eq!(play(Some(2)), None);
+        // A paddle: straight from gear to gear.
+        assert_eq!(play(Some(3)), Some((true, 3)));
+        assert_eq!(play(Some(3)), None);
+        assert_eq!(play(Some(2)), Some((false, 2)));
+        // The H-shifter: through neutral, one sound.
+        assert_eq!(play(Some(-1)), None);
+        assert_eq!(play(Some(3)), Some((true, 3)));
+        assert_eq!(play(Some(-1)), None);
+        assert_eq!(play(Some(2)), Some((false, 2)));
+        // The same gear again, reverse, and out of it.
+        assert_eq!(play(Some(-1)), None);
+        assert_eq!(play(Some(2)), Some((true, 2)));
+        assert_eq!(play(Some(0)), Some((false, 0)));
+        assert_eq!(play(Some(1)), Some((true, 1)));
+        // Off, or another car: starts over.
+        assert_eq!(play(None), None);
+        assert_eq!(play(Some(4)), None);
+        // Starting in neutral, the first gear does sound.
+        let mut cues = ShiftCues::default();
+        assert_eq!(cues.update(Some(-1)), None);
+        let first = ShiftCue {
+            up: true,
+            gear: 1,
+            from_gear: false,
+        };
+        assert_eq!(cues.update(Some(1)), Some(first));
+        assert_eq!(cues.update(Some(-1)), None);
+        assert!(cues.update(Some(2)).is_some_and(|cue| cue.from_gear));
+    }
 
     const MIN: [f32; 3] = [1.4, 7.8, 12.0];
+    const HALF: [f32; 3] = [0.7, 3.9, 6.0];
+
+    /// The Type-66 Avenger's gear table (2026-12-11).
+    const AVENGER: GearBands = GearBands {
+        min_speeds: &[0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0],
+        max_speeds: &[14.0, 22.0, 28.0, 33.0, 37.0, 40.0, 44.5],
+        min_rpms: &[4488.0, 4620.0, 4824.0, 5168.0, 5382.0, 5600.0, 5832.0],
+        max_rpms: &[6600.0, 6600.0, 6700.0, 6800.0, 6900.0, 7000.0, 8100.0],
+    };
+    const AVENGER_RPM: (f32, f32) = (800.0, 8100.0);
+
+    #[test]
+    fn spinning_wheels_dont_stall_the_gear() {
+        let stalls_at = [f32::NAN, 2.7, 6.0];
+        let spins =
+            |gear, rpm| super::spins_past_stall(gear, rpm, &stalls_at, &AVENGER, AVENGER_RPM);
+        assert!(spins(3, 4425.0));
+        // Gripping, the engine is at the road's speed, or held at idle by the game.
+        for speed in [0.0, 3.0, 5.9] {
+            let rpm = super::matched_rpm(3, speed, &AVENGER, AVENGER_RPM).unwrap();
+            assert!(!spins(3, rpm), "{speed}");
+        }
+        let rpm = super::matched_rpm(2, 2.6, &AVENGER, AVENGER_RPM).unwrap();
+        assert!(!spins(2, rpm) && spins(2, 6000.0));
+        assert!(!spins(3, f32::NAN) && !spins(-1, 8000.0));
+    }
+
+    #[test]
+    fn a_gear_stalls_near_idle_on_the_games_line() {
+        let kmh = |strict, throttle| -> Vec<f32> {
+            stall_speeds(7, &AVENGER, AVENGER_RPM, 0.5, strict, throttle)
+                .iter()
+                .map(|v| v * 3.6)
+                .collect()
+        };
+        let near = |v: f32, want: f32| assert!((v - want).abs() < 0.6, "{v} {want}");
+        let coasting = kmh(false, 0.0);
+        // 2nd has no push, so its ratio's idle; 3rd a little before the game holds it at 21.5.
+        near(coasting[1], 9.6);
+        near(coasting[2], 26.5);
+        near(coasting[3], 44.1);
+        // High gears: never above half the gear's minimum speed.
+        near(coasting[5], 64.8);
+        near(coasting[6], 70.2);
+        // Pulling away in 2nd works; 3rd still stalls until the game's idle hold.
+        let throttle = kmh(false, 0.9);
+        assert!(throttle[1].is_nan());
+        near(throttle[2], 21.5);
+        // Strict clutch: the full minimum speeds. A pedal not seen yet is released.
+        near(kmh(true, 0.9)[2], 75.6);
+        near(kmh(false, f32::NAN)[2], 26.5);
+    }
+
+    #[test]
+    fn stall_speeds_without_engine_speeds_use_the_share() {
+        let bands = GearBands {
+            min_speeds: &[0.0, 12.0, f32::NAN],
+            ..GearBands::default()
+        };
+        let speeds = stall_speeds(4, &bands, AVENGER_RPM, 0.5, false, 0.0);
+        assert_eq!(speeds[1], 6.0);
+        assert!(speeds[2].is_nan() && speeds[3].is_nan());
+        // An unknown minimum speed never stalls, though the engine speeds are known.
+        let bands = GearBands {
+            min_speeds: &[0.0, f32::NAN],
+            ..AVENGER
+        };
+        assert!(stall_speeds(2, &bands, AVENGER_RPM, 0.5, false, 0.0)[1].is_nan());
+    }
 
     #[test]
     fn strict_stalls_below_the_gears_minimum_speed_in_2nd_and_up() {
-        assert!(stalls(Some(2), false, 3.0, &MIN, 1.0));
-        assert!(stalls(Some(3), false, 10.0, &MIN, 1.0));
-        assert!(stalls(Some(3), false, -1.0, &MIN, 1.0));
-        assert!(!stalls(Some(3), false, 12.5, &MIN, 1.0));
+        assert!(stalls(Some(2), false, 3.0, &MIN));
+        assert!(stalls(Some(3), false, 10.0, &MIN));
+        assert!(stalls(Some(3), false, -1.0, &MIN));
+        assert!(!stalls(Some(3), false, 12.5, &MIN));
     }
 
     #[test]
     fn otherwise_stalls_below_half_the_minimum_speed() {
         // 3rd: minimum 12, stalls under 6.
-        assert!(!stalls(Some(3), false, 10.0, &MIN, 0.5));
-        assert!(!stalls(Some(3), false, 6.5, &MIN, 0.5));
-        assert!(stalls(Some(3), false, 5.5, &MIN, 0.5));
-        assert!(stalls(Some(2), false, 3.0, &MIN, 0.5));
-        assert!(!stalls(Some(2), false, 4.0, &MIN, 0.5));
+        assert!(!stalls(Some(3), false, 10.0, &HALF));
+        assert!(!stalls(Some(3), false, 6.5, &HALF));
+        assert!(stalls(Some(3), false, 5.5, &HALF));
+        assert!(stalls(Some(2), false, 3.0, &HALF));
+        assert!(!stalls(Some(2), false, 4.0, &HALF));
     }
 
     #[test]
     fn first_reverse_neutral_clutch_and_unknown_never_stall() {
-        assert!(!stalls(Some(1), false, 0.0, &MIN, 0.5));
-        assert!(!stalls(Some(0), false, 0.0, &MIN, 0.5));
-        assert!(!stalls(None, false, 0.0, &MIN, 0.5));
-        assert!(!stalls(Some(3), true, 0.0, &MIN, 0.5));
-        assert!(!stalls(Some(4), false, 0.0, &MIN, 0.5));
-        assert!(!stalls(Some(2), false, 0.0, &[1.4, f32::NAN], 0.5));
+        assert!(!stalls(Some(1), false, 0.0, &HALF));
+        assert!(!stalls(Some(0), false, 0.0, &HALF));
+        assert!(!stalls(None, false, 0.0, &HALF));
+        assert!(!stalls(Some(3), true, 0.0, &HALF));
+        assert!(!stalls(Some(4), false, 0.0, &HALF));
+        assert!(!stalls(Some(2), false, 0.0, &[1.4, f32::NAN]));
     }
 }
 
@@ -1438,7 +1725,10 @@ mod paddle_tests {
         for _ in 0..4 {
             tap(&mut s, false, None, 5.0);
         }
-        assert_eq!(tap(&mut s, false, None, 5.0), Gear::Neutral);
+        // Out of 1st into neutral only near a stop.
+        assert_eq!(tap(&mut s, false, None, 18.0), Gear::Forward(1));
+        assert_eq!(tap(&mut s, false, None, 5.0), Gear::Forward(1));
+        assert_eq!(tap(&mut s, false, None, 3.0), Gear::Neutral);
     }
 
     #[test]
@@ -1847,6 +2137,25 @@ mod high_gear_tests {
         f.update(false, 0.0, 0.0, range, 0.01);
         let again = f.update(true, 4000.0, 0.0, range, 0.01).unwrap();
         assert!(again > 3900.0 && again < 4000.0, "{again}");
+    }
+
+    #[test]
+    fn clutch_share_runs_from_open_to_closed_around_the_bite_point() {
+        use super::clutch_share;
+        assert_eq!(clutch_share(1.0, 0.5), 0.0);
+        assert!(clutch_share(0.7, 0.5) < 1e-6);
+        assert!((clutch_share(0.5, 0.5) - 0.5).abs() < 1e-6);
+        assert!((clutch_share(0.4, 0.5) - 0.75).abs() < 1e-6);
+        assert!(clutch_share(0.3, 0.5) > 1.0 - 1e-6);
+        assert_eq!(clutch_share(0.0, 0.5), 1.0);
+        assert_eq!(clutch_share(f32::NAN, 0.5), 1.0);
+        // Wherever the bite point is set, up is closed and down is open.
+        for bite in [0.05, 0.1, 0.9, 0.95] {
+            assert_eq!(
+                (clutch_share(0.0, bite), clutch_share(1.0, bite)),
+                (1.0, 0.0)
+            );
+        }
     }
 
     #[test]
@@ -2292,5 +2601,42 @@ mod over_rev_tests {
         assert!(h.update(true, first, false, false, t + 4000 * MS));
         assert!(!h.grinding(t + 4000 * MS));
         assert!(!h.update(false, first, false, false, t + 4100 * MS));
+    }
+
+    #[test]
+    fn the_clutch_pulls_a_slow_engine_up_to_the_gear() {
+        let range = AVENGER_RPM;
+        // From idle to 5000 RPM with the clutch closed: well under half a second.
+        let (mut rpm, mut ticks) = (800.0, 0);
+        while let Some(next) = clutch_pull(rpm, 5000.0, REV_MATCH_MARGIN, 1.0, range, 0.016) {
+            assert!(next > rpm && next <= 5000.0);
+            (rpm, ticks) = (next, ticks + 1);
+        }
+        assert!((6..=12).contains(&ticks), "{ticks}");
+        // Part engaged: slower. Open, near the gear's speed, over it or unknown: nothing.
+        let part = clutch_pull(800.0, 5000.0, REV_MATCH_MARGIN, 0.3, range, 0.016).unwrap();
+        assert!(part < clutch_pull(800.0, 5000.0, REV_MATCH_MARGIN, 1.0, range, 0.016).unwrap());
+        assert_eq!(
+            clutch_pull(800.0, 5000.0, REV_MATCH_MARGIN, 0.0, range, 0.016),
+            None
+        );
+        assert_eq!(
+            clutch_pull(4800.0, 5000.0, REV_MATCH_MARGIN, 1.0, range, 0.016),
+            None
+        );
+        // Slipping, all the way to the gear's speed and no further.
+        assert_eq!(
+            clutch_pull(4950.0, 5000.0, 0.0, 0.5, range, 0.016),
+            Some(5000.0)
+        );
+        assert_eq!(clutch_pull(5000.0, 5000.0, 0.0, 0.5, range, 0.016), None);
+        assert_eq!(
+            clutch_pull(7000.0, 5000.0, REV_MATCH_MARGIN, 1.0, range, 0.016),
+            None
+        );
+        assert_eq!(
+            clutch_pull(f32::NAN, 5000.0, REV_MATCH_MARGIN, 1.0, range, 0.016),
+            None
+        );
     }
 }

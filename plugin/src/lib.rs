@@ -79,6 +79,7 @@ impl Plugin for Dryverpunk {
         input::xinput::install(env);
         game::input_hook::install(env);
         game::gear_hook::install(env);
+        game::clutch_hook::install(env);
         let listener = StateListener::default()
             .with_on_update(tick::on_running_update)
             .with_on_exit(tick::on_running_exit);

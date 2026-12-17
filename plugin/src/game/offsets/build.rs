@@ -1,7 +1,7 @@
 //! The game builds Dryverpunk knows, and which one is running.
 //!
-//! What differs between builds lives here, in one [`Build`] per build: so far the steering
-//! taper's code addresses. The offsets in `offsets` hold on every known build; one moves into
+//! What differs between builds lives here, in one [`Build`] per build: so far the code
+//! addresses of the steering taper, the gear-change sound and the engine tick. The offsets in `offsets` hold on every known build; one moves into
 //! [`Build`] when a build changes it (docs/internals/memory-layout.md).
 //!
 //! The running build is picked by the exe's numeric file version, read once. An exe that
@@ -19,7 +19,33 @@ pub struct Build {
     /// unverified in game).
     pub enabled: bool,
     pub steer_taper: SteerTaperCode,
+    pub shift_sound: ShiftSoundCode,
+    /// The engine tick, `(engine, dt: f32)`: its RVA and its first bytes (`clutch_hook.rs`).
+    pub engine_tick: (usize, &'static [u8]),
+    /// The engine's torque, the same way; it runs just before.
+    pub torque_tick: (usize, &'static [u8]),
 }
+
+/// Where the game's code for the gear-change sound is (`shift_sound.rs`,
+/// docs/internals/memory-layout.md#gear-change-sound).
+pub struct ShiftSoundCode {
+    /// Instruction byte witnesses, `(RVA, bytes)`: all must match before anything is called.
+    pub sites: &'static [(usize, &'static [u8])],
+    /// Sends one of the car's sound parameters: `(audio, parameter, value: f32, 0)`.
+    pub set_param: usize,
+    /// Posts a sound event: `(&audio.emitter, name, event, name)`.
+    pub post: usize,
+    /// Starts the exhaust's gear-change effect: `(effects)`.
+    pub exhaust: usize,
+    /// An instruction that addresses the emitter name the game posts with, RIP-relative: the
+    /// RVAs of its 32-bit displacement and of the instruction after it.
+    pub name_rel: (usize, usize),
+}
+
+/// The game's change-up sound on 2.50 (its change-down one on 2.51, where the other is
+/// inlined): witnesses the gear field and the parameter, and addresses the emitter name.
+const GEAR_SOUND_2_50: usize = 0x14CCB1C;
+const GEAR_SOUND_2_51: usize = 0x264CAB0;
 
 /// Where the steering taper's game code is (`steer_taper.rs`,
 /// docs/internals/memory-layout.md#steering-speed-taper-code).
@@ -71,6 +97,66 @@ pub const BUILDS: [Build; 2] = [
             curve_value: 0x62008C,
             keys_rel: (CURVE_EVAL_2_50 + 10, CURVE_EVAL_2_50 + 14),
         },
+        shift_sound: ShiftSoundCode {
+            sites: &[
+                (
+                    0x622228,
+                    &[
+                        0x48, 0x83, 0xEC, 0x38, 0x44, 0x8B, 0xC2, 0x4C, 0x8B, 0xD1, 0x8A, 0x91,
+                        0x1A, 0x04, 0x00, 0x00,
+                    ],
+                ),
+                (
+                    0x9E8CA0,
+                    &[
+                        0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48, 0x89,
+                        0x7C, 0x24, 0x18, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x20,
+                    ],
+                ),
+                (
+                    GEAR_SOUND_2_50,
+                    &[
+                        0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x66, 0x0F, 0x6E, 0xD2, 0x45, 0x33,
+                        0xC9, 0x89, 0x91, 0xA4, 0x04, 0x00, 0x00, 0x48, 0x8B, 0xD9, 0x0F, 0x5B,
+                        0xD2, 0x41, 0x8D, 0x51, 0x23,
+                    ],
+                ),
+                (GEAR_SOUND_2_50 + 34, &[0x4C, 0x8B, 0x05]),
+                (0x81DE67, &[0x48, 0x8B, 0x89, 0x08, 0x06, 0x00, 0x00]),
+                (0x9E8C71, &[0x48, 0x8D, 0x88, 0x28, 0x02, 0x00, 0x00]),
+                (0x9E8C87, &[0x49, 0x8D, 0x89, 0x98, 0x01, 0x00, 0x00]),
+                (0x81DC52, &[0x48, 0x8B, 0x89, 0xF8, 0x05, 0x00, 0x00, 0xE8]),
+                (
+                    0x12E5D78,
+                    &[
+                        0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x48, 0x8D, 0x6C, 0x24, 0xA9, 0x48,
+                        0x81, 0xEC, 0x90, 0x00, 0x00, 0x00, 0xF3, 0x0F, 0x10, 0x05, 0x9E, 0x3F,
+                        0x4D, 0x02, 0x33, 0xC0, 0x21, 0x45, 0x23,
+                    ],
+                ),
+            ],
+            set_param: 0x622228,
+            post: 0x9E8CA0,
+            exhaust: 0x12E5D78,
+            name_rel: (GEAR_SOUND_2_50 + 37, GEAR_SOUND_2_50 + 41),
+        },
+        engine_tick: (
+            0x6E01E8,
+            &[
+                0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xD9, 0x0F,
+                0x29, 0x74, 0x24, 0x30, 0x48, 0x8B, 0x09, 0x48, 0x8D, 0x54, 0x24, 0x20, 0x0F, 0x28,
+                0xF1, 0xE8, 0x4A, 0x37, 0x00, 0x00,
+            ],
+        ),
+        torque_tick: (
+            0x6E35A8,
+            &[
+                0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x57, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00,
+                0x00, 0x0F, 0x29, 0x70, 0xE8, 0x48, 0x8D, 0x50, 0x98, 0x0F, 0x29, 0x78, 0xD8, 0x48,
+                0x8B, 0xD9, 0x48, 0x8B, 0x09, 0x0F, 0x28, 0xF1, 0x44, 0x0F, 0x29, 0x40, 0xC8, 0x44,
+                0x0F, 0x29, 0x48, 0xB8, 0x44, 0x0F, 0x29, 0x50, 0xA8,
+            ],
+        ),
     },
     Build {
         name: "2.51",
@@ -99,6 +185,63 @@ pub const BUILDS: [Build; 2] = [
             curve_value: 0xE17710,
             keys_rel: (CURVE_KEYS_2_51 + 3, CURVE_KEYS_2_51 + 7),
         },
+        shift_sound: ShiftSoundCode {
+            sites: &[
+                (
+                    0x264C010,
+                    &[
+                        0x48, 0x83, 0xEC, 0x38, 0x80, 0xB9, 0x1A, 0x04, 0x00, 0x00, 0x00, 0x4D,
+                        0x8B, 0xD1,
+                    ],
+                ),
+                (
+                    0xA028D0,
+                    &[
+                        0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48, 0x89,
+                        0x7C, 0x24, 0x18, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x20,
+                    ],
+                ),
+                (
+                    GEAR_SOUND_2_51,
+                    &[
+                        0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x66, 0x0F, 0x6E, 0xD2, 0x45, 0x33,
+                        0xC9, 0x89, 0x91, 0xA4, 0x04, 0x00, 0x00, 0x48, 0x8B, 0xD9, 0x0F, 0x5B,
+                        0xD2, 0x41, 0x8D, 0x51, 0x23,
+                    ],
+                ),
+                (GEAR_SOUND_2_51 + 48, &[0x4C, 0x8B, 0x15]),
+                (0x26B85D5, &[0x4C, 0x8B, 0x98, 0x08, 0x06, 0x00, 0x00]),
+                (0x26B8A8E, &[0x48, 0x8B, 0x89, 0xF8, 0x05, 0x00, 0x00, 0xE8]),
+                (
+                    0x26F5FB0,
+                    &[
+                        0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48, 0x89,
+                        0x7C, 0x24, 0x18, 0x55, 0x48, 0x8D, 0x6C, 0x24, 0xA9, 0x48, 0x81, 0xEC,
+                        0xE0, 0x00, 0x00, 0x00, 0xF3, 0x0F, 0x10, 0x05, 0xC0, 0x94,
+                    ],
+                ),
+            ],
+            set_param: 0x264C010,
+            post: 0xA028D0,
+            exhaust: 0x26F5FB0,
+            name_rel: (GEAR_SOUND_2_51 + 51, GEAR_SOUND_2_51 + 55),
+        },
+        engine_tick: (
+            0x26B9CB0,
+            &[
+                0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC,
+                0x40, 0x48, 0x8B, 0xF9, 0x0F, 0x29, 0x74, 0x24, 0x30, 0x48, 0x8B, 0x09, 0x48, 0x8D,
+                0x54, 0x24, 0x20, 0x0F, 0x28, 0xF1, 0xE8, 0x69, 0x93, 0xF6, 0xFF,
+            ],
+        ),
+        torque_tick: (
+            0x26B95D0,
+            &[
+                0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x81, 0xEC,
+                0x80, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x0F, 0x29, 0x74, 0x24, 0x70, 0x48, 0x8B,
+                0x09, 0x48, 0x8D, 0x54, 0x24, 0x20, 0x0F, 0x28, 0xF1, 0xE8,
+            ],
+        ),
     },
 ];
 
@@ -196,5 +339,19 @@ mod tests {
         let msg_unknown = check_version(Some("9.9.9.9")).expect("unknown should be gated");
         assert!(msg_unknown.contains("9.9.9.9"));
         assert!(check_version(None).is_some());
+    }
+
+    /// The same for the gear-change sound's two functions and its name instruction.
+    #[test]
+    fn shift_sound_witnesses_what_it_calls_and_reads() {
+        for build in &BUILDS {
+            let code = &build.shift_sound;
+            let starts = |rva: usize| code.sites.iter().any(|&(at, _)| at == rva);
+            assert!(starts(code.set_param), "{}", build.name);
+            assert!(starts(code.post), "{}", build.name);
+            let (rel_at, next) = code.name_rel;
+            assert_eq!(next, rel_at + 4, "{}", build.name);
+            assert!(starts(rel_at - 3), "{}", build.name);
+        }
     }
 }

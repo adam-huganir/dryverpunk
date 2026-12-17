@@ -60,7 +60,7 @@ On an exe that matches no enabled build (including 2.51 while its offsets are un
 | `+0x5F0` | ptr | Vehicle kinematic state (`VehicleState`), [below](#vehicle-state) | Confirmed (`+0xCC` used by `steer_taper.rs`), Ghidra 2.50 | Ghidra | `steer_taper.rs` |
 | `+0x6C5` | u8 | `isPlayerVehicle` (checked by `VehicleBaseObject_IsPlayerControlledOrOwned` `0x1401bc74c`; blocks self-inflicted tire punctures in `VehicleDestruction_OnHit`) | Ghidra 2.50 | Ghidra | — |
 | `+0xBE0`, `+0xBE4` | u8 | `canFlattenTires`, `ignoreFlatTires` (`VehicleWheeledObject_CanFlattenTires` `0x140a1b038`) | Ghidra 2.50 | Ghidra | — |
-| `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use**; it was the gearbox's path until 2026-11-26 | Seen | Our scan | — |
+| `+0x5F8` | ptr | An object holding the transmission state at its `+0x1E0` (`+0x3A4` = the target gear), on some loads only: after a reload in the same session it pointed at unrelated static data (`memscan-1795743211`), so the gearbox wrote nothing. **Don't use** for that; it was the gearbox's path until 2026-11-26. It is what the game starts effects through ([Gear-change sound](#gear-change-sound)) | Seen | Our scan | — |
 | `+0x8`, `+0xD20` | ptr | Objects holding another copy of the wheeled physics (at `+0x1980` and `+0x1990`) | Seen 2026-11-26 (find) | Our scan | — |
 
 Hook: `vehicle::BaseObject::UpdateVehicleCameraInput`, address hash `501486464`, `void (vehicle::BaseObject*)`. Fills the input fields above each tick; direct mode writes them after it (`input_hook.rs`). Source: Immersive Driving.
@@ -83,6 +83,7 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 | `+0x1C8` | i32 | Engaged gear, the one that drives; −1 during a shift or in neutral | Confirmed (write tests 2–4; 2.51 verified in exe) | Our scan |
 | `+0x1CC` | i32 | Previous gear | Confirmed (scan; 2.51 verified in exe) | Our scan |
 | `+0x1D0` | f32 | RPM after a shift; read only while clutch is open during a shift (`Engine::LerpPostShiftRpm`) | Confirmed (test 3, Ghidra 2.50) | Our scan, Ghidra |
+| `+0x34 + g × 0x30`, `+0x38 + g × 0x30` | f32 | Gear `g`'s straight line (0 R, 1…): engine RPM at a wheel speed of 0, and engine RPM per RPM of the driven wheels (the `GearData` intercept and slope) | Used by the slipping clutch, driven on 2.50 (2026-12-17); seen in the 2.51 code | Our disassembly |
 
 Hook: `Transmission::ChangeGear`, address hash `2988707990` (2.50 RVA `0x81DB9C`, 2.51 RVA `0x26B8970`), `bool (Transmission*, int requestedGear, bool instant, bool force)`. Sole reader of the global `Vehicle/BlockChangeGear` option (`0x143917138` on 2.50). `gear_hook.rs` detours it and returns `false` only when `trans` matches the player's driven vehicle's `[vehicle+0xBC8]` while the manual gearbox is on (also on ticks it writes no gear: unfocused, no wheel), leaving NPC vehicles and passenger scenes untouched.
 
@@ -126,6 +127,8 @@ At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](htt
 | `+0xE38`, `+0xE3C` | f32 | Inner and outer front wheel angle (deg; ±54.4 and ±37.9 on the user's car at 45° lock) | Confirmed 2026-11-26 (scan) | Our scan |
 | `+0xE40`, `+0xE44` | f32 | Commanded angle and input again | Confirmed 2026-11-26 (scan) | Our scan |
 | `+0x5D0` | u32 | Active wheel setup count (`StaticArray<WheelSetup, 4>` at `+0x110`: `4` on `CarPhysics`, `2` on `BikePhysics`; `wheel_phys.rs` uses this to match class instead of rear contact positions) | Confirmed 2026-12-16 (cars including 6-wheel Alvarado = `4`, motorcycle = `2`) | Ghidra |
+| `+0x1F0 + w × 0x130` | u8 | Wheel `w` is driven by the engine (wheel setup `+0xE0`) | Seen in the 2.50 code, read only; not checked on 2.51 | Our disassembly |
+| `+0x6C4 + w × 0x190` | f32 | Wheel `w`'s turning speed, rad/s, positive rolling forward (wheel block `+0xE4`) | Measured in game by Hardwired, and seen in the 2.50 and 2.51 code | Hardwired, our disassembly |
 | `+0x5E0 + i·0x190` | struct | Wheel `i` runtime data (`StaticArray<WheelRuntime, 4>`), [below](#wheel-runtime-data). The fork has `0x188` per wheel | Confirmed 2026-11-26: each block's rigid body pointer found at `0x620`, `0x7B0`, `0x940`, `0xAD0` | Fork, our scan |
 | `+0xC20` | u32 | Active wheel runtime count (`StaticArray<WheelRuntime, 4>`: `4` cars, `2` bikes; scanned by `VehicleWheeledObject_GetFlatTireIndex`) | Ghidra 2.50 | Ghidra |
 | `+0xDD0` | ptr | `wheelAuxArray` (`StaticArray<0xD00, 4>`, heap `0x3410` bytes, count at `+0x3400`) | Ghidra 2.50 | Ghidra |
@@ -262,6 +265,50 @@ Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) 
 
 - **Data offsets are the same on both:** vehicle `+0x2E0` and `+0x5F0`, state `+0xCC`, wheeled physics `+0x60`, `+0x108`, `+0xC5C` and `+0xC50`, curve set entries `+0x40`, count `+0x4C`, `0x40` bytes each.
 - **Status:** 2.50 confirmed in game. 2.51 read from the exe (2026-12-14) and **not run in game yet**.
+
+# The engine tick
+
+Each physics step one function moves the engine's speed on and sets the speed the driven wheels turn at. `plugin/src/game/clutch_hook.rs` (setting `gearbox.clutch_slip`) hooks it: `0x6E01E8` on 2.50, `0x26B9CB0` on 2.51, `void (engine, dt: f32)`, its first bytes checked before. The engine is `[vehicle+0xBD0]`:
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| `+0x14` | f32 | Engine speed (RPM) |
+| `+0x1C` | f32 | The speed the driven wheels are set to (wheel RPM) |
+| `+0x20`, `+0x28`, `+0x2C` | f32 | Of the driven wheels, added up by the wheel tick: moment of inertia, ground reaction torque, brake torque |
+| `+0x24` | f32 | Engine torque times the gear's ratio |
+| `+0x34` | f32 | Clutch, 0 open to 1 closed |
+| `+0x68`, `+0x6C` | f32 | Least and greatest RPM |
+| `+0x74`, `+0x78` | f32 | Ratio that divides `+0x20` and `+0x28`; flywheel moment of inertia |
+
+With the clutch closed: net = `+0x24` + `+0x28` / `+0x74` + `+0x2C`; the engine gains net × dt / (`+0x78` + `+0x20` / `+0x74`), in rad/s, held between idle and the maximum; and the wheels are set to the gear's line at that speed, (RPM − `+0x34` of the gear record) / `+0x38`. The wheel tick (`0x61CE1C` on 2.50) then gives each driven wheel that speed at once, whatever torque it takes, and applies the brakes after. With the clutch part closed the wheels go that share of the way each step, so a half-closed clutch locks within a few steps too: the share isn't a torque limit. In the gear record, `+0x28` is the torque ratio and `+0x44` (u8) marks a line that runs backward (reverse). The engine's greatest torque is engine `+0x64` (the game divides it by the car's mass at `0x6EE408` on 2.50), times three factors: engine `+0x54` and `+0x08`, and `[vehicle+0xA48]`, which starts at 1. What moves the factors isn't known.
+
+Just before it, the torque tick (`0x6E35A8` on 2.50, `0x26B95D0` on 2.51, same signature) fills `+0x24`: the gear's ratio × the greatest torque (above) × the torque curve (0 to 1; `0x6E3AAC` on 2.50, `0x26B8D90` on 2.51) × throttle, less the engine's own drag. It looks the curve up at the engine speed `+0x1C` stands for on the gear's line, not at `+0x14`; that is its only use of `+0x1C`. The two are the same in the stock game with the clutch closed. While ours slips, a second hook puts the wheel speed that stands for the engine's own speed there for the length of the call. `+0x60` (u8) is 0 with the engine off, and then the engine tick is skipped.
+
+Read from both exes (2026-12-17). Driven on 2.50 the same day (Avenger and Emperor, G29); not run on 2.51.
+
+# Gear-change sound
+
+The game plays a car's gear-change sound from its own gear change request, which the manual gearbox doesn't go through. `plugin/src/game/shift_sound.rs` (setting `gearbox.shift_sound`) does that part itself. The code addresses are kept per game build in `offsets/build.rs` and their bytes checked first, as for the steering taper.
+
+Between two gears (not from neutral) the request also starts the exhaust's effect, `veh_on_gear_change` on `exhaust_gear`: `0x12E5D78` on 2.50, `0x26F5FB0` on 2.51, with `[vehicle+0x5F8]`, an object that begins with a pointer to the car. It queues an event on the car's entity under the entity's own lock.
+
+`[vehicle+0x608]` is the car's audio object:
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| `+0x138` | ptr | Its `+0x48` (u64) is the id of the sound object the sound parameters go to: a key the game looks up (0: none), not a pointer |
+| `+0x198` | | The sound emitter the car's events are posted on |
+| `+0x1B8`, `+0x1B0` | ptr | Two sound sets; `+0x41A` (u8) picks the second when not 0 |
+| set `+0x238`, `+0x240`, `+0x248`, `+0x250` | CName | Change up beginning and ending, change down beginning and ending (`audioVehicleMechanicalData`, by order) |
+| `+0x4A4` | i32 | The gear as the sounds know it: −1 reverse, 0 neutral, 1… |
+
+| | 2.50 | 2.51 |
+| --- | --- | --- |
+| Send a sound parameter, `(audio, 0x23 = gear, value: f32, 0)` | `0x622228` | `0x264C010` |
+| Post an event, `(audio + 0x198, name, event, name)`; it queues under the game's own lock | `0x9E8CA0` | `0xA028D0` |
+| Emitter name (CName) | `0x3BF74C0` | `0x500C008` |
+
+Read from both exes (2026-12-16). Heard in game on 2.50 with the exhaust's effect (2026-12-17, Avenger and Emperor); not run on 2.51.
 
 # Motorcycles
 
