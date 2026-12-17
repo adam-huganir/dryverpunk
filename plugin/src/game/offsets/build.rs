@@ -15,6 +15,9 @@ pub struct Build {
     pub name: &'static str,
     /// `Cyberpunk2077.exe`'s numeric file version (`VS_FIXEDFILEINFO`).
     pub exe_version: &'static str,
+    /// Whether the plugin is allowed to start on this build (`false` while offsets are still
+    /// unverified in game).
+    pub enabled: bool,
     pub steer_taper: SteerTaperCode,
 }
 
@@ -40,6 +43,7 @@ pub const BUILDS: [Build; 2] = [
     Build {
         name: "2.50",
         exe_version: "3.0.88.46235",
+        enabled: true,
         steer_taper: SteerTaperCode {
             sites: &[
                 (0x61F5A1, &[0x48, 0x8B, 0x93, 0x08, 0x01, 0x00, 0x00]),
@@ -71,6 +75,7 @@ pub const BUILDS: [Build; 2] = [
     Build {
         name: "2.51",
         exe_version: "3.0.88.65183",
+        enabled: false,
         steer_taper: SteerTaperCode {
             sites: &[
                 (0x26C64F4, &[0x48, 0x8B, 0x8F, 0x08, 0x01, 0x00, 0x00]),
@@ -106,34 +111,53 @@ pub fn running_exe_version() -> Option<&'static str> {
         .as_deref()
 }
 
-/// The running build, if it's a known one.
-pub fn current() -> Option<&'static Build> {
-    let running = running_exe_version()?;
+fn find_build(version: Option<&str>) -> Option<&'static Build> {
+    let running = version?;
     BUILDS.iter().find(|b| b.exe_version == running)
 }
 
-/// Every known build's name, for messages: `2.50, 2.51`.
-pub fn known_names() -> String {
-    BUILDS.iter().map(|b| b.name).collect::<Vec<_>>().join(", ")
+/// The running build, if it's a known and enabled one.
+pub fn current() -> Option<&'static Build> {
+    find_build(running_exe_version()).filter(|b| b.enabled)
 }
 
-/// One line for the log and the status box when the running exe is no known build, else
-/// `None`. On an unknown build the input hook isn't installed (RED4ext ends the game if an
-/// address hash is missing from its library) and no vehicle is tracked, so nothing reads or
-/// writes the car's memory; the rest of the mod (settings, devices, the HUD) still runs.
-pub fn unknown_message() -> Option<String> {
-    current().is_none().then(|| {
-        format!(
-            "game exe {} isn't a game version Dryverpunk knows ({}): driving is off. Check for a Dryverpunk update",
-            running_exe_version().unwrap_or("of unknown version"),
+/// Every enabled build's name, for messages: `2.50`.
+pub fn known_names() -> String {
+    BUILDS
+        .iter()
+        .filter(|b| b.enabled)
+        .map(|b| b.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn check_version(version: Option<&str>) -> Option<String> {
+    match find_build(version) {
+        Some(b) if b.enabled => None,
+        Some(b) => Some(format!(
+            "game exe {} ({}) isn't enabled in this Dryverpunk build yet (enabled: {}); plugin not started",
+            b.exe_version,
+            b.name,
             known_names()
-        )
-    })
+        )),
+        None => Some(format!(
+            "game exe {} isn't a game version Dryverpunk knows ({}); plugin not started. Check for a Dryverpunk update",
+            version.unwrap_or("of unknown version"),
+            known_names()
+        )),
+    }
+}
+
+/// One line for the log and the status box when the running exe is unknown or disabled, else
+/// `None`. When `Some`, `on_load` logs it, publishes it as the status and returns without
+/// installing hooks or registering the tick loop.
+pub fn unknown_message() -> Option<String> {
+    check_version(running_exe_version())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::BUILDS;
+    use super::{BUILDS, check_version};
 
     #[test]
     fn builds_have_distinct_names_and_versions() {
@@ -161,5 +185,16 @@ mod tests {
             assert_eq!(next, rel_at + 4, "{}", build.name);
             assert!(witnessed(rel_at), "{}", build.name);
         }
+    }
+
+    #[test]
+    fn build_gate_allows_enabled_and_blocks_disabled_or_unknown() {
+        assert_eq!(check_version(Some("3.0.88.46235")), None);
+        let msg_251 = check_version(Some("3.0.88.65183")).expect("2.51 should be gated");
+        assert!(msg_251.contains("2.51"));
+        assert!(msg_251.contains("not started"));
+        let msg_unknown = check_version(Some("9.9.9.9")).expect("unknown should be gated");
+        assert!(msg_unknown.contains("9.9.9.9"));
+        assert!(check_version(None).is_some());
     }
 }
