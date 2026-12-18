@@ -461,6 +461,9 @@ settings! {
     Advanced air_drag: Bool = false,
         "physics.air_drag", "Steering & gearbox tuning", "Air drag from the car's size (experimental)",
         "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.";
+    Advanced other_mods_warning: Bool = true,
+        "physics.other_mods_warning", "Steering & gearbox tuning", "Warn about other driving mods",
+        "On entering a car whose driving setup another mod changes (Authentic Shift so far), the HUD says which mod and what of it overlaps with Dryverpunk, once a session per mod. The plugin log has a line for each car either way.";
     Advanced uphill_assist: Bool = false,
         "physics.uphill_assist", "Steering & gearbox tuning", "Game's uphill assist",
         "The game pushes cars up slopes of up to 20 degrees (UphillDriveHelper; Authentic Shift's cars have it too). Off, a slope slows a car going up and rolls it back, as it does a real one. Read at game start: restart the game after changing it.";

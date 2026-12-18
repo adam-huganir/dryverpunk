@@ -1180,6 +1180,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "15")
+    @runtimeProperty("ModSettings.displayName", "Warn about other driving mods")
+    @runtimeProperty("ModSettings.description", "On entering a car whose driving setup another mod changes (Authentic Shift so far), the HUD says which mod and what of it overlaps with Dryverpunk, once a session per mod. The plugin log has a line for each car either way.")
+    public let other_mods_warning: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
+    @runtimeProperty("ModSettings.category.order", "1")
+    @runtimeProperty("ModSettings.order", "16")
     @runtimeProperty("ModSettings.displayName", "Game's uphill assist")
     @runtimeProperty("ModSettings.description", "The game pushes cars up slopes of up to 20 degrees (UphillDriveHelper; Authentic Shift's cars have it too). Off, a slope slows a car going up and rolls it back, as it does a real one. Read at game start: restart the game after changing it.")
     public let uphill_assist: Bool = false;
@@ -1187,7 +1195,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "16")
+    @runtimeProperty("ModSettings.order", "17")
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
     @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).")
     public let clutch_to_shift: Bool = false;
@@ -1536,6 +1544,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.clutch_pull=" + ToString(this.clutch_pull) + "\n";
         text = text + "gearbox.free_roll=" + ToString(this.free_roll) + "\n";
         text = text + "physics.air_drag=" + ToString(this.air_drag) + "\n";
+        text = text + "physics.other_mods_warning=" + ToString(this.other_mods_warning) + "\n";
         text = text + "physics.uphill_assist=" + ToString(this.uphill_assist) + "\n";
         text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";

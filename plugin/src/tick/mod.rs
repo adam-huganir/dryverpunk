@@ -171,6 +171,8 @@ struct Probe {
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
     gearbox: game::transmission::Gearbox,
+    /// The other driving mods already warned about this session ([`Self::other_mods`]).
+    mods_warned: Vec<&'static str>,
     /// What slows the car: the neutral brake, rolling resistance and air drag.
     resistance: game::resistance::Resistance,
     /// Last vehicle for which a missing/invalid native `Engine` struct was logged.
@@ -528,6 +530,7 @@ impl Probe {
             start_gear: dryverpunk_core::input::Gear::Neutral,
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
+            mods_warned: Vec::new(),
             resistance: game::resistance::Resistance::default(),
             engine_warned_for: 0,
             transmission_warned_for: 0,
@@ -767,6 +770,7 @@ impl Probe {
         self.prnd(&t);
         let pad = self.pad_buttons(&t);
         self.gearbox(&t);
+        self.other_mods(env, &t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
         self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
@@ -837,6 +841,39 @@ impl Probe {
                 if strict { "on" } else { "off" },
                 map.strict_clutch_toggle.text(&WORDS)
             );
+        }
+    }
+
+    /// Other driving mods on the player's car, from the record names the CET mod pushes once per
+    /// car (`dryverpunk_core::other_mods`): a log line for each, and once a session per mod a HUD
+    /// message saying what overlaps (setting `physics.other_mods_warning`).
+    fn other_mods(&mut self, env: &SdkEnv, t: &Tick) {
+        let Some(records) = natives::car::take_car_records() else {
+            return;
+        };
+        let car = records
+            .lines()
+            .find(|l| l.starts_with("Vehicle."))
+            .unwrap_or("this car");
+        for found in dryverpunk_core::other_mods::detect(records.lines()) {
+            info!(env, "other mod: {} on {car}: {}", found.name, found.overlap);
+            if !t.settings.other_mods_warning || self.mods_warned.contains(&found.name) {
+                continue;
+            }
+            let uphill = if t.settings.uphill_assist {
+                ""
+            } else {
+                " Dryverpunk turns the uphill assist off."
+            };
+            let text = format!(
+                "Dryverpunk: {} changes this car: {}.{uphill} See Mod Settings > Dryverpunk.",
+                found.name, found.overlap
+            );
+            match natives::car::notify(&text) {
+                Ok(true) => self.mods_warned.push(found.name),
+                Ok(false) => {}
+                Err(e) => warn!(env, "other mod: warning not shown ({e})"),
+            }
         }
     }
 

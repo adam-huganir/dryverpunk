@@ -220,12 +220,13 @@ local HELPER_FLATS = { "slopeCompensationFactor", "slopeCompensationMaxAngle" }
 
 local function readDriveHelpers(model, name)
     local helpers = try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".driveHelpers")) end)
-    local parts = {}
+    local parts, names = {}, {}
     if type(helpers) ~= "table" or #helpers == 0 then
         table.insert(parts, "none")
     else
         for _, helper in ipairs(helpers) do
             local kind = try(function() return TweakDB:GetFlat(TweakDBID.new(helper, ".type")) end)
+            table.insert(names, name(helper))
             local text = name(helper) .. " (" .. (kind and name(kind) or "?") .. ")"
             for _, flat in ipairs(HELPER_FLATS) do
                 local value = try(function() return TweakDB:GetFlat(TweakDBID.new(helper, "." .. flat)) end)
@@ -237,6 +238,7 @@ local function readDriveHelpers(model, name)
     local line = "drive helpers                      " .. table.concat(parts, "; ")
     table.insert(state.driveModel, line)
     Plugin.noteCar(state.recordName .. " drive model " .. name(model) .. ": helpers " .. table.concat(parts, "; "))
+    return names
 end
 
 -- `debug`: also read the wheel presets (and write their file). Part of the cache key, so
@@ -277,7 +279,9 @@ function VehicleData.read(vehicle, debug)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
     readGearTable(recordId, name)
-    readDriveHelpers(model, name)
+    local records = readDriveHelpers(model, name)
+    table.insert(records, state.recordName)
+    table.insert(records, name(model))
     -- Engine limits (vehEngineData maxRPM, minRPM), for the plugin's engine
     -- buzz and the CSV.
     local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
@@ -286,6 +290,8 @@ function VehicleData.read(vehicle, debug)
     end
     state.rpmMax = type(get("maxRPM")) == "number" and get("maxRPM") or nil
     state.rpmIdle = type(get("minRPM")) == "number" and get("minRPM") or nil
+    if engine then table.insert(records, name(engine)) end
+    Plugin.carRecords(table.concat(records, "\n"))
     if debug then readWheelPresets(recordId, model, name) end
 end
 

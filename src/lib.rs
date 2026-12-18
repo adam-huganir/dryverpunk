@@ -12,6 +12,7 @@ pub mod drvp;
 pub mod ffb;
 pub mod gearbox;
 pub mod input;
+pub mod other_mods;
 pub mod pad;
 pub mod profile;
 pub mod signal;
