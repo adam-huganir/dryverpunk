@@ -2,6 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.11.1-alpha.0 — Manual gearbox: a stalled engine stays off (2026-12-18)
+
+- **A stalled engine stays off** with clutch slip on, until you press the clutch pedal. Braking hard or moving the H-shifter to neutral no longer starts it again, and it stays off through the pause menu.
+- **Coasting in a tall gear** with clutch slip on, the engine lugs on below idle and dies near half idle, as it already did with the throttle pressed. Before, a road speed cut it at idle.
+- **Reverse while rolling forward:** the H-shifter's reverse is refused above walking pace, and stays out until you press the clutch again. Before, it went in at any speed and drove the car backward.
+- **Rolling in neutral** leaves a tire's rolling resistance on the car, so it stays put on a nearly level road. Before, the car rolled off by itself on a slope under 1%.
+
 ## v0.11.0-alpha.0 — Game 2.51 and clutch slip (2026-12-17)
 
 - **Game 2.51:** one Dryverpunk for 2.50 and 2.51; it picks the game's version by itself. On 2.51 use RED4ext 1.32.0 or newer. Driven on 2.51 with a G923.
@@ -17,9 +24,9 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Paddles:** holding the down paddle while the car slows gives one downshift, not several. With the clutch pressed, the down paddle takes 1st to N at any speed.
 - **Gear-change sound:** with the manual gearbox the car plays its own gear-change sound, as it does in automatic.
 - **Stalling:** without strict clutch a gear stalls where the engine would drop near idle, not at half the gear's minimum speed, and not while the driven wheels are spinning.
-- **Rolling:** in neutral or with the clutch in, the car rolls on and down a slope instead of being braked by the game (**Roll freely out of gear** in Dryverpunk: Advanced), slowed only by its tires' rolling resistance. The throttle revs the engine while the car rolls back, instead of stopping the car.
+- **Rolling:** in neutral or with the clutch in, the car rolls on and down a slope instead of being braked by the game (**Roll freely out of gear** in Dryverpunk: Advanced). The throttle revs the engine while the car rolls back, instead of stopping the car.
 - **Hill start assist (off by default):** stopped uphill with the clutch in, the car stays put for 2 seconds after you let go of the brake, or until the clutch pulls.
-- **Clutch slip (experimental, off by default):** the clutch pedal slips around its bite point, so you can pull away on it, hold it half in, or kick it. A tall gear well under its speed lugs instead of stalling. A stalled engine stays off until you press the clutch pedal.
+- **Clutch slip (experimental, off by default):** the clutch pedal slips around its bite point, so you can pull away on it, hold it half in, or kick it. A tall gear well under its speed lugs instead of stalling.
 - **CET debug window:** a Gearbox settings section changes the manual gearbox's settings for the session, for testing without Mod Settings.
 - **Breaking:** **Stall: highest share of the gear's minimum speed** (Dryverpunk: Advanced) changed meaning: a saved value is kept, now as the most a gear may stall at instead of where it stalls. Check it if you changed it.
 - **For bug reports:** `.drvp` recordings also record the clutch, stalls and the throttle rolling back, and gears as labels (N, R, 1…). Older tools that read the gear numbers need updating.
