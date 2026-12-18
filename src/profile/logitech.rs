@@ -100,11 +100,12 @@ const PLAYSTATION_PAD: [(usize, u16); 10] = [
 
 /// Logitech G29 (PC `C24F`, PS4 switch position `C260`) and the G923 PlayStation edition
 /// (`C266`): the PlayStation button layout, with the Driving Force Shifter's gears 1-6 on
-/// 12-17 and reverse after them on 18. Unverified; the force sign is the G923's.
+/// 12-17 and reverse after them on 18. Verified on a G29 (`C24F`) with the Driving Force Shifter
+/// ([#31](https://github.com/adam-huganir/dryverpunk/issues/31)); the G923 PlayStation is untested.
 pub const G29: WheelProfile = WheelProfile {
     name: "Logitech G29 / G923 PlayStation",
     products: Products::Only(&[0xC24F, 0xC260, 0xC266]),
-    verified: false,
+    verified: true,
     shifter: Some(Shifter {
         reverse: 18,
         first_gear: 12,

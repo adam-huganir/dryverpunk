@@ -169,7 +169,7 @@ mod tests {
         for pid in [0xC299, 0xC29B] {
             assert_eq!(for_device(0x046D, pid).clutch_axis, Some(7));
         }
-        assert!(!G29.verified && G29.label().ends_with("(unverified)"));
+        assert!(G29.verified && G29.label() == G29.name);
     }
 
     #[test]

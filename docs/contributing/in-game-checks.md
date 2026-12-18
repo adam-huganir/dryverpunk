@@ -104,7 +104,7 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
 - [ ] **Shifter overrides.** Bind `wheel.shifter_reverse` to button 18 and leave `wheel.shifter_first_gear` at Profile: the debug window shows reverse 18 and 1st gear 12; bind 1st gear and it moves on its own.
-- [ ] **G29 / G923 PlayStation** (needs a reporter). Profile `Logitech G29 / G923 PlayStation (unverified)`; FFB pulls toward center (the force sign is the G923's, a guess); the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
+- [x] **G29 / G923 PlayStation**: verified on a G29 with the Driving Force Shifter ([#31](https://github.com/adam-huganir/dryverpunk/issues/31), game 2.5); the G923 PlayStation is untested. Profile `Logitech G29 / G923 PlayStation`; FFB pulls toward center; the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.
 
 # Wheel load check

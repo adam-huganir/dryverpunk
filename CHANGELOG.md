@@ -4,6 +4,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## v0.11.1-alpha.0 — Stalls that stay, rolling resistance and air drag (2026-12-18)
 
+- **The G29 profile is verified** ([#31](https://github.com/adam-huganir/dryverpunk/issues/31)): a G29 with the Driving Force Shifter was driven on it throughout this release and the last ones, so it no longer says "(unverified)". The G923 PlayStation edition shares the profile and is still untested.
 - **A stalled engine stays off** with clutch slip on, until you press the clutch pedal. Braking hard or moving the H-shifter to neutral no longer starts it again, and it stays off through the pause menu. Stalled in gear, it holds the car on a hill.
 - **Coasting in a tall gear** with clutch slip on, the engine lugs on below idle and dies near half idle, as it already did with the throttle pressed. Before, a road speed cut it at idle.
 - **Reverse while rolling forward:** the H-shifter's reverse is refused above walking pace, and stays out until you press the clutch again. Before, it went in at any speed and drove the car backward.

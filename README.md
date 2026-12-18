@@ -20,7 +20,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, each car's gear table and engine data, drive-model tweaks at startup, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.
-- A force-feedback wheel. Tested only with the Logitech G923 Xbox One and PC version (`046D:C26E`). Other Logitech wheels (G29, G920, G923 PlayStation, G25 / G27) and Moza bases get profiles built from outside sources, not yet checked on the device; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
+- A force-feedback wheel. Tested with the Logitech G923 Xbox One and PC version (`046D:C26E`) and the G29 (`046D:C24F`). Other Logitech wheels (G920, G923 PlayStation, G25 / G27) and Moza bases get profiles built from outside sources, not yet checked on the device; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
 
 ## Install
 

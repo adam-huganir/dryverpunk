@@ -10,7 +10,7 @@
 "0.11.1-alpha.0": >-
   Manual gearbox: a stalled engine stays off until the clutch, holds the car in gear, and reverse
   is refused while rolling forward. Cars are slowed by their tires. New, off by default: air drag
-  from the car's size.
+  from the car's size. G29 profile verified.
 
 "0.11.0-alpha.0": >-
   Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51). Manual gearbox: clutch slip
