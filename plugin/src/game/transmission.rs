@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+use dryverpunk_core::drag::ROLLING_RESISTANCE;
 use dryverpunk_core::gearbox::{
     Decision, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
     STOPPED_SPEED, SeatWait, ShiftCues, ShiftLift, StallCause, blip_throttle, clutch_pull, decide,
@@ -488,11 +489,6 @@ impl Default for Gearbox {
     }
 }
 
-/// What free rolling leaves of the game's neutral brake, m/s²: a road tire's rolling resistance,
-/// 0.012 of the car's weight, so 0.012 g whatever the car. With none, the Avenger rolled off from
-/// rest on a 0.8% slope, and coasting it lost 0.006 m/s² apart from the air (G29, 2026-12-18).
-const ROLLING_RESISTANCE: f32 = 0.012 * 9.81;
-
 /// Where `vehicle`'s [`NEUTRAL_BRAKE`] is, if its physics point back at it (a car that is gone
 /// doesn't).
 fn neutral_brake(vehicle: usize) -> Option<usize> {
@@ -655,14 +651,21 @@ impl Gearbox {
         self.pulling
     }
 
-    /// Take the game's neutral brake on `car` down to a tire's rolling resistance
-    /// ([`ROLLING_RESISTANCE`]), and put it back on the last one. Its value says what the car's own
-    /// is, so it is only written over a sane one, and back over ours.
+    /// Take the game's neutral brake off `car`, and put it back on the last one: the car then has
+    /// the plugin's rolling resistance (`clutch_hook::roll`), or with no hook what is left of the
+    /// game's brake. Its value says what the car's own is, so it is only written over a sane one,
+    /// and back over ours.
     fn roll(&mut self, car: Option<usize>) {
+        let ours = if clutch_hook::installed() {
+            0.0
+        } else {
+            ROLLING_RESISTANCE
+        };
         if let Some((last, value)) = self.rolling
             && car != Some(last)
         {
-            if let Some(at) = neutral_brake(last).filter(|&at| f32_at(at) == ROLLING_RESISTANCE) {
+            let is_ours = |at: &usize| [0.0, ROLLING_RESISTANCE].contains(&f32_at(*at));
+            if let Some(at) = neutral_brake(last).filter(is_ours) {
                 write(at, &value.to_le_bytes());
             }
             self.rolling = None;
@@ -670,16 +673,13 @@ impl Gearbox {
         let Some(car) = car else { return };
         if let Some(at) = neutral_brake(car) {
             let value = f32_at(at);
-            if value > ROLLING_RESISTANCE
-                && value < 50.0
-                && write(at, &ROLLING_RESISTANCE.to_le_bytes())
-            {
+            if value > ROLLING_RESISTANCE && value < 50.0 && write(at, &ours.to_le_bytes()) {
                 self.rolling = Some((car, value));
             }
         }
         if let Some((_, value)) = self.rolling {
             self.status += &format!(
-                "  rolls free (game's brake {value:.2} m/s² down to {ROLLING_RESISTANCE:.2})"
+                "  rolls free (game's brake {value:.2} m/s² off, tires {ROLLING_RESISTANCE:.2})"
             );
         }
     }

@@ -1481,6 +1481,11 @@ impl Probe {
                 })
                 .as_ref(),
         );
+        // Tires roll with a resistance: always with the air drag from the car's size, else
+        // while the gearbox has the game's neutral brake off.
+        game::clutch_hook::roll(
+            (settings.air_drag && t.vehicle != 0) || self.gearbox.neutral_brake().is_some(),
+        );
         // Blocked for as long as manual is on, not only on ticks the gearbox writes: on a tick
         // it skips (unfocused, no wheel, gear table unreadable) the automatic would shift and
         // the gearbox would then force its last gear back at the new speed.
