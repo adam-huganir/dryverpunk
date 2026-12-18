@@ -2,12 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.11.1-alpha.0 — Manual gearbox: a stalled engine stays off (2026-12-18)
+## v0.11.1-alpha.0 — Stalls that stay, rolling resistance and air drag (2026-12-18)
 
 - **A stalled engine stays off** with clutch slip on, until you press the clutch pedal. Braking hard or moving the H-shifter to neutral no longer starts it again, and it stays off through the pause menu. Stalled in gear, it holds the car on a hill.
 - **Coasting in a tall gear** with clutch slip on, the engine lugs on below idle and dies near half idle, as it already did with the throttle pressed. Before, a road speed cut it at idle.
 - **Reverse while rolling forward:** the H-shifter's reverse is refused above walking pace, and stays out until you press the clutch again. Before, it went in at any speed and drove the car backward.
-- **Rolling in neutral** leaves a tire's rolling resistance on the car. Before, nothing slowed it but the air, and it rolled off by itself on a slope under 1%.
+- **Rolling resistance:** a car rolling free in neutral or with the clutch in is slowed by its tires, as a real one is, so it stays put on a nearly level road and rolls off a steeper one. Before, nothing but the air slowed it, and it rolled off by itself on a slope under 1%.
+- **Air drag from the car's size (experimental, off by default):** the game's air drag is a balance value, about six times a real sports car's and lower for a van than for a supercar. With **Air drag from the car's size** (Dryverpunk: Advanced) on, the car you drive gets the drag of a body its width and height, and rolling resistance in gear too: it coasts much further and is faster at speed.
 
 ## v0.11.0-alpha.0 — Game 2.51 and clutch slip (2026-12-17)
 
