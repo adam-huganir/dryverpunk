@@ -488,6 +488,11 @@ impl Default for Gearbox {
     }
 }
 
+/// What free rolling leaves of the game's neutral brake, m/s²: a road tire's rolling resistance,
+/// 0.012 of the car's weight, so 0.012 g whatever the car. With none, the Avenger rolled off from
+/// rest on a 0.8% slope, and coasting it lost 0.006 m/s² apart from the air (G29, 2026-12-18).
+const ROLLING_RESISTANCE: f32 = 0.012 * 9.81;
+
 /// Where `vehicle`'s [`NEUTRAL_BRAKE`] is, if its physics point back at it (a car that is gone
 /// doesn't).
 fn neutral_brake(vehicle: usize) -> Option<usize> {
@@ -650,13 +655,14 @@ impl Gearbox {
         self.pulling
     }
 
-    /// Take the game's neutral brake off `car`, and put it back on the last one. Its value says what
-    /// the car's own is, so it is only written over a sane one, and back over our 0.
+    /// Take the game's neutral brake on `car` down to a tire's rolling resistance
+    /// ([`ROLLING_RESISTANCE`]), and put it back on the last one. Its value says what the car's own
+    /// is, so it is only written over a sane one, and back over ours.
     fn roll(&mut self, car: Option<usize>) {
         if let Some((last, value)) = self.rolling
             && car != Some(last)
         {
-            if let Some(at) = neutral_brake(last).filter(|&at| f32_at(at) == 0.0) {
+            if let Some(at) = neutral_brake(last).filter(|&at| f32_at(at) == ROLLING_RESISTANCE) {
                 write(at, &value.to_le_bytes());
             }
             self.rolling = None;
@@ -664,12 +670,17 @@ impl Gearbox {
         let Some(car) = car else { return };
         if let Some(at) = neutral_brake(car) {
             let value = f32_at(at);
-            if value > 0.0 && value < 50.0 && write(at, &0.0f32.to_le_bytes()) {
+            if value > ROLLING_RESISTANCE
+                && value < 50.0
+                && write(at, &ROLLING_RESISTANCE.to_le_bytes())
+            {
                 self.rolling = Some((car, value));
             }
         }
         if let Some((_, value)) = self.rolling {
-            self.status += &format!("  rolls free (game's brake {value:.2} m/s² off)");
+            self.status += &format!(
+                "  rolls free (game's brake {value:.2} m/s² down to {ROLLING_RESISTANCE:.2})"
+            );
         }
     }
 
@@ -1326,7 +1337,7 @@ impl Gearbox {
         }
         if self.stalled && d.stopped_in_gear {
             status += "  STALLED (clutch in to stop)";
-        } else if self.stalled && self.dead {
+        } else if self.stalled && (self.dead || (self.was_stalled && input.own_clutch)) {
             status += "  STALLED (clutch in to restart)";
         } else if self.stalled {
             let stall = gear_value(self.last_gear, input.stall_speeds).unwrap_or(f32::NAN);
