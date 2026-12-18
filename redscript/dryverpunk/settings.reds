@@ -1163,7 +1163,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "14")
     @runtimeProperty("ModSettings.displayName", "Air drag from the car's size (experimental)")
-    @runtimeProperty("ModSettings.description", "Your car's air drag comes from its body's width and height, as a real car's does, in place of the game's value, which is about six times too much on a sports car and lower for a van than for a supercar. Cars coast much further, pull harder at speed and reach higher top speeds. Applies to the car you drive. Experimental.")
+    @runtimeProperty("ModSettings.description", "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.")
     public let air_drag: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

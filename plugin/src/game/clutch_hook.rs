@@ -24,16 +24,17 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use dryverpunk_core::clutch::{Clutch, Drive, RPM_PER_RAD_S};
+use dryverpunk_core::drag;
 use red4ext_rs::{SdkEnv, hooks};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
 use super::mem::read;
 use super::offsets::{
-    ENGAGED_GEAR, ENGINE_CLUTCH, ENGINE_FLYWHEEL, ENGINE_MAX_RPM, ENGINE_MAX_TORQUE,
-    ENGINE_MIN_RPM, ENGINE_ON, ENGINE_RPM, ENGINE_TORQUE, ENGINE_TORQUE_FACTORS,
-    ENGINE_WHEEL_BRAKE, ENGINE_WHEEL_INERTIA, ENGINE_WHEEL_RATIO, ENGINE_WHEEL_REACTION,
-    ENGINE_WHEEL_TARGET, GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM, GEAR_LINE_SLOPE,
-    GEAR_TORQUE_MUL, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SHIFT_TIMER, TRANSMISSION,
+    DATA_TOTAL_MASS, DATA_VEHICLE, DATA_VELOCITY, ENGAGED_GEAR, ENGINE_CLUTCH, ENGINE_FLYWHEEL,
+    ENGINE_MAX_RPM, ENGINE_MAX_TORQUE, ENGINE_MIN_RPM, ENGINE_ON, ENGINE_RPM, ENGINE_TORQUE,
+    ENGINE_TORQUE_FACTORS, ENGINE_WHEEL_BRAKE, ENGINE_WHEEL_INERTIA, ENGINE_WHEEL_RATIO,
+    ENGINE_WHEEL_REACTION, ENGINE_WHEEL_TARGET, GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM,
+    GEAR_LINE_SLOPE, GEAR_TORQUE_MUL, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SHIFT_TIMER, TRANSMISSION,
     TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, VEH_THROTTLE, VEH_TORQUE_FACTOR, WHEEL_COUNT,
     build, driven_wheel_spin,
 };
@@ -51,6 +52,8 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 static SHARE: AtomicF32 = AtomicF32::nan();
 /// The throttle the engine gets with no gear in, NaN while it gets the game's ([`rev`]).
 static THROTTLE: AtomicF32 = AtomicF32::nan();
+/// The player's car gets a tire's rolling resistance ([`roll`]).
+static ROLLING: AtomicBool = AtomicBool::new(false);
 static SLIPPING: AtomicBool = AtomicBool::new(false);
 static CHOKED: AtomicBool = AtomicBool::new(false);
 static DEAD: AtomicBool = AtomicBool::new(false);
@@ -138,6 +141,35 @@ pub fn release() {
 /// has it.
 pub fn rev(throttle: Option<f32>) {
     THROTTLE.store(throttle.map_or(f32::NAN, |t| t.clamp(0.0, 1.0)));
+}
+
+/// Rolling resistance on the player's car each physics step (`drag::rolling_impulse`): the game
+/// has next to none. Its own neutral brake won't do for it: left at 0.012 g it faded under about
+/// 35 km/h on four vehicles, and a car in neutral on a 2% slope crept at 0.4 km/h for five
+/// minutes (G29, 2026-12-18).
+pub fn roll(on: bool) {
+    ROLLING.store(on, Ordering::Relaxed);
+}
+
+/// Take a step's rolling resistance off `vehicle`'s momentum, as the game's neutral brake and air
+/// drag do: into the rigid body's force sum, which holds force × the step's time.
+/// SAFETY: `vehicle` is the car whose engine the game is ticking.
+unsafe fn rolling(vehicle: usize, dt: f32) {
+    unsafe {
+        let data = ptr_in(vehicle + PHYSICS_DATA);
+        if data == 0 || ptr_in(data + DATA_VEHICLE) != vehicle {
+            return;
+        }
+        let velocity = [0, 4, 8].map(|o| f32_in(data + DATA_VELOCITY + o));
+        let Some(impulse) = drag::rolling_impulse(velocity, f32_in(data + DATA_TOTAL_MASS), dt)
+        else {
+            return;
+        };
+        for (i, add) in impulse.into_iter().enumerate() {
+            let at = (data + i * 4) as *mut f32;
+            at.write_unaligned(at.read_unaligned() + add);
+        }
+    }
 }
 
 /// The clutch slips, as of the last physics step.
@@ -303,6 +335,13 @@ unsafe extern "C" fn torque_detour(
     let base = engine as usize;
     let player = PLAYER_VEHICLE.load(Ordering::Acquire);
     let throttle = THROTTLE.load();
+    if ROLLING.load(Ordering::Relaxed)
+        && base != 0
+        && player != 0
+        && unsafe { ptr_in(base) } == player
+    {
+        unsafe { rolling(player, dt) };
+    }
     if !throttle.is_nan() && base != 0 && player != 0 && unsafe { ptr_in(base) } == player {
         // No gear in, so nothing slips.
         return unsafe { revved(throttle, player, || original(engine, dt)) };

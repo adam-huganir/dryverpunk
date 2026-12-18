@@ -25,6 +25,27 @@ const COEFFICIENTS: [f32; 4] = [0.30, 0.33, 0.42, 0.70];
 const BIKE_SHARE: f32 = 0.6;
 const BIKE_RIDER: f32 = 0.35;
 
+/// A road tire's rolling resistance, m/s²: 0.012 of the car's weight, so 0.012 g whatever the
+/// car. The game has next to none: the Avenger lost 0.006 m/s² apart from the air, 11 N on
+/// 1,830 kg, and rolled off from rest on a 0.8% slope (G29, 2026-12-18).
+pub const ROLLING_RESISTANCE: f32 = 0.012 * 9.81;
+
+/// What rolling resistance takes off a body's momentum in a physics step of `dt` s (kg·m/s per
+/// axis, to add to it): against `velocity` (m/s), and never more than stops it, so a car at
+/// rest on a slope gentler than the resistance stays there. `None` at rest or on bad numbers.
+pub fn rolling_impulse(velocity: [f32; 3], mass: f32, dt: f32) -> Option<[f32; 3]> {
+    let speed = velocity.iter().map(|v| v * v).sum::<f32>().sqrt();
+    let sane = speed > 0.0
+        && speed.is_finite()
+        && (10.0..=200_000.0).contains(&mass)
+        && dt > 0.0
+        && dt <= 0.1;
+    sane.then(|| {
+        let lost = (ROLLING_RESISTANCE * dt).min(speed);
+        velocity.map(|v| -v / speed * lost * mass)
+    })
+}
+
 /// The drag coefficient of a car body `height` m tall.
 fn coefficient(height: f32) -> f32 {
     let last = HEIGHTS.len() - 1;
@@ -62,7 +83,7 @@ pub fn factor(width: f32, height: f32, bike: bool) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{drag_area, factor};
+    use super::{ROLLING_RESISTANCE, drag_area, factor, rolling_impulse};
 
     /// The boxes the game has for these cars (G29 drive, game 2.5, 2026-12-18).
     #[test]
@@ -80,6 +101,36 @@ mod tests {
         assert!((0.5..0.7).contains(&bike), "{bike}");
         // A van has more than a sports car, which the game's factors (2.0 and 2.4) had backward.
         assert!(caliburn < avenger && avenger < emperor && emperor < mackinaw && mackinaw < truck);
+    }
+
+    #[test]
+    fn rolling_resistance_slows_a_car_and_holds_one_on_a_gentle_slope() {
+        let (mass, dt) = (1830.0, 1.0 / 60.0);
+        // Rolling at 10 m/s: 0.012 g against the motion.
+        let [x, y, z] = rolling_impulse([6.0, 8.0, 0.0], mass, dt).unwrap();
+        let lost = (x * x + y * y).sqrt() / mass / dt;
+        assert!((lost - ROLLING_RESISTANCE).abs() < 1e-4 && x < 0.0 && y < 0.0 && z == 0.0);
+        // At rest on a slope, gravity along the road each step, then the resistance.
+        let roll = |slope: f32| {
+            let mut v = 0.0f32;
+            for _ in 0..600 {
+                v += 9.81 * slope * dt;
+                if let Some([x, _, _]) = rolling_impulse([v, 0.0, 0.0], mass, dt) {
+                    v += x / mass;
+                }
+            }
+            v
+        };
+        // 0.8% holds, 3% rolls off at the slope less the resistance.
+        assert!(roll(0.008) < 1e-6, "{}", roll(0.008));
+        let off = roll(0.03);
+        assert!(
+            (off - (9.81 * 0.03 - ROLLING_RESISTANCE) * 10.0).abs() < 0.01,
+            "{off}"
+        );
+        assert_eq!(rolling_impulse([0.0; 3], mass, dt), None);
+        assert_eq!(rolling_impulse([1.0, 0.0, 0.0], f32::NAN, dt), None);
+        assert_eq!(rolling_impulse([1.0, 0.0, 0.0], mass, 0.0), None);
     }
 
     #[test]
