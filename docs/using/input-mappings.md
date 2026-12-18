@@ -72,7 +72,7 @@ Wheels have few buttons, so one input can do several actions ([task 15](../tasks
 
 Wheel button numbers are 0-based, as the plugin log prints them, all measured with `task probe` (2026-11-25 and 2026-11-30; [G923](hardware/g923.md#device-map-to-measure)). Other wheels pass the buttons in the same places to the same pad buttons (on a G29 or G923 PlayStation, Cross is A, Circle B, Square X, Triangle Y, Options Menu, Share View and PS RB); each profile's list is on [Wheels](hardware/wheels.md#profiles).
 
-| Wheel button | Pad | In the car (game 2.5 pad bindings) | Elsewhere |
+| Wheel button | Pad | In the car (game 2.50 pad bindings) | Elsewhere |
 | --- | --- | --- | --- |
 | 0 A | A | Handbrake | Dialogue choice 3, confirm, map: track waypoint |
 | 1 B | B | Exit vehicle (hold) | Back / cancel, dialogue choice 4 |
@@ -92,7 +92,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | |
 | H-shifter handbrake gate | A | Handbrake, while the H-shifter is in the gate set in `handbrake.gate` ([Settings](settings.md); `input/bind.rs`); the H-shifter then chooses no gears | — (only while driving, out of menus) |
 
-The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputContexts.xml` (game 2.5; the installed file's pad entries match the unmodded backup).
+The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputContexts.xml` (game 2.50; the installed file's pad entries match the unmodded backup).
 
 # Not mapped yet
 

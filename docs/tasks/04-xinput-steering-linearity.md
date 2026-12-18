@@ -34,7 +34,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 `plugin/src/input/xinput.rs`, built 2026-11-24:
 
-- **Hook:** game 2.5 imports only `XInputGetState`, from `XINPUT9_1_0.dll` (dumpbin). The plugin detours it in `on_load` through RED4ext's hooking (`hooks!` + `SdkEnv::attach_hook`). It falls back to `xinput1_4.dll` or `xinput1_3.dll` if that module isn't loaded.
+- **Hook:** game 2.50 imports only `XInputGetState`, from `XINPUT9_1_0.dll` (dumpbin). The plugin detours it in `on_load` through RED4ext's hooking (`hooks!` + `SdkEnv::attach_hook`). It falls back to `xinput1_4.dll` or `xinput1_3.dll` if that module isn't loaded.
 - **Controller 0:** wheel → left stick X (linear over the full wheel range, 900° in G HUB), throttle pedal → right trigger, brake pedal → left trigger.
   - A real pad's other inputs pass through, and each trigger takes the higher of pad and pedal.
   - With no real pad, controller 0 reports as connected while injection is active.
@@ -161,7 +161,7 @@ Next:
 
 Writing TurnX directly skips the XInput stick, its deadzone and the game's input-action mapping. The drive model's `turnUpdate*` smoothing turned out to apply after TurnX, so the flats are changed too (see Result).
 
-**Option B implementation** (`plugin/src/game/input_hook.rs`, 2026-11-24). Exploratory and pinned to game 2.5:
+**Option B implementation** (`plugin/src/game/input_hook.rs`, 2026-11-24). Exploratory and pinned to game 2.50:
 
 - **Hook:** `addr_hashes::resolve(501486464)` → detour `UpdateVehicleCameraInput`. After the original runs, the detour rewrites TurnX `0x278`, Accelerate `0x264`, Decelerate `0x268` and the forward axis `0x270`. The forward axis is adjusted by the pedal deltas, as Immersive Driving does, and clamped to -1..1. Handbrake and lean are left to the game.
 - **Player vehicle only:** each tick, on the game thread, `GetPlayerObject;GameInstance` → `GetMountedVehicle;GameObject` → `IsPlayerDriver` (signatures from NativeDB `globals.json`) gives the vehicle pointer. The detour writes only when its argument is that pointer.

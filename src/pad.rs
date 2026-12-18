@@ -18,7 +18,7 @@ pub const A: u16 = 0x1000;
 pub const B: u16 = 0x2000;
 pub const X: u16 = 0x4000;
 pub const Y: u16 = 0x8000;
-/// The game's handbrake on the pad (`Vehicle_Handbrake`, game 2.5).
+/// The game's handbrake on the pad (`Vehicle_Handbrake`, game 2.50).
 pub const HANDBRAKE: u16 = A;
 
 /// Every button with its name, for the log.

@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: NativeDB vehicle findings
-description: Vehicle types in the game's RTTI (NativeDB, game 2.5) that matter for steering, telemetry and FFB, with what each could be used for.
+description: Vehicle types in the game's RTTI (NativeDB, game 2.50) that matter for steering, telemetry and FFB, with what each could be used for.
 resource: https://nativedb.red4ext.com/
 tags: [references, rtti, telemetry, steering, tweakdb]
 status: draft
@@ -33,7 +33,7 @@ Read with `vehicle:GetBlackboard()` and `GetAllBlackboardDefs().Vehicle`, as in 
 | `HandlingPenalty` | Float | Handling penalty (damage or effects) |
 | `IsInWater`, `DamageState`, `BikeTilt` | Bool, Int32, Float | Context |
 
-Measured on a car in game 2.5 ([task 5](../../tasks/05-vehicle-telemetry.md), 2026-11-24): `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at 0. `Collision` stayed true. Only `DeclutchTimer`, `HandlingPenalty` and `BikeTilt` changed. These entries exist, but the game doesn't keep them updated for cars; they may serve bikes, other vehicle types or UI.
+Measured on a car in game 2.50 ([task 5](../../tasks/05-vehicle-telemetry.md), 2026-11-24): `SuspensionTransversalForce`, `SuspensionLongitudinalForce`, `MeanSlipRatio`, `IsHandbraking`, `DamageState` and `IsInWater` stayed at 0. `Collision` stayed true. Only `DeclutchTimer`, `HandlingPenalty` and `BikeTilt` changed. These entries exist, but the game doesn't keep them updated for cars; they may serve bikes, other vehicle types or UI.
 
 # Vehicle damage
 

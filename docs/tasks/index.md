@@ -4,8 +4,8 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–15
 
 # Tasks
 
-- [Task 1: VR Port baseline](01-vr-port-baseline.md) - Does the game run with the VR Port and all its dependencies? Done; it works on 2.5.
-- [Task 2: Plugin language](02-plugin-language.md) - Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Rust; the plugin loads and ticks in game 2.5.
+- [Task 1: VR Port baseline](01-vr-port-baseline.md) - Does the game run with the VR Port and all its dependencies? Done; it works on 2.50.
+- [Task 2: Plugin language](02-plugin-language.md) - Rust (red4ext-rs) or C++ (RED4ext SDK) for the plugin? Rust; the plugin loads and ticks in game 2.50.
 - [Task 3: Device and FFB in game](03-device-ffb-in-game.md) - Can the plugin open the G923 and play FFB from inside the game? Pass; DirectInput8 with the game window.
 - [Task 4: XInput steering linearity](04-xinput-steering-linearity.md) - Is XInput steering linear, or does the game smooth and limit it? Pass: it isn't, so the plugin writes the vehicle's inputs directly and removes the drive model's smoothing at startup.
 - [Task 5: Vehicle telemetry](05-vehicle-telemetry.md) - What vehicle state can be read every tick? Partial; speed, RPM, gear and velocity, with yaw and g derived, but no script-visible steering angle or tire data ([task 10](10-wheel-physics.md) reads them from memory).
@@ -14,7 +14,7 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–15
 - [Task 8: Force feedback](08-ffb.md) - Which standard sim force feedback effects can be built from Cyberpunk's vehicle state, and how should each be computed? In progress: safety gate, aligning torque, centering, damping and impacts pass; soft lock, road and slip partial; engine and damage open.
 - [08-ffb/](08-ffb/index.md) - Task 8 subtasks, one per effect.
 - [Task 9: Manual gearbox](09-manual-gearbox.md) - Can Dryverpunk own the gearbox, with the H-shifter and clutch pedal (or the paddles) choosing the gear through the transmission state found in memory? Pass.
-- [Task 10: Wheel physics from memory](10-wheel-physics.md) - Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory, using the layout in the Let There Be Flight SDK fork? Pass, with offsets corrected for 2.5.
+- [Task 10: Wheel physics from memory](10-wheel-physics.md) - Can the game's per-wheel physics (road-wheel angle, suspension, slip) be read from memory, using the layout in the Let There Be Flight SDK fork? Pass, with offsets corrected for 2.50.
 - [Task 11: HUD widgets](11-hud-widgets.md) - Can Dryverpunk draw its own in-game HUD widgets (steering wheel, tachometer, pedals, force feedback cue) with the game's UI system while driving? Partial; runs in game, later layout changes unseen.
 - [Task 12: Device binds](12-device-binds.md) - Can every input Dryverpunk reads be bound by pressing it, on any game controller, so separate pedals, handbrakes, shifters and button boxes work without VID/PID settings? Pass (in game, 2026-12-12).
 - [Task 13: Bindable actions](13-bindable-actions.md) - Can every game action a wheel button gives (horn, lights, exit, camera, radio, ...) be a bind, along with Dryverpunk's own toggles, and can a brief dial click always count? Pass (in game, 2026-12-12).

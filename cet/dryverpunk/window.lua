@@ -7,7 +7,8 @@
 --
 -- "Dryverpunk debug", only with the debug tools on (debug.enabled): the plugin's full status
 -- text (Dryverpunk_Status: rates, focus, FFB gate and output, input path, pad, pedals,
--- gearbox, telemetry out), the wheel's full mapping, telemetry errors, the telemetry controls
+-- gearbox, telemetry out), the wheel's full mapping, telemetry errors, the gearbox settings
+-- (gearbox_settings.lua), the telemetry controls
 -- (telemetry.lua: recording, method dump, memory scan, drive model) and the export telemetry
 -- section (export_telemetry.lua).
 --
@@ -17,7 +18,7 @@
 local Plugin = require("plugin_bridge")
 local Telemetry = require("telemetry")
 local ExportTelemetry = require("export_telemetry")
-local Gearbox = require("gearbox")
+local GearboxSettings = require("gearbox_settings")
 
 local Window = {}
 
@@ -145,8 +146,6 @@ local function drawMain(debug, telemetryError)
     for _, line in ipairs(state.summary) do
         ImGui.TextWrapped(line)
     end
-    -- The gearbox message is the game option the manual gearbox needs; the player can retry it.
-    if Gearbox.message() then warning("Manual gearbox: " .. Gearbox.message()) end
     if telemetryError and not debug then
         warning("Something went wrong reading the car. Turn on Debug (Mod Settings, Dryverpunk: Advanced) for details.")
     end
@@ -164,6 +163,7 @@ local function drawDebug(_, telemetryError)
     if ImGui.CollapsingHeader("Wheel mapping") then
         ImGui.TextWrapped(tostring(state.wheelText or "waiting for the plugin"))
     end
+    GearboxSettings.draw()
     ImGui.Separator()
     Telemetry.drawControls()
     ExportTelemetry.draw(Telemetry)

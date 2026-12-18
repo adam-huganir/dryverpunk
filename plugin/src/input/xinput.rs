@@ -11,6 +11,7 @@
 //! reports success): on wheels that appear as an Xbox controller (the G923 Xbox edition) the
 //! game's rumble can reach the wheel's motor and turn the rim.
 
+use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::log::{error, info};
@@ -43,7 +44,7 @@ pub struct XInputState {
 const ERROR_SUCCESS: u32 = 0;
 
 /// Modules that may provide the game's `XInputGetState`, most likely first. The game
-/// imports it from XINPUT9_1_0.dll (checked with dumpbin on game 2.5).
+/// imports it from XINPUT9_1_0.dll (checked with dumpbin on game 2.50).
 const MODULES: [PCWSTR; 3] = [
     w!("XINPUT9_1_0.dll"),
     w!("xinput1_4.dll"),
@@ -85,6 +86,77 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 static REAL_BTN_TRIG: AtomicU32 = AtomicU32::new(0);
 static REAL_STICK_L: AtomicU32 = AtomicU32::new(0);
 static REAL_STICK_R: AtomicU32 = AtomicU32::new(0);
+
+/// What the game last read from controllers 0 to 3, as [`Returned`].
+static RETURNED: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
+
+/// A controller as the game reads it, packed: connected, the buttons, and which triggers and
+/// stick directions are past XInput's own dead zones. For the log.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Returned(u32);
+
+const CONNECTED: u32 = 1 << 31;
+/// The bits after the 16 buttons, in order.
+const AXES: [&str; 10] = [
+    "LT",
+    "RT",
+    "left stick left",
+    "left stick right",
+    "left stick down",
+    "left stick up",
+    "right stick left",
+    "right stick right",
+    "right stick down",
+    "right stick up",
+];
+/// XInput's own dead zones (`XINPUT_GAMEPAD_TRIGGER_THRESHOLD`, `_LEFT_THUMB_DEADZONE`,
+/// `_RIGHT_THUMB_DEADZONE`).
+const TRIGGER_DEAD: u8 = 30;
+const LEFT_DEAD: i16 = 7849;
+const RIGHT_DEAD: i16 = 8689;
+
+impl Returned {
+    fn new(g: &XInputGamepad) -> Returned {
+        let axes = [
+            g.left_trigger > TRIGGER_DEAD,
+            g.right_trigger > TRIGGER_DEAD,
+            g.thumb_lx < -LEFT_DEAD,
+            g.thumb_lx > LEFT_DEAD,
+            g.thumb_ly < -LEFT_DEAD,
+            g.thumb_ly > LEFT_DEAD,
+            g.thumb_rx < -RIGHT_DEAD,
+            g.thumb_rx > RIGHT_DEAD,
+            g.thumb_ry < -RIGHT_DEAD,
+            g.thumb_ry > RIGHT_DEAD,
+        ];
+        let bits = axes
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .fold(0, |bits, (i, _)| bits | 1 << (16 + i));
+        Returned(CONNECTED | u32::from(g.buttons) | bits)
+    }
+}
+
+impl fmt::Display for Returned {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        if self.0 & CONNECTED == 0 {
+            return f.write_str("not connected");
+        }
+        write!(f, "buttons {}", pad::text((self.0 & 0xFFFF) as u16))?;
+        for (i, name) in AXES.iter().enumerate() {
+            if self.0 & (1 << (16 + i)) != 0 {
+                write!(f, ", {name}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What the game last read from controller `index` (0 to 3), Dryverpunk's buttons included.
+pub fn returned(index: usize) -> Returned {
+    Returned(RETURNED.get(index).map_or(0, |r| r.load(Ordering::Relaxed)))
+}
 
 /// Attach the `XInputGetState` detour. Call once from `on_load`.
 pub fn install(env: &SdkEnv) {
@@ -137,8 +209,8 @@ pub fn install(env: &SdkEnv) {
 /// Keep it on (with 0) rather than turning it off and on, so a controller 0 that exists
 /// only through us doesn't disconnect and reconnect.
 pub fn publish_buttons(buttons: u16) {
-    if BUTTONS.swap(u32::from(buttons), Ordering::Relaxed) != u32::from(buttons) {
-        PACKET.fetch_add(1, Ordering::Relaxed);
+    if BUTTONS.swap(u32::from(buttons), Ordering::AcqRel) != u32::from(buttons) {
+        PACKET.fetch_add(1, Ordering::Release);
     }
     BUTTONS_ACTIVE.store(true, Ordering::Release);
 }
@@ -147,7 +219,7 @@ pub fn publish_buttons(buttons: u16) {
 pub fn deactivate_buttons() {
     BUTTONS.store(0, Ordering::Relaxed);
     BUTTONS_ACTIVE.store(false, Ordering::Release);
-    PACKET.fetch_add(1, Ordering::Relaxed);
+    PACKET.fetch_add(1, Ordering::Release);
 }
 
 /// Pass the game's rumble on to controller 0 (setting `input.game_rumble`).
@@ -250,6 +322,24 @@ unsafe extern "C" fn detour(
     state: *mut XInputState,
     original: unsafe extern "C" fn(u32, *mut XInputState) -> u32,
 ) -> u32 {
+    let result = unsafe { get_state(index, state, original) };
+    if let Some(slot) = RETURNED.get(index as usize) {
+        let read = if result == ERROR_SUCCESS && !state.is_null() {
+            Returned::new(unsafe { &(*state).gamepad })
+        } else {
+            Returned::default()
+        };
+        slot.store(read.0, Ordering::Relaxed);
+    }
+    result
+}
+
+/// The call itself: the real state, with Dryverpunk's buttons added to controller 0's.
+unsafe fn get_state(
+    index: u32,
+    state: *mut XInputState,
+    original: unsafe extern "C" fn(u32, *mut XInputState) -> u32,
+) -> u32 {
     let result = unsafe { original(index, state) };
     if index != 0 {
         return result;
@@ -286,10 +376,37 @@ unsafe extern "C" fn detour(
     if result != ERROR_SUCCESS {
         *state = XInputState::default();
     }
-    state.gamepad.buttons |= BUTTONS.load(Ordering::Relaxed) as u16;
-    // The game treats an unchanged packet number as unchanged input.
-    state.packet_number = state
-        .packet_number
-        .wrapping_add(PACKET.load(Ordering::Relaxed));
+    // The game treats an unchanged packet number as unchanged input, so the number is read
+    // before the buttons and bumped after them: a change in between then shows up again under
+    // the next number. The other way round the game could take the new number with the old
+    // buttons and never see one let go (a menu that keeps moving).
+    let packet = PACKET.load(Ordering::Acquire);
+    state.gamepad.buttons |= BUTTONS.load(Ordering::Acquire) as u16;
+    state.packet_number = state.packet_number.wrapping_add(packet);
     ERROR_SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Returned, XInputGamepad};
+
+    #[test]
+    fn a_controller_reads_as_text() {
+        let pad = XInputGamepad {
+            buttons: dryverpunk_core::pad::A,
+            right_trigger: 255,
+            thumb_lx: 32767,
+            thumb_ly: -5000,
+            ..XInputGamepad::default()
+        };
+        assert_eq!(
+            Returned::new(&pad).to_string(),
+            "buttons A, RT, left stick right"
+        );
+        assert_eq!(
+            Returned::new(&XInputGamepad::default()).to_string(),
+            "buttons -"
+        );
+        assert_eq!(Returned::default().to_string(), "not connected");
+    }
 }

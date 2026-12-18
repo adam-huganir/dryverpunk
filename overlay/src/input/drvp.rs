@@ -215,6 +215,8 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         }
     };
     let gate = label("ffb_gate");
+    // A gear label ("N", "R", "3"); older files have the number (−1 N, 0 R).
+    let gear_named = label("gear");
     let [
         speed,
         rpm,
@@ -283,7 +285,12 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
             gate_open: gate(row).as_deref() == Some("open"),
             speed_kmh: speed(row).abs() * 3.6,
             rpm: rpm(row),
-            gear: gear(row).round() as i32,
+            gear: match gear_named(row).as_deref() {
+                Some("N") => -1,
+                Some("R") => 0,
+                Some(n) => n.parse().unwrap_or(-2),
+                None => gear(row).round() as i32,
+            },
             rim_deg: rim(row),
             delivered: delivered(row),
             clipped: clipped(row) > 0.5,
@@ -333,6 +340,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
 mod tests {
     use dryverpunk_core::drvp::{Schema, Session};
     use dryverpunk_core::telemetry_export::Frame as DrvpFrame;
+    use dryverpunk_core::telemetry_export::frame::gear_code;
 
     use super::*;
 
@@ -352,7 +360,7 @@ mod tests {
                 &frames,
                 &DrvpFrame {
                     speed: -10.0,
-                    gear: if i == 2 { -1 } else { 3 },
+                    gear: gear_code(Some(if i == 2 { -1 } else { 3 })),
                     steer_deg: 90.0,
                     steer_range_deg: 900.0,
                     ffb_force: 0.5,

@@ -31,6 +31,21 @@ pub fn setting(key: RedString) -> RedString {
     )
 }
 
+/// `Dryverpunk_SetSetting(key: String, value: String) -> String`: set one setting for this
+/// session from the CET debug window, without Mod Settings. Mod Settings' page sends its own
+/// values again at its next change, and they win. Returns the error, or "".
+pub fn set_setting(key: RedString, value: RedString) -> RedString {
+    let (key, value) = (key.to_string(), value.to_string());
+    let errors = crate::settings::apply(&format!("{key}={value}"));
+    let env = Dryverpunk::env();
+    if errors.is_empty() {
+        info!(env, "setting {key} = {value} from the CET debug window");
+    } else {
+        warn!(env, "CET debug window: {errors}");
+    }
+    RedString::from(errors.as_str())
+}
+
 /// The last payload sent by each Mod Settings page (keyed by its first setting key), so a
 /// resend with unchanged values isn't logged twice.
 static NATIVE_SETTINGS: LazyLock<Mutex<HashMap<String, String>>> =

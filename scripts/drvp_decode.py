@@ -305,8 +305,11 @@ def load(path: str | Path) -> Recording:
     return load_bytes(p.read_bytes(), path=p)
 
 
-def gear_label(gear: int) -> str:
-    """Dryverpunk gear (`0`=R, `-1`=N, `-2`=none, `1..`=forward) for humans."""
+def gear_label(gear: int | str) -> str:
+    """A gear for humans: a label as recorded, or an older file's number (`0`=R, `-1`=N,
+    `-2`=none, `1..`=forward)."""
+    if isinstance(gear, str):
+        return gear
     if gear == -2:
         return "none"
     if gear == 0:
@@ -374,6 +377,11 @@ def summarize(rec: Recording) -> dict[str, Any]:
         values = cols.get(name)
         return [values[i] for i in idx] if values is not None else [default] * len(idx)
 
+    def gear_labels(name: str, default: int) -> list[str]:
+        ch = frame.channel(name)
+        values = _present(ch, col(name)) if ch is not None else col(name, default)
+        return [gear_label(g) for g in values]
+
     def counts(name: str) -> dict[str, int]:
         ch = frame.channel(name)
         if ch is None:
@@ -430,8 +438,8 @@ def summarize(rec: Recording) -> dict[str, Any]:
                 "long_max": round(max(long_g), 2),
             },
             "wheel_slip_max": round(max(_finite(col("wheel_slip")) or [0.0]), 2),
-            "gear_frames": dict(sorted(Counter(gear_label(g) for g in col("gear", -1)).items())),
-            "shifter_gear_frames": dict(sorted(Counter(gear_label(g) for g in col("shifter_gear", -2)).items())),
+            "gear_frames": dict(sorted(Counter(gear_labels("gear", -1)).items())),
+            "shifter_gear_frames": dict(sorted(Counter(gear_labels("shifter_gear", -2)).items())),
             "in_air_frames": sum(1 for v in col("in_air", False) if v),
             "stalled_frames": sum(1 for v in col("stalled", False) if v),
             "ffb_gate_frames": counts("ffb_gate"),
@@ -582,8 +590,17 @@ def _md_hardware(lines: list[str], rec: Recording) -> None:
             "debug.enabled",
         )
         pairs = [f"`{k}={settings[k]}`" for k in keys if k in settings]
+        gearbox = [f"`{k}={v}`" for k, v in settings.items() if k.startswith("gearbox.") and k not in keys]
         fx_off = [k.removeprefix("ffb.fx.") for k, v in settings.items() if k.startswith("ffb.fx.") and v == "0"]
         lines += ["", "## Key Settings", f"- {', '.join(pairs)}"]
+        if gearbox:
+            lines.append(f"- **Gearbox:** {', '.join(gearbox)}")
+        changes = rec.streams.get("setting")
+        if changes is not None and changes.events:
+            last = {e.get("key"): e.get("value") for e in changes.events}
+            lines.append(
+                "- **Changed during the drive (last value):** " + ", ".join(f"`{k}={v}`" for k, v in last.items())
+            )
         if fx_off:
             lines.append(f"- **Disabled FFB effects:** {', '.join(sorted(fx_off))}")
 

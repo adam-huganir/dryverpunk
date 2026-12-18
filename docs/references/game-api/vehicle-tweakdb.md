@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "Vehicle TweakDB records"
-description: "The TweakDB record types for vehicles (game 2.5), each getter a flat such as engine, gear, drive model and wheel values, generated from NativeDB."
+description: "The TweakDB record types for vehicles (game 2.50), each getter a flat such as engine, gear, drive model and wheel values, generated from NativeDB."
 resource: https://nativedb.red4ext.com/
 tags: [references, tweakdb, nativedb, vehicle, generated]
 generated:

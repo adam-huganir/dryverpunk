@@ -14,13 +14,13 @@ nexus:
 mod:
   name: Dryverpunk
   # Match [workspace.package].version in root Cargo.toml (automated uploads read it from the tag).
-  version: "0.10.0-alpha.0"
+  version: "0.11.0-alpha.0"
   language: English
   # Suggested Nexus category for Cyberpunk 2077 (alternative: Vehicles).
   category: Gameplay
   # Max 250 characters on Nexus Mods (the API allows 350). `task nexus:page -- --apply` uploads it.
   summary: >-
-    [ALPHA] Drive Cyberpunk 2077 (2.5) with a steering wheel: real steering angle,
+    [ALPHA] Drive Cyberpunk 2077 (2.50, 2.51) with a steering wheel: real steering angle,
     analog pedals, manual gearbox or PRND automatic, and physics-based FFB. Released for bug
     reports and feature/wheel compatibility requests.
   author: adam-huganir
@@ -30,6 +30,7 @@ mod:
 
 tags:
   - Cyberpunk 2077 2.5
+  - Cyberpunk 2077 2.51
   - Steering Wheel
   - Force Feedback
   - Manual Transmission
@@ -53,7 +54,7 @@ requirements:
   nexus_mods:
     - name: RED4ext
       required: true
-      notes: Version for Cyberpunk 2077 2.5. Loads the native Rust plugin.
+      notes: Version for your game version (1.32.0 or newer for 2.51). Loads the native Rust plugin.
       github_url: https://github.com/WopsS/RED4ext
       nexus_mod_id: "2380"
     - name: Cyber Engine Tweaks
@@ -77,8 +78,8 @@ requirements:
       github_url: https://github.com/jackhumbert/mod_settings
       nexus_mod_id: "4885"
   off_site:
-    - name: Cyberpunk 2077 2.5 (executable 3.0.88.46235)
-      notes: Reads and writes game memory found by scanning; built and tested only on game 2.5.
+    - name: Cyberpunk 2077 2.50 (executable 3.0.88.46235) or 2.51 (executable 3.0.88.65183)
+      notes: Reads and writes game memory found by scanning; tested in game on both, and turns driving off on any other version.
     - name: DirectInput Force-Feedback Steering Wheel
       notes: Tested with Logitech G923 Xbox/PC (046D:C26E). Unverified profiles for Logitech G29, G920, G923 PlayStation, G25 / G27 and Moza bases, plus a generic FFB wheel profile. Separate USB pedal sets and handbrakes supported (pedal sets untested).
     - name: Logitech G HUB

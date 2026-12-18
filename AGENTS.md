@@ -15,6 +15,7 @@ A RED4ext plugin (Rust, red4ext-rs) that drives Cyberpunk 2077 with a Logitech G
 - Repo conventions: `docs/contributing/development.md#conventions`. For example, YAML files use `.yaml`.
 - Commits and PR titles use Conventional Commits (`fix(hud): ...`). PRs are squash-merged: never add commits to a branch whose PR has merged; branch again from `main`.
 - No settings migrations until the first non-prerelease version: note the change in the docs and mark it breaking instead.
+- Release notes, the Nexus page and the README go with the change: a change players would notice updates, in the same PR, the version's `CHANGELOG.md` section (with **Breaking:** where needed), `nexus/file-descriptions.yaml`, `nexus/description.bbcode` and the `README.md` feature list. A changed requirement or tested game version also updates `nexus/metadata.yaml`, and a new credit updates `nexus/credits.bbcode` as well as the credits page. See `docs/contributing/development.md#conventions`.
 - Changes merged without an in-game check go on `docs/contributing/in-game-checks.md`; remove an item once it passes in game.
 - Attribution: whenever outside code, data, offsets or ideas are used, record them in `docs/references/credits.md` in the same change (what, where, license). The project is MIT; don't copy code from GPL sources without asking (the owner may relicense under the GPL if real GPL code is needed).
 - Code comments describe the code as it is now; history (earlier versions, dates, test runs, recordings, who decided) goes in the docs: task pages and `docs/log.md`.

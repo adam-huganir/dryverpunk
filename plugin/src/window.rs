@@ -41,3 +41,23 @@ pub fn class_name(hwnd: HWND) -> String {
 pub fn down(key: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(key.0 as i32) as u16 & 0x8000 != 0 }
 }
+
+/// The keys that move a game menu and are held now, such as `Right, D`; empty with none. Only
+/// these few are ever looked at.
+pub fn held_menu_keys() -> String {
+    const KEYS: [(&str, u16); 8] = [
+        ("Left", 0x25),
+        ("Up", 0x26),
+        ("Right", 0x27),
+        ("Down", 0x28),
+        ("A", 0x41),
+        ("D", 0x44),
+        ("S", 0x53),
+        ("W", 0x57),
+    ];
+    KEYS.iter()
+        .filter(|(_, key)| down(VIRTUAL_KEY(*key)))
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}

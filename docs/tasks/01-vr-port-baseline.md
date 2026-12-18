@@ -1,7 +1,7 @@
 ---
 type: Task
 title: "Task 1: VR Port baseline"
-description: Does the game run with the VR Port and all its dependencies? Done; it works on 2.5.
+description: Does the game run with the VR Port and all its dependencies? Done; it works on 2.50.
 tags: [task, vr, setup]
 status: stable
 task_result: pass
@@ -27,9 +27,9 @@ Pin to whatever game version the port's latest commit targets.
 
 # Result
 
-**Pass.** The VR Port works on game version 2.5, confirmed by the user from their own setup. The project targets 2.5 instead of the 2.31 the original plan assumed.
+**Pass.** The VR Port works on game version 2.50, confirmed by the user from their own setup. The project targets 2.50 instead of the 2.31 the original plan assumed.
 
 # Findings
 
-- Game version: 2.5
+- Game version: 2.50
 - Dependency versions: not recorded yet

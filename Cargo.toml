@@ -17,10 +17,10 @@ resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
 [workspace.package]
-version = "0.10.0-alpha.0"
+version = "0.11.0-alpha.0"
 edition = "2024"
 # rust-toolchain.toml pins the exact compiler; red4ext-rs needs at least this.
-rust-version = "1.95"
+rust-version = "1.100.1"
 license = "MIT"
 repository = "https://github.com/adam-huganir/dryverpunk"
 
@@ -65,3 +65,8 @@ windows = { version = "0.101.0", features = [
 input-binds = { path = "binds" }
 miniz_oxide = { workspace = true }
 windows = { workspace = true }
+
+# Temporary patch for game 2.51 SDK support (WopsS/RED4ext.SDK#241 + jac3km4/red4ext-rs#112)
+# until jac3km4/red4ext-rs and red4ext-rs-bindings release a 2.51 tag.
+[patch."https://github.com/jac3km4/red4ext-rs"]
+red4ext-rs = { git = "https://github.com/adam-huganir/red4ext-rs", rev = "c43a3ebb287ddd9915c3c29419fec38d47983d0c" }

@@ -17,7 +17,7 @@ generated:
 
 # Why
 
-Some game state isn't reachable from scripts. The transmission's live gear is the first case: the blackboard `GearValue` is a display copy, and writing it doesn't shift ([log, 2026-11-25](../log.md)); [NativeDB](../references/game-api/nativedb.md) lists no transmission fields. This framework finds such values in memory. Everything found is specific to game 2.5 (exe 3.0.88.46235), like the [input offsets](../tasks/04-xinput-steering-linearity.md).
+Some game state isn't reachable from scripts. The transmission's live gear is the first case: the blackboard `GearValue` is a display copy, and writing it doesn't shift ([log, 2026-11-25](../log.md)); [NativeDB](../references/game-api/nativedb.md) lists no transmission fields. This framework finds such values in memory. Everything found is specific to game 2.50 (exe 3.0.88.46235), like the [input offsets](../tasks/04-xinput-steering-linearity.md).
 
 # Pieces
 
@@ -79,7 +79,7 @@ Example: `0xbc8 0x1c4;i32;1` holds target gear 1; `0x2d0 0xc50;f32` watches `max
 
 The offsets are kept in [Memory layout](memory-layout.md#transmission); this section is how they were found.
 
-First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user's car on the automatic, gears N, R, 1–6, 18 gear changes). Struct reached through the vehicle pointer at `+0x5f8` (also through `+0xbc8`, whose target is the same object `+0x1e0`). Game 2.5 only. **2026-11-26:** `+0x5f8` turned out unreliable (after a reload it pointed at static data, `memscan-1795743211`), while `[vehicle+0xbc8]` held the gear in every scan; the gearbox now uses `+0xbc8`, where the offsets below are `0x1e0` lower (`+0x3a4` → `+0x1c4`).
+First recording, `memscan-1795666375` (97.5 s, 901 frames, 400 regions; the user's car on the automatic, gears N, R, 1–6, 18 gear changes). Struct reached through the vehicle pointer at `+0x5f8` (also through `+0xbc8`, whose target is the same object `+0x1e0`). Game 2.50 only. **2026-11-26:** `+0x5f8` turned out unreliable (after a reload it pointed at static data, `memscan-1795743211`), while `[vehicle+0xbc8]` held the gear in every scan; the gearbox now uses `+0xbc8`, where the offsets below are `0x1e0` lower (`+0x3a4` → `+0x1c4`).
 
 | Offset (from `[vehicle+0x5f8]`) | Type | What it does in the recording | Reading |
 | --- | --- | --- | --- |

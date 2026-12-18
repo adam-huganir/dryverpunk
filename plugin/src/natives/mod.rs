@@ -47,6 +47,7 @@ pub fn exports() -> impl Exportable {
         )),
         GlobalExport(global!(c"Dryverpunk_InputMode", settings::get_input_mode)),
         GlobalExport(global!(c"Dryverpunk_Setting", settings::setting)),
+        GlobalExport(global!(c"Dryverpunk_SetSetting", settings::set_setting)),
         GlobalExport(global!(
             c"Dryverpunk_SetNativeSettings",
             settings::set_native_settings
@@ -63,35 +64,9 @@ pub fn exports() -> impl Exportable {
         GlobalExport(global!(c"Dryverpunk_ListenBind", input::listen_bind)),
         GlobalExport(global!(c"Dryverpunk_HoverBind", input::hover_bind)),
         GlobalExport(global!(c"Dryverpunk_ShiftMode", status::shift_mode)),
-        GlobalExport(global!(
-            c"Dryverpunk_SetMaxWheelTurn",
-            car::set_max_wheel_turn
-        )),
         GlobalExport(global!(c"Dryverpunk_SetAutodrive", hud::set_autodrive)),
         GlobalExport(global!(c"Dryverpunk_SetFlatTires", hud::set_flat_tires)),
         GlobalExport(global!(c"Dryverpunk_SetRefs", car::set_refs)),
-        GlobalExport(global!(c"Dryverpunk_SetRpmRange", car::set_rpm_range)),
-        GlobalExport(global!(
-            c"Dryverpunk_SetManualGearbox",
-            car::set_manual_gearbox
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMinSpeeds",
-            car::set_gear_min_speeds
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMaxRpms",
-            car::set_gear_max_rpms
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMinRpms",
-            car::set_gear_min_rpms
-        )),
-        GlobalExport(global!(
-            c"Dryverpunk_SetGearMaxSpeeds",
-            car::set_gear_max_speeds
-        )),
-        GlobalExport(global!(c"Dryverpunk_SetGearCount", car::set_gear_count)),
         GlobalExport(global!(c"Dryverpunk_SetVehicleInfo", car::set_vehicle_info)),
         GlobalExport(global!(
             c"Dryverpunk_VehicleGeneration",

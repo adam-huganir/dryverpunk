@@ -137,7 +137,7 @@ fn write_sled(buf: &mut [u8], s: &Sample) {
     write_f32(buf, 36, s.vel_local[1]);
     write_f32(buf, 40, s.vel_local[2]);
     // 44..56: f32 AngularVelocityX (pitch), Y (yaw, right+), Z (roll), rad/s.
-    // Pitch and roll rates stay 0.0: PhysicsData +0x24/+0x28 are unchecked on game 2.5
+    // Pitch and roll rates stay 0.0: PhysicsData +0x24/+0x28 are unchecked on game 2.50
     // (docs/internals/memory-layout.md#rigid-body) and the script API has no GetAngularVelocity.
     write_f32(buf, 44, 0.0);
     write_f32(buf, 48, s.yaw_rate);

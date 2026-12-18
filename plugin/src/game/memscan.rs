@@ -24,6 +24,7 @@ use std::io::{BufWriter, Write};
 use std::time::{Duration, Instant};
 
 use super::mem::{block, looks_like_pointer, read, resolve, write};
+use super::offsets::{PHYSICS_BEFORE_DATA, PHYSICS_DATA};
 use crate::paths::out_dir;
 
 /// Bytes copied from the root (the vehicle object) and from each pointer target.
@@ -33,9 +34,9 @@ const CHILD_SIZE: usize = 0x400;
 const MAX_DEPTH: usize = 2;
 
 /// Children copied larger than `CHILD_SIZE`, by path from the vehicle: known big objects
-/// whose interesting fields lie further in. `[vehicle+0x2D0]` is the wheeled physics (drive
-/// model parameters near `0xC50`, wheel runtime data from about `0x5E0`).
-const LARGE_CHILDREN: [(&[usize], usize); 1] = [(&[0x2D0], 0x1000)];
+/// whose interesting fields lie further in. The first is the wheeled physics (drive model
+/// parameters near `MAX_WHEEL_TURN`, wheel runtime data from `WHEELS`).
+const LARGE_CHILDREN: [(&[usize], usize); 1] = [(&[PHYSICS_DATA - PHYSICS_BEFORE_DATA], 0x1000)];
 /// Cap on regions, to bound the frame size.
 const MAX_REGIONS: usize = 400;
 /// Time between frames.
@@ -364,14 +365,11 @@ fn scope_blocks(vehicle: usize, scope: &Scope) -> Vec<Vec<usize>> {
         if !read(addr, &mut buf) {
             return Vec::new();
         }
-        buf.chunks_exact(8)
+        buf.as_chunks::<8>()
+            .0
+            .iter()
             .enumerate()
-            .map(|(i, b)| {
-                (
-                    i * 8,
-                    usize::from_le_bytes(b.try_into().unwrap_or_default()),
-                )
-            })
+            .map(|(i, &b)| (i * 8, usize::from_le_bytes(b)))
             .filter(|&(_, v)| looks_like_pointer(v))
             .collect()
     };
@@ -418,8 +416,8 @@ fn find_set_in(
         if !read(addr + page, &mut buf) {
             continue;
         }
-        for (i, chunk) in buf.chunks_exact(4).enumerate() {
-            let v = f32::from_le_bytes(chunk.try_into().unwrap_or_default());
+        for (i, &chunk) in buf.as_chunks::<4>().0.iter().enumerate() {
+            let v = f32::from_le_bytes(chunk);
             if let Some(k) = values
                 .iter()
                 .position(|t| (v - t).abs() <= 1e-4 * t.abs().max(1e-3))

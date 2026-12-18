@@ -99,6 +99,11 @@ end
 function Plugin.setting(key)
     return try(function() return Game.Dryverpunk_Setting(key) end)
 end
+-- Set one setting for this session (the debug window's gearbox switches); returns the error
+-- text, "" when it applied. Mod Settings' page sends its own values at its next change.
+function Plugin.setSetting(key, value)
+    return try(function() return Game.Dryverpunk_SetSetting(key, tostring(value)) end)
+end
 -- The shift mode in use: 0 H-shifter, 1 paddles, 2 both.
 function Plugin.shiftMode()
     return try(function() return Game.Dryverpunk_ShiftMode() end)
@@ -161,34 +166,8 @@ end
 function Plugin.setOverlayOpen(on)
     return try(function() return Game.Dryverpunk_SetOverlayOpen(on) end)
 end
-function Plugin.setMaxWheelTurn(deg)
-    return try(function() return Game.Dryverpunk_SetMaxWheelTurn(deg) end)
-end
 function Plugin.setRefs(gear, rpm)
     return try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
-end
-function Plugin.setRpmRange(idle, max)
-    return try(function() return Game.Dryverpunk_SetRpmRange(idle, max) end)
-end
-function Plugin.setManualGearbox(on)
-    return try(function() return Game.Dryverpunk_SetManualGearbox(on) end)
-end
-function Plugin.setGearCount(n)
-    return try(function() return Game.Dryverpunk_SetGearCount(n) end)
-end
--- The forward gears' values, 1st first, as "a;b;c" text.
-function Plugin.setGearMinSpeeds(text)
-    return try(function() return Game.Dryverpunk_SetGearMinSpeeds(text) end)
-end
-function Plugin.setGearMaxSpeeds(text)
-    return try(function() return Game.Dryverpunk_SetGearMaxSpeeds(text) end)
-end
-function Plugin.setGearMinRpms(text)
-    return try(function() return Game.Dryverpunk_SetGearMinRpms(text) end)
-end
-
-function Plugin.setGearMaxRpms(text)
-    return try(function() return Game.Dryverpunk_SetGearMaxRpms(text) end)
 end
 -- `generation` from Plugin.vehicleGeneration(): the plugin keeps the info only for the
 -- vehicle it saw last, so a push read before it saw a change is dropped.
