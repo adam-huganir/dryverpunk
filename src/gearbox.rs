@@ -1646,10 +1646,13 @@ pub fn decide(
     } else {
         -1
     };
+    // A dead engine in gear, clutch up, holds the car as a real one does: a car stalled on a 2%
+    // hill crept back at up to 0.4 km/h on the game's neutral brake (G29, 2026-12-18).
+    let locked = stalled && selected.is_some() && !clutch_in;
     let holding = holds(
         was_holding,
         engaged,
-        braking || input.hill_hold,
+        braking || input.hill_hold || locked,
         input.speed,
     );
     Decision {
@@ -1846,6 +1849,44 @@ mod tests {
             ..d(-1, true, false)
         };
         assert!(neutral.rolls_free());
+    }
+
+    #[test]
+    fn a_car_stalled_in_gear_is_held_once_slow_and_rolls_with_the_clutch_in_or_neutral() {
+        let at = |shifter, clutch_in, speed: f32, was_holding| {
+            let input = super::Inputs {
+                shifter: Some(shifter),
+                clutch_in,
+                slipping: false,
+                choked: false,
+                dead: false,
+                own_clutch: true,
+                was_stalled: true,
+                revving: false,
+                brake: 0.0,
+                throttle: 0.0,
+                handbrake: false,
+                speed,
+                forward_gears: Some(6),
+                min_speeds: &[],
+                strict_clutch: false,
+                stall_speeds: &[0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
+                refused: None,
+                hill_hold: false,
+            };
+            let d = super::decide(shifter, 6, &mut 3, &mut false, was_holding, &input);
+            (d.stalled, d.holding)
+        };
+        let third = super::Gear::Forward(3);
+        // Rolling back slowly, stalled in 3rd: held from under 0.3 m/s, and stays held.
+        assert_eq!(at(third, false, -0.2, false), (true, true));
+        assert_eq!(at(third, false, -0.5, true), (true, true));
+        // Not while it still rolls faster.
+        assert_eq!(at(third, false, -0.5, false), (true, false));
+        // Neutral: nothing holds it, it rolls.
+        assert_eq!(at(super::Gear::Neutral, false, -0.2, false), (true, false));
+        // The clutch pedal restarts the engine and lets the car go.
+        assert_eq!(at(third, true, -0.2, true), (false, false));
     }
 
     #[test]

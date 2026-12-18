@@ -4,7 +4,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## v0.11.1-alpha.0 — Manual gearbox: a stalled engine stays off (2026-12-18)
 
-- **A stalled engine stays off** with clutch slip on, until you press the clutch pedal. Braking hard or moving the H-shifter to neutral no longer starts it again, and it stays off through the pause menu.
+- **A stalled engine stays off** with clutch slip on, until you press the clutch pedal. Braking hard or moving the H-shifter to neutral no longer starts it again, and it stays off through the pause menu. Stalled in gear, it holds the car on a hill.
 - **Coasting in a tall gear** with clutch slip on, the engine lugs on below idle and dies near half idle, as it already did with the throttle pressed. Before, a road speed cut it at idle.
 - **Reverse while rolling forward:** the H-shifter's reverse is refused above walking pace, and stays out until you press the clutch again. Before, it went in at any speed and drove the car backward.
 - **Rolling in neutral** leaves a tire's rolling resistance on the car. Before, nothing slowed it but the air, and it rolled off by itself on a slope under 1%.
