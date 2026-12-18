@@ -10,7 +10,7 @@
 "0.11.1-alpha.0": >-
   Manual gearbox with clutch slip: a stalled engine stays off until you press the clutch, a tall
   gear lugs below idle before it dies, reverse is refused while rolling forward, and a car in
-  neutral stays put on a nearly level road.
+  neutral is slowed by its tires.
 
 "0.11.0-alpha.0": >-
   Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51). Manual gearbox: clutch slip
