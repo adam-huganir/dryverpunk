@@ -455,6 +455,9 @@ settings! {
     Advanced free_roll: Bool = true,
         "gearbox.free_roll", "Steering & gearbox tuning", "Roll freely out of gear",
         "Manual gearbox: in neutral or with the clutch in, the car rolls on and down a slope as a real one does, slowed by its tires. Off, the game brakes a car with no gear in and holds it on a slope. The brake or handbrake holds it at a stop either way.";
+    Advanced air_drag: Bool = false,
+        "physics.air_drag", "Steering & gearbox tuning", "Air drag from the car's size (experimental)",
+        "Your car's air drag comes from its body's width and height, as a real car's does, in place of the game's value, which is about six times too much on a sports car and lower for a van than for a supercar. Cars coast much further, pull harder at speed and reach higher top speeds. Applies to the car you drive. Experimental.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
         "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";

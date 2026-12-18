@@ -169,6 +169,8 @@ struct Probe {
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
     gearbox: game::transmission::Gearbox,
+    /// Setting `physics.air_drag`.
+    air_drag: game::air_drag::AirDrag,
     /// Last vehicle for which a missing/invalid native `Engine` struct was logged.
     engine_warned_for: usize,
     /// Last vehicle for which a missing/invalid native `Transmission` struct was logged.
@@ -518,6 +520,7 @@ impl Probe {
             start_gear: dryverpunk_core::input::Gear::Neutral,
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
+            air_drag: game::air_drag::AirDrag::default(),
             engine_warned_for: 0,
             transmission_warned_for: 0,
             prnd: prnd::PrndBox::default(),
@@ -1244,6 +1247,8 @@ impl Probe {
     /// focused.
     fn gearbox(&mut self, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
+        self.air_drag
+            .update((settings.air_drag && t.vehicle != 0).then_some(t.vehicle));
         if self.paddles_for != (t.vehicle, t.manual, t.paddle_shift) {
             self.paddles_for = (t.vehicle, t.manual, t.paddle_shift);
             self.paddles.restart();
