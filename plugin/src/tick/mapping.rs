@@ -117,6 +117,8 @@ pub struct Mapping {
     pub gearbox_toggle: Trigger,
     pub hud_toggle: Trigger,
     pub strict_clutch_toggle: Trigger,
+    /// Starts the engine after a stall (manual gearbox, `controls.engine_start`).
+    pub engine_start: Trigger,
     pub record: Trigger,
     pub mark: Trigger,
     /// The modifier (`controls.modifier`): while it's held, inputs with `Mod +` triggers act in
@@ -231,6 +233,7 @@ impl Mapping {
             mark: action(&s.bind_mark, None),
             hud_toggle: action(&s.bind_hud_toggle, None),
             strict_clutch_toggle: action(&s.bind_strict_clutch_toggle, None),
+            engine_start: action(&s.bind_engine_start, p.engine_start_button),
             modifier: device_bind(&s.bind_modifier, bind::accepts::MODIFIER),
             vehicle: [
                 &s.bind_vehicle_engine,
@@ -373,6 +376,7 @@ impl Mapping {
             self.gearbox_toggle,
             self.hud_toggle,
             self.strict_clutch_toggle,
+            self.engine_start,
             self.record,
             self.mark,
         ]

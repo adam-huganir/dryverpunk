@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.12.0-alpha.0": >-
+  Manual gearbox: a stall keeps the engine off until you start it: the throttle restarts it in
+  the gear for your speed, or with strict clutch, clutch in and Engine start (the G923's dial)
+  (breaking: a stall no longer ends when the gear comes out).
+
 "0.11.0-alpha.0": >-
   Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51). Manual gearbox: clutch slip
   (experimental), gear-change sound, rolling freely in neutral, hill start assist, and gears
