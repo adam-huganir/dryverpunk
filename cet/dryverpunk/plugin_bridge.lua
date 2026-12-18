@@ -43,6 +43,7 @@ Plugin.HUD = {
     vr_dash_up = 29,
     vr_dash_forward = 30,
     prnd = 31,
+    cruise = 32,
 }
 
 -- Dryverpunk_Ffb indices (the plugin's `FfbValue`, plugin/src/natives/telemetry.rs). A plugin

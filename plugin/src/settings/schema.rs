@@ -185,6 +185,21 @@ settings! {
     Main bind_hud_toggle: Bind { ACTION, "Press the HUD on/off input" } = UNSET,
         "controls.hud_toggle", "Controls", "HUD on/off",
         "Each press shows or hides Dryverpunk's HUD (HUD: Show the HUD). A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise: Bind { ACTION, "Press the cruise control input" } = UNSET,
+        "cruise.toggle", "Controls", "Cruise control on/off",
+        "Cruise control holds the speed you have when you press it, with the throttle only; press again for off. The brake, clutch, handbrake, neutral, a stall or an impact switch it off. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
+    Main bind_cruise_resume: Bind { ACTION, "Press the cruise resume input" } = UNSET,
+        "cruise.resume", "Controls", "Cruise control resume",
+        "Cruise control back on at the speed it last held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
+    Main bind_cruise_up: Bind { ACTION, "Press the cruise + input" } = UNSET,
+        "cruise.up", "Controls", "Cruise or limiter speed +",
+        "The cruise or limiter speed up by its step per press, 5 km/h at a time while held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
+    Main bind_cruise_down: Bind { ACTION, "Press the cruise - input" } = UNSET,
+        "cruise.down", "Controls", "Cruise or limiter speed -",
+        "The cruise or limiter speed down by its step per press, 5 km/h at a time while held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
+    Main bind_limiter: Bind { ACTION, "Press the speed limiter input" } = UNSET,
+        "cruise.limiter", "Controls", "Speed limiter on/off",
+        "The speed limiter cuts the throttle above the speed you have when you press it, and never brakes; press again for off. Floor the throttle to pass it. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
     Main bind_strict_clutch_toggle: Bind { ACTION, "Press the strict clutch on/off input" } = UNSET,
         "controls.strict_clutch_toggle", "Controls", "Strict clutch on/off",
         "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
@@ -461,6 +476,15 @@ settings! {
     Advanced air_drag: Bool = false,
         "physics.air_drag", "Steering & gearbox tuning", "Air drag from the car's size (experimental)",
         "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.";
+    Advanced cruise_min_kmh: Float { 10.0, 150.0 } = 30.0,
+        "cruise.min_kmh", "Steering & gearbox tuning", "Cruise control lowest speed (km/h)",
+        "Cruise control won't come on under this speed, and switches off 5 km/h under it.";
+    Advanced cruise_step_kmh: Float { 1.0, 10.0 } = 1.0,
+        "cruise.step_kmh", "Steering & gearbox tuning", "Cruise and limiter step (km/h)",
+        "How far one press of + or - moves the cruise or limiter speed. Held, it moves 5 km/h at a time.";
+    Advanced limiter_kickdown: Bool = true,
+        "cruise.kickdown", "Steering & gearbox tuning", "Speed limiter kickdown",
+        "Pressing the throttle past 95% passes the speed limiter while held, as a real limiter's kickdown does.";
     Advanced other_mods_warning: Bool = true,
         "physics.other_mods_warning", "Steering & gearbox tuning", "Warn about other driving mods",
         "On entering a car whose driving setup another mod changes (Authentic Shift so far), the HUD says which mod and what of it overlaps with Dryverpunk, once a session per mod. The plugin log has a line for each car either way.";

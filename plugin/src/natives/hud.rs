@@ -76,6 +76,8 @@ pub enum Hud {
     /// isn't on. Not NaN: the HUD script's NaN test (`Dryverpunk_Known`) let NaN through, and the
     /// gear showed empty.
     Prnd,
+    /// Cruise control's set speed (+), or the speed limiter's (−), km/h; 0 with neither on.
+    Cruise,
 }
 
 impl Hud {

@@ -5,6 +5,7 @@
 
 pub mod car;
 pub mod clutch;
+pub mod cruise;
 #[cfg(windows)]
 pub mod directinput;
 pub mod drag;

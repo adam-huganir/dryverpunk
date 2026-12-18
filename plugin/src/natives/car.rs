@@ -142,8 +142,9 @@ pub fn take_car_records() -> Option<String> {
     CAR_RECORDS.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
-/// Shows `text` on the HUD's warning line (`DryverpunkNotify`, `notify.reds`). `Ok(false)` with
-/// no HUD. Game thread only.
-pub fn notify(text: &str) -> Result<bool, String> {
-    call!("DryverpunkNotify;String" (RedString::from(text)) -> bool).map_err(|e| e.to_string())
+/// Shows `text` on the HUD's warning line for `seconds` (`DryverpunkNotify`, `notify.reds`).
+/// `Ok(false)` with no HUD. Game thread only.
+pub fn notify(text: &str, seconds: f32) -> Result<bool, String> {
+    call!("DryverpunkNotify;StringFloat" (RedString::from(text), seconds) -> bool)
+        .map_err(|e| e.to_string())
 }
