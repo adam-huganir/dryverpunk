@@ -61,7 +61,9 @@
 //! brakes, so a hill start on the handbrake works. Once stopped, a stop stall is silent (the
 //! engine is off; the shudder only plays while the car slows), so waiting at a light in gear
 //! doesn't buzz. Every stall is mild: nothing latches and there's no restart, so the clutch,
-//! neutral, the throttle or letting go of the brake ends it at once.
+//! neutral, the throttle or letting go of the brake ends it at once. Except on the plugin's own
+//! clutch ([`Inputs::own_clutch`]): there the engine stays off until the clutch pedal is
+//! pressed, which stands for the starter. Neutral and the brake's automatic clutch don't start it.
 //!
 
 use std::time::{Duration, Instant};
@@ -1568,9 +1570,9 @@ pub struct Decision {
 
 impl Decision {
     /// The car rolls by itself: no gear in, by the lever, the clutch or a refusal. Not while it is
-    /// held, and not stalled, where the engine would still be on the wheels.
+    /// held, and not stalled in a gear, where the engine would still be on the wheels.
     pub fn rolls_free(&self) -> bool {
-        self.engaged == -1 && !self.stalled && !self.holding
+        self.engaged == -1 && !self.holding && (!self.stalled || self.selected.is_none())
     }
 }
 
@@ -1627,7 +1629,11 @@ pub fn decide(
     // too. It was cut at 1,029 RPM and full throttle for a road speed just under the gear's, with
     // the wheels faster, and coasting in 4th at 1,130 RPM (G29, 2026-12-17 and 18).
     let driven = input.own_clutch && !input.choked && !input.was_stalled;
-    let stalled = stopped_in_gear
+    // And once stalled it stays off until the clutch pedal is pressed: the brake's automatic
+    // clutch started it again three times, and the lever going to neutral once (G29, 2026-12-18).
+    let off = input.own_clutch && input.was_stalled && !input.clutch_in;
+    let stalled = off
+        || stopped_in_gear
         || (input.dead && !auto_clutch && dies)
         || stalls(
             selected,
@@ -1834,6 +1840,56 @@ mod tests {
         assert!(d(-1, false, false).rolls_free());
         assert!(!d(1, false, false).rolls_free());
         assert!(!d(-1, true, false).rolls_free() && !d(-1, false, true).rolls_free());
+        // Stalled with the lever in neutral, nothing is on the wheels.
+        let neutral = super::Decision {
+            selected: None,
+            ..d(-1, true, false)
+        };
+        assert!(neutral.rolls_free());
+    }
+
+    #[test]
+    fn on_the_plugins_clutch_a_stalled_engine_stays_off_until_the_clutch_pedal() {
+        let at = |shifter, own_clutch, was_stalled, clutch_in, brake| {
+            let input = super::Inputs {
+                shifter: Some(shifter),
+                clutch_in,
+                slipping: false,
+                choked: false,
+                dead: false,
+                own_clutch,
+                was_stalled,
+                revving: false,
+                brake,
+                throttle: 0.0,
+                handbrake: false,
+                speed: 10.0,
+                forward_gears: Some(6),
+                min_speeds: &[],
+                strict_clutch: false,
+                stall_speeds: &[0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
+                refused: None,
+                hill_hold: false,
+            };
+            let d = super::decide(shifter, 6, &mut 3, &mut false, false, &input);
+            (d.stalled, d.engaged)
+        };
+        let third = super::Gear::Forward(3);
+        // Running at 10 m/s in 3rd.
+        assert_eq!(at(third, true, false, false, 0.0), (false, 3));
+        // Stalled: hard braking opens the automatic clutch, and neutral takes the gear out, but
+        // the engine stays off.
+        assert_eq!(at(third, true, true, false, 0.9), (true, -1));
+        assert_eq!(at(super::Gear::Neutral, true, true, false, 0.0), (true, -1));
+        // The clutch pedal starts it.
+        assert_eq!(at(third, true, true, true, 0.0), (false, -1));
+        assert_eq!(at(super::Gear::Neutral, true, true, true, 0.0), (false, -1));
+        // Without the plugin's clutch a stall is mild, as before.
+        assert_eq!(at(third, false, true, false, 0.9), (false, -1));
+        assert_eq!(
+            at(super::Gear::Neutral, false, true, false, 0.0),
+            (false, -1)
+        );
     }
 
     #[test]
