@@ -174,6 +174,10 @@ end
 function Plugin.setVehicleInfo(name, recordId, generation)
     return try(function() return Game.Dryverpunk_SetVehicleInfo(name, recordId, generation) end)
 end
+-- A line for the plugin log about the current car (`car data: ...`).
+function Plugin.noteCar(text)
+    return try(function() return Game.Dryverpunk_NoteCar(text) end)
+end
 function Plugin.vehicleGeneration()
     return try(function() return Game.Dryverpunk_VehicleGeneration() end)
 end

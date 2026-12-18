@@ -4,7 +4,11 @@
 
 use std::sync::Mutex;
 
+use red4ext_rs::PluginOps;
 use red4ext_rs::types::RedString;
+
+use crate::Dryverpunk;
+use crate::log::info;
 
 use super::Reported;
 
@@ -111,4 +115,13 @@ pub fn fresh_refs() -> Option<(f32, f32)> {
 /// memory scan's reference values.
 pub fn last_refs() -> (f32, f32) {
     REFS.last().unwrap_or((f32::NAN, f32::NAN))
+}
+
+/// `Dryverpunk_NoteCar(text: String)`, called by the CET mod once per car: a line of the car's
+/// TweakDB data for the plugin log, such as its drive helpers (`vehicle_data.lua`), so a drive
+/// can be read without the CET console.
+pub fn note_car(text: RedString) {
+    let text = text.to_string();
+    let text: String = text.chars().filter(|c| !c.is_control()).take(600).collect();
+    info!(Dryverpunk::env(), "car data: {text}");
 }
