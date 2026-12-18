@@ -1155,7 +1155,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "13")
     @runtimeProperty("ModSettings.displayName", "Roll freely out of gear")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: in neutral, or with the clutch in, the car rolls on and down a slope as a real one does, slowed by its tires. Off, the game brakes a car with no gear in, at any speed, and holds it on a slope. The brake or handbrake holds it at a stop either way.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: in neutral or with the clutch in, the car rolls on and down a slope as a real one does, slowed by its tires. Off, the game brakes a car with no gear in and holds it on a slope. The brake or handbrake holds it at a stop either way.")
     public let free_roll: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

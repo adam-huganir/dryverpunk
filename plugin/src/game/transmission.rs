@@ -1337,7 +1337,7 @@ impl Gearbox {
         }
         if self.stalled && d.stopped_in_gear {
             status += "  STALLED (clutch in to stop)";
-        } else if self.stalled && (self.dead || (self.was_stalled && input.own_clutch)) {
+        } else if self.stalled && (self.dead || input.own_clutch) {
             status += "  STALLED (clutch in to restart)";
         } else if self.stalled {
             let stall = gear_value(self.last_gear, input.stall_speeds).unwrap_or(f32::NAN);
