@@ -923,6 +923,7 @@ impl Gearbox {
             let now = Instant::now();
             let free = d.clutch_in || d.selected.is_none();
             let auto = auto_start(input.strict_clutch, input.throttle);
+            self.engine.strict_clutch = input.strict_clutch;
             self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
             self.shudder = self.engine.shudder();
             self.crank = self.engine.cranking();

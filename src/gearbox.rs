@@ -151,6 +151,10 @@ pub struct Inputs<'a> {
     pub refused: Option<Refused>,
     /// Hill start assist keeps the standstill hold on ([`HillHold`]).
     pub hill_hold: bool,
+    /// The gear is the paddles' (or a sequential shifter's), not the H-shifter's: it stalls only
+    /// by lugging ([`StallCause::Speed`]), never by rolling against it or stopping in it (owner,
+    /// PR 94 review, 2026-12-18).
+    pub paddles: bool,
 }
 
 /// Why a selected gear stays out ([`Inputs::refused`]).
@@ -1707,9 +1711,10 @@ pub fn decide(
     let clutch_open = auto_clutch || (input.clutch_in && !input.choked) || input.slipping;
     let stall = if input.strict_clutch && input.refused == Some(Refused::NoClutch) {
         Some(StallCause::NoClutch)
-    } else if wrong_way(in_gear, clutch_open, input.speed) {
+    } else if !input.paddles && wrong_way(in_gear, clutch_open, input.speed) {
         Some(StallCause::WrongWay)
     } else if input.strict_clutch
+        && !input.paddles
         && stop_stalls(
             in_gear,
             clutch_in,
@@ -1795,8 +1800,11 @@ impl EngineState {
     }
 }
 
-/// The stall shudder plays this long after the engine stalls.
+/// The stall shudder plays this long after the engine stalls, and the clutch or neutral can save
+/// it meanwhile.
 pub const STALL_SHUDDER: Duration = Duration::from_millis(1000);
+/// The same with strict clutch: a shorter window to catch it (owner, PR 94 review, 2026-12-18).
+pub const STRICT_STALL_SHUDDER: Duration = Duration::from_millis(500);
 /// The starter turns this long before the engine runs (the FFB plays the crank meanwhile).
 pub const CRANK: Duration = Duration::from_millis(500);
 
@@ -1805,6 +1813,9 @@ pub const CRANK: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Engine {
     off: Option<Off>,
+    /// Strict clutch (setting `gearbox.strict_clutch`): the shudder and the save window last
+    /// [`STRICT_STALL_SHUDDER`]. Set by the caller before [`Engine::update`].
+    pub strict_clutch: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1911,6 +1922,7 @@ impl Engine {
         auto: bool,
         now: Instant,
     ) -> Option<bool> {
+        let shudder_time = self.shudder_time();
         let Some(off) = &mut self.off else {
             self.off = stall.map(|cause| Off {
                 cause,
@@ -1925,7 +1937,7 @@ impl Engine {
             let unlugged = off.cause == StallCause::Speed && stall.is_none();
             if free || unlugged {
                 self.off = None;
-            } else if now.saturating_duration_since(off.at) >= STALL_SHUDDER {
+            } else if now.saturating_duration_since(off.at) >= shudder_time {
                 off.dead = true;
             }
             return None;
@@ -1951,6 +1963,15 @@ impl Engine {
     /// The FFB plays the stall shudder: while stalling ([`Engine::stalling`]).
     pub fn shudder(&self) -> bool {
         self.stalling()
+    }
+
+    /// How long it stalls before it is off: [`STALL_SHUDDER`], or [`STRICT_STALL_SHUDDER`].
+    pub fn shudder_time(&self) -> Duration {
+        if self.strict_clutch {
+            STRICT_STALL_SHUDDER
+        } else {
+            STALL_SHUDDER
+        }
     }
 }
 
@@ -1988,6 +2009,7 @@ mod engine_tests {
             stall_speeds: if strict { &MIN } else { &STALL },
             refused: None,
             hill_hold: false,
+            paddles: false,
         }
     }
 
@@ -2258,6 +2280,56 @@ mod engine_tests {
     }
 
     #[test]
+    fn the_paddles_stall_only_by_lugging() {
+        let paddles = |clutch_in, speed, strict| Inputs {
+            paddles: true,
+            ..inputs(clutch_in, speed, strict)
+        };
+        let mut last = 1;
+        let stall = |gear, input: &Inputs, last: &mut i32| {
+            decide(gear, 3, last, &mut false, false, false, input).stall
+        };
+        // Rolling against the gear, or braked to a stop in gear with strict clutch: no stall.
+        assert_eq!(
+            stall(Gear::Forward(1), &paddles(false, -1.5, false), &mut last),
+            None
+        );
+        assert_eq!(
+            stall(Gear::Reverse, &paddles(false, 1.5, false), &mut last),
+            None
+        );
+        let stop = Inputs {
+            brake: 0.5,
+            ..paddles(false, 0.5, true)
+        };
+        assert_eq!(stall(Gear::Forward(1), &stop, &mut last), None);
+        // A gear too high for the speed still lugs and stalls.
+        assert_eq!(
+            stall(Gear::Forward(3), &paddles(false, 2.0, false), &mut last),
+            Some(StallCause::Speed)
+        );
+    }
+
+    #[test]
+    fn strict_clutch_has_half_a_second_to_save_it() {
+        let t0 = Instant::now();
+        let mut e = Engine {
+            strict_clutch: true,
+            ..Engine::default()
+        };
+        e.update(Some(StallCause::Speed), false, false, false, t0);
+        e.update(Some(StallCause::Speed), false, false, false, t0 + ms(499));
+        assert!(e.stalling());
+        e.update(Some(StallCause::Speed), false, false, false, t0 + ms(500));
+        assert!(e.off());
+        // Without strict clutch the full second.
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Speed), false, false, false, t0);
+        e.update(Some(StallCause::Speed), false, false, false, t0 + ms(500));
+        assert!(e.stalling() && e.shudder_time() == STALL_SHUDDER);
+    }
+
+    #[test]
     fn a_shift_without_the_clutch_stalls_only_with_strict_clutch() {
         let shifted = |strict| Inputs {
             refused: Some(Refused::NoClutch),
@@ -2329,6 +2401,7 @@ mod tests {
                 stall_speeds: &[f32::NAN, f32::NAN, 6.0],
                 refused: None,
                 hill_hold: false,
+                paddles: false,
             };
             let d = decide(
                 Gear::Forward(3),
@@ -2372,6 +2445,7 @@ mod tests {
                 stall_speeds: &[f32::NAN, f32::NAN, 6.0],
                 refused: None,
                 hill_hold: false,
+                paddles: false,
             };
             let d = decide(
                 Gear::Forward(gear),
@@ -2420,6 +2494,7 @@ mod tests {
                 stall_speeds: &[f32::NAN, f32::NAN, 6.0],
                 refused: None,
                 hill_hold: false,
+                paddles: false,
             };
             decide(
                 Gear::Forward(gear),
@@ -2467,6 +2542,7 @@ mod tests {
                 stall_speeds: &[0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
                 refused: None,
                 hill_hold: false,
+                paddles: false,
             };
             // The engine is off after a stall (`Engine`).
             let d = decide(shifter, 6, &mut 3, &mut false, was_holding, true, &input);

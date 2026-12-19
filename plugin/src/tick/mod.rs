@@ -1511,6 +1511,7 @@ impl Probe {
                 stall_speeds: &stall_speeds,
                 refused,
                 hill_hold,
+                paddles: !from_lever,
             },
             settings
                 .rev_match
