@@ -307,7 +307,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "12")
     @runtimeProperty("ModSettings.displayName", "Engine start")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral. Profile: the wheel profile's button (the G923's dial turned clockwise). Unset, or on a wheel whose profile has none, pressing the throttle past half starts it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch pedal in or the gearbox in neutral. Profile: the wheel profile's button (the G923's dial turned clockwise). Unset, or on a wheel whose profile has none, pressing the throttle past half starts it. The game's Engine on/off bind (Vehicle) starts it too while it is stalled. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_engine_start: String = "Profile (Click to bind)";
 
