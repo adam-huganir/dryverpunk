@@ -189,6 +189,12 @@ struct Probe {
     engine_state: gearbox::EngineState,
     /// The engine start bind was held last tick (it acts on a press).
     start_held: bool,
+    /// The game's Engine on/off bind (`vehicle.engine`) was pressed while the manual gearbox's
+    /// engine was stalled or off: a start for the gearbox's next tick, and not sent to the game
+    /// ([`Probe::vehicle_actions`]).
+    engine_bind_start: bool,
+    /// That press is still held, so its release isn't sent either.
+    engine_bind_held: bool,
     /// The game's engine is off because the manual gearbox's is ([`Probe::follow_engine`]).
     game_engine_off: bool,
     /// Per pedal (throttle, brake, clutch): has its axis reported a real value yet?
@@ -537,6 +543,8 @@ impl Probe {
             gear_written: None,
             engine_state: gearbox::EngineState::Running,
             start_held: false,
+            engine_bind_start: false,
+            engine_bind_held: false,
             game_engine_off: false,
             pedal_seen: [false; 3],
             pads_logged: Default::default(),
@@ -853,6 +861,17 @@ impl Probe {
             if held != self.vehicle_held[i] {
                 self.vehicle_held[i] = held;
                 let action = mapping::VEHICLE_ACTIONS[i];
+                // A stalled engine is started by the manual gearbox, not switched on behind its
+                // back: the game's Engine bind is its start input then (the G29's was bound to
+                // it, 2026-12-18).
+                if action == "engine"
+                    && (self.engine_bind_held
+                        || (held && self.gearbox.engine_state() != gearbox::EngineState::Running))
+                {
+                    self.engine_bind_held = held;
+                    self.engine_bind_start |= held;
+                    continue;
+                }
                 let done = natives::input::vehicle_action(env, action, held);
                 if let Some(b) = done.as_deref().and_then(blinker::BlinkerCancel::reported) {
                     self.blinker.set(b);
@@ -1486,7 +1505,7 @@ impl Probe {
             pedal(0) > START_THROTTLE
         } else {
             start_held && !self.start_held
-        };
+        } || std::mem::take(&mut self.engine_bind_start);
         self.start_held = start_held;
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
