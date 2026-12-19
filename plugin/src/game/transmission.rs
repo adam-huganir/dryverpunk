@@ -1365,6 +1365,9 @@ impl Gearbox {
         match self.refused.filter(|_| !self.stalled) {
             Some(Refused::NoClutch) => status += "  needs the clutch (not engaged)",
             Some(Refused::OverRev) => status += "  too fast for this gear (not engaged)",
+            Some(Refused::RollingForward) => {
+                status += "  rolling forward, R waits for a stop (not engaged)"
+            }
             None => {}
         }
         if self.stalled {

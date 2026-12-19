@@ -1438,16 +1438,23 @@ impl Probe {
             t.speed,
             &over_rev,
         );
-        let refused = if self
-            .over_rev_hold
-            .update(over, shifter, from_lever, clutch_in, now)
-        {
-            Some(gearbox::Refused::OverRev)
-        } else if no_clutch {
-            Some(gearbox::Refused::NoClutch)
-        } else {
-            None
-        };
+        let reverse = gearbox::refuses_reverse(shifter, self.gear_written, t.speed);
+        let refused =
+            if self
+                .over_rev_hold
+                .update(over || reverse, shifter, from_lever, clutch_in, now)
+            {
+                // The hold keeps one gear: R can only be refused for rolling forward.
+                Some(if shifter == Some(Gear::Reverse) {
+                    gearbox::Refused::RollingForward
+                } else {
+                    gearbox::Refused::OverRev
+                })
+            } else if no_clutch {
+                Some(gearbox::Refused::NoClutch)
+            } else {
+                None
+            };
         self.gearbox.shift_sound = settings.shift_sound;
         self.gearbox.game_shift = settings.game_shift;
         self.gearbox.free_roll = settings.free_roll;

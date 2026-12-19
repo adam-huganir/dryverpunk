@@ -89,8 +89,18 @@ const CLUTCH_STOP_SPEED: f32 = 4.0;
 const STOP_STALL_FLOOR: f32 = 1.0;
 /// Strict clutch: throttle over this keeps the engine running while braking (hill start).
 const STOP_STALL_THROTTLE: f32 = 0.05;
-/// A gear stalls with the clutch out while the car rolls against it faster than this (m/s).
-const WRONG_WAY_SPEED: f32 = 1.0;
+/// A gear against the direction the car rolls, faster than this (m/s): R rolling forward
+/// ([`reverse_allowed`]) or 1st rolling backward. The H-shifter's R and the paddles' R and P
+/// don't go in, the paddles don't step from N into 1st, and a gear already in with the clutch
+/// out stalls (`wrong_way`).
+pub const WRONG_WAY_SPEED: f32 = 1.0;
+
+/// Reverse may go in at `speed` (m/s, forward positive): the car doesn't roll forward faster
+/// than [`WRONG_WAY_SPEED`]. One rule for the H-shifter ([`refuses_reverse`]), the paddles and
+/// the PRND selector. NaN (unknown) doesn't block.
+pub fn reverse_allowed(speed: f32) -> bool {
+    speed.is_nan() || speed <= WRONG_WAY_SPEED
+}
 
 /// What the gearbox needs each tick.
 pub struct Inputs<'a> {
@@ -149,6 +159,8 @@ pub enum Refused {
     /// It would over-rev the engine at this speed ([`refuses_over_rev`]: the limits of
     /// setting `gearbox.over_rev_guard`, or the ceiling without it).
     OverRev,
+    /// Reverse while the car rolls forward ([`refuses_reverse`]).
+    RollingForward,
     /// The H-shifter moved into it without the clutch pedal ([`ClutchToShift`], setting
     /// `gearbox.clutch_to_shift`). With strict clutch it stalls the engine as well
     /// ([`StallCause::NoClutch`]).
@@ -157,7 +169,7 @@ pub enum Refused {
 
 impl Refused {
     /// Names for recordings, by [`Refused::code`]: 0 is none.
-    pub const NAMES: [&'static str; 3] = ["none", "over_rev", "no_clutch"];
+    pub const NAMES: [&'static str; 4] = ["none", "over_rev", "no_clutch", "rolling_forward"];
 
     /// The recording's number for `refused` (0 none).
     pub fn code(refused: Option<Refused>) -> u8 {
@@ -165,6 +177,7 @@ impl Refused {
             None => 0,
             Some(Refused::OverRev) => 1,
             Some(Refused::NoClutch) => 2,
+            Some(Refused::RollingForward) => 3,
         }
     }
 }
@@ -212,9 +225,6 @@ impl StallCause {
     }
 }
 
-/// N ↔ R with the paddles only below this speed (m/s), so a missed downshift while rolling
-/// can't select reverse.
-const PADDLE_REVERSE_SPEED: f32 = 1.0;
 /// 1st → N with the paddles only below this speed (m/s), near a stop, where the automatic
 /// clutch opens in any gear; with the clutch pedal pressed at any speed.
 const PADDLE_NEUTRAL_SPEED: f32 = CLUTCH_STOP_SPEED;
@@ -381,18 +391,23 @@ impl Prnd {
         if self.allows(to, speed) { to } else { self }
     }
 
-    /// The selector may go from `self` to `to` at `speed`: into P or R only under
-    /// [`PADDLE_REVERSE_SPEED`]; out of them, and between N and D, at any speed.
+    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_allowed`], into P
+    /// only under [`WRONG_WAY_SPEED`] either way; out of them, and between N and D, at any speed.
     fn allows(self, to: Prnd, speed: f32) -> bool {
-        self == to || matches!(to, Prnd::N | Prnd::D) || speed.abs() < PADDLE_REVERSE_SPEED
+        match to {
+            _ if self == to => true,
+            Prnd::N | Prnd::D => true,
+            Prnd::R => reverse_allowed(speed),
+            Prnd::P => speed.abs() < WRONG_WAY_SPEED,
+        }
     }
 }
 
 /// The PRND selector: the paddles (and a sequential shifter) step P ↔ R ↔ N ↔ D, up toward D,
 /// one step per press; each move of the H-shifter sets the position of its gate
-/// ([`Prnd::from_lever`]), and the paddles go on from there. Into P or R only under
-/// [`PADDLE_REVERSE_SPEED`]: a lever moved into the R gate while rolling waits there until
-/// the car is slow enough.
+/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R only as
+/// [`reverse_allowed`], into P only near a stop: a lever moved into the R gate while rolling
+/// forward waits there until the car is slow enough.
 #[derive(Default)]
 pub struct PrndSelector {
     pos: Prnd,
@@ -622,10 +637,9 @@ pub fn downshift_waits(current: Gear, speed: f32, car: &OverRev) -> bool {
     matches!(current, Gear::Forward(n) if over_revs(i32::from(n) - 1, speed, car, true))
 }
 
-/// The gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and would
-/// over-rev, so it stays out; one already in is kept. So does reverse while the car rolls forward
-/// faster than [`PADDLE_REVERSE_SPEED`]. A gear below `last_forward` (the last
-/// forward gear engaged) is a downshift.
+/// The forward gear `shifter` selects isn't in yet (`written`: the engaged gear last tick) and
+/// would over-rev, so it stays out; one already in is kept. A gear below `last_forward` (the
+/// last forward gear engaged) is a downshift.
 pub fn refuses_over_rev(
     shifter: Option<Gear>,
     written: Option<i32>,
@@ -638,15 +652,20 @@ pub fn refuses_over_rev(
             let gear = i32::from(n).min(car.forward);
             written != Some(gear) && over_revs(gear, speed, car, gear < last_forward)
         }
-        // Reverse turns the engine backward while the car rolls forward. It went in at 21 km/h
-        // and drove the car backward (G29, 2026-12-18).
-        Some(Gear::Reverse) => written != Some(0) && speed > PADDLE_REVERSE_SPEED,
         _ => false,
     }
 }
 
-/// An H-shifter gear refused for over-revving ([`refuses_over_rev`]) stays out once the car
-/// has slowed enough for it, until the clutch pedal is pressed again (or is still down), or
+/// The H-shifter's reverse isn't in yet (`written`: the engaged gear last tick) and the car rolls
+/// forward ([`reverse_allowed`]), so it stays out ([`Refused::RollingForward`]): it would turn
+/// the engine backward. It went in at 21 km/h and drove the car backward (G29, 2026-12-18). One
+/// already in is kept.
+pub fn refuses_reverse(shifter: Option<Gear>, written: Option<i32>, speed: f32) -> bool {
+    shifter == Some(Gear::Reverse) && written != Some(0) && !reverse_allowed(speed)
+}
+
+/// An H-shifter gear refused for over-revving ([`refuses_over_rev`]) or reverse refused while
+/// rolling forward ([`refuses_reverse`]) stays out once the car has slowed enough for it, until the clutch pedal is pressed again (or is still down), or
 /// the lever moves: it doesn't drop in by itself seconds later. The rim grinds ([`GRIND`])
 /// when the clutch comes up on a gear that isn't going in.
 #[derive(Default)]
@@ -1180,11 +1199,11 @@ const CLUTCH_SLIP_RANGE: f32 = 0.2;
 fn next_up(gear: Gear, forward: i32, speed: f32) -> Gear {
     match gear {
         // Out of reverse at any speed: neutral is always safe, and R creeps faster than
-        // `PADDLE_REVERSE_SPEED` on its own, so a speed limit here left the car stuck in R.
+        // `WRONG_WAY_SPEED` on its own, so a speed limit here left the car stuck in R.
         Gear::Reverse => Gear::Neutral,
         // Not into 1st while rolling backward (two taps out of R at speed): the over-rev
         // checks take the speed without its sign. NaN (unknown) doesn't block.
-        Gear::Neutral if speed < -PADDLE_REVERSE_SPEED => Gear::Neutral,
+        Gear::Neutral if speed < -WRONG_WAY_SPEED => Gear::Neutral,
         Gear::Neutral => Gear::Forward(1),
         Gear::Forward(n) if i32::from(n) < forward => Gear::Forward(n + 1),
         g => g,
@@ -1199,7 +1218,7 @@ fn next_down(gear: Gear, speed: f32, clutch_in: bool) -> Gear {
         // doesn't block.
         Gear::Forward(_) if !clutch_in && speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
         Gear::Forward(_) => Gear::Neutral,
-        Gear::Neutral if speed.abs() < PADDLE_REVERSE_SPEED => Gear::Reverse,
+        Gear::Neutral if reverse_allowed(speed) => Gear::Reverse,
         g => g,
     }
 }
@@ -1747,7 +1766,7 @@ pub fn decide(
 fn wrong_way(selected: Option<i32>, clutch_open: bool, speed: f32) -> bool {
     !clutch_open
         && match selected {
-            Some(0) => speed > WRONG_WAY_SPEED,
+            Some(0) => !reverse_allowed(speed),
             Some(_) => speed < -WRONG_WAY_SPEED,
             None => false,
         }
@@ -3433,12 +3452,35 @@ mod shifter_tests {
             &guard(&max)
         ));
         assert!(!refuses_over_rev(None, None, 3, 80.0, &guard(&max)));
-        // Reverse: not while rolling forward; rolling back, near a stop or already in, yes.
+        // Reverse isn't an over-rev: it has its own refusal.
+        assert!(!refuses_over_rev(
+            Some(Gear::Reverse),
+            Some(-1),
+            3,
+            5.8,
+            &guard(&max)
+        ));
+    }
+
+    #[test]
+    fn reverse_waits_while_rolling_forward_by_one_rule() {
+        use super::{Prnd, next_down, refuses_reverse, reverse_allowed};
+        // Not while rolling forward; rolling back, near a stop, unknown or already in, yes.
         let reverse = Some(Gear::Reverse);
-        assert!(refuses_over_rev(reverse, Some(-1), 3, 5.8, &guard(&max)));
-        assert!(!refuses_over_rev(reverse, Some(-1), 3, 0.5, &guard(&max)));
-        assert!(!refuses_over_rev(reverse, Some(-1), 3, -5.8, &guard(&max)));
-        assert!(!refuses_over_rev(reverse, Some(0), 3, 5.8, &guard(&max)));
+        assert!(refuses_reverse(reverse, Some(-1), 5.8));
+        assert!(!refuses_reverse(reverse, Some(-1), 0.5));
+        assert!(!refuses_reverse(reverse, Some(-1), -5.8));
+        assert!(!refuses_reverse(reverse, Some(0), 5.8));
+        assert!(!refuses_reverse(Some(Gear::Forward(1)), Some(-1), 5.8));
+        assert!(reverse_allowed(f32::NAN));
+        // The paddles and the PRND selector by the same rule.
+        assert_eq!(next_down(Gear::Neutral, 5.8, false), Gear::Neutral);
+        assert_eq!(next_down(Gear::Neutral, 0.5, false), Gear::Reverse);
+        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Reverse);
+        assert!(!Prnd::N.allows(Prnd::R, 5.8));
+        assert!(Prnd::N.allows(Prnd::R, -5.8));
+        // P only near a stop, either way.
+        assert!(!Prnd::R.allows(Prnd::P, -5.8));
     }
 
     #[test]
@@ -3476,7 +3518,7 @@ mod prnd_tests {
     }
 
     #[test]
-    fn paddles_step_p_r_n_d_and_into_reverse_and_park_only_near_a_stop() {
+    fn paddles_step_p_r_n_d_into_park_near_a_stop_and_reverse_not_rolling_forward() {
         let mut s = PrndSelector::default();
         assert_eq!(s.update(false, false, None, 0.0), Prnd::N);
         assert_eq!(tap(&mut s, true, None, 0.0), Prnd::D);
@@ -3494,8 +3536,10 @@ mod prnd_tests {
         assert_eq!(tap(&mut s, true, None, 2.0), Prnd::P);
         assert_eq!(tap(&mut s, true, None, 0.0), Prnd::R);
         assert_eq!(tap(&mut s, true, None, -3.0), Prnd::N);
-        // Not back into R while rolling.
-        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::N);
+        // Back into R not while rolling forward, but rolling backward, the way R drives
+        // (`reverse_allowed`, as the H-shifter).
+        assert_eq!(tap(&mut s, false, None, 3.0), Prnd::N);
+        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::R);
     }
 
     #[test]
