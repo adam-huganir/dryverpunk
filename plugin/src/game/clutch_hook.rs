@@ -38,6 +38,7 @@ use super::offsets::{
     build, driven_wheel_spin,
 };
 use super::player_vehicle::PLAYER_VEHICLE;
+use super::resistance;
 use crate::atomic::AtomicF32;
 use crate::log::{error, info, warn};
 
@@ -303,6 +304,10 @@ unsafe extern "C" fn torque_detour(
     let base = engine as usize;
     let player = PLAYER_VEHICLE.load(Ordering::Acquire);
     let throttle = THROTTLE.load();
+    // The rolling resistance rides on this detour (`game::resistance`).
+    if resistance::rolling() && base != 0 && player != 0 && unsafe { ptr_in(base) } == player {
+        unsafe { resistance::step(player, dt) };
+    }
     if !throttle.is_nan() && base != 0 && player != 0 && unsafe { ptr_in(base) } == player {
         // No gear in, so nothing slips.
         return unsafe { revved(throttle, player, || original(engine, dt)) };

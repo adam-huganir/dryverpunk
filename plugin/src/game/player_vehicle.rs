@@ -1,12 +1,13 @@
 //! The vehicle the player is driving, looked up on the game thread each tick
 //! (`GetPlayerObject` → `GetMountedVehicle` → `IsPlayerDriver`), and its state for the FFB and
 //! gearbox: speed, velocity and heading, in the air, the game's wheel slip (`IsSkidding`), the
-//! collision force (`GetCollisionForce`). Also
+//! collision force (`GetCollisionForce`), whether the game's autodrive drives it
+//! (`IsAutoDriveModeEnabled`, a native, so it works without the redscript HUD). Also
 //! exposes the car's address (`player_vehicle_ptr`) for the input hook, the memory scan and
 //! the gearbox.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use dryverpunk_core::car::Motion;
 use red4ext_rs::call;
@@ -49,12 +50,18 @@ pub(super) static PLAYER_VEHICLE: AtomicUsize = AtomicUsize::new(0);
 pub(super) static PLAYER_TRANSMISSION: AtomicUsize = AtomicUsize::new(0);
 /// The player's vehicle is a motorcycle (`vehicleBikeBaseObject`).
 static BIKE: AtomicBool = AtomicBool::new(false);
+/// The game's autodrive on the player's car: 0 unknown, 1 off, 2 on.
+static AUTODRIVE: AtomicU8 = AtomicU8::new(0);
 /// The player car's `GetCurrentSpeed()` (m/s, forward, negative in reverse).
 static SPEED: AtomicF32 = AtomicF32::new(0.0);
 
+/// What [`player_vehicle`] reads: the car's address, speed, motion, whether it's a bike, and
+/// whether autodrive drives it.
+type Seen = (usize, f32, Option<Motion>, bool, Option<bool>);
+
 /// The vehicle the player is driving: the object pointer the detour receives, its speed, its
 /// motion and whether it's a motorcycle. Call from the game thread.
-fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
+fn player_vehicle() -> Option<Seen> {
     let game = GameInstance::new()?;
     let player: Ref<GameObject> =
         call!("GetPlayerObject;GameInstance" (game) -> Ref<GameObject>).ok()?;
@@ -110,16 +117,25 @@ fn player_vehicle() -> Option<(usize, f32, Option<Motion>, bool)> {
         })
     })();
     let bike = vehicle.is_a::<BikeObject>();
+    // The vehicle's own flag, which the game's scripts check to stop autodrive on a teleport or
+    // a hit (`VehicleObject.OnTeleport`, `OnHit`).
+    let autodrive = call!(vehicle, "IsAutoDriveModeEnabled" () -> bool).ok();
     let instance: &IScriptable = unsafe { vehicle.instance() }?.as_ref();
-    Some((instance as *const IScriptable as usize, speed, motion, bike))
+    Some((
+        instance as *const IScriptable as usize,
+        speed,
+        motion,
+        bike,
+        autodrive,
+    ))
 }
 
 /// Refresh which vehicle the player drives. Call every tick from the game thread. Always none
 /// when the game exe is no known build (`super::offsets::build`).
 pub fn track_player_vehicle() {
-    let (vehicle, speed, motion, bike) = super::offsets::build::current()
+    let (vehicle, speed, motion, bike, autodrive) = super::offsets::build::current()
         .and_then(|_| player_vehicle())
-        .unwrap_or((0, 0.0, None, false));
+        .unwrap_or((0, 0.0, None, false, None));
     let transmission = (vehicle != 0)
         .then(|| super::mem::ptr_at(vehicle + super::offsets::TRANSMISSION))
         .flatten()
@@ -127,6 +143,14 @@ pub fn track_player_vehicle() {
     PLAYER_TRANSMISSION.store(transmission, Ordering::Release);
     PLAYER_VEHICLE.store(vehicle, Ordering::Release);
     BIKE.store(bike, Ordering::Relaxed);
+    AUTODRIVE.store(
+        match autodrive {
+            None => 0,
+            Some(false) => 1,
+            Some(true) => 2,
+        },
+        Ordering::Relaxed,
+    );
     SPEED.store(speed);
     *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = motion;
 }
@@ -147,6 +171,16 @@ pub fn speed() -> f32 {
 /// `track_player_vehicle`. For the memory scan, the car physics and the gearbox.
 pub fn player_vehicle_ptr() -> usize {
     PLAYER_VEHICLE.load(Ordering::Relaxed)
+}
+
+/// Whether the game's autodrive drives the player's car (`IsAutoDriveModeEnabled`), as of the
+/// last `track_player_vehicle`; `None` when not driving or the call failed.
+pub fn autodrive() -> Option<bool> {
+    match AUTODRIVE.load(Ordering::Relaxed) {
+        1 => Some(false),
+        2 => Some(true),
+        _ => None,
+    }
 }
 
 /// Whether the player is riding a motorcycle (as of the last `track_player_vehicle`).

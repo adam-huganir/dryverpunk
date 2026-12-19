@@ -8,10 +8,12 @@
 //! device has `verified: false`. To add a wheel, measure it with `task probe` and add a profile
 //! (docs/contributing/hardware.md).
 
+mod lever;
 mod logitech;
 mod moza;
 
 pub use crate::input::Shifter;
+pub use lever::{LEVERS, LeverProfile, PXN_HB, lever_for};
 pub use logitech::{G25_G27, G29, G920, G923, LOGITECH};
 pub use moza::MOZA;
 
@@ -75,6 +77,9 @@ pub struct WheelProfile {
     pub ffb_toggle_button: Option<usize>,
     /// Toggles the manual gearbox (the `gearbox.manual` setting).
     pub gearbox_toggle_button: Option<usize>,
+    /// Starts the engine after a stall with the manual gearbox (with the clutch in or in
+    /// neutral): the Profile value of the `controls.engine_start` bind.
+    pub engine_start_button: Option<usize>,
     /// Wheel buttons passed to the virtual Xbox pad as they are (wheel button, pad button).
     /// The D-pad (POV hat) always goes to the pad's D-pad.
     pub pad_buttons: &'static [(usize, u16)],
@@ -107,6 +112,7 @@ pub const GENERIC: WheelProfile = WheelProfile {
     downshift_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &[],
     rev_lights: RevLights::None,
 };
@@ -169,7 +175,7 @@ mod tests {
         for pid in [0xC299, 0xC29B] {
             assert_eq!(for_device(0x046D, pid).clutch_axis, Some(7));
         }
-        assert!(!G29.verified && G29.label().ends_with("(unverified)"));
+        assert!(G29.verified && G29.label() == G29.name);
     }
 
     #[test]

@@ -104,8 +104,11 @@ pub struct Mapping {
     /// The H-shifter, on the device its gates are read from.
     pub shifter: Option<(Source, Shifter)>,
     pub handbrake: Trigger,
-    /// The external handbrake lever (`handbrake.lever`).
+    /// The external handbrake lever (`handbrake.lever`), or a known lever's axis while that's
+    /// unset ([`Mapping::known_lever`]).
     pub lever: Bind,
+    /// The known lever's travel the handbrake comes on at, in place of `handbrake.on_at`.
+    pub lever_on_at: Option<f32>,
     /// The H-shifter handbrake gate: unset unless it's one of the shifter's gates.
     pub gate: Bind,
     pub upshift: Trigger,
@@ -117,6 +120,8 @@ pub struct Mapping {
     pub gearbox_toggle: Trigger,
     pub hud_toggle: Trigger,
     pub strict_clutch_toggle: Trigger,
+    /// Starts the engine after a stall (manual gearbox, `controls.engine_start`).
+    pub engine_start: Trigger,
     pub record: Trigger,
     pub mark: Trigger,
     /// The modifier (`controls.modifier`): while it's held, inputs with `Mod +` triggers act in
@@ -126,7 +131,7 @@ pub struct Mapping {
     pub pad: [(Trigger, u16); 14],
     /// The profile's wheel button to pad button table (`WheelProfile::pad_buttons`): a row at
     /// Profile also takes every other wheel button the table gives its pad button (the
-    /// G923's accept button as A, next to A itself).
+    /// G923's Xbox button as RB).
     pad_table: &'static [(usize, u16)],
     /// The pad buttons whose Game actions row is at Profile.
     pad_profile: u16,
@@ -220,6 +225,7 @@ impl Mapping {
             shifter,
             handbrake: action(&s.bind_handbrake, p.handbrake_button),
             lever: device_bind(&s.bind_handbrake_lever, bind::accepts::LEVER),
+            lever_on_at: None,
             gate: device_bind(&s.handbrake_gate, bind::accepts::HANDBRAKE_GATE).on_shifter(shifter),
             upshift: action(&s.bind_upshift, p.upshift_button),
             downshift: action(&s.bind_downshift, p.downshift_button),
@@ -231,6 +237,7 @@ impl Mapping {
             mark: action(&s.bind_mark, None),
             hud_toggle: action(&s.bind_hud_toggle, None),
             strict_clutch_toggle: action(&s.bind_strict_clutch_toggle, None),
+            engine_start: action(&s.bind_engine_start, p.engine_start_button),
             modifier: device_bind(&s.bind_modifier, bind::accepts::MODIFIER),
             vehicle: [
                 &s.bind_vehicle_engine,
@@ -373,6 +380,7 @@ impl Mapping {
             self.gearbox_toggle,
             self.hud_toggle,
             self.strict_clutch_toggle,
+            self.engine_start,
             self.record,
             self.mark,
         ]
@@ -410,6 +418,25 @@ impl Mapping {
             }
         }
         ids
+    }
+
+    /// With the Handbrake lever bind unset, a known lever among `attached` (`profile::LEVERS`)
+    /// is the lever, on its axis and at its own travel.
+    pub fn known_lever(&mut self, attached: impl Iterator<Item = (u16, u16)>) {
+        if self.lever != Bind::Unset {
+            return;
+        }
+        if let Some(l) = dryverpunk_core::profile::lever_for(attached) {
+            self.lever = Bind::Axis(input_binds::Axis {
+                source: Source::Device(DeviceId {
+                    vid: l.vid,
+                    pid: l.pid,
+                }),
+                index: l.axis,
+                positive: l.positive,
+            });
+            self.lever_on_at = Some(l.on_at);
+        }
     }
 
     pub fn text(&self) -> String {
@@ -561,10 +588,10 @@ mod tests {
         let map = Mapping::resolve(&profile::G29, &Settings::default(), None);
         assert_eq!(pad_row(&map, pad::B), wheel(2));
         assert_eq!(pad_row(&map, pad::X), wheel(1));
-        // At Profile, A takes the G923's accept button (22) too.
+        // The dial press starts the engine, so it isn't A as well.
         let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
         assert!(
-            map.pad_inputs()
+            !map.pad_inputs()
                 .any(|(b, bit)| bit == pad::A && b.input == wheel(22))
         );
         assert!(!map.pad_off_wheel());
@@ -676,8 +703,13 @@ mod tests {
         assert!(!map.separate_pedals());
         assert_eq!(map.force_sign, -1.0);
         assert_eq!(map.min_force, 0.04);
+        // A is the handbrake, and the accept button (the red dial press) starts the engine.
         assert_eq!(
             map.handbrake.input,
+            Bind::Button(Source::Primary, Input::Button(0))
+        );
+        assert_eq!(
+            map.engine_start.input,
             Bind::Button(Source::Primary, Input::Button(22))
         );
         assert_eq!(map.lever, Bind::Unset);

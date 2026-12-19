@@ -502,6 +502,25 @@ mod tests {
         assert!(!dies(1.0, 0.5));
     }
 
+    /// Coasting down in 3rd off the throttle on a slight climb: the engine lugs on under idle and
+    /// dies well below the speed that gives idle (6 m/s), not at it.
+    #[test]
+    fn coasting_down_in_gear_dies_well_under_idle() {
+        let mut car = Car::third().rolling(9.0, 1600.0);
+        let mut low = f32::MAX;
+        let died = (0..3600).find(|_| {
+            car.tick(0.0, 1.0);
+            car.speed -= 0.4 * DT;
+            low = low.min(car.rpm);
+            car.clutch.dead()
+        });
+        assert!(
+            died.is_some() && car.speed < 4.5 && car.speed > 1.0,
+            "{}",
+            car.speed
+        );
+    }
+
     /// Wheels that can't turn (a handbrake at speed) kill the engine, at full throttle too.
     #[test]
     fn locked_wheels_kill_the_engine() {

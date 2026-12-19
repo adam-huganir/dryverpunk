@@ -23,6 +23,13 @@ local SWITCHES = {
     { "gearbox.game_shift", "Game's own gear change (experimental)" },
 }
 
+-- The clutch pedal's bind (`wheel.clutch`), by the bind texts the plugin saves
+-- (plugin/src/input/bind.rs): unset it to test a wheel without a clutch pedal (strict clutch's
+-- warning), or put it back at Profile.
+local CLUTCH_KEY = "wheel.clutch"
+local PROFILE = "Profile (Click to bind)"
+local UNSET = "Unset (Click to bind)"
+
 -- Values from 0 to 1, by setting key.
 local SLIDERS = {
     { "gearbox.clutch_bite", "Clutch pedal counts as in past" },
@@ -56,6 +63,14 @@ function GearboxSettings.draw()
             local value, used = ImGui.SliderFloat(label, current, 0.0, 1.0, "%.2f")
             if used then set(key, string.format("%.3f", value)) end
         end
+    end
+    local clutch = Plugin.setting(CLUTCH_KEY)
+    if clutch and clutch ~= "" then
+        ImGui.Separator()
+        ImGui.TextWrapped("Clutch pedal: " .. clutch)
+        if ImGui.Button("Unset the clutch pedal") then set(CLUTCH_KEY, UNSET) end
+        ImGui.SameLine()
+        if ImGui.Button("Clutch pedal at Profile") then set(CLUTCH_KEY, PROFILE) end
     end
     if lastError then ImGui.TextWrapped("error: " .. lastError) end
 end

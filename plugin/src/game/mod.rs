@@ -11,6 +11,7 @@ pub mod mem;
 pub mod memscan;
 pub mod offsets;
 pub mod player_vehicle;
+pub mod resistance;
 pub mod shift_sound;
 pub mod steer_taper;
 pub mod systems;

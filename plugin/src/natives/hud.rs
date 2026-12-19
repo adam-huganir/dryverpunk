@@ -118,7 +118,9 @@ pub fn flat_tires() -> u8 {
     FLAT_TIRES.get().unwrap_or(0)
 }
 
-/// Whether autodrive is on; `None` while the HUD script isn't reporting.
+/// Whether autodrive is on: the car's own flag (`game::player_vehicle::autodrive`, a native,
+/// so it works when the redscript HUD doesn't load), else the HUD script's report; `None` when
+/// neither is known.
 pub fn autodrive() -> Option<bool> {
-    AUTODRIVE.get()
+    crate::game::player_vehicle::autodrive().or_else(|| AUTODRIVE.get())
 }

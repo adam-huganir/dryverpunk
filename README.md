@@ -4,13 +4,15 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 
 - A real steering angle and analog pedals, with the car's full steering lock at any speed.
 - Force feedback computed from the car's physics: self-aligning torque, a soft lock, road texture, impacts, wheelspin, the engine and shifts. Each effect can be turned off.
-- A manual gearbox, with an H-shifter, the paddles or a sequential shifter, an optional clutch pedal, stalls, rev matching, the car's own gear-change sound, free rolling in neutral, hill start assist and an experimental slipping clutch.
+- A manual gearbox, with an H-shifter, the paddles or a sequential shifter, an optional clutch pedal, stalls that keep the engine off until you start it again (or push start it), rev matching, the car's own gear-change sound, free rolling in neutral, hill start assist and an experimental slipping clutch.
+- Rolling resistance from the tires, and an experimental air drag from the car's own size in place of the game's.
+- A USB handbrake lever as the handbrake: a PXN handbrake works with nothing to set, others bind in a click.
 - A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep.
 - The wheel's buttons as pad buttons, with tap, hold, double tap and modifier binds for game actions and car controls.
 - A HUD with the gear, a tachometer and the indicators, and the wheel's rev lights (experimental).
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
-**Status: early alpha (`0.11.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
+**Status: early alpha (`0.12.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
 
 ## Requirements
 
@@ -19,7 +21,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, each car's gear table and engine data, drive-model tweaks at startup, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.
-- A force-feedback wheel. Tested only with the Logitech G923 Xbox One and PC version (`046D:C26E`). Other Logitech wheels (G29, G920, G923 PlayStation, G25 / G27) and Moza bases get profiles built from outside sources, not yet checked on the device; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
+- A force-feedback wheel. Tested with the Logitech G923 Xbox One and PC version (`046D:C26E`) and the G29 (`046D:C24F`). Other Logitech wheels (G920, G923 PlayStation, G25 / G27) and Moza bases get profiles built from outside sources, not yet checked on the device; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
 
 ## Install
 

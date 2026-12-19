@@ -325,6 +325,14 @@ public func DryverpunkVehicle_Act(action: String, down: Bool) -> String {
         case "engine":
             vehicle.TurnEngineOn(!vehicle.IsEngineTurnedOn());
             return "engine " + DryverpunkOnOff(vehicle.IsEngineTurnedOn());
+        // The manual gearbox's stall (`Probe::follow_engine`): the game's engine off until the
+        // plugin's is started again.
+        case "engine_off":
+            vehicle.TurnEngineOn(false);
+            return "engine " + DryverpunkOnOff(vehicle.IsEngineTurnedOn());
+        case "engine_on":
+            vehicle.TurnEngineOn(true);
+            return "engine " + DryverpunkOnOff(vehicle.IsEngineTurnedOn());
         case "headlights":
             ps.CycleHeadLightMode(true);
             return "headlights " + DryverpunkHeadlightName(ps.GetHeadLightMode());

@@ -6,8 +6,9 @@ use crate::pad;
 
 /// The G923's own buttons as the pad buttons they're labeled with
 /// (docs/using/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the
-/// dial (20 / 21) is free.
-const G923_PAD: [(usize, u16); 10] = [
+/// accept button (the red dial press, 22) starts the engine after a stall, and the dial turns
+/// (20, 21) are free.
+const G923_PAD: [(usize, u16); 9] = [
     (0, pad::A),
     (1, pad::B),
     (2, pad::X),
@@ -16,8 +17,6 @@ const G923_PAD: [(usize, u16); 10] = [
     (7, pad::BACK),
     (8, pad::RIGHT_THUMB),
     (9, pad::LEFT_THUMB),
-    // The accept button (red dial press) also works as A, the game's handbrake.
-    (22, pad::A),
     // Xbox button as RB: the game's pad radio in the car (`VehicleInsideWheel_Button`), so
     // the radio still works while the paddles shift gears.
     (10, pad::RIGHT_SHOULDER),
@@ -44,13 +43,15 @@ pub const G923: WheelProfile = WheelProfile {
         reverse: 11,
         first_gear: 12,
     }),
-    // Accept button.
-    handbrake_button: Some(22),
+    // A, the game's own handbrake button.
+    handbrake_button: Some(0),
     // Right paddle up, left paddle down.
     upshift_button: Some(4),
     downshift_button: Some(5),
     ffb_toggle_button: Some(18),
     gearbox_toggle_button: Some(19),
+    // The accept button, the red dial press: it reads as a start button.
+    engine_start_button: Some(22),
     pad_buttons: &G923_PAD,
     rev_lights: RevLights::LogitechEscape,
 };
@@ -78,14 +79,15 @@ pub const G920: WheelProfile = WheelProfile {
     handbrake_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &G920_PAD,
     ..G923
 };
 
 /// The PlayStation layout's buttons as the Xbox buttons in the same places: Cross A, Circle B,
-/// Square X, Triangle Y, Options Start, Share Back, R3 / L3, the dial press as A (the
-/// handbrake, like the G923's accept) and PS as RB (the radio).
-const PLAYSTATION_PAD: [(usize, u16); 10] = [
+/// Square X, Triangle Y, Options Start, Share Back, R3 / L3 and PS as RB (the radio). The dial
+/// press (Enter, 23) starts the engine, as the G923's accept does.
+const PLAYSTATION_PAD: [(usize, u16); 9] = [
     (0, pad::A),
     (2, pad::B),
     (1, pad::X),
@@ -94,26 +96,28 @@ const PLAYSTATION_PAD: [(usize, u16); 10] = [
     (8, pad::BACK),
     (10, pad::RIGHT_THUMB),
     (11, pad::LEFT_THUMB),
-    (23, pad::A),
     (24, pad::RIGHT_SHOULDER),
 ];
 
 /// Logitech G29 (PC `C24F`, PS4 switch position `C260`) and the G923 PlayStation edition
 /// (`C266`): the PlayStation button layout, with the Driving Force Shifter's gears 1-6 on
-/// 12-17 and reverse after them on 18. Unverified; the force sign is the G923's.
+/// 12-17 and reverse after them on 18. Verified on a G29 (`C24F`) with the Driving Force Shifter
+/// ([#31](https://github.com/adam-huganir/dryverpunk/issues/31)); the G923 PlayStation is untested.
 pub const G29: WheelProfile = WheelProfile {
     name: "Logitech G29 / G923 PlayStation",
     products: Products::Only(&[0xC24F, 0xC260, 0xC266]),
-    verified: false,
+    verified: true,
     shifter: Some(Shifter {
         reverse: 18,
         first_gear: 12,
     }),
-    // Dial press.
-    handbrake_button: Some(23),
+    // Cross, the game's own handbrake button.
+    handbrake_button: Some(0),
     // + and −.
     ffb_toggle_button: Some(19),
     gearbox_toggle_button: Some(20),
+    // The dial press (Enter): it reads as a start button.
+    engine_start_button: Some(23),
     pad_buttons: &PLAYSTATION_PAD,
     ..G923
 };
@@ -130,6 +134,7 @@ pub const G25_G27: WheelProfile = WheelProfile {
     handbrake_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &[],
     ..G923
 };
