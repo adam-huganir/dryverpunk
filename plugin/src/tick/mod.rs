@@ -1444,7 +1444,16 @@ impl Probe {
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
             self.paddles.clutch(clutch_in);
-            let gear = self.paddles.update(up, down, h, forward, t.speed);
+            let picked = self.paddles.update(up, down, h, forward, t.speed);
+            // A dual clutch's paddles never lug: too slow for the gear, it shifts down.
+            let gear = self.paddles.fit(&stall_speeds, t.speed);
+            if gear != picked {
+                info!(
+                    Dryverpunk::env(),
+                    "paddle gear {picked:?} -> {gear:?} at {:.1} m/s: under its stall speed",
+                    t.speed
+                );
+            }
             from_lever = self.paddles.from_lever();
             gear
         });

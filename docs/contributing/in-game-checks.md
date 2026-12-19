@@ -146,7 +146,8 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 
 From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested. Ported onto 0.11.0 (binds, clutch slip, native reads) on 2026-12-17; the items after the throttle start are from that port.
 
-- [ ] **A downshift saves a lug.** With the paddles, upshift to a gear too high for the speed: the shudder starts. Downshift before it ends: the shudder stops and the lower gear pulls, with no start needed (log `engine saved (clutch, neutral or a gear that pulls)`).
+- [ ] **A downshift saves a lug.** With the H-shifter, shift into a gear too high for the speed: the shudder starts. Shift down before it ends: the shudder stops and the lower gear pulls, with no start needed (log `engine saved (clutch, neutral or a gear that pulls)`).
+- [ ] **Paddles as a dual clutch.** With the paddles, brake from 4th to a stop without shifting: the gear steps down by itself (log `paddle gear ... under its stall speed`), the engine never stalls, and at the stop the clutch opens, with strict clutch too. Upshift at a crawl: the gear doesn't go in.
 - [ ] **Throttle start** (a wheel whose profile has no start button, such as a G29, with `controls.engine_start` at Profile or unset). With the clutch in, the throttle past half starts the engine.
 - [ ] **Dial start through the bind.** With strict clutch on the G923, stall, press the clutch and turn the dial one click clockwise: the starter cranks and the engine runs. Every click counts (the latch), and the dial still does nothing else.
 - [ ] **The game's engine from the plugin.** Stalled, the game's engine goes off (sound, RPM, lights) after the shudder, and comes back once started, after switching the manual gearbox off, and in the next car. Now done by the plugin through `vehicle_actions.reds` instead of the CET mod.

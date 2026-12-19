@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-19
+
+- **Update** The paddles work like a dual-clutch gearbox and never stall (owner): under its stall speed a paddle gear steps down to the highest gear that pulls (`gearbox::Sequential::fit`), so an upshift too high for the speed doesn't go in, and braking near a stop opens the automatic clutch with strict clutch too. The lug stall the review of PR 94 had kept for them is gone ([task 9](tasks/09-manual-gearbox.md#real-stall)). Unit tested; listed on [In-game checks](contributing/in-game-checks.md#manual-gearbox-real-stall).
+
 ## 2026-12-18
 
 - **Update** The G29 / G923 PlayStation profile is verified (`verified: true`) on a G29 with the Driving Force Shifter, as asked on [#31](https://github.com/adam-huganir/dryverpunk/issues/31); the G923 PlayStation edition is untested. [Wheels](using/hardware/wheels.md), [In-game checks](contributing/in-game-checks.md#wheel-profiles), README and the Nexus description say so.
