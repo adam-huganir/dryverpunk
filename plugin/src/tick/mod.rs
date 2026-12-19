@@ -1204,13 +1204,7 @@ impl Probe {
             .update(map.lever, &t.inputs(&none), settings.lever_on_at);
         let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
         let actions = if settings.pad_buttons {
-            // With the manual gearbox the engine start input is the ignition while driving: it
-            // isn't also its pad button there (the G29's dial press is A, the handbrake).
-            let ignition = (t.manual && !t.menu && game::player_vehicle::driving())
-                .then_some(map.engine_start.input)
-                .filter(|&input| input != Bind::Unset);
             map.pad_inputs()
-                .filter(|&(trigger, _)| Some(trigger.input) != ignition)
                 .filter(|&(trigger, _)| self.gestures.held(trigger))
                 .fold(0, |bits, (_, bit)| bits | bit)
         } else {

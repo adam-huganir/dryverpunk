@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+- **Update** Engine start on the G29 and G923 is the dial press (G923 accept 22, G29 Enter 23), and the handbrake moves to A / Cross, as Jaco suggested on PR 94; marked breaking for the handbrake. With strict clutch and no start button bound the throttle past half still starts the engine (owner: not every wheel has a start button yet; a common map across wheels is for later).
+- **New** Push start: with the engine off, letting the clutch pedal up in a forward gear over its stall speed starts it at once (`gearbox::push_start`). Jaco's suggestion; owner asked for it. Unit tested, not driven.
 - **Update** Strict clutch without a clutch pedal mapped: every H-shifter gear still stalls (strict clutch's clutch to shift isn't dropped there, as was tried earlier today), and the Dryverpunk window (CET overlay) now warns about it. Owner: better a clear failure with a warning than shifting with a clutch that isn't working and thinking the plugin is broken.
 - **Fix** With the engine start bind unset (or Profile on a wheel without a start button, such as the G29), the throttle past half is the start input only with strict clutch. Without it the throttle start is `gearbox::auto_start`'s, with its 1.5 s delay, lifting off stopping the starter, and the gear for the speed: the button path had skipped all three.
 - **Fix** `physics.air_drag` is tried again each tick on a car whose physics or body box can't be read yet, and our factor is written again if the game puts its own back; it was tried once per car.

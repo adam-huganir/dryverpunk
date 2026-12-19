@@ -1989,6 +1989,22 @@ pub fn auto_start(strict_clutch: bool, throttle: f32) -> bool {
     !strict_clutch && throttle > AUTO_START_THROTTLE
 }
 
+/// A push start: with the engine off, letting the clutch pedal up (`clutch_released`, from in
+/// last tick) in a forward gear the H-shifter picked (`gear`) while rolling forward at or over
+/// that gear's stall speed (`stall_speeds`, [`Inputs::stall_speeds`]) turns the engine over, so
+/// it starts without the button. Unknown speeds don't.
+pub fn push_start(
+    gear: Option<i32>,
+    clutch_released: bool,
+    speed: f32,
+    stall_speeds: &[f32],
+) -> bool {
+    clutch_released
+        && gear.filter(|&g| g >= 1).is_some_and(|g| {
+            gear_value(g, stall_speeds).is_some_and(|stall| stall.is_finite() && speed >= stall)
+        })
+}
+
 /// An engine started by the throttle ([`auto_start`]) takes the lowest forward gear with room
 /// under its top speed: at most this share of it.
 const AUTO_GEAR_HEADROOM: f32 = 0.8;
@@ -2126,6 +2142,17 @@ impl Engine {
         None
     }
 
+    /// A push start ([`push_start`]): an engine that is off runs at once, without the starter.
+    /// Not one the driver switched off ([`Engine::switch_off`]): the key is off. Returns
+    /// whether it started.
+    pub fn push_start(&mut self) -> bool {
+        let started = self.off() && self.cause() != Some(StallCause::SwitchedOff);
+        if started {
+            self.off = None;
+        }
+        started
+    }
+
     /// The FFB plays the stall shudder: while stalling ([`Engine::stalling`]).
     pub fn shudder(&self) -> bool {
         self.stalling()
@@ -2147,7 +2174,7 @@ mod engine_tests {
 
     use super::{
         AUTO_START_DELAY, CRANK, Engine, EngineState, GearSpeeds, Inputs, Refused, STALL_SHUDDER,
-        StallCause, auto_start, decide, gear_for_speed,
+        StallCause, auto_start, decide, gear_for_speed, push_start,
     };
     use crate::input::Gear;
 
@@ -2181,6 +2208,32 @@ mod engine_tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    #[test]
+    fn letting_the_clutch_up_rolling_in_gear_push_starts() {
+        // Over the gear's stall speed, the clutch let up in a forward gear.
+        assert!(push_start(Some(2), true, 4.0, &STALL));
+        assert!(push_start(Some(1), true, 0.7, &STALL));
+        // Too slow, the clutch not let up this tick, neutral, reverse or an unknown speed.
+        assert!(!push_start(Some(2), true, 3.0, &STALL));
+        assert!(!push_start(Some(2), false, 9.0, &STALL));
+        assert!(!push_start(None, true, 9.0, &STALL));
+        assert!(!push_start(Some(0), true, 9.0, &STALL));
+        assert!(!push_start(Some(2), true, f32::NAN, &STALL));
+        assert!(!push_start(Some(2), true, 9.0, &[f32::NAN, f32::NAN]));
+
+        // An engine that is off runs at once; one that runs or is still stalling is left alone.
+        let t0 = Instant::now();
+        let (mut e, _) = stalled(StallCause::StoppedInGear, t0);
+        assert!(e.push_start());
+        assert_eq!(e.state(), EngineState::Running);
+        assert!(!e.push_start());
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Speed), false, false, false, t0);
+        assert!(e.stalling());
+        assert!(!e.push_start());
+        assert!(e.stalling());
     }
 
     /// An engine stalled by `cause` at `t0`, off from the returned time.
@@ -2531,6 +2584,8 @@ mod engine_tests {
         let late = t0 + AUTO_START_DELAY * 3;
         assert_eq!(e.update(None, true, false, true, late), None);
         assert_eq!(e.state(), EngineState::Off);
+        // Nor does a push start.
+        assert!(!e.push_start());
         // In gear with the clutch up, the start input doesn't either.
         assert_eq!(e.update(None, false, true, false, late), None);
         assert_eq!(e.state(), EngineState::Off);

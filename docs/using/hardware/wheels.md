@@ -30,7 +30,7 @@ A profile (`src/profile/`, `WheelProfile`, one file per vendor) holds what diffe
 | Handbrake button | 22 | none |
 | Paddles (up, down) | 4, 5 | none |
 | FFB toggle, [manual gearbox](../../tasks/09-manual-gearbox.md) toggle | 18 (+), 19 (−) | none |
-| Game actions defaults ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), accept (22) as A, Xbox (10) as RB (radio) | none (D-pad only) |
+| Game actions defaults ([Input mappings](../input-mappings.md)) | A, B, X, Y, Menu, View, RSB, LSB (0–3, 6–9), Xbox (10) as RB (radio) | none (D-pad only) |
 | Rev lights | Logitech driver escape | none |
 
 Unverified profiles, from the [Wheel references](../../references/wheels.md) (the force sign is the first thing to check on each, see [Adding hardware support](../../contributing/hardware.md#measure-the-device)):
@@ -38,7 +38,7 @@ Unverified profiles, from the [Wheel references](../../references/wheels.md) (th
 | Profile | Match | Differs from the G923 |
 | --- | --- | --- |
 | Logitech G920 | `046D:C262` | No + / − or dial: no handbrake or toggle buttons. Pad: A, B, X, Y, Menu, View, RSB, LSB, Xbox as RB. |
-| Logitech G29 / G923 PlayStation | `046D:C24F`, `C260`, `C266` | Verified on a G29; the G923 PlayStation is untested. Shifter 1st–6th on 12–17 and reverse **after** them on 18. Handbrake: Cross (0), under the right thumb. The dial press (23, Enter) is the ignition with the manual gearbox: it starts the engine, and held for 0.7 s switches it off (`controls.engine_start`); in menus, and with the manual gearbox off, it is A. + (19) toggles FFB, − (20) the manual gearbox. Pad: Cross A, Circle B, Square X, Triangle Y, Options Menu, Share View, R3, L3, dial press as A, PS (24) as RB. R2 (6) and L2 (7) are free. |
+| Logitech G29 / G923 PlayStation | `046D:C24F`, `C260`, `C266` | Verified on a G29; the G923 PlayStation is untested. Shifter 1st–6th on 12–17 and reverse **after** them on 18. Handbrake: Cross (0). Engine start: dial press (23), which held for 0.7 s switches the engine off. R2 (6) and L2 (7) are free. + (19) toggles FFB, − (20) the manual gearbox. Pad: Cross A, Circle B, Square X, Triangle Y, Options Menu, Share View, R3, L3, PS (24) as RB. |
 | Logitech G25 / G27 | `046D:C299`, `C29B` | Clutch on slider 1. No shifter (the sources disagree on its buttons: set it with the shifter settings), handbrake, toggles or pad buttons. |
 | Logitech wheel (G923 values) | any other `046D` product (Driving Force GT, MOMO...) | Nothing: the G923's values, as every Logitech wheel got before there were per-model profiles. |
 | Moza wheel base | `346E`: R3 `0005`/`0015`, R5 `0004`/`0014`, R9 `0002`/`0012`, R12 `0006`/`0016`, R16 / R21 / R25 Ultra `0000`/`0010` | Force sign +1 (a player on an R21 felt the wheel pull into turns, which a wrong sign would do; not confirmed, [#72](https://github.com/adam-huganir/dryverpunk/issues/72)). Minimum force 0, soft-lock ramp 20°. Throttle Z, brake Rz, no clutch, pedals released at the low end (a guess). Paddles 12 / 13. No shifter, handbrake, toggles, pad buttons or rev lights. The rotation is Pit House's maximum steering angle: the profile says 900°, so set Pit House to 900°, or `wheel.rotation_deg` to Pit House's angle. Moza's pedals, shifters and handbrakes share the vendor ID and don't match. |
