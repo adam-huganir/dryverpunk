@@ -10,9 +10,9 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{
-    Decision, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED, Refused,
-    STOPPED_SPEED, SeatWait, ShiftCues, ShiftLift, StallCause, blip_throttle, clutch_pull, decide,
-    engine_off_the_gears_speed, gear_value, matched_rpm, rev_error, spins_past_stall,
+    Decision, Engine, EngineState, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED,
+    Refused, SeatWait, ShiftCues, ShiftLift, StallCause, auto_start, blip_throttle, clutch_pull,
+    decide, engine_off_the_gears_speed, gear_value, matched_rpm, rev_error, spins_past_stall,
     throttle_brakes,
 };
 use dryverpunk_core::input::Gear;
@@ -24,10 +24,10 @@ use super::mem::{f32_at, i32_at, ptr_at, read, u8_at, write};
 use super::offsets::{
     ENGAGED_GEAR, ENGINE, ENGINE_CLUTCH, ENGINE_MAX_RPM, ENGINE_MIN_RPM, ENGINE_RPM,
     GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM, GEAR_LINE_SLOPE, GEAR_MAX_RPM, GEAR_MAX_SPEED,
-    GEAR_MIN_RPM, GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, NEUTRAL_BRAKE, PHYS_OWNER_B,
-    PHYSICS_BEFORE_DATA, PHYSICS_DATA, PREV_GEAR, SHIFT_RPM, SHIFT_TIME, SHIFT_TIMER, TARGET_GEAR,
-    TRANSMISSION, TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS,
-    TRANSMISSION_VEHICLE, WHEEL_COUNT, driven_wheel_spin,
+    GEAR_MIN_RPM, GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, PHYSICS_BEFORE_DATA, PHYSICS_DATA,
+    PREV_GEAR, SHIFT_RPM, SHIFT_TIME, SHIFT_TIMER, TARGET_GEAR, TRANSMISSION,
+    TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS, TRANSMISSION_VEHICLE,
+    WHEEL_COUNT, driven_wheel_spin,
 };
 use super::shift_sound;
 use crate::Dryverpunk;
@@ -303,15 +303,23 @@ pub struct Gearbox {
     /// (the clutch in or a stall engage neutral); `None` when the gearbox isn't reading the
     /// shifter. For the HUD.
     pub selected_gear: Option<i32>,
-    /// Stalled this tick: no throttle, no engine FFB.
+    /// The engine, off after a stall until started again (`gearbox::Engine`); kept while
+    /// nothing is written (alt-tab), started again by [`Gearbox::reset_engine`].
+    engine: Engine,
+    /// Stalling or stalled this tick (`gearbox::Engine`): no gear, no throttle, no engine FFB.
     pub stalled: bool,
     /// For recordings: the selected gear's stall speed (m/s, NaN in neutral or unknown), what
     /// stalled the engine, and whether hill start assist holds the car with the brake let go.
     pub stall_speed: f32,
     pub stall_cause: Option<StallCause>,
     pub hill_start: bool,
-    /// Stalled and the FFB plays the stall shudder: not for a stop stall once stopped.
+    /// The FFB plays the stall shudder as the engine stalls, and the crank while the starter
+    /// turns.
     pub shudder: bool,
+    pub crank: bool,
+    /// The throttle started the engine this tick (`gearbox::auto_start`): the caller sets the
+    /// gear for the speed (`gearbox::gear_for_speed`).
+    pub auto_started: bool,
     /// Reverse selected and written this tick: the throttle drives with decelerate.
     pub reverse: bool,
     /// The gear was written this tick (the pedals are routed, `gearbox::route_pedals`).
@@ -410,10 +418,6 @@ pub struct Gearbox {
     pub matched_rpm: Option<f32>,
     /// The throttle is lifted between H-shifter gears this tick ([`ShiftLift`]).
     pub lifted: bool,
-    /// The car rolls freely with no gear in (setting `gearbox.free_roll`). Set by the caller.
-    pub free_roll: bool,
-    /// The car whose neutral brake is off ([`NEUTRAL_BRAKE`]), and its own value.
-    rolling: Option<(usize, f32)>,
     /// The car's own gear-change sound as a gear goes in (setting `gearbox.shift_sound`). Set
     /// by the caller before [`Gearbox::update`].
     pub shift_sound: bool,
@@ -429,11 +433,14 @@ impl Default for Gearbox {
             last_gear: 1,
             status: "off".into(),
             selected_gear: None,
+            engine: Engine::default(),
             stalled: false,
             stall_speed: f32::NAN,
             stall_cause: None,
             hill_start: false,
             shudder: false,
+            crank: false,
+            auto_started: false,
             reverse: false,
             active: false,
             holding: false,
@@ -475,20 +482,11 @@ impl Default for Gearbox {
             game_gears: None,
             matched_rpm: None,
             lifted: false,
-            free_roll: true,
-            rolling: None,
             shift_sound: true,
             cues: ShiftCues::default(),
             cues_for: 0,
         }
     }
-}
-
-/// Where `vehicle`'s [`NEUTRAL_BRAKE`] is, if its physics point back at it (a car that is gone
-/// doesn't).
-fn neutral_brake(vehicle: usize) -> Option<usize> {
-    let physics = ptr_at(vehicle + PHYSICS_DATA - PHYSICS_BEFORE_DATA)?;
-    (ptr_at(physics + PHYS_OWNER_B) == Some(vehicle)).then_some(physics + NEUTRAL_BRAKE)
 }
 
 /// The f32 at `addr`, if readable.
@@ -567,6 +565,25 @@ fn game_clutch_text(vehicle: usize) -> Option<String> {
 }
 
 impl Gearbox {
+    /// A running engine: for another car, or the manual gearbox switched on or off.
+    pub fn reset_engine(&mut self) {
+        self.engine = Engine::default();
+    }
+
+    /// The engine's state and what stalled it, whether or not the gearbox wrote this tick.
+    pub fn engine_state(&self) -> EngineState {
+        self.engine.state()
+    }
+
+    pub fn engine_cause(&self) -> Option<StallCause> {
+        self.engine.cause()
+    }
+
+    /// The engine is off after a stall, whether or not the gearbox wrote this tick.
+    pub fn engine_off(&self) -> bool {
+        self.engine.off()
+    }
+
     /// Write the selected gear for the player's car (game thread). Returns the engaged gear
     /// written (−1 neutral), or `None` when nothing was written.
     ///
@@ -585,10 +602,13 @@ impl Gearbox {
     /// for `Revs::settle` after it engaged, the throttle is cut as long as the engine is
     /// over that speed, and comes back over `REV_MATCH_RAMP`. Without it the game takes the gear at the engine's speed (the
     /// limiter, after a shift at full throttle) and spins the driven wheels up to it.
+    ///
+    /// `start`: the engine start input this tick (`gearbox::Engine::update`).
     pub fn update(
         &mut self,
         enabled: bool,
         vehicle: usize,
+        start: bool,
         input: &Inputs,
         revs: Option<&Revs>,
     ) -> Option<i32> {
@@ -598,17 +618,13 @@ impl Gearbox {
             && (self.game_shift || self.clutch_pull || self.clutch_share.is_some()))
         .then(|| game_clutch_text(vehicle))
         .flatten();
-        let written = self.write_gear(enabled, vehicle, input, revs);
+        let written = self.write_gear(enabled, vehicle, start, input, revs);
         if let Some(text) = game_clutch.filter(|_| written.is_some()) {
             self.status += &text;
         }
         if !self.hooked || written.is_none() {
             clutch_hook::release();
         }
-        let free = self.free_roll
-            && written.is_some()
-            && self.decision.as_ref().is_some_and(Decision::rolls_free);
-        self.roll(free.then_some(vehicle));
         if written.is_none() {
             self.last_engaged = None;
             self.engaged_at = None;
@@ -636,37 +652,9 @@ impl Gearbox {
         written
     }
 
-    /// The game's own neutral brake while it is off (m/s²), for recordings.
-    pub fn neutral_brake(&self) -> Option<f32> {
-        self.rolling.map(|(_, value)| value)
-    }
-
     /// Whether the clutch pulls the engine toward the gear's speed this tick, for recordings.
     pub fn pulling(&self) -> bool {
         self.pulling
-    }
-
-    /// Take the game's neutral brake off `car`, and put it back on the last one. Its value says what
-    /// the car's own is, so it is only written over a sane one, and back over our 0.
-    fn roll(&mut self, car: Option<usize>) {
-        if let Some((last, value)) = self.rolling
-            && car != Some(last)
-        {
-            if let Some(at) = neutral_brake(last).filter(|&at| f32_at(at) == 0.0) {
-                write(at, &value.to_le_bytes());
-            }
-            self.rolling = None;
-        }
-        let Some(car) = car else { return };
-        if let Some(at) = neutral_brake(car) {
-            let value = f32_at(at);
-            if value > 0.0 && value < 50.0 && write(at, &0.0f32.to_le_bytes()) {
-                self.rolling = Some((car, value));
-            }
-        }
-        if let Some((_, value)) = self.rolling {
-            self.status += &format!("  rolls free (game's brake {value:.2} m/s² off)");
-        }
     }
 
     /// The car's own sound as a gear goes in. `active`: the gears were written this tick.
@@ -696,6 +684,7 @@ impl Gearbox {
         &mut self,
         enabled: bool,
         vehicle: usize,
+        start: bool,
         input: &Inputs,
         revs: Option<&Revs>,
     ) -> Option<i32> {
@@ -708,6 +697,9 @@ impl Gearbox {
         self.blip = 0.0;
         self.slipping = None;
         self.hooked = false;
+        // The hook says so afresh on each tick it runs: the stall it causes is the engine's to
+        // keep (`gearbox::Engine`).
+        self.dead = false;
         self.pulling = false;
         self.game_shifting = false;
         self.refused = None;
@@ -715,6 +707,8 @@ impl Gearbox {
         self.selected_gear = None;
         self.stalled = false;
         self.shudder = false;
+        self.crank = false;
+        self.auto_started = false;
         self.reverse = false;
         self.active = false;
         self.decision = None;
@@ -778,11 +772,11 @@ impl Gearbox {
             &mut self.last_gear,
             &mut self.brake_clutch,
             was_holding,
+            self.engine.off() || self.engine.stalling(),
             input,
         );
         self.choked &= d.stalled;
-        self.dead &= d.stalled;
-        if d.stalled && self.last_engaged.is_some_and(|g| g >= 1) {
+        if d.stall.is_some() && self.last_engaged.is_some_and(|g| g >= 1) {
             self.log_stall(input, &d);
         }
         // The gear that is in, or goes in when the clutch comes out, and the engine speed it
@@ -925,9 +919,16 @@ impl Gearbox {
             self.slip_live = self.slipping.is_some() && !self.hooked;
         }
         // Only what was written takes effect (no throttle cut, shudder or hold otherwise).
+        if ok {
+            let now = Instant::now();
+            let free = d.clutch_in || d.selected.is_none();
+            let auto = auto_start(input.strict_clutch, input.throttle);
+            self.engine.strict_clutch = input.strict_clutch;
+            self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
+            self.shudder = self.engine.shudder();
+            self.crank = self.engine.cranking();
+        }
         self.stalled = ok && d.stalled;
-        // A stop stall goes quiet once stopped (module doc).
-        self.shudder = self.stalled && !(d.stopped_in_gear && input.speed.abs() < STOPPED_SPEED);
         self.holding = ok && d.holding;
         if ok {
             self.written_at = Some(base);
@@ -958,13 +959,7 @@ impl Gearbox {
             .selected
             .and_then(|g| gear_value(g, input.stall_speeds))
             .unwrap_or(f32::NAN);
-        self.stall_cause = self.stalled.then_some(if d.stopped_in_gear {
-            StallCause::StoppedInGear
-        } else if self.dead {
-            StallCause::Clutch
-        } else {
-            StallCause::Speed
-        });
+        self.stall_cause = self.engine.cause().or(d.stall).filter(|_| self.stalled);
         self.hill_start = self.holding && input.hill_hold && input.brake <= 0.1;
         self.status = self.status_text(&d, ok, input);
         ok.then_some(d.engaged)
@@ -1160,10 +1155,10 @@ impl Gearbox {
         self.choked && self.clutch_share.is_some_and(|c| c > SLIP_OPEN)
     }
 
-    /// Whether the clutch killed the engine at any speed (`Clutch::dead`): until the pedal opens
-    /// the clutch all the way.
+    /// Whether the clutch held the engine down until it died (`Clutch::dead`), as of the last
+    /// tick the hook ran: a stall cause, which `gearbox::Engine` keeps off until started.
     pub fn dead(&self) -> bool {
-        self.dead && self.clutch_share.is_some_and(|c| c > SLIP_OPEN)
+        self.dead
     }
 
     /// Whether the plugin's clutch can work a gear the H-shifter selects (`lever`).
@@ -1311,18 +1306,40 @@ impl Gearbox {
         if self.free_rpm.is_some() {
             status += "  free rev";
         }
-        match self.refused {
+        // Stalled, the stall says why no gear is in.
+        match self.refused.filter(|_| !self.stalled) {
             Some(Refused::NoClutch) => status += "  needs the clutch (not engaged)",
             Some(Refused::OverRev) => status += "  too fast for this gear (not engaged)",
+            Some(Refused::RollingForward) => {
+                status += "  rolling forward, R waits for a stop (not engaged)"
+            }
             None => {}
         }
-        if self.stalled && d.stopped_in_gear {
-            status += "  STALLED (clutch in to stop)";
-        } else if self.stalled && self.dead {
-            status += "  STALLED (clutch in to restart)";
-        } else if self.stalled {
-            let stall = gear_value(self.last_gear, input.stall_speeds).unwrap_or(f32::NAN);
-            status += &format!("  STALLED (needs {stall:.1} m/s; shift down)");
+        if self.stalled {
+            status += if self.engine.stalling() {
+                "  STALLING"
+            } else {
+                "  STALLED"
+            };
+            status += match self.engine.cause() {
+                Some(StallCause::Speed) => " (too slow for the gear)",
+                Some(StallCause::StoppedInGear) => " (stopped without the clutch)",
+                Some(StallCause::Clutch) => " (the clutch held it down)",
+                Some(StallCause::WrongWay) => " (rolling against the gear)",
+                Some(StallCause::NoClutch) => " (shifted without the clutch)",
+                None => "",
+            };
+            status += if self.engine.stalling() {
+                ": clutch in or neutral to save it"
+            } else if self.engine.cranking() {
+                ", starting"
+            } else if self.engine.off() && input.strict_clutch {
+                ": clutch in or neutral, then start"
+            } else if self.engine.off() {
+                ": throttle to start"
+            } else {
+                ""
+            };
         }
         status
     }

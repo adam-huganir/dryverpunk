@@ -28,7 +28,7 @@ After [task 12](12-device-binds.md) every Dryverpunk input was a bind, but the w
   - A Game actions row at Profile also takes the profile table's other buttons for its pad button (`Mapping::pad_inputs`), so the G923's accept button is A again even with the Handbrake row moved.
   - Pad binds on keys or other devices reach the game with no wheel read (`Mapping::pad_off_wheel`).
   - In the script: one blink chain at a time (a counter retires the old one, which switching blinkers within a flash left running); the horn stops on the car it started on, also once the player has left it; moving to another car turns the interior and utility lights toggled on the old one off.
-- **Engine start** belongs to the real stall ([#66](https://github.com/adam-huganir/dryverpunk/pull/66), `wheel.engine_start_button` and `keys.engine_start`): whichever of #66 and this lands second turns those two into one `controls.engine_start` bind, defaulting to the profile's start button (the G923's dial clockwise). Not done yet.
+- **Engine start** belongs to the real stall ([#66](https://github.com/adam-huganir/dryverpunk/pull/66), `wheel.engine_start_button` and `keys.engine_start`): #66, landing second, turned those two into one `controls.engine_start` bind (2026-12-17), defaulting to the profile's start button (the G923's dial clockwise), read on a press like the other actions ([task 9](09-manual-gearbox.md#real-stall)).
 - **Latch** (`plugin/src/input/latch.rs`): the wheel thread (500/s) and the devices' thread keep every button read down until the game tick takes the state, so a pulse between two ticks is held for one tick and acts once.
 
 # Result

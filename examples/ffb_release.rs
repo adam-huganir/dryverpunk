@@ -32,7 +32,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use dryverpunk::directinput::{Condition, Wheel};
-use dryverpunk::ffb::{Waveform, shape};
+use dryverpunk::ffb::{Side, Waveform, shape};
 use dryverpunk::input::AXIS_MAX;
 use windows::core::Result;
 
@@ -169,7 +169,8 @@ impl Rig {
         self.wheel.set_condition(Condition::Spring, spring)?;
         self.wheel.set_condition(Condition::Damper, damper)?;
         self.wheel.set_condition(Condition::Friction, friction)?;
-        self.wheel.set_vibration(vibration, 50.0, Waveform::Sine)
+        self.wheel
+            .set_vibration(vibration, 50.0, Waveform::Sine, Side::Right)
     }
 
     /// Hold the rim at `target` with no device effects.

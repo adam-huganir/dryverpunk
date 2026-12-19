@@ -104,7 +104,7 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
 - [ ] **Shifter overrides.** Bind `wheel.shifter_reverse` to button 18 and leave `wheel.shifter_first_gear` at Profile: the debug window shows reverse 18 and 1st gear 12; bind 1st gear and it moves on its own.
-- [ ] **G29 / G923 PlayStation** (needs a reporter). Profile `Logitech G29 / G923 PlayStation (unverified)`; FFB pulls toward center (the force sign is the G923's, a guess); the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
+- [x] **G29 / G923 PlayStation**: verified on a G29 with the Driving Force Shifter ([#31](https://github.com/adam-huganir/dryverpunk/issues/31), game 2.5); the G923 PlayStation is untested. Profile `Logitech G29 / G923 PlayStation`; FFB pulls toward center; the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.
 
 # Wheel load check
@@ -141,6 +141,17 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 - [ ] **Clutch at a low bite point.** With `gearbox.clutch_bite` at 0.05, the clutch pedal still counts as released when the foot comes off.
 - [ ] **Motorcycle.** With **Shift with** on the H-shifter, a motorcycle still shifts with the paddles, and the lever does nothing on it.
 - [ ] **Another car.** After 6th in one car, get into a 7-speed car and move the lever to "1" at speed: 1st (or refused), never 7th, until 6th has been in on this car.
+
+# Manual gearbox: real stall
+
+From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested. Ported onto 0.11.0 (binds, clutch slip, native reads) on 2026-12-17; the items after the throttle start are from that port.
+
+- [ ] **A downshift saves a lug.** With the paddles, upshift to a gear too high for the speed: the shudder starts. Downshift before it ends: the shudder stops and the lower gear pulls, with no start needed (log `engine saved (clutch, neutral or a gear that pulls)`).
+- [ ] **Throttle start** (a wheel whose profile has no start button, such as a G29, with `controls.engine_start` at Profile or unset). With the clutch in, the throttle past half starts the engine.
+- [ ] **Dial start through the bind.** With strict clutch on the G923, stall, press the clutch and turn the dial one click clockwise: the starter cranks and the engine runs. Every click counts (the latch), and the dial still does nothing else.
+- [ ] **The game's engine from the plugin.** Stalled, the game's engine goes off (sound, RPM, lights) after the shudder, and comes back once started, after switching the manual gearbox off, and in the next car. Now done by the plugin through `vehicle_actions.reds` instead of the CET mod.
+- [ ] **Rolling with the engine off.** Stalled while moving, the car rolls on in neutral or with the clutch in, and in gear with the clutch out it doesn't roll freely.
+- [ ] **Clutch slip death latches.** With `gearbox.clutch_slip`, let the clutch out slowly at idle until the engine dies: it stays off (`STALLED (the clutch held it down)`) until started, and the clutch in during the shudder saves it.
 
 # Grip from the tires
 

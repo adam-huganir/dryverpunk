@@ -6,7 +6,7 @@ use crate::pad;
 
 /// The G923's own buttons as the pad buttons they're labeled with
 /// (docs/using/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the
-/// dial (20 / 21) is free.
+/// dial clockwise (20) starts the engine after a stall, and counter-clockwise (21) is free.
 const G923_PAD: [(usize, u16); 10] = [
     (0, pad::A),
     (1, pad::B),
@@ -51,6 +51,8 @@ pub const G923: WheelProfile = WheelProfile {
     downshift_button: Some(5),
     ffb_toggle_button: Some(18),
     gearbox_toggle_button: Some(19),
+    // The dial turned clockwise, like a key.
+    engine_start_button: Some(20),
     pad_buttons: &G923_PAD,
     rev_lights: RevLights::LogitechEscape,
 };
@@ -78,6 +80,7 @@ pub const G920: WheelProfile = WheelProfile {
     handbrake_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &G920_PAD,
     ..G923
 };
@@ -100,11 +103,12 @@ const PLAYSTATION_PAD: [(usize, u16); 10] = [
 
 /// Logitech G29 (PC `C24F`, PS4 switch position `C260`) and the G923 PlayStation edition
 /// (`C266`): the PlayStation button layout, with the Driving Force Shifter's gears 1-6 on
-/// 12-17 and reverse after them on 18. Unverified; the force sign is the G923's.
+/// 12-17 and reverse after them on 18. Verified on a G29 (`C24F`) with the Driving Force Shifter
+/// ([#31](https://github.com/adam-huganir/dryverpunk/issues/31)); the G923 PlayStation is untested.
 pub const G29: WheelProfile = WheelProfile {
     name: "Logitech G29 / G923 PlayStation",
     products: Products::Only(&[0xC24F, 0xC260, 0xC266]),
-    verified: false,
+    verified: true,
     shifter: Some(Shifter {
         reverse: 18,
         first_gear: 12,
@@ -114,6 +118,8 @@ pub const G29: WheelProfile = WheelProfile {
     // + and −.
     ffb_toggle_button: Some(19),
     gearbox_toggle_button: Some(20),
+    // The dial's buttons aren't measured.
+    engine_start_button: None,
     pad_buttons: &PLAYSTATION_PAD,
     ..G923
 };
@@ -130,6 +136,7 @@ pub const G25_G27: WheelProfile = WheelProfile {
     handbrake_button: None,
     ffb_toggle_button: None,
     gearbox_toggle_button: None,
+    engine_start_button: None,
     pad_buttons: &[],
     ..G923
 };

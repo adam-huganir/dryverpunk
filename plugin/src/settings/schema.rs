@@ -140,7 +140,7 @@ settings! {
         "Manual gearbox or PRND automatic. Manual: the paddles (and a sequential shifter) step R, N, 1, 2, ... (R only near a stop) and need no clutch. PRND: they step P, R, N, D (up toward D; P and R only near a stop), and the H-shifter's R gate is R, neutral N and any other gate D. Both: moving the H-shifter sets the gear, and the paddles go on from there. With H-shifter only, the paddles are the pad's bumpers.";
     Main [gearbox_manual] strict_clutch: Bool = false,
         "gearbox.strict_clutch", "Transmission", "Strict clutch",
-        "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls (until you press the clutch, pick neutral or let go of the brake), and a gear stalls below its full minimum speed instead of near the engine's idle. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in from neutral, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up. Paddle downshifts keep their blip.";
+        "No clutch assists. No automatic clutch: braking to a stop in gear without the clutch stalls, so does moving the H-shifter into a gear without it (unless the engine is within 5% of the speed that gear needs), and a gear stalls below its full minimum speed instead of near the engine's idle. Rev matching's clutch assists are off too: no throttle lift between gears, no blip or wait as a gear comes in from neutral, and with the clutch down the engine is yours. A gear goes in the moment the clutch comes up. Paddle downshifts keep their blip. A stalled engine starts again with the clutch in or neutral and Engine start (Controls).";
 
     Main [gearbox_manual] hill_start: Bool = false,
         "gearbox.hill_start", "Transmission", "Hill start assist",
@@ -197,6 +197,9 @@ settings! {
     Main bind_downshift: Bind { ACTION, "Press the downshift input" } = PROFILE,
         "controls.downshift", "Controls", "Downshift paddle",
         "Shifts down with the manual gearbox, or toward P with the PRND automatic (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_engine_start: Bind { ACTION, "Press the engine start input" } = PROFILE,
+        "controls.engine_start", "Controls", "Engine start",
+        "Manual gearbox: starts the engine after a stall, with the clutch in or in neutral, as does the game's Engine bind. Profile: the profile's button (the G923's dial clockwise). Unset, or a wheel whose profile has none: the throttle past half starts it. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
         "controls.seq_up", "Controls", "Sequential shifter up",
         "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox (toward D with the PRND automatic), like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
@@ -454,10 +457,13 @@ settings! {
         "Manual gearbox, with rev matching on: a gear going in with the engine under its speed pulls the engine up quickly, as a clutch does, so the car gets a short tug. Off, the game slows the car down to the engine for up to two seconds. Clutch slip always pulls the engine up while the clutch slips. Experimental.";
     Advanced free_roll: Bool = true,
         "gearbox.free_roll", "Steering & gearbox tuning", "Roll freely out of gear",
-        "Manual gearbox: in neutral, or with the clutch in, the car rolls on and down a slope as a real one does. Off, the game brakes a car with no gear in, at any speed, and holds it on a slope. The brake or handbrake holds it at a stop either way.";
+        "Manual gearbox: in neutral or with the clutch in, the car rolls on and down a slope as a real one does, slowed by its tires. Off, the game brakes a car with no gear in and holds it on a slope. The brake or handbrake holds it at a stop either way.";
+    Advanced air_drag: Bool = false,
+        "physics.air_drag", "Steering & gearbox tuning", "Air drag from the car's size (experimental)",
+        "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
-        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal.";
+        "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).";
 
     Advanced fx_aligning: Bool = true,
         "ffb.fx.aligning", "Force feedback effects", "Aligning torque (cornering weight)",
@@ -493,8 +499,8 @@ settings! {
         "ffb.fx.road", "Force feedback effects", "Road texture",
         "On/off, for testing effects one at a time.";
     Advanced fx_stall: Bool = true,
-        "ffb.fx.stall", "Force feedback effects", "Stall shudder",
-        "On/off, for testing effects one at a time.";
+        "ffb.fx.stall", "Force feedback effects", "Stall shudder and starter",
+        "On/off, for testing effects one at a time. Also the starter's crank after a stall.";
     Advanced fx_engine: Bool = true,
         "ffb.fx.engine", "Force feedback effects", "Engine buzz",
         "On/off, for testing effects one at a time.";

@@ -124,6 +124,9 @@ pub const PHYSICS_BEFORE_DATA: usize = 8;
 
 // `WheeledPhysics`.
 pub const MAX_WHEEL_TURN: usize = 0xC50;
+/// Air resistance factor (TweakDB `airResistanceFactor`): the air drag function adds about
+/// 1.05 × this × v² N against the velocity each step (`0x6E5670` on 2.50).
+pub const AIR_DRAG: usize = 0xC90;
 /// The brake (m/s²) the game puts on a car with no gear in, over 0.1 m/s (TweakDB
 /// `lowVelStoppingDeceleration`).
 pub const NEUTRAL_BRAKE: usize = 0xC98;
@@ -221,6 +224,10 @@ pub const DATA_YAW_RATE: usize = 0x2C;
 pub const DATA_POSITION: usize = 0x170;
 /// Back-pointer to the vehicle.
 pub const DATA_VEHICLE: usize = 0x180;
+/// The body's bounding box in the car's own frame, m: its lowest and highest corner, each x
+/// (width), y (length), z (height) and a fourth value. Eight vehicles on 2.50, 2026-12-18.
+pub const DATA_BOX_MIN: usize = 0x190;
+pub const DATA_BOX_MAX: usize = 0x1A0;
 pub const DATA_TOTAL_MASS: usize = 0x1BC;
 pub const DATA_CHASSIS_MASS: usize = 0x1C0;
 

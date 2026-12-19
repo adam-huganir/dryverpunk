@@ -7,6 +7,7 @@ pub mod car;
 pub mod clutch;
 #[cfg(windows)]
 pub mod directinput;
+pub mod drag;
 pub mod drvp;
 pub mod ffb;
 pub mod gearbox;
