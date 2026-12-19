@@ -2,7 +2,7 @@
 
 ## 2026-12-19
 
-- **Fix** Strict clutch needs the clutch to shift the H-shifter (and stalls without it) only on a wheel with a clutch pedal mapped: without one every gear stalled. `gearbox.clutch_to_shift` set by hand still applies.
+- **Update** Strict clutch without a clutch pedal mapped: every H-shifter gear still stalls (strict clutch's clutch to shift isn't dropped there, as was tried earlier today), and the Dryverpunk window (CET overlay) now warns about it. Owner: better a clear failure with a warning than shifting with a clutch that isn't working and thinking the plugin is broken.
 - **Fix** With the engine start bind unset (or Profile on a wheel without a start button, such as the G29), the throttle past half is the start input only with strict clutch. Without it the throttle start is `gearbox::auto_start`'s, with its 1.5 s delay, lifting off stopping the starter, and the gear for the speed: the button path had skipped all three.
 - **Fix** `physics.air_drag` is tried again each tick on a car whose physics or body box can't be read yet, and our factor is written again if the game puts its own back; it was tried once per car.
 - **Fix** The paddles and the PRND selector go into R only under 1 m/s rolling backward too (`gearbox::reverse_steps_in`), as before the review of PR 94: with the H-shifter's rule alone they took R at any backward speed, and nothing checks reverse's top speed for them. The H-shifter keeps `reverse_allowed`. Unit tested.

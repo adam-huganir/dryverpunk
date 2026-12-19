@@ -9,7 +9,7 @@ mod prnd;
 mod recording;
 
 use std::sync::Mutex;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::log::{info, warn};
@@ -43,6 +43,17 @@ const SLOWED_TIME: f32 = 0.95;
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
 /// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
 const ADOPT_GEAR_SPEED: f32 = 1.0;
+/// Strict clutch is on with the H-shifter but no clutch pedal is mapped ([`strict_without_clutch`]).
+static STRICT_WITHOUT_CLUTCH: AtomicBool = AtomicBool::new(false);
+
+/// A warning for the Dryverpunk window when strict clutch is on with the H-shifter and no clutch
+/// pedal is mapped: every gear the H-shifter picks then stalls the engine.
+pub fn strict_without_clutch() -> Option<&'static str> {
+    STRICT_WITHOUT_CLUTCH.load(Ordering::Relaxed).then_some(
+        "Strict clutch is on, but no clutch pedal is mapped (Dryverpunk: Advanced, Custom wheel overrides, Clutch axis), so every H-shifter gear stalls the engine. Map the clutch pedal, or turn Strict clutch off.",
+    )
+}
+
 /// With the engine start bind unset and strict clutch, the throttle past this starts the engine.
 const START_THROTTLE: f32 = 0.5;
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
@@ -1313,6 +1324,16 @@ impl Probe {
         let lever = map
             .gear(&t.inputs(&none))
             .map(|gear| self.h_lever.update(gear, now));
+        // Strict clutch makes the H-shifter need the clutch, so without a clutch pedal every gear
+        // stalls: the Dryverpunk window says why ([`strict_without_clutch`]).
+        STRICT_WITHOUT_CLUTCH.store(
+            t.manual
+                && settings.strict_clutch
+                && t.shift_mode != 1
+                && lever.is_some()
+                && map.clutch.is_none(),
+            Ordering::Relaxed,
+        );
         let (min_speeds, max_speeds, min_rpms, max_rpms) = match &t.transmission {
             Some(tr) => (
                 tr.min_speeds(),
@@ -1340,9 +1361,7 @@ impl Probe {
                 lever,
                 clutch_in,
                 revs_fit,
-                // Strict clutch needs the clutch to shift only on a wheel with a clutch pedal.
-                (settings.clutch_to_shift || (settings.strict_clutch && t.map.clutch.is_some()))
-                    && t.shift_mode != 1,
+                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
                 t.paddle_shift && (up || down),
                 t.manual,
                 now,
