@@ -166,6 +166,10 @@ struct Probe {
     clutch_shift: gearbox::ClutchToShift,
     over_rev_hold: gearbox::OverRevHold,
     hill: gearbox::HillHold,
+    /// The latching parking brake (`handbrake.park`), and whether the driver pulled away last
+    /// tick, which lets it go.
+    park: gearbox::ParkBrake,
+    pulls_away: bool,
     /// A stamp of the gear table last written to the log.
     gear_table_logged: u64,
     /// The down paddle was held back last tick (the gear below would over-rev), for one log
@@ -543,6 +547,8 @@ impl Probe {
             clutch_shift: gearbox::ClutchToShift::default(),
             over_rev_hold: gearbox::OverRevHold::default(),
             hill: gearbox::HillHold::default(),
+            park: gearbox::ParkBrake::default(),
+            pulls_away: false,
             gear_table_logged: 0,
             down_waited: false,
             clutch_shift_for: 0,
@@ -1210,12 +1216,36 @@ impl Probe {
         } else {
             0
         };
+        // The parking brake latches from the handbrake's button (its bind, or the pad's A while
+        // driving): not from a lever or the H-shifter's gate, which stay where they're put.
+        let in_car = !t.menu && game::player_vehicle::driving();
+        let button = self.gestures.held(map.handbrake) || actions & pad::HANDBRAKE != 0;
+        if !settings.park_brake || !settings.enabled || !game::player_vehicle::driving() {
+            self.park.release();
+        } else if in_car && t.focused {
+            let was = self.park.on();
+            let on = self
+                .park
+                .update(button, t.speed, self.pulls_away, Instant::now());
+            if on != was {
+                info!(
+                    Dryverpunk::env(),
+                    "parking brake {}",
+                    match (on, self.pulls_away) {
+                        (true, _) => "on",
+                        (false, true) => "off (pulling away)",
+                        (false, false) => "off",
+                    }
+                );
+            }
+        }
         let pad = if t.focused && settings.enabled {
             input::pad_buttons::bits(&input::pad_buttons::PadMap {
                 actions,
                 handbrake: self.gestures.held(map.handbrake)
                     || lever
                     || gate
+                    || (self.park.on() && !t.menu)
                     || (self.prnd.hold() && !t.menu),
                 bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {
                     (
@@ -1334,6 +1364,22 @@ impl Probe {
             self.clutch_shift.reset();
         }
         let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
+        // For the parking brake, next tick: the driver pulls away. From the pedals, since the
+        // handbrake opens the automatic clutch. The gear is last tick's: the manual gearbox's,
+        // the PRND selector's D or R, else the game's automatic is always in gear.
+        let in_gear = if t.manual {
+            self.gearbox.selected_gear.is_some_and(|g| g != -1)
+        } else {
+            self.prnd
+                .pos
+                .is_none_or(|p| matches!(p, gearbox::Prnd::D | gearbox::Prnd::R))
+        };
+        self.pulls_away = gearbox::pulls_away(
+            pedal(0),
+            clutch_in,
+            in_gear,
+            self.gearbox.engine_state() == gearbox::EngineState::Running,
+        );
         // The paddles and a sequential shifter shift alike.
         let up = self.gestures.held(map.upshift) || self.gestures.held(map.seq_up);
         let down = self.gestures.held(map.downshift) || self.gestures.held(map.seq_down);

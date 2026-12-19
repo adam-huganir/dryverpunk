@@ -1365,6 +1365,121 @@ const HILL_SLOPE: f32 = 0.03;
 /// `gearbox.clutch_slip`): enough for a steep road, so the car doesn't drop back first.
 const HILL_BITE: f32 = 0.1;
 
+/// The handbrake held this long while the car stands latches the parking brake ([`ParkBrake`]).
+pub const PARK_HOLD: Duration = Duration::from_millis(1000);
+/// The car stands, for the parking brake's latch: under this speed (m/s) either way.
+pub const PARK_SPEED: f32 = 0.5;
+/// The throttle past this, in gear with the clutch up, pulls away and lets the parking brake go.
+const PULL_AWAY_THROTTLE: f32 = 0.15;
+
+/// The driver pulls away: the engine runs, a gear (or D, R) is in, the clutch pedal is up and
+/// the throttle is pressed. NaN (pedal not seen yet) doesn't.
+pub fn pulls_away(throttle: f32, clutch_in: bool, in_gear: bool, engine_running: bool) -> bool {
+    engine_running && in_gear && !clutch_in && throttle > PULL_AWAY_THROTTLE
+}
+
+/// A parking brake that latches, like a car's electric one (setting `handbrake.park`; owner of
+/// the G29, 2026-12-19): the handbrake held for [`PARK_HOLD`] while the car stands
+/// ([`PARK_SPEED`]) stays on after it is let go. The next press of the handbrake lets it go,
+/// and so does pulling away ([`pulls_away`]). It can't latch while the car moves, where the
+/// handbrake is on only while held.
+#[derive(Debug, Default)]
+pub struct ParkBrake {
+    on: bool,
+    held: bool,
+    /// When the press that may latch it began, while the car has stood since.
+    since: Option<Instant>,
+}
+
+impl ParkBrake {
+    /// One tick. `held`: the handbrake input; `speed` (m/s); `pulls_away`: [`pulls_away`].
+    /// Returns whether it is latched.
+    pub fn update(&mut self, held: bool, speed: f32, pulls_away: bool, now: Instant) -> bool {
+        let pressed = held && !self.held;
+        self.held = held;
+        if pressed {
+            // A press lets a latched brake go, and that press doesn't latch it again.
+            self.since = (!self.on).then_some(now);
+            self.on = false;
+        }
+        // NaN (unknown) isn't standing.
+        if !held || speed.is_nan() || speed.abs() >= PARK_SPEED {
+            self.since = None;
+        } else if self
+            .since
+            .is_some_and(|t| now.saturating_duration_since(t) >= PARK_HOLD)
+        {
+            self.on = true;
+            self.since = None;
+        }
+        if pulls_away {
+            self.on = false;
+        }
+        self.on
+    }
+
+    /// Latched.
+    pub fn on(&self) -> bool {
+        self.on
+    }
+
+    /// Let go: another car, or the driver got out.
+    pub fn release(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod park_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{PARK_HOLD, ParkBrake, pulls_away};
+
+    #[test]
+    fn held_at_a_stop_it_latches_and_a_press_or_pulling_away_lets_go() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut p = ParkBrake::default();
+        // A short press at a stop: just the handbrake.
+        assert!(!p.update(true, 0.0, false, ms(0)));
+        assert!(!p.update(false, 0.0, false, ms(300)));
+        // Held for the hold time: latched, and it stays on once let go.
+        assert!(!p.update(true, 0.0, false, ms(1000)));
+        assert!(p.update(true, 0.0, false, ms(1000) + PARK_HOLD));
+        assert!(p.update(false, 0.0, false, ms(2500)));
+        // The next press lets it go, and holding that press doesn't latch it again.
+        assert!(!p.update(true, 0.0, false, ms(3000)));
+        assert!(!p.update(true, 0.0, false, ms(3000) + PARK_HOLD * 2));
+        assert!(!p.update(false, 0.0, false, ms(6000)));
+        // Moving, however long it's held: never.
+        assert!(!p.update(true, 8.0, false, ms(7000)));
+        assert!(!p.update(true, 8.0, false, ms(7000) + PARK_HOLD * 2));
+        // Held from speed down to a stop doesn't latch either: only a press at a stop does.
+        assert!(!p.update(true, 0.0, false, ms(7000) + PARK_HOLD * 4));
+        p.update(false, 0.0, false, ms(12_000));
+        // An unknown speed isn't a stop.
+        assert!(!p.update(true, f32::NAN, false, ms(13_000)));
+        assert!(!p.update(true, f32::NAN, false, ms(13_000) + PARK_HOLD));
+        p.update(false, 0.0, false, ms(15_000));
+        // Latched, pulling away lets it go.
+        p.update(true, 0.0, false, ms(16_000));
+        assert!(p.update(true, 0.0, false, ms(16_000) + PARK_HOLD));
+        assert!(p.update(false, 0.0, false, ms(18_000)));
+        assert!(!p.update(false, 0.0, true, ms(18_100)));
+        assert!(!p.update(false, 0.0, false, ms(18_200)));
+    }
+
+    #[test]
+    fn pulling_away_needs_the_engine_a_gear_the_clutch_up_and_throttle() {
+        assert!(pulls_away(0.3, false, true, true));
+        assert!(!pulls_away(0.1, false, true, true));
+        assert!(!pulls_away(0.3, true, true, true));
+        assert!(!pulls_away(0.3, false, false, true));
+        assert!(!pulls_away(0.3, false, true, false));
+        assert!(!pulls_away(f32::NAN, false, true, true));
+    }
+}
+
 /// Hill start assist (setting `gearbox.hill_start`): the standstill hold stays on for
 /// [`HILL_TIME`] after the brake is let go, or until the clutch bites. Only uphill for the
 /// selected gear, with the clutch pedal in. Not from the handbrake, which the driver lets go when

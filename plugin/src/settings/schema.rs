@@ -146,6 +146,10 @@ settings! {
         "gearbox.hill_start", "Transmission", "Hill start assist",
         "Stopped uphill with a gear selected and the clutch in, the car stays put for 2 seconds after you let go of the brake, or until the clutch starts to pull. Not in neutral, not downhill and not from the handbrake. Off, the car rolls back as soon as the brake is let go.";
 
+    Main park_brake: Bool = true,
+        "handbrake.park", "Transmission", "Parking brake",
+        "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed.";
+
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",
         "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.";
