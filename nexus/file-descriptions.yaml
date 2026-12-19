@@ -8,9 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.12.0-alpha.0": >-
-  Manual gearbox: a stall keeps the engine off until you start it, the paddles shift like a
-  dual clutch and never stall, and reverse waits for a stop. Tires slow the car. New: air drag
-  from the car's size. G29 profile verified.
+  Manual gearbox: a stall keeps the engine off until you start it (dial press, or push start),
+  the paddles shift like a dual clutch and never stall, and reverse waits for a stop. Tires slow
+  the car. New: air drag from the car's size. G29 verified.
 
 "0.11.0-alpha.0": >-
   Runs on game 2.50 and 2.51 (RED4ext 1.32 for 2.51). Manual gearbox: clutch slip

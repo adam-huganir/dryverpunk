@@ -128,7 +128,7 @@ pub struct Mapping {
     pub pad: [(Trigger, u16); 14],
     /// The profile's wheel button to pad button table (`WheelProfile::pad_buttons`): a row at
     /// Profile also takes every other wheel button the table gives its pad button (the
-    /// G923's accept button as A, next to A itself).
+    /// G923's Xbox button as RB).
     pad_table: &'static [(usize, u16)],
     /// The pad buttons whose Game actions row is at Profile.
     pad_profile: u16,
@@ -565,10 +565,10 @@ mod tests {
         let map = Mapping::resolve(&profile::G29, &Settings::default(), None);
         assert_eq!(pad_row(&map, pad::B), wheel(2));
         assert_eq!(pad_row(&map, pad::X), wheel(1));
-        // At Profile, A takes the G923's accept button (22) too.
+        // The dial press starts the engine, so it isn't A as well.
         let map = Mapping::resolve(&profile::G923, &Settings::default(), Some(G923));
         assert!(
-            map.pad_inputs()
+            !map.pad_inputs()
                 .any(|(b, bit)| bit == pad::A && b.input == wheel(22))
         );
         assert!(!map.pad_off_wheel());
@@ -680,8 +680,13 @@ mod tests {
         assert!(!map.separate_pedals());
         assert_eq!(map.force_sign, -1.0);
         assert_eq!(map.min_force, 0.04);
+        // A is the handbrake, and the accept button (the red dial press) starts the engine.
         assert_eq!(
             map.handbrake.input,
+            Bind::Button(Source::Primary, Input::Button(0))
+        );
+        assert_eq!(
+            map.engine_start.input,
             Bind::Button(Source::Primary, Input::Button(22))
         );
         assert_eq!(map.lever, Bind::Unset);

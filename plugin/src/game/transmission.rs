@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::gearbox::{
     Decision, Engine, EngineState, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED,
     Refused, SeatWait, ShiftCues, ShiftLift, StallCause, auto_start, blip_throttle, clutch_pull,
-    decide, engine_off_the_gears_speed, gear_value, matched_rpm, rev_error, spins_past_stall,
-    throttle_brakes,
+    decide, engine_off_the_gears_speed, gear_value, matched_rpm, push_start, rev_error,
+    spins_past_stall, throttle_brakes,
 };
 use dryverpunk_core::input::Gear;
 use dryverpunk_core::signal::Rate;
@@ -306,6 +306,8 @@ pub struct Gearbox {
     /// The engine, off after a stall until started again (`gearbox::Engine`); kept while
     /// nothing is written (alt-tab), started again by [`Gearbox::reset_engine`].
     engine: Engine,
+    /// The clutch pedal was in last tick, for a push start (`gearbox::push_start`).
+    clutch_was_in: bool,
     /// Stalling or stalled this tick (`gearbox::Engine`): no gear, no throttle, no engine FFB.
     pub stalled: bool,
     /// For recordings: the selected gear's stall speed (m/s, NaN in neutral or unknown), what
@@ -434,6 +436,7 @@ impl Default for Gearbox {
             status: "off".into(),
             selected_gear: None,
             engine: Engine::default(),
+            clutch_was_in: false,
             stalled: false,
             stall_speed: f32::NAN,
             stall_cause: None,
@@ -924,10 +927,20 @@ impl Gearbox {
             let free = d.clutch_in || d.selected.is_none();
             let auto = auto_start(input.strict_clutch, input.throttle);
             self.engine.strict_clutch = input.strict_clutch;
+            let released = self.clutch_was_in && !input.clutch_in && !input.paddles;
+            if push_start(d.selected, released, input.speed, input.stall_speeds)
+                && self.engine.push_start()
+            {
+                info!(
+                    Dryverpunk::env(),
+                    "push start in gear {:?} at {:.1} m/s", d.selected, input.speed
+                );
+            }
             self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
             self.shudder = self.engine.shudder();
             self.crank = self.engine.cranking();
         }
+        self.clutch_was_in = input.clutch_in;
         self.stalled = ok && d.stalled;
         self.holding = ok && d.holding;
         if ok {
