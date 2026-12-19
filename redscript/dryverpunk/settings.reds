@@ -1181,7 +1181,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "15")
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on and a clutch pedal, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).")
     public let clutch_to_shift: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

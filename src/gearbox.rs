@@ -105,6 +105,13 @@ pub fn reverse_allowed(speed: f32) -> bool {
     speed.is_nan() || speed <= WRONG_WAY_SPEED
 }
 
+/// A paddle step or the PRND selector may go into R at `speed`: [`reverse_allowed`], and not
+/// rolling backward faster than [`WRONG_WAY_SPEED`] either, since nothing checks reverse's top
+/// speed for them. NaN (unknown) doesn't block.
+fn reverse_steps_in(speed: f32) -> bool {
+    reverse_allowed(speed) && (speed.is_nan() || speed >= -WRONG_WAY_SPEED)
+}
+
 /// What the gearbox needs each tick.
 pub struct Inputs<'a> {
     /// H-shifter position, `None` without a wheel reading.
@@ -415,13 +422,13 @@ impl Prnd {
         if self.allows(to, speed) { to } else { self }
     }
 
-    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_allowed`], into P
+    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_steps_in`], into P
     /// only under [`WRONG_WAY_SPEED`] either way; out of them, and between N and D, at any speed.
     fn allows(self, to: Prnd, speed: f32) -> bool {
         match to {
             _ if self == to => true,
             Prnd::N | Prnd::D => true,
-            Prnd::R => reverse_allowed(speed),
+            Prnd::R => reverse_steps_in(speed),
             Prnd::P => speed.abs() < WRONG_WAY_SPEED,
         }
     }
@@ -429,9 +436,9 @@ impl Prnd {
 
 /// The PRND selector: the paddles (and a sequential shifter) step P ↔ R ↔ N ↔ D, up toward D,
 /// one step per press; each move of the H-shifter sets the position of its gate
-/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R only as
-/// [`reverse_allowed`], into P only near a stop: a lever moved into the R gate while rolling
-/// forward waits there until the car is slow enough.
+/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R and P only near a stop
+/// ([`reverse_steps_in`]): a lever moved into the R gate while rolling waits there until the car
+/// is slow enough.
 #[derive(Default)]
 pub struct PrndSelector {
     pos: Prnd,
@@ -1242,7 +1249,7 @@ fn next_down(gear: Gear, speed: f32, clutch_in: bool) -> Gear {
         // doesn't block.
         Gear::Forward(_) if !clutch_in && speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
         Gear::Forward(_) => Gear::Neutral,
-        Gear::Neutral if reverse_allowed(speed) => Gear::Reverse,
+        Gear::Neutral if reverse_steps_in(speed) => Gear::Reverse,
         g => g,
     }
 }
@@ -3614,12 +3621,16 @@ mod shifter_tests {
         assert!(!refuses_reverse(reverse, Some(0), 5.8));
         assert!(!refuses_reverse(Some(Gear::Forward(1)), Some(-1), 5.8));
         assert!(reverse_allowed(f32::NAN));
-        // The paddles and the PRND selector by the same rule.
+        // The paddles and the PRND selector by the same rule, and near a stop rolling back too:
+        // nothing checks reverse's top speed for them.
         assert_eq!(next_down(Gear::Neutral, 5.8, false), Gear::Neutral);
         assert_eq!(next_down(Gear::Neutral, 0.5, false), Gear::Reverse);
-        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Reverse);
+        assert_eq!(next_down(Gear::Neutral, -0.5, false), Gear::Reverse);
+        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Neutral);
+        assert_eq!(next_down(Gear::Neutral, f32::NAN, false), Gear::Reverse);
         assert!(!Prnd::N.allows(Prnd::R, 5.8));
-        assert!(Prnd::N.allows(Prnd::R, -5.8));
+        assert!(!Prnd::N.allows(Prnd::R, -5.8));
+        assert!(Prnd::N.allows(Prnd::R, -0.5));
         // P only near a stop, either way.
         assert!(!Prnd::R.allows(Prnd::P, -5.8));
     }
@@ -3677,10 +3688,10 @@ mod prnd_tests {
         assert_eq!(tap(&mut s, true, None, 2.0), Prnd::P);
         assert_eq!(tap(&mut s, true, None, 0.0), Prnd::R);
         assert_eq!(tap(&mut s, true, None, -3.0), Prnd::N);
-        // Back into R not while rolling forward, but rolling backward, the way R drives
-        // (`reverse_allowed`, as the H-shifter).
+        // Back into R only near a stop, either way (`reverse_steps_in`).
         assert_eq!(tap(&mut s, false, None, 3.0), Prnd::N);
-        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::R);
+        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::N);
+        assert_eq!(tap(&mut s, false, None, -0.5), Prnd::R);
     }
 
     #[test]

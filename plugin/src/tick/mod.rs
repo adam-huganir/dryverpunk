@@ -43,7 +43,7 @@ const SLOWED_TIME: f32 = 0.95;
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
 /// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
 const ADOPT_GEAR_SPEED: f32 = 1.0;
-/// With the engine start bind unset, the throttle past this starts the engine.
+/// With the engine start bind unset and strict clutch, the throttle past this starts the engine.
 const START_THROTTLE: f32 = 0.5;
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
@@ -1340,7 +1340,9 @@ impl Probe {
                 lever,
                 clutch_in,
                 revs_fit,
-                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
+                // Strict clutch needs the clutch to shift only on a wheel with a clutch pedal.
+                (settings.clutch_to_shift || (settings.strict_clutch && t.map.clutch.is_some()))
+                    && t.shift_mode != 1,
                 t.paddle_shift && (up || down),
                 t.manual,
                 now,
@@ -1508,10 +1510,12 @@ impl Probe {
                 .gearbox
                 .wheels_spin(&stall_speeds, &bands, t.rpm_range());
         let revving = self.gearbox.revving(&stall_speeds, &bands, t.rpm_range());
-        // Engine start: a press of its bind; with the bind unset, the throttle.
+        // Engine start: a press of its bind; with the bind unset and strict clutch, the throttle.
+        // Without strict clutch the throttle start is `gearbox::auto_start`'s, with its delay and
+        // the gear for the speed.
         let start_held = self.gestures.held(map.engine_start);
         let start = if map.engine_start.input == Bind::Unset {
-            pedal(0) > START_THROTTLE
+            settings.strict_clutch && pedal(0) > START_THROTTLE
         } else {
             start_held && !self.start_held
         } || std::mem::take(&mut self.engine_bind_start);
