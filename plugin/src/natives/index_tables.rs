@@ -70,6 +70,11 @@ fn hud_indices_match_the_scripts() {
     let hud = rust_variants(HUD_RS, "pub enum Hud {");
     assert!(hud.len() > 20, "parsed {hud:?}");
     assert_eq!(
+        hud.len(),
+        super::hud::Hud::COUNT,
+        "Hud::COUNT must follow the last variant, or that variant has no slot"
+    );
+    assert_eq!(
         assignments(NATIVES_REDS, "enum DryverpunkHudValue {", "}"),
         numbered(&hud, str::to_string),
         "natives.reds DryverpunkHudValue"
