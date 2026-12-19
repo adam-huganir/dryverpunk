@@ -579,6 +579,11 @@ impl Gearbox {
         self.engine.cause()
     }
 
+    /// The driver switches the engine off (`gearbox::Engine::switch_off`).
+    pub fn switch_off(&mut self) {
+        self.engine.switch_off(Instant::now());
+    }
+
     /// The engine is off after a stall, whether or not the gearbox wrote this tick.
     pub fn engine_off(&self) -> bool {
         self.engine.off()
@@ -1327,6 +1332,7 @@ impl Gearbox {
                 Some(StallCause::Clutch) => " (the clutch held it down)",
                 Some(StallCause::WrongWay) => " (rolling against the gear)",
                 Some(StallCause::NoClutch) => " (shifted without the clutch)",
+                Some(StallCause::SwitchedOff) => " (switched off)",
                 None => "",
             };
             status += if self.engine.stalling() {

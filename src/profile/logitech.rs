@@ -86,8 +86,9 @@ pub const G920: WheelProfile = WheelProfile {
 };
 
 /// The PlayStation layout's buttons as the Xbox buttons in the same places: Cross A, Circle B,
-/// Square X, Triangle Y, Options Start, Share Back, R3 / L3, the dial press as A (the
-/// handbrake, like the G923's accept) and PS as RB (the radio).
+/// Square X, Triangle Y, Options Start, Share Back, R3 / L3, the dial press as A (confirm in
+/// menus; with the manual gearbox it is the ignition while driving, not A) and PS as RB (the
+/// radio).
 const PLAYSTATION_PAD: [(usize, u16); 10] = [
     (0, pad::A),
     (2, pad::B),
@@ -113,13 +114,15 @@ pub const G29: WheelProfile = WheelProfile {
         reverse: 18,
         first_gear: 12,
     }),
-    // Dial press.
-    handbrake_button: Some(23),
+    // Cross, under the right thumb (the pad's A too). The dial press was a second handbrake
+    // until 2026-12-19; it is the ignition now (owner of the G29, PR 94).
+    handbrake_button: Some(0),
     // + and −.
     ffb_toggle_button: Some(19),
     gearbox_toggle_button: Some(20),
-    // The dial's buttons aren't measured.
-    engine_start_button: None,
+    // The dial press (Enter): starts the engine, and held switches it off. The dial's turns
+    // aren't measured.
+    engine_start_button: Some(23),
     pad_buttons: &PLAYSTATION_PAD,
     ..G923
 };

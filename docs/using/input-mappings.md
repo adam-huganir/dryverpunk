@@ -85,7 +85,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 10 Xbox | RB | Radio (`VehicleInsideWheel_Button`), and driver-combat shoot | Pocket radio is D-pad left on foot; RB elsewhere is next tab |
 | 18 + | — | Toggles force feedback (the plugin's [kill switch](../design/ffb/safety.md), like Pause; `controls.ffb_toggle`) | same |
 | 19 − | — | Toggles the manual gearbox (`gearbox.manual`; `controls.gearbox_toggle`). The [Mod Settings page](settings.md) doesn't follow it: the next change on the page sends the page's value again | same |
-| 20 dial clockwise | — | Starts the engine after a manual-gearbox stall, with the clutch in or in neutral (`controls.engine_start`, [task 9](../tasks/09-manual-gearbox.md#real-stall)) | same |
+| 20 dial clockwise | — | The ignition (`controls.engine_start`, [task 9](../tasks/09-manual-gearbox.md#real-stall)): starts the engine after a manual-gearbox stall or a switch-off, with the clutch in or in neutral; held for 0.7 s with the engine running, switches it off (a click of the dial is too brief for that; a button bound to it can). The game's Engine on/off bind does both too. On the G29 it is the dial press, which is then not A (the handbrake) while driving with the manual gearbox; Cross is | same |
 | 21 dial counter-clockwise | — | Unassigned | |
 | 22 accept (dial press) | A | Handbrake (`controls.handbrake`) | as A |
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |

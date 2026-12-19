@@ -54,6 +54,9 @@ pub fn strict_without_clutch() -> Option<&'static str> {
     )
 }
 
+/// The engine start bind held this long while the engine runs switches it off (the ignition).
+/// Long enough that a stray thumb at speed doesn't.
+const SWITCH_OFF_HOLD: Duration = Duration::from_millis(700);
 /// With the engine start bind unset and strict clutch, the throttle past this starts the engine.
 const START_THROTTLE: f32 = 0.5;
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
@@ -200,6 +203,9 @@ struct Probe {
     engine_state: gearbox::EngineState,
     /// The engine start bind was held last tick (it acts on a press).
     start_held: bool,
+    /// When the engine start bind was pressed with the engine running: held for
+    /// `SWITCH_OFF_HOLD` from then, it switches the engine off.
+    start_running_since: Option<Instant>,
     /// The game's Engine on/off bind (`vehicle.engine`) was pressed while the manual gearbox's
     /// engine was stalled or off: a start for the gearbox's next tick, and not sent to the game
     /// ([`Probe::vehicle_actions`]).
@@ -554,6 +560,7 @@ impl Probe {
             gear_written: None,
             engine_state: gearbox::EngineState::Running,
             start_held: false,
+            start_running_since: None,
             engine_bind_start: false,
             engine_bind_held: false,
             game_engine_off: false,
@@ -872,15 +879,19 @@ impl Probe {
             if held != self.vehicle_held[i] {
                 self.vehicle_held[i] = held;
                 let action = mapping::VEHICLE_ACTIONS[i];
-                // A stalled engine is started by the manual gearbox, not switched on behind its
-                // back: the game's Engine bind is its start input then (the G29's was bound to
-                // it, 2026-12-18).
+                // With the manual gearbox the engine is its own: the game's Engine bind starts
+                // a stalled or switched-off engine and switches a running one off through the
+                // gearbox, which the game's engine then follows (`follow_engine`), instead of
+                // going on or off behind its back (the G29's was bound to it, 2026-12-18).
                 if action == "engine"
-                    && (self.engine_bind_held
-                        || (held && self.gearbox.engine_state() != gearbox::EngineState::Running))
+                    && (self.engine_bind_held || (held && self.gear_written.is_some()))
                 {
                     self.engine_bind_held = held;
-                    self.engine_bind_start |= held;
+                    if held && self.gearbox.engine_state() == gearbox::EngineState::Running {
+                        self.gearbox.switch_off();
+                    } else {
+                        self.engine_bind_start |= held;
+                    }
                     continue;
                 }
                 let done = natives::input::vehicle_action(env, action, held);
@@ -1187,7 +1198,13 @@ impl Probe {
             .update(map.lever, &t.inputs(&none), settings.lever_on_at);
         let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
         let actions = if settings.pad_buttons {
+            // With the manual gearbox the engine start input is the ignition while driving: it
+            // isn't also its pad button there (the G29's dial press is A, the handbrake).
+            let ignition = (t.manual && !t.menu && game::player_vehicle::driving())
+                .then_some(map.engine_start.input)
+                .filter(|&input| input != Bind::Unset);
             map.pad_inputs()
+                .filter(|&(trigger, _)| Some(trigger.input) != ignition)
                 .filter(|&(trigger, _)| self.gestures.held(trigger))
                 .fold(0, |bits, (_, bit)| bits | bit)
         } else {
@@ -1538,6 +1555,21 @@ impl Probe {
         } else {
             start_held && !self.start_held
         } || std::mem::take(&mut self.engine_bind_start);
+        // The ignition: the bind held with the engine running switches it off.
+        let running = self.gearbox.engine_state() == gearbox::EngineState::Running;
+        if !start_held || !running || map.engine_start.input == Bind::Unset {
+            self.start_running_since = None;
+        } else if !self.start_held {
+            self.start_running_since = Some(now);
+        } else if self
+            .start_running_since
+            .is_some_and(|t| now.saturating_duration_since(t) >= SWITCH_OFF_HOLD)
+        {
+            self.start_running_since = None;
+            if self.gear_written.is_some() {
+                self.gearbox.switch_off();
+            }
+        }
         self.start_held = start_held;
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
@@ -1619,6 +1651,7 @@ impl Probe {
                 info!(env, "engine saved (clutch, neutral or a gear that pulls)")
             }
             (Stalling, Off) => info!(env, "engine off ({cause})"),
+            (Running, Off) => info!(env, "engine switched off"),
             (Off, Cranking) => info!(env, "engine cranking"),
             (Cranking, Off) => info!(env, "starter stopped, engine still off ({cause})"),
             (Cranking, Running) if self.gearbox.auto_started => {

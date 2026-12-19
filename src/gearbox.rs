@@ -209,17 +209,21 @@ pub enum StallCause {
     WrongWay,
     /// Strict clutch: the H-shifter moved into a gear without the clutch ([`Refused::NoClutch`]).
     NoClutch,
+    /// Not a stall: the driver switched it off ([`Engine::switch_off`]). Only the start input
+    /// starts it again, never the throttle.
+    SwitchedOff,
 }
 
 impl StallCause {
     /// Names for recordings and the log, by [`StallCause::code`]: 0 is not stalled.
-    pub const NAMES: [&'static str; 6] = [
+    pub const NAMES: [&'static str; 7] = [
         "none",
         "speed",
         "stopped_in_gear",
         "clutch",
         "wrong_way",
         "no_clutch",
+        "switched_off",
     ];
 
     pub fn code(cause: Option<StallCause>) -> u8 {
@@ -230,6 +234,7 @@ impl StallCause {
             Some(StallCause::Clutch) => 3,
             Some(StallCause::WrongWay) => 4,
             Some(StallCause::NoClutch) => 5,
+            Some(StallCause::SwitchedOff) => 6,
         }
     }
 
@@ -1927,6 +1932,20 @@ impl Engine {
         self.off.map(|o| o.cause)
     }
 
+    /// The driver switches the engine off (the ignition): off at once, with no shudder, running
+    /// or stalling. It stays off until the start input, as after a stall, but the throttle
+    /// never starts it ([`auto_start`]): the key is off. Already off, nothing changes.
+    pub fn switch_off(&mut self, now: Instant) {
+        if !self.off() {
+            self.off = Some(Off {
+                cause: StallCause::SwitchedOff,
+                at: now,
+                dead: true,
+                cranking: None,
+            });
+        }
+    }
+
     /// The starter is turning.
     pub fn cranking(&self) -> bool {
         self.off.is_some_and(|o| o.cranking.is_some())
@@ -1980,7 +1999,10 @@ impl Engine {
                 return Some(by_throttle);
             }
             Some(_) => {}
-            None if auto && now.saturating_duration_since(off.at) >= AUTO_START_DELAY => {
+            None if auto
+                && off.cause != StallCause::SwitchedOff
+                && now.saturating_duration_since(off.at) >= AUTO_START_DELAY =>
+            {
                 off.cranking = Some((now, true));
             }
             None if free && start => off.cranking = Some((now, false)),
@@ -2380,6 +2402,50 @@ mod engine_tests {
         let mut s = Sequential::default();
         s.update(false, false, Some(Gear::Forward(3)), 3, 1.0);
         assert_eq!(s.fit(&STALL, 1.0), Gear::Forward(3));
+    }
+
+    #[test]
+    fn switched_off_stays_off_until_the_start_input() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.switch_off(t0);
+        assert_eq!(e.state(), EngineState::Off);
+        assert_eq!(e.cause(), Some(StallCause::SwitchedOff));
+        assert!(!e.shudder());
+        // The throttle doesn't start it, however long after: the key is off.
+        let late = t0 + AUTO_START_DELAY * 3;
+        assert_eq!(e.update(None, true, false, true, late), None);
+        assert_eq!(e.state(), EngineState::Off);
+        // In gear with the clutch up, the start input doesn't either.
+        assert_eq!(e.update(None, false, true, false, late), None);
+        assert_eq!(e.state(), EngineState::Off);
+        // Clutch in or neutral and the start input: the starter, then it runs.
+        assert_eq!(e.update(None, true, true, false, late), None);
+        assert_eq!(e.state(), EngineState::Cranking);
+        assert_eq!(
+            e.update(None, true, false, false, late + CRANK),
+            Some(false)
+        );
+        assert_eq!(e.state(), EngineState::Running);
+        // Switched off while stalling: off at once. Already off: the stall's cause is kept.
+        e.update(Some(StallCause::Speed), false, false, false, late);
+        assert!(e.stalling());
+        e.switch_off(late);
+        assert_eq!(
+            (e.state(), e.cause()),
+            (EngineState::Off, Some(StallCause::SwitchedOff))
+        );
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Speed), false, false, false, t0);
+        e.update(
+            Some(StallCause::Speed),
+            false,
+            false,
+            false,
+            t0 + STALL_SHUDDER,
+        );
+        e.switch_off(t0 + STALL_SHUDDER);
+        assert_eq!(e.cause(), Some(StallCause::Speed));
     }
 
     #[test]
