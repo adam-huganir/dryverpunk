@@ -32,11 +32,14 @@
 //! `WRONG_WAY_SPEED` (1st rolling backward, R rolling forward). First it stalls for
 //! `STALL_SHUDDER`: the FFB plays a shudder, no gear is engaged (no push) and the throttle
 //! gives nothing, and the clutch in or neutral saves it, as does a downshift to a gear that
-//! doesn't lug at this speed (the paddles). Then it is off until started: it
+//! doesn't lug at this speed. Then it is off until started: it
 //! starts again with the clutch in or no gear selected and the start input, after the starter
 //! turns for `CRANK` (the crank plays meanwhile). Without strict
 //! clutch the throttle alone starts it too ([`auto_start`]), and the gear then becomes the
-//! one that fits the speed ([`gear_for_speed`]).
+//! one that fits the speed ([`gear_for_speed`]). These stalls are the H-shifter's: the paddles
+//! work like a dual-clutch gearbox and never stall ([`Inputs::paddles`]). Their gear steps
+//! down instead of lugging ([`Sequential::fit`]), and the automatic clutch opens near a stop
+//! with strict clutch too.
 //!
 //! Pedals ([`route_pedals`]): the game's inputs mean different things by direction:
 //! while it counts the car as reversing, decelerate drives backward and accelerate brakes. So
@@ -102,6 +105,13 @@ pub fn reverse_allowed(speed: f32) -> bool {
     speed.is_nan() || speed <= WRONG_WAY_SPEED
 }
 
+/// A paddle step or the PRND selector may go into R at `speed`: [`reverse_allowed`], and not
+/// rolling backward faster than [`WRONG_WAY_SPEED`] either, since nothing checks reverse's top
+/// speed for them. NaN (unknown) doesn't block.
+fn reverse_steps_in(speed: f32) -> bool {
+    reverse_allowed(speed) && (speed.is_nan() || speed >= -WRONG_WAY_SPEED)
+}
+
 /// What the gearbox needs each tick.
 pub struct Inputs<'a> {
     /// H-shifter position, `None` without a wheel reading.
@@ -151,9 +161,9 @@ pub struct Inputs<'a> {
     pub refused: Option<Refused>,
     /// Hill start assist keeps the standstill hold on ([`HillHold`]).
     pub hill_hold: bool,
-    /// The gear is the paddles' (or a sequential shifter's), not the H-shifter's: it stalls only
-    /// by lugging ([`StallCause::Speed`]), never by rolling against it or stopping in it (owner,
-    /// PR 94 review, 2026-12-18).
+    /// The gear is the paddles' (or a sequential shifter's), not the H-shifter's. They work like
+    /// a dual-clutch gearbox: the gear never stalls the engine (it shifts down instead,
+    /// [`Sequential::fit`]), and the automatic clutch opens near a stop with strict clutch too.
     pub paddles: bool,
 }
 
@@ -316,6 +326,23 @@ impl Sequential {
         self.gear
     }
 
+    /// Like a dual-clutch gearbox, a paddle gear never lugs: under its stall speed
+    /// (`stall_speeds`, [`Inputs::stall_speeds`]) it steps down to the highest gear that pulls
+    /// at `speed` (1st always does). So an upshift too high for the speed doesn't go in, and
+    /// slowing down in a high gear shifts down. A gear the H-shifter set is left alone. Returns
+    /// the gear now.
+    pub fn fit(&mut self, stall_speeds: &[f32], speed: f32) -> Gear {
+        if !self.from_lever {
+            while let Gear::Forward(n) = self.gear
+                && n >= 2
+                && stalls(Some(i32::from(n)), false, speed, stall_speeds)
+            {
+                self.gear = Gear::Forward(n - 1);
+            }
+        }
+        self.gear
+    }
+
     /// The gear now, without reading the paddles.
     pub fn gear(&self) -> Gear {
         self.gear
@@ -395,13 +422,13 @@ impl Prnd {
         if self.allows(to, speed) { to } else { self }
     }
 
-    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_allowed`], into P
+    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_steps_in`], into P
     /// only under [`WRONG_WAY_SPEED`] either way; out of them, and between N and D, at any speed.
     fn allows(self, to: Prnd, speed: f32) -> bool {
         match to {
             _ if self == to => true,
             Prnd::N | Prnd::D => true,
-            Prnd::R => reverse_allowed(speed),
+            Prnd::R => reverse_steps_in(speed),
             Prnd::P => speed.abs() < WRONG_WAY_SPEED,
         }
     }
@@ -409,9 +436,9 @@ impl Prnd {
 
 /// The PRND selector: the paddles (and a sequential shifter) step P ↔ R ↔ N ↔ D, up toward D,
 /// one step per press; each move of the H-shifter sets the position of its gate
-/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R only as
-/// [`reverse_allowed`], into P only near a stop: a lever moved into the R gate while rolling
-/// forward waits there until the car is slow enough.
+/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R and P only near a stop
+/// ([`reverse_steps_in`]): a lever moved into the R gate while rolling waits there until the car
+/// is slow enough.
 #[derive(Default)]
 pub struct PrndSelector {
     pos: Prnd,
@@ -1222,7 +1249,7 @@ fn next_down(gear: Gear, speed: f32, clutch_in: bool) -> Gear {
         // doesn't block.
         Gear::Forward(_) if !clutch_in && speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
         Gear::Forward(_) => Gear::Neutral,
-        Gear::Neutral if reverse_allowed(speed) => Gear::Reverse,
+        Gear::Neutral if reverse_steps_in(speed) => Gear::Reverse,
         g => g,
     }
 }
@@ -1695,7 +1722,7 @@ pub fn decide(
         input.speed,
         stall_speed,
     );
-    let auto_clutch = !input.strict_clutch
+    let auto_clutch = (!input.strict_clutch || input.paddles)
         && (assist || (input.own_clutch && input.handbrake && selected.is_some_and(|g| g >= 1)));
     let clutch_in = input.clutch_in || auto_clutch;
     // Strict clutch: shifting or stopping in gear without the clutch stalls (module doc).
@@ -1729,12 +1756,14 @@ pub fn decide(
         // The plugin's clutch held the engine down until it died: a stall like any other,
         // which [`Engine`] keeps off. The brake's automatic clutch or neutral don't undo it.
         Some(StallCause::Clutch)
-    } else if stalls(
-        in_gear,
-        clutch_open || driven,
-        input.speed,
-        input.stall_speeds,
-    ) {
+    } else if !input.paddles
+        && stalls(
+            in_gear,
+            clutch_open || driven,
+            input.speed,
+            input.stall_speeds,
+        )
+    {
         Some(StallCause::Speed)
     } else {
         None
@@ -2280,7 +2309,7 @@ mod engine_tests {
     }
 
     #[test]
-    fn the_paddles_stall_only_by_lugging() {
+    fn the_paddles_never_stall_like_a_dual_clutch() {
         let paddles = |clutch_in, speed, strict| Inputs {
             paddles: true,
             ..inputs(clutch_in, speed, strict)
@@ -2289,7 +2318,7 @@ mod engine_tests {
         let stall = |gear, input: &Inputs, last: &mut i32| {
             decide(gear, 3, last, &mut false, false, false, input).stall
         };
-        // Rolling against the gear, or braked to a stop in gear with strict clutch: no stall.
+        // Rolling against the gear, or a gear too high for the speed: no stall.
         assert_eq!(
             stall(Gear::Forward(1), &paddles(false, -1.5, false), &mut last),
             None
@@ -2298,16 +2327,59 @@ mod engine_tests {
             stall(Gear::Reverse, &paddles(false, 1.5, false), &mut last),
             None
         );
+        assert_eq!(
+            stall(Gear::Forward(3), &paddles(false, 2.0, false), &mut last),
+            None
+        );
+        // Braked to a stop in gear with strict clutch: the clutch opens, as a dual clutch's does.
         let stop = Inputs {
             brake: 0.5,
             ..paddles(false, 0.5, true)
         };
-        assert_eq!(stall(Gear::Forward(1), &stop, &mut last), None);
-        // A gear too high for the speed still lugs and stalls.
-        assert_eq!(
-            stall(Gear::Forward(3), &paddles(false, 2.0, false), &mut last),
-            Some(StallCause::Speed)
+        let d = decide(
+            Gear::Forward(1),
+            3,
+            &mut last,
+            &mut false,
+            false,
+            false,
+            &stop,
         );
+        assert_eq!((d.stall, d.auto_clutch, d.engaged), (None, true, -1));
+        // The H-shifter's gear still stalls there.
+        let lever = Inputs {
+            brake: 0.5,
+            ..inputs(false, 0.5, true)
+        };
+        assert_eq!(
+            stall(Gear::Forward(1), &lever, &mut last),
+            Some(StallCause::StoppedInGear)
+        );
+    }
+
+    #[test]
+    fn a_paddle_gear_too_slow_for_the_speed_steps_down() {
+        use super::Sequential;
+        let mut s = Sequential::default();
+        s.adopt(Gear::Forward(3));
+        // Fast enough for 3rd: it stays.
+        assert_eq!(s.fit(&STALL, 7.0), Gear::Forward(3));
+        // Slowing under 3rd's stall speed: 2nd, then 1st under 2nd's.
+        assert_eq!(s.fit(&STALL, 5.0), Gear::Forward(2));
+        assert_eq!(s.fit(&STALL, 1.0), Gear::Forward(1));
+        // From 3rd straight to the gear that pulls.
+        s.adopt(Gear::Forward(3));
+        assert_eq!(s.fit(&STALL, 0.0), Gear::Forward(1));
+        // An upshift too high for the speed doesn't go in.
+        s.update(true, false, None, 3, 2.0);
+        assert_eq!(s.fit(&STALL, 2.0), Gear::Forward(1));
+        // Unknown stall speeds: left as it is.
+        s.adopt(Gear::Forward(3));
+        assert_eq!(s.fit(&[], 0.0), Gear::Forward(3));
+        // A gear the H-shifter set is the driver's.
+        let mut s = Sequential::default();
+        s.update(false, false, Some(Gear::Forward(3)), 3, 1.0);
+        assert_eq!(s.fit(&STALL, 1.0), Gear::Forward(3));
     }
 
     #[test]
@@ -3549,12 +3621,16 @@ mod shifter_tests {
         assert!(!refuses_reverse(reverse, Some(0), 5.8));
         assert!(!refuses_reverse(Some(Gear::Forward(1)), Some(-1), 5.8));
         assert!(reverse_allowed(f32::NAN));
-        // The paddles and the PRND selector by the same rule.
+        // The paddles and the PRND selector by the same rule, and near a stop rolling back too:
+        // nothing checks reverse's top speed for them.
         assert_eq!(next_down(Gear::Neutral, 5.8, false), Gear::Neutral);
         assert_eq!(next_down(Gear::Neutral, 0.5, false), Gear::Reverse);
-        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Reverse);
+        assert_eq!(next_down(Gear::Neutral, -0.5, false), Gear::Reverse);
+        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Neutral);
+        assert_eq!(next_down(Gear::Neutral, f32::NAN, false), Gear::Reverse);
         assert!(!Prnd::N.allows(Prnd::R, 5.8));
-        assert!(Prnd::N.allows(Prnd::R, -5.8));
+        assert!(!Prnd::N.allows(Prnd::R, -5.8));
+        assert!(Prnd::N.allows(Prnd::R, -0.5));
         // P only near a stop, either way.
         assert!(!Prnd::R.allows(Prnd::P, -5.8));
     }
@@ -3612,10 +3688,10 @@ mod prnd_tests {
         assert_eq!(tap(&mut s, true, None, 2.0), Prnd::P);
         assert_eq!(tap(&mut s, true, None, 0.0), Prnd::R);
         assert_eq!(tap(&mut s, true, None, -3.0), Prnd::N);
-        // Back into R not while rolling forward, but rolling backward, the way R drives
-        // (`reverse_allowed`, as the H-shifter).
+        // Back into R only near a stop, either way (`reverse_steps_in`).
         assert_eq!(tap(&mut s, false, None, 3.0), Prnd::N);
-        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::R);
+        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::N);
+        assert_eq!(tap(&mut s, false, None, -0.5), Prnd::R);
     }
 
     #[test]

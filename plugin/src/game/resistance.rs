@@ -31,9 +31,11 @@ pub struct Resistance {
     brake: Overwrite,
     /// The game's air drag factor, ours from the car's size.
     air: Overwrite,
-    /// The last car looked at for the air drag, so one that can't be done is tried and logged
-    /// once.
+    /// The car the air drag was decided for (written or left at the game's), logged once, and
+    /// our factor on it, written again if the game puts its own back. A car whose physics or
+    /// body can't be read yet is tried again each tick.
     air_seen: usize,
+    air_ours: Option<f32>,
 }
 
 impl Default for Resistance {
@@ -42,6 +44,7 @@ impl Default for Resistance {
             brake: Overwrite::new(|car| physics_at(car, NEUTRAL_BRAKE)),
             air: Overwrite::new(|car| physics_at(car, AIR_DRAG)),
             air_seen: 0,
+            air_ours: None,
         }
     }
 }
@@ -111,22 +114,27 @@ impl Resistance {
         let Some(car) = car else {
             self.air.restore();
             self.air_seen = 0;
+            self.air_ours = None;
             return;
         };
-        if std::mem::replace(&mut self.air_seen, car) == car {
+        let lower = |ours: Option<f32>| move |game: f32| ours.filter(|&o| game > o && game < 50.0);
+        if self.air_seen == car {
+            // Ours stays on: a factor the game wrote again is overwritten again.
+            if self.air_ours.is_some() {
+                self.air.write(car, lower(self.air_ours));
+            }
             return;
         }
         self.air.restore();
-        let Some(at) = physics_at(car, AIR_DRAG) else {
+        let (Some(at), Some(size)) = (physics_at(car, AIR_DRAG), body(car)) else {
             return;
         };
         let game = f32_at(at);
-        let size = body(car);
-        let ours = size.and_then(|(width, height, bike)| drag::factor(width, height, bike));
-        let on = self
-            .air
-            .write(car, |game| ours.filter(|&ours| game > ours && game < 50.0))
-            .is_some();
+        let ours = drag::factor(size.0, size.1, size.2);
+        let on = self.air.write(car, lower(ours)).is_some();
+        self.air_seen = car;
+        self.air_ours = ours.filter(|_| on);
+        let size = Some(size);
         match ours {
             Some(ours) if on => info!(
                 Dryverpunk::env(),

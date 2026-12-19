@@ -1,5 +1,13 @@
 # Dryverpunk wiki log
 
+## 2026-12-19
+
+- **Update** Strict clutch without a clutch pedal mapped: every H-shifter gear still stalls (strict clutch's clutch to shift isn't dropped there, as was tried earlier today), and the Dryverpunk window (CET overlay) now warns about it. Owner: better a clear failure with a warning than shifting with a clutch that isn't working and thinking the plugin is broken.
+- **Fix** With the engine start bind unset (or Profile on a wheel without a start button, such as the G29), the throttle past half is the start input only with strict clutch. Without it the throttle start is `gearbox::auto_start`'s, with its 1.5 s delay, lifting off stopping the starter, and the gear for the speed: the button path had skipped all three.
+- **Fix** `physics.air_drag` is tried again each tick on a car whose physics or body box can't be read yet, and our factor is written again if the game puts its own back; it was tried once per car.
+- **Fix** The paddles and the PRND selector go into R only under 1 m/s rolling backward too (`gearbox::reverse_steps_in`), as before the review of PR 94: with the H-shifter's rule alone they took R at any backward speed, and nothing checks reverse's top speed for them. The H-shifter keeps `reverse_allowed`. Unit tested.
+- **Update** The paddles work like a dual-clutch gearbox and never stall (owner): under its stall speed a paddle gear steps down to the highest gear that pulls (`gearbox::Sequential::fit`), so an upshift too high for the speed doesn't go in, and braking near a stop opens the automatic clutch with strict clutch too. The lug stall the review of PR 94 had kept for them is gone ([task 9](tasks/09-manual-gearbox.md#real-stall)). Unit tested; listed on [In-game checks](contributing/in-game-checks.md#manual-gearbox-real-stall).
+
 ## 2026-12-18
 
 - **Update** The G29 / G923 PlayStation profile is verified (`verified: true`) on a G29 with the Driving Force Shifter, as asked on [#31](https://github.com/adam-huganir/dryverpunk/issues/31); the G923 PlayStation edition is untested. [Wheels](using/hardware/wheels.md), [In-game checks](contributing/in-game-checks.md#wheel-profiles), README and the Nexus description say so.

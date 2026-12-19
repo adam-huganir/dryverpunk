@@ -9,7 +9,7 @@ mod prnd;
 mod recording;
 
 use std::sync::Mutex;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::log::{info, warn};
@@ -43,7 +43,18 @@ const SLOWED_TIME: f32 = 0.95;
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
 /// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
 const ADOPT_GEAR_SPEED: f32 = 1.0;
-/// With the engine start bind unset, the throttle past this starts the engine.
+/// Strict clutch is on with the H-shifter but no clutch pedal is mapped ([`strict_without_clutch`]).
+static STRICT_WITHOUT_CLUTCH: AtomicBool = AtomicBool::new(false);
+
+/// A warning for the Dryverpunk window when strict clutch is on with the H-shifter and no clutch
+/// pedal is mapped: every gear the H-shifter picks then stalls the engine.
+pub fn strict_without_clutch() -> Option<&'static str> {
+    STRICT_WITHOUT_CLUTCH.load(Ordering::Relaxed).then_some(
+        "Strict clutch is on, but no clutch pedal is mapped (Dryverpunk: Advanced, Custom wheel overrides, Clutch axis), so every H-shifter gear stalls the engine. Map the clutch pedal, or turn Strict clutch off.",
+    )
+}
+
+/// With the engine start bind unset and strict clutch, the throttle past this starts the engine.
 const START_THROTTLE: f32 = 0.5;
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
@@ -1313,6 +1324,16 @@ impl Probe {
         let lever = map
             .gear(&t.inputs(&none))
             .map(|gear| self.h_lever.update(gear, now));
+        // Strict clutch makes the H-shifter need the clutch, so without a clutch pedal every gear
+        // stalls: the Dryverpunk window says why ([`strict_without_clutch`]).
+        STRICT_WITHOUT_CLUTCH.store(
+            t.manual
+                && settings.strict_clutch
+                && t.shift_mode != 1
+                && lever.is_some()
+                && map.clutch.is_none(),
+            Ordering::Relaxed,
+        );
         let (min_speeds, max_speeds, min_rpms, max_rpms) = match &t.transmission {
             Some(tr) => (
                 tr.min_speeds(),
@@ -1444,7 +1465,16 @@ impl Probe {
             let h = if t.shift_mode == 2 { h_gear() } else { None };
             // "both": the H-shifter's moves set the gear too.
             self.paddles.clutch(clutch_in);
-            let gear = self.paddles.update(up, down, h, forward, t.speed);
+            let picked = self.paddles.update(up, down, h, forward, t.speed);
+            // A dual clutch's paddles never lug: too slow for the gear, it shifts down.
+            let gear = self.paddles.fit(&stall_speeds, t.speed);
+            if gear != picked {
+                info!(
+                    Dryverpunk::env(),
+                    "paddle gear {picked:?} -> {gear:?} at {:.1} m/s: under its stall speed",
+                    t.speed
+                );
+            }
             from_lever = self.paddles.from_lever();
             gear
         });
@@ -1499,10 +1529,12 @@ impl Probe {
                 .gearbox
                 .wheels_spin(&stall_speeds, &bands, t.rpm_range());
         let revving = self.gearbox.revving(&stall_speeds, &bands, t.rpm_range());
-        // Engine start: a press of its bind; with the bind unset, the throttle.
+        // Engine start: a press of its bind; with the bind unset and strict clutch, the throttle.
+        // Without strict clutch the throttle start is `gearbox::auto_start`'s, with its delay and
+        // the gear for the speed.
         let start_held = self.gestures.held(map.engine_start);
         let start = if map.engine_start.input == Bind::Unset {
-            pedal(0) > START_THROTTLE
+            settings.strict_clutch && pedal(0) > START_THROTTLE
         } else {
             start_held && !self.start_held
         } || std::mem::take(&mut self.engine_bind_start);
