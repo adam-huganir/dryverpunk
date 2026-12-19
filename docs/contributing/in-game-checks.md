@@ -142,6 +142,17 @@ From [task 9](../tasks/09-manual-gearbox.md#paddle-shifting) (2026-12-07). Unit 
 - [ ] **Motorcycle.** With **Shift with** on the H-shifter, a motorcycle still shifts with the paddles, and the lever does nothing on it.
 - [ ] **Another car.** After 6th in one car, get into a 7-speed car and move the lever to "1" at speed: 1st (or refused), never 7th, until 6th has been in on this car.
 
+# Manual gearbox: real stall
+
+From [task 9](../tasks/09-manual-gearbox.md#real-stall) ([#57](https://github.com/adam-huganir/dryverpunk/issues/57), 2026-12-11). Unit tested. Ported onto 0.11.0 (binds, clutch slip, native reads) on 2026-12-17; the items after the throttle start are from that port.
+
+- [ ] **A downshift saves a lug.** With the paddles, upshift to a gear too high for the speed: the shudder starts. Downshift before it ends: the shudder stops and the lower gear pulls, with no start needed (log `engine saved (clutch, neutral or a gear that pulls)`).
+- [ ] **Throttle start** (a wheel whose profile has no start button, such as a G29, with `controls.engine_start` at Profile or unset). With the clutch in, the throttle past half starts the engine.
+- [ ] **Dial start through the bind.** With strict clutch on the G923, stall, press the clutch and turn the dial one click clockwise: the starter cranks and the engine runs. Every click counts (the latch), and the dial still does nothing else.
+- [ ] **The game's engine from the plugin.** Stalled, the game's engine goes off (sound, RPM, lights) after the shudder, and comes back once started, after switching the manual gearbox off, and in the next car. Now done by the plugin through `vehicle_actions.reds` instead of the CET mod.
+- [ ] **Rolling with the engine off.** Stalled while moving, the car rolls on in neutral or with the clutch in, and in gear with the clutch out it doesn't roll freely.
+- [ ] **Clutch slip death latches.** With `gearbox.clutch_slip`, let the clutch out slowly at idle until the engine dies: it stays off (`STALLED (the clutch held it down)`) until started, and the clutch in during the shudder saves it.
+
 # Grip from the tires
 
 From [08.1 version 4](../tasks/08-ffb/08.1-aligning-torque.md#version-4-grip-from-the-tires) (2026-12-05). Unit tested.
