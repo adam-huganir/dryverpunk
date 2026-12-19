@@ -8,10 +8,12 @@
 //! device has `verified: false`. To add a wheel, measure it with `task probe` and add a profile
 //! (docs/contributing/hardware.md).
 
+mod lever;
 mod logitech;
 mod moza;
 
 pub use crate::input::Shifter;
+pub use lever::{LEVERS, LeverProfile, PXN_HB, lever_for};
 pub use logitech::{G25_G27, G29, G920, G923, LOGITECH};
 pub use moza::MOZA;
 

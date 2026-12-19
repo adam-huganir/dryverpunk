@@ -105,13 +105,6 @@ pub fn reverse_allowed(speed: f32) -> bool {
     speed.is_nan() || speed <= WRONG_WAY_SPEED
 }
 
-/// A paddle step or the PRND selector may go into R at `speed`: [`reverse_allowed`], and not
-/// rolling backward faster than [`WRONG_WAY_SPEED`] either, since nothing checks reverse's top
-/// speed for them. NaN (unknown) doesn't block.
-fn reverse_steps_in(speed: f32) -> bool {
-    reverse_allowed(speed) && (speed.is_nan() || speed >= -WRONG_WAY_SPEED)
-}
-
 /// What the gearbox needs each tick.
 pub struct Inputs<'a> {
     /// H-shifter position, `None` without a wheel reading.
@@ -165,6 +158,9 @@ pub struct Inputs<'a> {
     /// a dual-clutch gearbox: the gear never stalls the engine (it shifts down instead,
     /// [`Sequential::fit`]), and the automatic clutch opens near a stop with strict clutch too.
     pub paddles: bool,
+    /// Strict clutch: 1st or R in from the H-shifter with the clutch up and the car held still,
+    /// as against a wall ([`Blocked`]): the engine stalls ([`StallCause::StoppedInGear`]).
+    pub blocked: bool,
 }
 
 /// Why a selected gear stays out ([`Inputs::refused`]).
@@ -201,7 +197,8 @@ impl Refused {
 pub enum StallCause {
     /// 2nd or higher under the gear's stall speed ([`stall_speeds`]): the engine lugs.
     Speed,
-    /// Strict clutch: braked to a stop in gear without the clutch.
+    /// Strict clutch: braked to a stop in gear without the clutch, or held still in 1st or R
+    /// with it up ([`Blocked`]).
     StoppedInGear,
     /// The slipping clutch held the engine down until it died (`clutch::Clutch::dead`).
     Clutch,
@@ -422,13 +419,13 @@ impl Prnd {
         if self.allows(to, speed) { to } else { self }
     }
 
-    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_steps_in`], into P
+    /// The selector may go from `self` to `to` at `speed`: into R as [`reverse_allowed`], into P
     /// only under [`WRONG_WAY_SPEED`] either way; out of them, and between N and D, at any speed.
     fn allows(self, to: Prnd, speed: f32) -> bool {
         match to {
             _ if self == to => true,
             Prnd::N | Prnd::D => true,
-            Prnd::R => reverse_steps_in(speed),
+            Prnd::R => reverse_allowed(speed),
             Prnd::P => speed.abs() < WRONG_WAY_SPEED,
         }
     }
@@ -436,9 +433,9 @@ impl Prnd {
 
 /// The PRND selector: the paddles (and a sequential shifter) step P ↔ R ↔ N ↔ D, up toward D,
 /// one step per press; each move of the H-shifter sets the position of its gate
-/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R and P only near a stop
-/// ([`reverse_steps_in`]): a lever moved into the R gate while rolling waits there until the car
-/// is slow enough.
+/// ([`Prnd::from_lever`]), and the paddles go on from there. Into R as [`reverse_allowed`] (not
+/// rolling forward; rolling backward at any speed), into P only near a stop: a lever moved into
+/// the R gate while rolling forward waits there until the car is slow enough.
 #[derive(Default)]
 pub struct PrndSelector {
     pos: Prnd,
@@ -1249,7 +1246,7 @@ fn next_down(gear: Gear, speed: f32, clutch_in: bool) -> Gear {
         // doesn't block.
         Gear::Forward(_) if !clutch_in && speed.abs() >= PADDLE_NEUTRAL_SPEED => gear,
         Gear::Forward(_) => Gear::Neutral,
-        Gear::Neutral if reverse_steps_in(speed) => Gear::Reverse,
+        Gear::Neutral if reverse_allowed(speed) => Gear::Reverse,
         g => g,
     }
 }
@@ -1359,6 +1356,42 @@ const HILL_SLOPE: f32 = 0.03;
 /// The share of its hold the clutch passes when the assist lets go (setting
 /// `gearbox.clutch_slip`): enough for a steep road, so the car doesn't drop back first.
 const HILL_BITE: f32 = 0.1;
+
+/// Under this speed (m/s) a car in 1st or R with the clutch up counts as held still ([`Blocked`]).
+const BLOCKED_SPEED: f32 = 0.3;
+/// Held still this long (1st or R, clutch up) the engine stalls ([`Blocked`]). The game pushes a
+/// car let off in 1st past [`BLOCKED_SPEED`] sooner, so only a car that can't move (against a
+/// wall) stays under it.
+pub const BLOCKED_TIME: Duration = Duration::from_millis(1000);
+
+/// 1st or R in with the clutch up while the car doesn't move, for [`Inputs::blocked`]: the
+/// engine can't turn the wheels, so with strict clutch it stalls, whatever the throttle (owner,
+/// 2026-12-19: against a wall, only the brake stalled it). 2nd and up stall by their stall
+/// speed already.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Blocked {
+    since: Option<Instant>,
+}
+
+impl Blocked {
+    /// One tick: `gear` the H-shifter's (0 R, 1.. forward), `clutch_open` the clutch pressed or
+    /// slipping. True once held still for [`BLOCKED_TIME`].
+    pub fn update(
+        &mut self,
+        gear: Option<i32>,
+        clutch_open: bool,
+        speed: f32,
+        now: Instant,
+    ) -> bool {
+        let still = matches!(gear, Some(0 | 1)) && !clutch_open && speed.abs() < BLOCKED_SPEED;
+        if !still {
+            self.since = None;
+            return false;
+        }
+        let since = *self.since.get_or_insert(now);
+        now.saturating_duration_since(since) >= BLOCKED_TIME
+    }
+}
 
 /// Hill start assist (setting `gearbox.hill_start`): the standstill hold stays on for
 /// [`HILL_TIME`] after the brake is let go, or until the clutch bites. Only uphill for the
@@ -1742,14 +1775,14 @@ pub fn decide(
         Some(StallCause::WrongWay)
     } else if input.strict_clutch
         && !input.paddles
-        && stop_stalls(
+        && (stop_stalls(
             in_gear,
             clutch_in,
             braking,
             input.throttle,
             input.speed,
             input.min_speeds,
-        )
+        ) || (input.blocked && in_gear.is_some()))
     {
         Some(StallCause::StoppedInGear)
     } else if input.dead {
@@ -1863,16 +1896,33 @@ const AUTO_START_THROTTLE: f32 = 0.1;
 /// throttle still down (flooring it into a wall) is felt before the engine comes back.
 pub const AUTO_START_DELAY: Duration = Duration::from_millis(1500);
 
-/// Without strict clutch, any throttle starts a stalled engine, whatever the clutch and the
-/// gear (module doc). NaN (pedal not seen yet) doesn't.
-pub fn auto_start(strict_clutch: bool, throttle: f32) -> bool {
-    !strict_clutch && throttle > AUTO_START_THROTTLE
+/// Without strict clutch, the throttle starts a stalled engine, whatever the clutch (module
+/// doc). With a gear from the H-shifter (`lever`), only one that pulls at `speed`: 1st and R
+/// always, a higher gear at or over its stall speed (`stall_speeds`), so 4th doesn't start
+/// from a stop but does at 40 mph, as do 3rd, 2nd and 1st. NaN (pedal not seen yet) doesn't.
+pub fn auto_start(
+    strict_clutch: bool,
+    throttle: f32,
+    lever: Option<i32>,
+    speed: f32,
+    stall_speeds: &[f32],
+) -> bool {
+    let pulls = match lever {
+        Some(g) if g >= 2 => gear_value(g, stall_speeds).is_none_or(|stall| speed >= stall),
+        _ => true,
+    };
+    !strict_clutch && throttle > AUTO_START_THROTTLE && pulls
 }
+
+/// A push start needs at least this speed (m/s, 10 mph), whatever the gear: under it the
+/// wheels can't turn the engine over (owner, 2026-12-19: 1st's stall speed, about 2 mph, was
+/// too easy).
+pub const PUSH_START_SPEED: f32 = 4.47;
 
 /// A push start: with the engine off, letting the clutch pedal up (`clutch_released`, from in
 /// last tick) in a forward gear the H-shifter picked (`gear`) while rolling forward at or over
-/// that gear's stall speed (`stall_speeds`, [`Inputs::stall_speeds`]) turns the engine over, so
-/// it starts without the button. Unknown speeds don't.
+/// [`PUSH_START_SPEED`] and that gear's stall speed (`stall_speeds`, [`Inputs::stall_speeds`])
+/// turns the engine over, so it starts without the button. Unknown speeds don't.
 pub fn push_start(
     gear: Option<i32>,
     clutch_released: bool,
@@ -1880,6 +1930,7 @@ pub fn push_start(
     stall_speeds: &[f32],
 ) -> bool {
     clutch_released
+        && speed >= PUSH_START_SPEED
         && gear.filter(|&g| g >= 1).is_some_and(|g| {
             gear_value(g, stall_speeds).is_some_and(|stall| stall.is_finite() && speed >= stall)
         })
@@ -2035,8 +2086,8 @@ mod engine_tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        AUTO_START_DELAY, CRANK, Engine, EngineState, GearSpeeds, Inputs, Refused, STALL_SHUDDER,
-        StallCause, auto_start, decide, gear_for_speed, push_start,
+        AUTO_START_DELAY, BLOCKED_TIME, Blocked, CRANK, Engine, EngineState, GearSpeeds, Inputs,
+        Refused, STALL_SHUDDER, StallCause, auto_start, decide, gear_for_speed, push_start,
     };
     use crate::input::Gear;
 
@@ -2065,6 +2116,7 @@ mod engine_tests {
             refused: None,
             hill_hold: false,
             paddles: false,
+            blocked: false,
         }
     }
 
@@ -2073,12 +2125,72 @@ mod engine_tests {
     }
 
     #[test]
+    fn held_still_in_first_with_the_clutch_up_stalls_with_strict_clutch() {
+        let t0 = Instant::now();
+        let mut b = Blocked::default();
+        // 1st, clutch up, against a wall: stalls once held still for BLOCKED_TIME.
+        assert!(!b.update(Some(1), false, 0.0, t0));
+        assert!(!b.update(Some(1), false, 0.1, t0 + ms(500)));
+        assert!(b.update(Some(1), false, 0.0, t0 + BLOCKED_TIME));
+        // Moving off, the clutch in, neutral or 2nd: never, and it starts over.
+        assert!(!b.update(Some(1), false, 1.0, t0 + ms(800)));
+        assert!(!b.update(Some(1), false, 0.0, t0 + ms(900)));
+        assert!(!b.update(Some(1), true, 0.0, t0 + ms(2000)));
+        assert!(!b.update(None, false, 0.0, t0 + ms(3000)));
+        assert!(!b.update(Some(2), false, 0.0, t0 + ms(4000)));
+        // R the same.
+        let mut b = Blocked::default();
+        b.update(Some(0), false, 0.0, t0);
+        assert!(b.update(Some(0), false, -0.1, t0 + BLOCKED_TIME));
+
+        // The gearbox stalls on it with strict clutch, not without, and not on the paddles.
+        let mut last = 1;
+        let mut input = inputs(false, 0.0, true);
+        input.blocked = true;
+        let d = decide(
+            Gear::Forward(1),
+            3,
+            &mut last,
+            &mut false,
+            false,
+            false,
+            &input,
+        );
+        assert_eq!(d.stall, Some(StallCause::StoppedInGear));
+        input.strict_clutch = false;
+        let d = decide(
+            Gear::Forward(1),
+            3,
+            &mut last,
+            &mut false,
+            false,
+            false,
+            &input,
+        );
+        assert_eq!(d.stall, None);
+        input.strict_clutch = true;
+        input.paddles = true;
+        let d = decide(
+            Gear::Forward(1),
+            3,
+            &mut last,
+            &mut false,
+            false,
+            false,
+            &input,
+        );
+        assert_eq!(d.stall, None);
+    }
+
+    #[test]
     fn letting_the_clutch_up_rolling_in_gear_push_starts() {
         // Over the gear's stall speed, the clutch let up in a forward gear.
-        assert!(push_start(Some(2), true, 4.0, &STALL));
-        assert!(push_start(Some(1), true, 0.7, &STALL));
-        // Too slow, the clutch not let up this tick, neutral, reverse or an unknown speed.
-        assert!(!push_start(Some(2), true, 3.0, &STALL));
+        assert!(push_start(Some(2), true, 4.5, &STALL));
+        assert!(push_start(Some(3), true, 6.0, &STALL));
+        // Under 10 mph, even over the gear's stall speed; under the gear's stall speed.
+        assert!(!push_start(Some(1), true, 4.0, &STALL));
+        assert!(!push_start(Some(3), true, 5.0, &STALL));
+        // The clutch not let up this tick, neutral, reverse or an unknown speed.
         assert!(!push_start(Some(2), false, 9.0, &STALL));
         assert!(!push_start(None, true, 9.0, &STALL));
         assert!(!push_start(Some(0), true, 9.0, &STALL));
@@ -2199,10 +2311,18 @@ mod engine_tests {
 
     #[test]
     fn without_strict_clutch_the_throttle_starts_it_in_any_gear() {
-        assert!(auto_start(false, 0.3));
-        assert!(!auto_start(true, 0.3));
-        assert!(!auto_start(false, 0.05));
-        assert!(!auto_start(false, f32::NAN));
+        assert!(auto_start(false, 0.3, None, 0.0, &STALL));
+        assert!(!auto_start(true, 0.3, None, 0.0, &STALL));
+        assert!(!auto_start(false, 0.05, None, 0.0, &STALL));
+        assert!(!auto_start(false, f32::NAN, None, 0.0, &STALL));
+        // A gear from the H-shifter only if it pulls at this speed: 1st and R from a stop, 3rd
+        // not from a stop but at its stall speed, and every gear under it there too.
+        assert!(auto_start(false, 0.3, Some(1), 0.0, &STALL));
+        assert!(auto_start(false, 0.3, Some(0), 0.0, &STALL));
+        assert!(!auto_start(false, 0.3, Some(3), 0.0, &STALL));
+        assert!(auto_start(false, 0.3, Some(3), 6.0, &STALL));
+        assert!(auto_start(false, 0.3, Some(2), 6.0, &STALL));
+        assert!(auto_start(false, 0.3, Some(1), 6.0, &STALL));
         let t0 = Instant::now();
         let (mut e, _) = stalled(StallCause::Speed, t0);
         // The throttle still down from before the stall: nothing until the delay.
@@ -2526,6 +2646,7 @@ mod tests {
                 refused: None,
                 hill_hold: false,
                 paddles: false,
+                blocked: false,
             };
             let d = decide(
                 Gear::Forward(3),
@@ -2570,6 +2691,7 @@ mod tests {
                 refused: None,
                 hill_hold: false,
                 paddles: false,
+                blocked: false,
             };
             let d = decide(
                 Gear::Forward(gear),
@@ -2619,6 +2741,7 @@ mod tests {
                 refused: None,
                 hill_hold: false,
                 paddles: false,
+                blocked: false,
             };
             decide(
                 Gear::Forward(gear),
@@ -2667,6 +2790,7 @@ mod tests {
                 refused: None,
                 hill_hold: false,
                 paddles: false,
+                blocked: false,
             };
             // The engine is off after a stall (`Engine`).
             let d = decide(shifter, 6, &mut 3, &mut false, was_holding, true, &input);
@@ -3673,16 +3797,14 @@ mod shifter_tests {
         assert!(!refuses_reverse(reverse, Some(0), 5.8));
         assert!(!refuses_reverse(Some(Gear::Forward(1)), Some(-1), 5.8));
         assert!(reverse_allowed(f32::NAN));
-        // The paddles and the PRND selector by the same rule, and near a stop rolling back too:
-        // nothing checks reverse's top speed for them.
+        // The paddles and the PRND selector by the same rule: rolling backward at any speed
+        // (owner, 2026-12-19).
         assert_eq!(next_down(Gear::Neutral, 5.8, false), Gear::Neutral);
         assert_eq!(next_down(Gear::Neutral, 0.5, false), Gear::Reverse);
-        assert_eq!(next_down(Gear::Neutral, -0.5, false), Gear::Reverse);
-        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Neutral);
+        assert_eq!(next_down(Gear::Neutral, -5.8, false), Gear::Reverse);
         assert_eq!(next_down(Gear::Neutral, f32::NAN, false), Gear::Reverse);
         assert!(!Prnd::N.allows(Prnd::R, 5.8));
-        assert!(!Prnd::N.allows(Prnd::R, -5.8));
-        assert!(Prnd::N.allows(Prnd::R, -0.5));
+        assert!(Prnd::N.allows(Prnd::R, -5.8));
         // P only near a stop, either way.
         assert!(!Prnd::R.allows(Prnd::P, -5.8));
     }
@@ -3740,10 +3862,10 @@ mod prnd_tests {
         assert_eq!(tap(&mut s, true, None, 2.0), Prnd::P);
         assert_eq!(tap(&mut s, true, None, 0.0), Prnd::R);
         assert_eq!(tap(&mut s, true, None, -3.0), Prnd::N);
-        // Back into R only near a stop, either way (`reverse_steps_in`).
+        // Back into R not while rolling forward, but rolling backward at any speed
+        // (`reverse_allowed`, as the H-shifter).
         assert_eq!(tap(&mut s, false, None, 3.0), Prnd::N);
-        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::N);
-        assert_eq!(tap(&mut s, false, None, -0.5), Prnd::R);
+        assert_eq!(tap(&mut s, false, None, -3.0), Prnd::R);
     }
 
     #[test]

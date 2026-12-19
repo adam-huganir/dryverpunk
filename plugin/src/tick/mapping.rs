@@ -104,8 +104,11 @@ pub struct Mapping {
     /// The H-shifter, on the device its gates are read from.
     pub shifter: Option<(Source, Shifter)>,
     pub handbrake: Trigger,
-    /// The external handbrake lever (`handbrake.lever`).
+    /// The external handbrake lever (`handbrake.lever`), or a known lever's axis while that's
+    /// unset ([`Mapping::known_lever`]).
     pub lever: Bind,
+    /// The known lever's travel the handbrake comes on at, in place of `handbrake.on_at`.
+    pub lever_on_at: Option<f32>,
     /// The H-shifter handbrake gate: unset unless it's one of the shifter's gates.
     pub gate: Bind,
     pub upshift: Trigger,
@@ -222,6 +225,7 @@ impl Mapping {
             shifter,
             handbrake: action(&s.bind_handbrake, p.handbrake_button),
             lever: device_bind(&s.bind_handbrake_lever, bind::accepts::LEVER),
+            lever_on_at: None,
             gate: device_bind(&s.handbrake_gate, bind::accepts::HANDBRAKE_GATE).on_shifter(shifter),
             upshift: action(&s.bind_upshift, p.upshift_button),
             downshift: action(&s.bind_downshift, p.downshift_button),
@@ -414,6 +418,25 @@ impl Mapping {
             }
         }
         ids
+    }
+
+    /// With the Handbrake lever bind unset, a known lever among `attached` (`profile::LEVERS`)
+    /// is the lever, on its axis and at its own travel.
+    pub fn known_lever(&mut self, attached: impl Iterator<Item = (u16, u16)>) {
+        if self.lever != Bind::Unset {
+            return;
+        }
+        if let Some(l) = dryverpunk_core::profile::lever_for(attached) {
+            self.lever = Bind::Axis(input_binds::Axis {
+                source: Source::Device(DeviceId {
+                    vid: l.vid,
+                    pid: l.pid,
+                }),
+                index: l.axis,
+                positive: l.positive,
+            });
+            self.lever_on_at = Some(l.on_at);
+        }
     }
 
     pub fn text(&self) -> String {

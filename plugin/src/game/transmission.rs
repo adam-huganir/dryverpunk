@@ -319,8 +319,8 @@ pub struct Gearbox {
     /// turns.
     pub shudder: bool,
     pub crank: bool,
-    /// The throttle started the engine this tick (`gearbox::auto_start`): the caller sets the
-    /// gear for the speed (`gearbox::gear_for_speed`).
+    /// The throttle started the engine this tick (`gearbox::auto_start`) with no gear from the
+    /// H-shifter: the caller sets the gear for the speed (`gearbox::gear_for_speed`).
     pub auto_started: bool,
     /// Reverse selected and written this tick: the throttle drives with decelerate.
     pub reverse: bool,
@@ -925,7 +925,14 @@ impl Gearbox {
         if ok {
             let now = Instant::now();
             let free = d.clutch_in || d.selected.is_none();
-            let auto = auto_start(input.strict_clutch, input.throttle);
+            let lever = d.selected.filter(|_| !input.paddles);
+            let auto = auto_start(
+                input.strict_clutch,
+                input.throttle,
+                lever,
+                input.speed,
+                input.stall_speeds,
+            );
             self.engine.strict_clutch = input.strict_clutch;
             let released = self.clutch_was_in && !input.clutch_in && !input.paddles;
             if push_start(d.selected, released, input.speed, input.stall_speeds)
@@ -936,7 +943,10 @@ impl Gearbox {
                     "push start in gear {:?} at {:.1} m/s", d.selected, input.speed
                 );
             }
-            self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true);
+            // With a gear from the H-shifter the engine starts in it; otherwise the caller picks
+            // the gear for the speed.
+            self.auto_started = self.engine.update(d.stall, free, start, auto, now) == Some(true)
+                && lever.is_none();
             self.shudder = self.engine.shudder();
             self.crank = self.engine.cranking();
         }
@@ -1215,9 +1225,10 @@ impl Gearbox {
         let gear = d.selected.unwrap_or(-1);
         info!(
             Dryverpunk::env(),
-            "stalled in gear {gear} at {:.1} m/s (stalls under {:.1}): engine {:.0} rpm, driven wheels at {:.0} rpm in this gear, throttle {:.2}, gear before {:?}, by the pedal {}, clutch {}",
+            "stalled in gear {gear} at {:.1} m/s (stalls under {}): engine {:.0} rpm, driven wheels at {:.0} rpm in this gear, throttle {:.2}, gear before {:?}, by the pedal {}, clutch {}",
             input.speed,
-            gear_value(gear, input.stall_speeds).unwrap_or(f32::NAN),
+            gear_value(gear, input.stall_speeds)
+                .map_or("none, throttle held".into(), |s| format!("{s:.1}")),
             self.engine_rpm().unwrap_or(f32::NAN),
             driven_rpm(self.vehicle, gear).unwrap_or(f32::NAN),
             input.throttle,

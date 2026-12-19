@@ -21,6 +21,16 @@ The game's handbrake is on or off (`Vehicle_Handbrake`, a button), so an analog 
 
 A progressive handbrake (partial braking) would need the game's handbrake value written directly. That's left for later.
 
+# Known levers
+
+With **Handbrake lever** unset, a known lever that is plugged in at game start is used without binding it, on its own axis and travel (`src/profile/lever.rs`, `Mapping::known_lever`), in place of **On past**:
+
+| Lever | VID:PID | Axis | On past |
+| --- | --- | --- | --- |
+| PXN handbrake (PXN-HB) | `11FF:A701` | Z, rising as pulled (-32768 at rest, 32767 full; measured 2026-12-19 with a scratch probe) | 0.45, where the owner wants it |
+
+Binding the lever by hand still wins. Checked in game on 2026-12-19.
+
 # Setup
 
 1. On **Dryverpunk: Advanced**, group **External handbrake**, click **Handbrake lever**: its label reads "Pull the handbrake lever".

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
-use dryverpunk_core::input::{AXIS_MAX, Gear, State};
+use dryverpunk_core::input::{Gear, State};
 use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
@@ -163,6 +163,8 @@ struct Probe {
     clutch_shift: gearbox::ClutchToShift,
     over_rev_hold: gearbox::OverRevHold,
     hill: gearbox::HillHold,
+    /// 1st or R held still with the clutch up, for strict clutch's stall (`gearbox::Blocked`).
+    blocked: gearbox::Blocked,
     /// A stamp of the gear table last written to the log.
     gear_table_logged: u64,
     /// The down paddle was held back last tick (the gear below would over-rev), for one log
@@ -537,6 +539,7 @@ impl Probe {
             clutch_shift: gearbox::ClutchToShift::default(),
             over_rev_hold: gearbox::OverRevHold::default(),
             hill: gearbox::HillHold::default(),
+            blocked: gearbox::Blocked::default(),
             gear_table_logged: 0,
             down_waited: false,
             clutch_shift_for: 0,
@@ -791,7 +794,7 @@ impl Probe {
         self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
         self.memscan(&t);
         self.inject(&t);
-        self.report(env, &t, &ffb_out, pad);
+        self.report(&t, &ffb_out, pad);
     }
 
     /// The actions, on each press: the kill switch (its fixed key, game window in front), the
@@ -987,6 +990,7 @@ impl Probe {
             settings,
             wheel,
         );
+        map.known_lever(crate::env_scan::devices().iter().map(|d| (d.vid, d.pid)));
         map.steer_range = (steer_range_deg / map.rotation_deg).clamp(0.05, 1.0);
         let text = match &self.device.device {
             Some((i, _)) => format!("{} ({:04X}:{:04X}), {}", i.name, i.vid, i.pid, map.text()),
@@ -1182,9 +1186,11 @@ impl Probe {
     fn pad_buttons(&mut self, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let none = |_: u16| false;
-        let lever = self
-            .lever
-            .update(map.lever, &t.inputs(&none), settings.lever_on_at);
+        let lever = self.lever.update(
+            map.lever,
+            &t.inputs(&none),
+            map.lever_on_at.unwrap_or(settings.lever_on_at),
+        );
         let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
         let actions = if settings.pad_buttons {
             map.pad_inputs()
@@ -1529,6 +1535,14 @@ impl Probe {
                 .gearbox
                 .wheels_spin(&stall_speeds, &bands, t.rpm_range());
         let revving = self.gearbox.revving(&stall_speeds, &bands, t.rpm_range());
+        let lever_gear = shifter.filter(|_| from_lever).and_then(|g| match g {
+            dryverpunk_core::input::Gear::Reverse => Some(0),
+            dryverpunk_core::input::Gear::Forward(n) => Some(i32::from(n)),
+            dryverpunk_core::input::Gear::Neutral => None,
+        });
+        let blocked = self
+            .blocked
+            .update(lever_gear, clutch_in || slipping, t.speed, now);
         // Engine start: a press of its bind; with the bind unset and strict clutch, the throttle.
         // Without strict clutch the throttle start is `gearbox::auto_start`'s, with its delay and
         // the gear for the speed.
@@ -1563,6 +1577,7 @@ impl Probe {
                 refused,
                 hill_hold,
                 paddles: !from_lever,
+                blocked,
             },
             settings
                 .rev_match
@@ -2303,8 +2318,8 @@ impl Probe {
         }
     }
 
-    /// The overlay's status text, and once a second the tick line in the log.
-    fn report(&mut self, env: &SdkEnv, t: &Tick, ffb_out: &ffb::Output, pad: u16) {
+    /// The overlay's status text; once a second it also updates the frame rate.
+    fn report(&mut self, t: &Tick, ffb_out: &ffb::Output, pad: u16) {
         let (settings, map, focused) = (&t.settings, &t.map, t.focused);
         let force = ffb_out.force;
         let report = self.last_report.elapsed() >= REPORT_EVERY;
@@ -2318,8 +2333,8 @@ impl Probe {
             Some((i, _)) => format!("{} ({:04X}:{:04X}, {})", i.name, i.vid, i.pid, map.profile),
             None => "no wheel".into(),
         };
-        // Short: the per-effect values are in `.drvp` recordings, the wheel, pedals and car values in the
-        // export telemetry window, and the raw axes and buttons in the log.
+        // Short: the per-effect values, the axes and the buttons are in `.drvp` recordings, and the
+        // wheel, pedals and car values in the export telemetry window.
         let mut text = format!(
             "{device}\n{:.0} frames/s, device {:.0}/s ({:.0}% busy)  focused {focused}{}",
             self.rate,
@@ -2353,7 +2368,10 @@ impl Probe {
             t.mode.name(),
             pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
-            self.lever.text(t.map.lever, settings.lever_on_at),
+            self.lever.text(
+                t.map.lever,
+                t.map.lever_on_at.unwrap_or(settings.lever_on_at),
+            ),
             gate,
             self.devices.text(&t.map.devices()),
         );
@@ -2373,38 +2391,6 @@ impl Probe {
         if let Some(dump_status) = self.recorder.status_line() {
             text += &format!("  |  dump {dump_status}");
         }
-        if let Some(state) = &t.input {
-            if report {
-                let (rumble_left, rumble_right, rumble_calls) = input::xinput::rumble();
-                info!(
-                    env,
-                    "tick {} ({:.0}/s, device {:.0}/s busy {:.1}% write max {:.2} ms) rumble={:.2}/{:.2} ({} calls, {}) focused={focused} gate={} force={force:+.2} gear={} dpad={} axes=[{}] buttons=[{}]",
-                    self.ticks,
-                    self.rate,
-                    self.device.rate,
-                    self.device.busy * 100.0,
-                    self.device.write_max_ms,
-                    rumble_left,
-                    rumble_right,
-                    rumble_calls,
-                    if settings.game_rumble {
-                        "passed"
-                    } else {
-                        "dropped"
-                    },
-                    ffb_out.gate.name(),
-                    t.gear().map_or("-".into(), |g| g.to_string()),
-                    state.dpad(),
-                    axes_text(state),
-                    buttons_text(state)
-                );
-            }
-        } else if report {
-            info!(
-                env,
-                "tick {} ({:.0}/s) focused={focused}, no wheel", self.ticks, self.rate
-            );
-        }
         if let Some(message) = &self.last_error {
             text += &format!("\nlast error: {message}");
         }
@@ -2418,20 +2404,6 @@ impl Probe {
 /// A gear for a recording's `i8` channel: −1 neutral, 0 reverse, 1..; −2 for none.
 fn gear_code(gear: Option<i32>) -> u8 {
     telemetry_export::frame::gear_code(gear)
-}
-
-fn axes_text(state: &State) -> String {
-    let axes: Vec<String> = state
-        .axes
-        .iter()
-        .map(|a| format!("{:+.2}", *a as f32 / AXIS_MAX as f32))
-        .collect();
-    axes.join(" ")
-}
-
-fn buttons_text(state: &State) -> String {
-    let buttons: Vec<String> = state.pressed().map(|b| b.to_string()).collect();
-    buttons.join(",")
 }
 
 /// Log a closed `.drvp` capture: saved, or cut short by a write error.
