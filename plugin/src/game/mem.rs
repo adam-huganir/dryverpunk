@@ -92,3 +92,57 @@ pub fn resolve(root: usize, path: &[usize]) -> Option<usize> {
         None => Some(root),
     }
 }
+
+/// One f32 of the game's, on one object (a car), with a value of ours written over it and the
+/// game's kept to put back: the air drag and the neutral brake on the player's car
+/// (`game::resistance`). `locate` finds the place on an object, or `None` once the object is gone
+/// (its physics no longer point back at it), so nothing is written to a car that has despawned.
+/// The game's value goes back only where ours still is: a value something else wrote since is
+/// left alone.
+pub struct Overwrite {
+    locate: fn(usize) -> Option<usize>,
+    /// The object, the game's value and ours.
+    set: Option<(usize, f32, f32)>,
+}
+
+impl Overwrite {
+    pub const fn new(locate: fn(usize) -> Option<usize>) -> Self {
+        Self { locate, set: None }
+    }
+
+    /// Ours on `object`, the game's value put back on another first. `ours` gets the value there
+    /// and says what to write over it, or `None` to leave it; it isn't asked while ours is still
+    /// there. Returns the game's value while ours is on.
+    pub fn write(&mut self, object: usize, ours: impl FnOnce(f32) -> Option<f32>) -> Option<f32> {
+        if self.set.is_some_and(|(on, ..)| on != object) {
+            self.restore();
+        }
+        let at = (self.locate)(object)?;
+        let value = f32_at(at);
+        if let Some((_, game, set)) = self.set
+            && value == set
+        {
+            return Some(game);
+        }
+        if let Some(new) = ours(value)
+            && write(at, &new.to_le_bytes())
+        {
+            self.set = Some((object, value, new));
+        }
+        self.game()
+    }
+
+    /// Put the game's value back, if ours is on.
+    pub fn restore(&mut self) {
+        if let Some((object, game, ours)) = self.set.take()
+            && let Some(at) = (self.locate)(object).filter(|&at| f32_at(at) == ours)
+        {
+            write(at, &game.to_le_bytes());
+        }
+    }
+
+    /// The game's value while ours is on.
+    pub fn game(&self) -> Option<f32> {
+        self.set.map(|(_, game, _)| game)
+    }
+}

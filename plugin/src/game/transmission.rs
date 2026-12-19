@@ -9,7 +9,6 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::drag::ROLLING_RESISTANCE;
 use dryverpunk_core::gearbox::{
     Decision, Engine, EngineState, FreeRev, GearBands, Inputs, REV_MATCH_MARGIN, REV_MATCH_SPEED,
     Refused, SeatWait, ShiftCues, ShiftLift, StallCause, auto_start, blip_throttle, clutch_pull,
@@ -25,10 +24,10 @@ use super::mem::{f32_at, i32_at, ptr_at, read, u8_at, write};
 use super::offsets::{
     ENGAGED_GEAR, ENGINE, ENGINE_CLUTCH, ENGINE_MAX_RPM, ENGINE_MIN_RPM, ENGINE_RPM,
     GEAR_DATA_SIZE, GEAR_IS_REVERSE, GEAR_LINE_RPM, GEAR_LINE_SLOPE, GEAR_MAX_RPM, GEAR_MAX_SPEED,
-    GEAR_MIN_RPM, GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, NEUTRAL_BRAKE, PHYS_OWNER_B,
-    PHYSICS_BEFORE_DATA, PHYSICS_DATA, PREV_GEAR, SHIFT_RPM, SHIFT_TIME, SHIFT_TIMER, TARGET_GEAR,
-    TRANSMISSION, TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS,
-    TRANSMISSION_VEHICLE, WHEEL_COUNT, driven_wheel_spin,
+    GEAR_MIN_RPM, GEAR_MIN_SPEED, GEAR_TORQUE_MUL, MAX_GEARS, PHYSICS_BEFORE_DATA, PHYSICS_DATA,
+    PREV_GEAR, SHIFT_RPM, SHIFT_TIME, SHIFT_TIMER, TARGET_GEAR, TRANSMISSION,
+    TRANSMISSION_GEAR_COUNT, TRANSMISSION_GEARS, TRANSMISSION_TIRE_RADIUS, TRANSMISSION_VEHICLE,
+    WHEEL_COUNT, driven_wheel_spin,
 };
 use super::shift_sound;
 use crate::Dryverpunk;
@@ -419,10 +418,6 @@ pub struct Gearbox {
     pub matched_rpm: Option<f32>,
     /// The throttle is lifted between H-shifter gears this tick ([`ShiftLift`]).
     pub lifted: bool,
-    /// The car rolls freely with no gear in (setting `gearbox.free_roll`). Set by the caller.
-    pub free_roll: bool,
-    /// The car whose neutral brake is off ([`NEUTRAL_BRAKE`]), and its own value.
-    rolling: Option<(usize, f32)>,
     /// The car's own gear-change sound as a gear goes in (setting `gearbox.shift_sound`). Set
     /// by the caller before [`Gearbox::update`].
     pub shift_sound: bool,
@@ -487,20 +482,11 @@ impl Default for Gearbox {
             game_gears: None,
             matched_rpm: None,
             lifted: false,
-            free_roll: true,
-            rolling: None,
             shift_sound: true,
             cues: ShiftCues::default(),
             cues_for: 0,
         }
     }
-}
-
-/// Where `vehicle`'s [`NEUTRAL_BRAKE`] is, if its physics point back at it (a car that is gone
-/// doesn't).
-fn neutral_brake(vehicle: usize) -> Option<usize> {
-    let physics = ptr_at(vehicle + PHYSICS_DATA - PHYSICS_BEFORE_DATA)?;
-    (ptr_at(physics + PHYS_OWNER_B) == Some(vehicle)).then_some(physics + NEUTRAL_BRAKE)
 }
 
 /// The f32 at `addr`, if readable.
@@ -639,10 +625,6 @@ impl Gearbox {
         if !self.hooked || written.is_none() {
             clutch_hook::release();
         }
-        let free = self.free_roll
-            && written.is_some()
-            && self.decision.as_ref().is_some_and(Decision::rolls_free);
-        self.roll(free.then_some(vehicle));
         if written.is_none() {
             self.last_engaged = None;
             self.engaged_at = None;
@@ -670,47 +652,9 @@ impl Gearbox {
         written
     }
 
-    /// The game's own neutral brake while it is off (m/s²), for recordings.
-    pub fn neutral_brake(&self) -> Option<f32> {
-        self.rolling.map(|(_, value)| value)
-    }
-
     /// Whether the clutch pulls the engine toward the gear's speed this tick, for recordings.
     pub fn pulling(&self) -> bool {
         self.pulling
-    }
-
-    /// Take the game's neutral brake off `car`, and put it back on the last one: the car then has
-    /// the plugin's rolling resistance (`clutch_hook::roll`), or with no hook what is left of the
-    /// game's brake. Its value says what the car's own is, so it is only written over a sane one,
-    /// and back over ours.
-    fn roll(&mut self, car: Option<usize>) {
-        let ours = if clutch_hook::installed() {
-            0.0
-        } else {
-            ROLLING_RESISTANCE
-        };
-        if let Some((last, value)) = self.rolling
-            && car != Some(last)
-        {
-            let is_ours = |at: &usize| [0.0, ROLLING_RESISTANCE].contains(&f32_at(*at));
-            if let Some(at) = neutral_brake(last).filter(is_ours) {
-                write(at, &value.to_le_bytes());
-            }
-            self.rolling = None;
-        }
-        let Some(car) = car else { return };
-        if let Some(at) = neutral_brake(car) {
-            let value = f32_at(at);
-            if value > ROLLING_RESISTANCE && value < 50.0 && write(at, &ours.to_le_bytes()) {
-                self.rolling = Some((car, value));
-            }
-        }
-        if let Some((_, value)) = self.rolling {
-            self.status += &format!(
-                "  rolls free (game's brake {value:.2} m/s² off, tires {ROLLING_RESISTANCE:.2})"
-            );
-        }
     }
 
     /// The car's own sound as a gear goes in. `active`: the gears were written this tick.

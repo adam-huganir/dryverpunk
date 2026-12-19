@@ -171,8 +171,8 @@ struct Probe {
     memscan: game::memscan::Memscan,
     /// Manual gearbox (`game/transmission.rs`).
     gearbox: game::transmission::Gearbox,
-    /// Setting `physics.air_drag`.
-    air_drag: game::air_drag::AirDrag,
+    /// What slows the car: the neutral brake, rolling resistance and air drag.
+    resistance: game::resistance::Resistance,
     /// Last vehicle for which a missing/invalid native `Engine` struct was logged.
     engine_warned_for: usize,
     /// Last vehicle for which a missing/invalid native `Transmission` struct was logged.
@@ -528,7 +528,7 @@ impl Probe {
             start_gear: dryverpunk_core::input::Gear::Neutral,
             memscan: game::memscan::Memscan::default(),
             gearbox: game::transmission::Gearbox::default(),
-            air_drag: game::air_drag::AirDrag::default(),
+            resistance: game::resistance::Resistance::default(),
             engine_warned_for: 0,
             transmission_warned_for: 0,
             prnd: prnd::PrndBox::default(),
@@ -1260,8 +1260,6 @@ impl Probe {
     /// focused.
     fn gearbox(&mut self, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
-        self.air_drag
-            .update((settings.air_drag && t.vehicle != 0).then_some(t.vehicle));
         if self.paddles_for != (t.vehicle, t.manual, t.paddle_shift) {
             self.paddles_for = (t.vehicle, t.manual, t.paddle_shift);
             // Each car, and the manual gearbox switched on or off, starts with the engine on.
@@ -1457,7 +1455,6 @@ impl Probe {
             };
         self.gearbox.shift_sound = settings.shift_sound;
         self.gearbox.game_shift = settings.game_shift;
-        self.gearbox.free_roll = settings.free_roll;
         self.gearbox.clutch_pull = settings.clutch_pull;
         self.gearbox.clutch_share = settings
             .clutch_slip
@@ -1530,11 +1527,17 @@ impl Probe {
         );
         self.log_engine();
         self.follow_engine(t.vehicle);
-        // Tires roll with a resistance: always with the air drag from the car's size, else
-        // while the gearbox has the game's neutral brake off.
-        game::clutch_hook::roll(
-            (settings.air_drag && t.vehicle != 0) || self.gearbox.neutral_brake().is_some(),
-        );
+        // The gearbox only says whether the car may roll free; what slows it is
+        // `game::resistance`'s.
+        let free = settings.free_roll
+            && self.gear_written.is_some()
+            && self
+                .gearbox
+                .decision
+                .as_ref()
+                .is_some_and(gearbox::Decision::rolls_free);
+        self.resistance.update(t.vehicle, settings.air_drag, free);
+        self.gearbox.status += &self.resistance.status();
         // Blocked for as long as manual is on, not only on ticks the gearbox writes: on a tick
         // it skips (unfocused, no wheel, gear table unreadable) the automatic would shift and
         // the gearbox would then force its last gear back at the new speed.
@@ -1939,7 +1942,7 @@ impl Probe {
             gearbox_hill_start: self.gearbox.hill_start,
             gearbox_blip: self.gearbox.blip,
             gearbox_clutch_pull: self.gearbox.pulling(),
-            gearbox_neutral_brake: self.gearbox.neutral_brake().unwrap_or(f32::NAN),
+            gearbox_neutral_brake: self.resistance.neutral_brake().unwrap_or(f32::NAN),
             gearbox_throttle_brakes: self.throttle_brakes,
             gearbox_rev_throttle: self.rev_throttle.unwrap_or(f32::NAN),
             clutch_mode: clutch.mode().code(),
