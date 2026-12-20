@@ -69,8 +69,13 @@ impl Default for Ffb {
 
 impl Ffb {
     pub fn new() -> Self {
+        Self::new_at(Instant::now())
+    }
+
+    /// [`Ffb::new`] with the first tick's time given, so a test can drive the clock.
+    pub fn new_at(now: Instant) -> Self {
         Ffb {
-            last_tick: Instant::now(),
+            last_tick: now,
             yaw: YawRate::default(),
             impacts: Impacts::default(),
             road: Road::default(),
@@ -84,9 +89,13 @@ impl Ffb {
     /// device stage. `requested` is an optional extra force (used by tests), full scale ±1,
     /// right positive.
     pub fn effects(&mut self, requested: f32, c: &Conditions) -> (Output, Target) {
+        self.effects_at(requested, c, Instant::now())
+    }
+
+    /// [`Ffb::effects`] at the given time, so a test can drive the clock.
+    pub fn effects_at(&mut self, requested: f32, c: &Conditions, now: Instant) -> (Output, Target) {
         let on = |category: Category| c.enabled & category.bit() != 0;
         let level = |category: Category| if on(category) { 1.0 } else { 0.0 };
-        let now = Instant::now();
         let dt = now.duration_since(self.last_tick).as_secs_f32();
         self.last_tick = now;
 

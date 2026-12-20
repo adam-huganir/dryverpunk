@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–15 came later (gearbox, wheel physics, HUD, binds, bindable actions, car controls, bind gestures). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
+Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–16 came later (gearbox, wheel physics, HUD, binds, bindable actions, car controls, bind gestures, the core rewrite). Each task answers one question and has a pass/fail result. Task 4 decided the input design (Option B plus startup drive-model changes), so Phase 1 can start. Results are recorded on each page; see [Wiki conventions](../contributing/wiki-conventions.md#tasks).
 
 # Tasks
 
@@ -20,3 +20,4 @@ Tasks 1–7 are Phase 0; task 8 is the Phase 2 force feedback work; tasks 9–15
 - [Task 13: Bindable actions](13-bindable-actions.md) - Can every game action a wheel button gives (horn, lights, exit, camera, radio, ...) be a bind, along with Dryverpunk's own toggles, and can a brief dial click always count? Pass (in game, 2026-12-12).
 - [Task 14: Car controls](14-car-controls.md) - Which of Enhanced Vehicle System's car controls can be Vehicle binds, and can the blinkers cancel themselves from the wheel angle? Pending; works in game except the crystal dome, police lights and siren (not tried yet); the ignition stages wait for #66.
 - [Task 15: Tap, hold, double tap and the modifier](15-bind-gestures.md) - Can one button do several actions (tap, hold, double tap, a modifier's layer) without breaking the game's own holds, and can the radio volume and Crystal Coat be binds? Pass (in game, 2026-12-12).
+- [Task 16: Hand rewrite of the core crate](16-core-rewrite.md) - Can the core crate (src/), written by AI, be rewritten by hand in a more object-oriented style, module by module, while an equivalence harness proves it behaves exactly the same? Pending; the harness is set up, no module rewritten yet.

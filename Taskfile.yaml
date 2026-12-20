@@ -109,6 +109,15 @@ tasks:
     cmds:
       - cargo fmt --all
 
+  equiv:
+    desc: "Check the hand-written core/ against the old core crate (docs/tasks/16-core-rewrite.md); CASES=N sets the property test cases (default 1024)"
+    vars:
+      CASES: '{{.CASES | default "1024"}}'
+    env:
+      PROPTEST_CASES: '{{.CASES}}'
+    cmds:
+      - cargo test -p equiv --locked {{.CLI_ARGS}}
+
   test:
     desc: Run the workspace tests
     cmds:

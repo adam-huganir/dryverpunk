@@ -22,6 +22,8 @@ generated:
 | Path | What it is |
 | --- | --- |
 | `src/` | `dryverpunk`, the core library (`src/lib.rs`): everything that doesn't need the game, shared by the plugin and the probes and covered by most of the tests. |
+| `core/` | `dryverpunk-core`, the owner's hand rewrite of the core library, replacing `src/` module by module ([task 16](../tasks/16-core-rewrite.md)). Agents don't edit it. |
+| `equiv/` | The equivalence harness: checks `core/` against `src/`, the frozen oracle, with scenarios, property tests, byte goldens and recording replay (`task equiv`; real drives go in `equiv/recordings/`, git-ignored). |
 | `src/directinput/` | The DirectInput8 device layer: the wheel and its effects (`wheel.rs`), input-only devices such as pedals and handbrakes (`input_device.rs`), and the Logitech driver's rev-light escape (`logitech.rs`). |
 | `src/profile/`, `src/input.rs`, `src/pad.rs` | The wheel profiles, one file per vendor ([Wheels](../using/hardware/wheels.md)), a device's state (axes, buttons, the H-shifter's gear), and the Xbox pad's buttons. |
 | `src/ffb/` | The FFB model ([task 8](../tasks/08-ffb.md)): the frame stage (`Ffb::effects` in `mod.rs`, with a file per effect group: `aligning.rs`, `base.rs`, `road.rs`, `surfaces.rs`, `impact.rs`, `vibration.rs`), the device stage's output shaping (`shaper.rs`) and the [safety gate](../design/ffb/safety.md) (`safety.rs`). |
@@ -135,6 +137,7 @@ generated:
 | `task lint` | Check the CET Lua (StyLua, selene), the Python scripts (Ruff) and whitespace over every file, through pre-commit ([Linting](#linting)) |
 | `task fmt` | Format all Rust code |
 | `task test` | Run the workspace tests |
+| `task equiv` | Check the hand-written `core/` against the old core crate ([task 16](../tasks/16-core-rewrite.md)): `cargo test -p equiv` with 1,024 cases per property test (`CASES=N` to change it) |
 
 # Tuning VR dash mounts
 

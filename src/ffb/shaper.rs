@@ -179,9 +179,14 @@ impl Default for Shaper {
 
 impl Shaper {
     pub fn new() -> Self {
+        Self::new_at(Instant::now())
+    }
+
+    /// [`Shaper::new`] with the first tick's time given, so a test can drive the clock.
+    pub fn new_at(now: Instant) -> Self {
         Shaper {
             safety: Safety::new(),
-            last_tick: Instant::now(),
+            last_tick: now,
             opened_at: None,
             shaped: 0.0,
             last_position: None,

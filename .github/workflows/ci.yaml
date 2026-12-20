@@ -36,6 +36,9 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+        env:
+          # The equivalence harness's property tests (equiv/), as `task equiv` runs them.
+          PROPTEST_CASES: "1024"
 
       - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag
 

@@ -1,0 +1,19 @@
+[package]
+name = "equiv"
+description = "Equivalence harness: checks the hand-written core/ against the old core crate in src/ (docs/tasks/16-core-rewrite.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+old = { package = "dryverpunk", path = ".." }
+new = { package = "dryverpunk-core", path = "../core" }
+
+[dev-dependencies]
+proptest = "1"
