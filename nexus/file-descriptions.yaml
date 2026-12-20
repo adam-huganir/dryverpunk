@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.13.0-alpha.0": >-
+  Manual gearbox: the engine start button is an ignition (hold it to switch the engine off), a
+  stalled engine starts only on it or a push start, and holding the handbrake at a stop latches
+  a parking brake that lets go as you pull away.
+
 "0.12.0-alpha.0": >-
   Manual gearbox: a stall keeps the engine off until you start it (dial press, or push start),
   the paddles shift like a dual clutch and never stall, and reverse waits for a stop. Tires slow

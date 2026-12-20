@@ -118,6 +118,23 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Transmission")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "5")
+    @runtimeProperty("ModSettings.dependency", "gearbox_manual")
+    @runtimeProperty("ModSettings.displayName", "Throttle starts a stalled engine")
+    @runtimeProperty("ModSettings.description", "Off: a stalled engine starts only on the Engine start input or a push start. On: the throttle starts it too (past half with strict clutch; otherwise 1.5 s after the stall). With no start input bound at all, the throttle always starts it.")
+    public let throttle_start: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "6")
+    @runtimeProperty("ModSettings.displayName", "Parking brake")
+    @runtimeProperty("ModSettings.description", "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed.")
+    public let park_brake: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Transmission")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "H-shifter handbrake gate")
     @runtimeProperty("ModSettings.description", "Use the H-shifter as a handbrake lever: one gate holds the game's handbrake while driving and out of menus, and neutral or any other gate releases it. Click the row, then move the lever into the gate; Apply to keep it. Click again to stop listening; middle click on it unsets it. While it's set, the H-shifter chooses no gears: with the manual gearbox the paddles shift, whatever Shift with says.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -262,7 +279,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "5")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Engine start")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: starts the engine after a stall, with the clutch in or in neutral, as does the game's Engine bind. Profile: the profile's button (the dial press on the G29 and G923). Unset or none: with strict clutch, the throttle past half. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.description", "Manual gearbox, the ignition: a press starts the engine (clutch in or neutral) after a stall; held 0.7 s, it switches the engine off. So does the game's Engine bind. Profile: the dial press on the G29 and G923. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_engine_start: String = "Profile (Click to bind)";
 
@@ -852,6 +869,8 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "gearbox.shift_mode=" + ToString(EnumInt(this.shift_mode)) + "\n";
         text = text + "gearbox.strict_clutch=" + ToString(this.strict_clutch) + "\n";
         text = text + "gearbox.hill_start=" + ToString(this.hill_start) + "\n";
+        text = text + "gearbox.throttle_start=" + ToString(this.throttle_start) + "\n";
+        text = text + "handbrake.park=" + ToString(this.park_brake) + "\n";
         text = text + "handbrake.gate=" + this.handbrake_gate + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";

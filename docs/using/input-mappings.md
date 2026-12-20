@@ -87,7 +87,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 19 − | — | Toggles the manual gearbox (`gearbox.manual`; `controls.gearbox_toggle`). The [Mod Settings page](settings.md) doesn't follow it: the next change on the page sends the page's value again | same |
 | 20 dial clockwise | — | Unassigned | |
 | 21 dial counter-clockwise | — | Unassigned | |
-| 22 accept (dial press) | — | Starts the engine after a manual-gearbox stall, with the clutch in or in neutral (`controls.engine_start`, [task 9](../tasks/09-manual-gearbox.md#real-stall); the handbrake until 2026-12-19, now on A) | same |
+| 22 accept (dial press) | — | The ignition (`controls.engine_start`, [task 9](../tasks/09-manual-gearbox.md#real-stall)): starts the engine after a manual-gearbox stall or a switch-off, with the clutch in or in neutral; held for 0.7 s with the engine running, switches it off. The game's Engine on/off bind does both too. The handbrake until 2026-12-19, now on A | same |
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |
 | 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox, P/R/N/D with the [PRND automatic](../tasks/09-manual-gearbox.md#prnd-automatic) ([task 9](../tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
 | External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | |

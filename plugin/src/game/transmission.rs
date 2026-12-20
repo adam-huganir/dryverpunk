@@ -582,6 +582,11 @@ impl Gearbox {
         self.engine.cause()
     }
 
+    /// The driver switches the engine off (`gearbox::Engine::switch_off`).
+    pub fn switch_off(&mut self) {
+        self.engine.switch_off(Instant::now());
+    }
+
     /// The engine is off after a stall, whether or not the gearbox wrote this tick.
     pub fn engine_off(&self) -> bool {
         self.engine.off()
@@ -926,13 +931,14 @@ impl Gearbox {
             let now = Instant::now();
             let free = d.clutch_in || d.selected.is_none();
             let lever = d.selected.filter(|_| !input.paddles);
-            let auto = auto_start(
-                input.strict_clutch,
-                input.throttle,
-                lever,
-                input.speed,
-                input.stall_speeds,
-            );
+            let auto = input.throttle_start
+                && auto_start(
+                    input.strict_clutch,
+                    input.throttle,
+                    lever,
+                    input.speed,
+                    input.stall_speeds,
+                );
             self.engine.strict_clutch = input.strict_clutch;
             let released = self.clutch_was_in && !input.clutch_in && !input.paddles;
             if push_start(d.selected, released, input.speed, input.stall_speeds)
@@ -1351,12 +1357,17 @@ impl Gearbox {
                 Some(StallCause::Clutch) => " (the clutch held it down)",
                 Some(StallCause::WrongWay) => " (rolling against the gear)",
                 Some(StallCause::NoClutch) => " (shifted without the clutch)",
+                Some(StallCause::SwitchedOff) => " (switched off)",
                 None => "",
             };
             status += if self.engine.stalling() {
                 ": clutch in or neutral to save it"
             } else if self.engine.cranking() {
                 ", starting"
+            } else if self.engine.off()
+                && (!input.throttle_start || self.engine.cause() == Some(StallCause::SwitchedOff))
+            {
+                ": press the start button"
             } else if self.engine.off() && input.strict_clutch {
                 ": clutch in or neutral, then start"
             } else if self.engine.off() {

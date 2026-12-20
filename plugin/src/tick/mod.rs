@@ -54,6 +54,9 @@ pub fn strict_without_clutch() -> Option<&'static str> {
     )
 }
 
+/// The engine start bind held this long while the engine runs switches it off (the ignition).
+/// Long enough that a stray thumb at speed doesn't.
+const SWITCH_OFF_HOLD: Duration = Duration::from_millis(700);
 /// With the engine start bind unset and strict clutch, the throttle past this starts the engine.
 const START_THROTTLE: f32 = 0.5;
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
@@ -165,6 +168,10 @@ struct Probe {
     hill: gearbox::HillHold,
     /// 1st or R held still with the clutch up, for strict clutch's stall (`gearbox::Blocked`).
     blocked: gearbox::Blocked,
+    /// The latching parking brake (`handbrake.park`), and whether the driver pulled away last
+    /// tick, which lets it go.
+    park: gearbox::ParkBrake,
+    pulls_away: bool,
     /// A stamp of the gear table last written to the log.
     gear_table_logged: u64,
     /// The down paddle was held back last tick (the gear below would over-rev), for one log
@@ -202,11 +209,13 @@ struct Probe {
     engine_state: gearbox::EngineState,
     /// The engine start bind was held last tick (it acts on a press).
     start_held: bool,
-    /// The game's Engine on/off bind (`vehicle.engine`) was pressed while the manual gearbox's
-    /// engine was stalled or off: a start for the gearbox's next tick, and not sent to the game
-    /// ([`Probe::vehicle_actions`]).
-    engine_bind_start: bool,
-    /// That press is still held, so its release isn't sent either.
+    /// When the engine start bind was pressed with the engine running: held for
+    /// `SWITCH_OFF_HOLD` from then, it switches the engine off.
+    start_running_since: Option<Instant>,
+    /// The game's Engine on/off bind (`vehicle.engine`) is held while the manual gearbox writes:
+    /// it is the ignition too, like the engine start bind, and isn't sent to the game
+    /// ([`Probe::vehicle_actions`]). On one button with the engine start bind (the G29's dial
+    /// press, 2026-12-20) the two used to switch the engine off and crank it in one press.
     engine_bind_held: bool,
     /// The game's engine is off because the manual gearbox's is ([`Probe::follow_engine`]).
     game_engine_off: bool,
@@ -540,6 +549,8 @@ impl Probe {
             over_rev_hold: gearbox::OverRevHold::default(),
             hill: gearbox::HillHold::default(),
             blocked: gearbox::Blocked::default(),
+            park: gearbox::ParkBrake::default(),
+            pulls_away: false,
             gear_table_logged: 0,
             down_waited: false,
             clutch_shift_for: 0,
@@ -557,7 +568,7 @@ impl Probe {
             gear_written: None,
             engine_state: gearbox::EngineState::Running,
             start_held: false,
-            engine_bind_start: false,
+            start_running_since: None,
             engine_bind_held: false,
             game_engine_off: false,
             pedal_seen: [false; 3],
@@ -875,15 +886,14 @@ impl Probe {
             if held != self.vehicle_held[i] {
                 self.vehicle_held[i] = held;
                 let action = mapping::VEHICLE_ACTIONS[i];
-                // A stalled engine is started by the manual gearbox, not switched on behind its
-                // back: the game's Engine bind is its start input then (the G29's was bound to
-                // it, 2026-12-18).
+                // With the manual gearbox the engine is its own: the game's Engine bind starts
+                // a stalled or switched-off engine and switches a running one off through the
+                // gearbox, which the game's engine then follows (`follow_engine`), instead of
+                // going on or off behind its back (the G29's was bound to it, 2026-12-18).
                 if action == "engine"
-                    && (self.engine_bind_held
-                        || (held && self.gearbox.engine_state() != gearbox::EngineState::Running))
+                    && (self.engine_bind_held || (held && self.gear_written.is_some()))
                 {
                     self.engine_bind_held = held;
-                    self.engine_bind_start |= held;
                     continue;
                 }
                 let done = natives::input::vehicle_action(env, action, held);
@@ -1193,18 +1203,48 @@ impl Probe {
         );
         let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
         let actions = if settings.pad_buttons {
+            // With the manual gearbox the engine start input is the ignition while driving: it
+            // isn't also its pad button there (the G29's dial press is A, the handbrake).
+            let ignition = (t.manual && !t.menu && game::player_vehicle::driving())
+                .then_some(map.engine_start.input)
+                .filter(|&input| input != Bind::Unset);
             map.pad_inputs()
+                .filter(|&(trigger, _)| Some(trigger.input) != ignition)
                 .filter(|&(trigger, _)| self.gestures.held(trigger))
                 .fold(0, |bits, (_, bit)| bits | bit)
         } else {
             0
         };
+        // The parking brake latches from the handbrake's button (its bind, or the pad's A while
+        // driving): not from a lever or the H-shifter's gate, which stay where they're put.
+        let in_car = !t.menu && game::player_vehicle::driving();
+        let button = self.gestures.held(map.handbrake) || actions & pad::HANDBRAKE != 0;
+        if !settings.park_brake || !settings.enabled || !game::player_vehicle::driving() {
+            self.park.release();
+        } else if in_car && t.focused {
+            let was = self.park.on();
+            let on = self
+                .park
+                .update(button, t.speed, self.pulls_away, Instant::now());
+            if on != was {
+                info!(
+                    Dryverpunk::env(),
+                    "parking brake {}",
+                    match (on, self.pulls_away) {
+                        (true, _) => "on",
+                        (false, true) => "off (pulling away)",
+                        (false, false) => "off",
+                    }
+                );
+            }
+        }
         let pad = if t.focused && settings.enabled {
             input::pad_buttons::bits(&input::pad_buttons::PadMap {
                 actions,
                 handbrake: self.gestures.held(map.handbrake)
                     || lever
                     || gate
+                    || (self.park.on() && !t.menu)
                     || (self.prnd.hold() && !t.menu),
                 bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {
                     (
@@ -1323,6 +1363,22 @@ impl Probe {
             self.clutch_shift.reset();
         }
         let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
+        // For the parking brake, next tick: the driver pulls away. From the pedals, since the
+        // handbrake opens the automatic clutch. The gear is last tick's: the manual gearbox's,
+        // the PRND selector's D or R, else the game's automatic is always in gear.
+        let in_gear = if t.manual {
+            self.gearbox.selected_gear.is_some_and(|g| g != -1)
+        } else {
+            self.prnd
+                .pos
+                .is_none_or(|p| matches!(p, gearbox::Prnd::D | gearbox::Prnd::R))
+        };
+        self.pulls_away = gearbox::pulls_away(
+            pedal(0),
+            clutch_in,
+            in_gear,
+            self.gearbox.engine_state() == gearbox::EngineState::Running,
+        );
         // The paddles and a sequential shifter shift alike.
         let up = self.gestures.held(map.upshift) || self.gestures.held(map.seq_up);
         let down = self.gestures.held(map.downshift) || self.gestures.held(map.seq_down);
@@ -1546,12 +1602,35 @@ impl Probe {
         // Engine start: a press of its bind; with the bind unset and strict clutch, the throttle.
         // Without strict clutch the throttle start is `gearbox::auto_start`'s, with its delay and
         // the gear for the speed.
-        let start_held = self.gestures.held(map.engine_start);
-        let start = if map.engine_start.input == Bind::Unset {
-            settings.strict_clutch && pedal(0) > START_THROTTLE
-        } else {
-            start_held && !self.start_held
-        } || std::mem::take(&mut self.engine_bind_start);
+        let engine_bind = map.vehicle[mapping::VEHICLE_ACTIONS
+            .iter()
+            .position(|a| *a == "engine")
+            .unwrap_or(0)]
+        .input;
+        // With a start input (either bind) the throttle starts nothing, unless the setting asks
+        // for it: a stalled car is started again (owner of the G29, 2026-12-20).
+        let has_start = map.engine_start.input != Bind::Unset || engine_bind != Bind::Unset;
+        let throttle_start = settings.throttle_start || !has_start;
+        let start_held = self.gestures.held(map.engine_start) || self.engine_bind_held;
+        let pressed = start_held && !self.start_held;
+        let start =
+            pressed || (throttle_start && settings.strict_clutch && pedal(0) > START_THROTTLE);
+        // The ignition: held from a press with the engine running, it switches it off. A press
+        // that started the engine doesn't (the engine wasn't running when it went down).
+        let running = self.gearbox.engine_state() == gearbox::EngineState::Running;
+        if !start_held || !running {
+            self.start_running_since = None;
+        } else if pressed {
+            self.start_running_since = Some(now);
+        } else if self
+            .start_running_since
+            .is_some_and(|t| now.saturating_duration_since(t) >= SWITCH_OFF_HOLD)
+        {
+            self.start_running_since = None;
+            if self.gear_written.is_some() {
+                self.gearbox.switch_off();
+            }
+        }
         self.start_held = start_held;
         self.gear_written = self.gearbox.update(
             t.manual && t.focused,
@@ -1578,6 +1657,7 @@ impl Probe {
                 hill_hold,
                 paddles: !from_lever,
                 blocked,
+                throttle_start,
             },
             settings
                 .rev_match
@@ -1634,6 +1714,7 @@ impl Probe {
                 info!(env, "engine saved (clutch, neutral or a gear that pulls)")
             }
             (Stalling, Off) => info!(env, "engine off ({cause})"),
+            (Running, Off) => info!(env, "engine switched off"),
             (Off, Cranking) => info!(env, "engine cranking"),
             (Cranking, Off) => info!(env, "starter stopped, engine still off ({cause})"),
             (Cranking, Running) if self.gearbox.auto_started => {

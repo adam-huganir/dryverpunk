@@ -1,5 +1,13 @@
 # Dryverpunk wiki log
 
+## 2026-12-20
+
+- **Update** The engine start input is an ignition (`Probe::gearbox`, `gearbox::Engine::switch_off`): held `SWITCH_OFF_HOLD` (0.7 s) from a press with the engine running, it switches the engine off (`StallCause::SwitchedOff`), which only a start press ends, not a push start. The game's Engine bind (`vehicle.engine`) is the same ignition; on one button with the engine start bind the two switched off and cranked in one press (G29, 2026-12-20).
+- **Update** New setting `gearbox.throttle_start` (off): the throttle starts a stalled engine only with it on, or with no start input bound (`Inputs::throttle_start`). Jaco: a stalled car is started again.
+- **New** A latching parking brake (`gearbox::ParkBrake`, setting `handbrake.park`): the handbrake held `PARK_HOLD` (1 s) while the car stands latches it; pulling away (`gearbox::pulls_away`) or the next handbrake press lets it go.
+- **Fix** Without strict clutch, the brake's automatic clutch stays open under the selected gear's stall speed until the throttle (`gearbox::clutch_assist`): 7th came back in at 6 m/s when the brake was let go, and stalled.
+- **Result** Driven on a G29, game 2.50 (Semimaru, Avenger): hold to switch off, restart, both binds on one button, no throttle start, push start in 2nd at 20 km/h, the parking brake held 3 minutes and let go pulling away, strict clutch with the parking brake on stalls on the clutch.
+
 ## 2026-12-19
 
 - **Verified** In game on the G923 (owner, build `d29fff9` plus the working tree): paddles as a dual clutch, dial press start with A as the handbrake, strict clutch without a clutch pedal (warning, gears stall), the throttle start's delay and its lever-gear rule, push start at 10 mph (started at 5.2 and 5.7 m/s, under it stays off), the blocked 1st/R stall, R rolling backward on the paddles and PRND, autodrive read from the car without the redscript HUD, and the PXN handbrake profile; removed from the in-game checks. The stall report line printed `stalls under NaN` for a gear with the throttle held (no stall speed then); it now says `none, throttle held`.
