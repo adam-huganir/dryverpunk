@@ -234,7 +234,7 @@ If you deliberately reorder something, say where in the PR. The harness then all
 
 # What the harness will check
 
-`equiv/tests/leaves.rs`, written against your API once it exists:
+`equiv/tests/signal.rs`, written against your API once it exists:
 
 - **signal:** random sequences of readings (some `None` or NaN), `dt` values (including below 0.0005, above 0.25 and NaN) and `tau` values (including negative), comparing the rate at every step. Random `Since<i32>` sequences of values and times, including going back in time.
 - **steering:** every function on random inputs, plus inputs taken from the edges (0, −0.0, ±`CENTER_EPSILON`·range, ±range, ±162.5°, NaN, inf, range 0, curve 0). The constants compared exactly.
@@ -253,4 +253,4 @@ These are suggestions only; the design is yours.
 
 # Result
 
-Pending. `signal` matches: `Rate` and `Since` (`core/src/util/time.rs`) pass `equiv/tests/leaves.rs`, with random sequences, steady ticks and the old tests' scenarios (1,024 cases each). `steering`, `drag` and `car` are still to come.
+Pending. `signal` matches: `Rate` and `Since` (`core/src/util/time.rs`) pass `equiv/tests/signal.rs`, with random sequences, steady ticks and the old tests' scenarios (1,024 cases each). `steering`, `drag` and `car` are still to come.
