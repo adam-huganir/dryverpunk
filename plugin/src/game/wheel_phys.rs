@@ -447,10 +447,8 @@ pub fn update(vehicle: usize, bike: bool) {
                 let angular_vel = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
                         0.0
-                    } else if raw_angular_vel[w].is_finite() {
-                        raw_angular_vel[w]
                     } else {
-                        0.0
+                        raw_angular_vel[w]
                     }
                 });
                 chassis = Some(Chassis {
@@ -460,6 +458,7 @@ pub fn update(vehicle: usize, bike: bool) {
                     damper_force,
                     ground_speed,
                     load,
+                    velocity: vec3_at(data + DATA_VELOCITY),
                     spring_compression: spring_compression
                         .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
                     suspension_travel: setups.map(|(_, travel, _)| travel),
@@ -565,6 +564,7 @@ mod tests {
             damper_force: [0.0; 4],
             ground_speed: [[0.0; 2]; 4],
             load: [0.0; 4],
+            velocity: [0.0; 3],
             spring_compression: [0.0; 4],
             suspension_travel: [0.0; 4],
             tire_radius: [0.0; 4],

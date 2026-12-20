@@ -18,12 +18,24 @@ const IMPACT_DT_MAX: f32 = 0.05;
 /// floor up to all of it.
 const COLLISION_MIN: f32 = 0.1;
 const TOUCH_FLOOR: f32 = 0.5;
+/// A hit's sideways share that counts as having a side at all, and as mostly sideways.
+const HIT_SIDE_SHARE: f32 = 0.25;
+const HIT_SIDEWAYS_SHARE: f32 = 0.7;
 /// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
 /// its decay time constant, s.
 const IMPACT_GAIN: f32 = 0.6;
 const IMPACT_TAU: f32 = 0.08;
+/// A crash spread over many ticks (a car plowing into traffic loses 1 m/s per tick, under
+/// `IMPACT_DV_MIN`): the velocity against its own `SLOW_TAU` (s) average. `SLOW_DV_MIN` (m/s)
+/// is 3 g held for that long, well over braking and cornering, at any frame rate. A tick over `IMPACT_DT_MAX`
+/// restarts the average: braking at 1 g through a 0.35 s hitch would pass it.
+const SLOW_TAU: f32 = 0.1;
+const SLOW_DV_MIN: f32 = 3.0;
 /// Thump on the vibration effect: strength, frequency, decay time constant (s).
 const THUMP_GAIN: f32 = 0.4;
+/// Hits over `IMPACT_DV_FULL` add up to this much more, all of it at `IMPACT_DV_BIG` (m/s).
+const THUMP_BIG: f32 = 0.3;
+const IMPACT_DV_BIG: f32 = 20.0;
 /// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
 /// pace) is still felt; the strength fills the rest.
 const THUMP_HIT_FLOOR: f32 = 0.5;
@@ -32,6 +44,8 @@ const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
+/// Harder landings add up to `THUMP_BIG` more, all of it at this downward speed (m/s).
+const LANDING_VZ_BIG: f32 = 14.0;
 
 /// The decaying jolt and thump, with the last world velocity and the time in the air (s).
 #[derive(Default)]
@@ -39,18 +53,35 @@ pub(super) struct Impacts {
     last_velocity: Option<[f32; 3]>,
     pub(super) jolt: f32,
     pub(super) thump: f32,
+    /// A hit this frame with a side part of a quarter or more: +1 = hit on the right, and
+    /// whether it was mostly sideways (for the wall grind, `tires.rs`).
+    pub(super) hit: Option<(i8, bool)>,
     air_time: f32,
+    /// The fastest downward speed while in the air (m/s, positive down): the landing's
+    /// speed, since the last frame before touchdown can already be slowed by the wheels.
+    air_fall: f32,
+    /// The level velocity's short average, for crashes spread over many ticks.
+    slow: Option<[f32; 2]>,
 }
 
 impl Impacts {
+    /// Forget the fall under way and its thump (in water); returns the fall's fastest
+    /// downward speed, m/s.
+    pub(super) fn no_landing(&mut self) -> f32 {
+        self.air_time = 0.0;
+        self.thump = 0.0;
+        std::mem::take(&mut self.air_fall)
+    }
+
     /// Detect hits and landings from the car's world velocity and collision force and update
-    /// the decaying jolt and thump. Runs whether or not the gate is open, so a hit just before it opens doesn't
-    /// replay.
+    /// the decaying jolt and thump. Runs whether or not the gate is open, so a hit just before
+    /// it opens doesn't replay.
     pub(super) fn update(&mut self, motion: Option<Motion>, in_air: bool, dt: f32) {
         let Some(m) = motion else {
             *self = Impacts::default();
             return;
         };
+        self.hit = None;
         self.jolt *= (-dt / IMPACT_TAU).exp();
         self.thump *= (-dt / THUMP_TAU).exp();
         if self.thump < CUE_FLOOR {
@@ -63,15 +94,29 @@ impl Impacts {
             // Toward the car's right.
             let rightward = |x: f32, y: f32| x * fy - y * fx;
             let [cx, cy, _] = m.collision_force;
-            let jump = if dt <= IMPACT_DT_MAX {
-                dx.hypot(dy)
-            } else {
-                0.0
-            };
+            let hitch = dt > IMPACT_DT_MAX;
+            let jump = if hitch { 0.0 } else { dx.hypot(dy) };
             let touch = cx.hypot(cy);
             let jump_hit = jump > IMPACT_DV_MIN;
-            if !in_air && (jump_hit || touch > COLLISION_MIN) {
+            // Against the short average with this tick in it: under a steady acceleration
+            // that is the acceleration times `SLOW_TAU`, whatever the tick's length. A one-tick
+            // hit restarts the average, so its own jump isn't counted again over the next ticks.
+            let slow = self.slow.get_or_insert([vx, vy]);
+            if hitch {
+                *slow = [vx, vy];
+            }
+            if jump_hit {
+                *slow = [vx, vy];
+            } else {
+                let a = dt / (SLOW_TAU + dt);
+                slow[0] += (vx - slow[0]) * a;
+                slow[1] += (vy - slow[1]) * a;
+            }
+            let sustained = (vx - slow[0]).hypot(vy - slow[1]);
+            let slow_hit = !jump_hit && sustained > SLOW_DV_MIN;
+            if !in_air && (jump_hit || touch > COLLISION_MIN || slow_hit) {
                 let size = if jump_hit { jump.max(touch) } else { touch };
+                let size = if slow_hit { size.max(sustained) } else { size };
                 // The larger sideways push of the two readings.
                 let side = [rightward(dx, dy), rightward(cx, cy)]
                     .into_iter()
@@ -83,6 +128,10 @@ impl Impacts {
                 if jolt.abs() > self.jolt.abs() {
                     self.jolt = jolt;
                 }
+                if size > 0.0 && side.abs() >= HIT_SIDE_SHARE * size {
+                    let sideways = side.abs() >= HIT_SIDEWAYS_SHARE * size;
+                    self.hit = Some((if side < 0.0 { 1 } else { -1 }, sideways));
+                }
                 let thump = if size > IMPACT_DV_MIN {
                     let strength =
                         ((size - IMPACT_DV_MIN) / (IMPACT_DV_FULL - IMPACT_DV_MIN)).clamp(0.0, 1.0);
@@ -90,18 +139,25 @@ impl Impacts {
                 } else {
                     THUMP_HIT_FLOOR * (TOUCH_FLOOR + (1.0 - TOUCH_FLOOR) * size / IMPACT_DV_MIN)
                 };
-                self.thump = self.thump.max(THUMP_GAIN * thump);
+                let big =
+                    ((size - IMPACT_DV_FULL) / (IMPACT_DV_BIG - IMPACT_DV_FULL)).clamp(0.0, 1.0);
+                self.thump = self.thump.max(THUMP_GAIN * thump + THUMP_BIG * big);
             }
             if in_air {
                 self.air_time += dt;
+                self.air_fall = self.air_fall.max(-vz).max(-lz);
             } else {
                 if self.air_time > AIR_TIME_MIN {
-                    // Landing: the downward speed just before touching down.
-                    self.thump = self
-                        .thump
-                        .max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
+                    // Landing: the downward speed before touching down.
+                    let fall = self.air_fall.max(-lz);
+                    let big = (fall - LANDING_VZ_FULL) / (LANDING_VZ_BIG - LANDING_VZ_FULL);
+                    self.thump = self.thump.max(
+                        THUMP_GAIN * (fall / LANDING_VZ_FULL).clamp(0.0, 1.0)
+                            + THUMP_BIG * big.clamp(0.0, 1.0),
+                    );
                 }
                 self.air_time = 0.0;
+                self.air_fall = 0.0;
             }
         }
         self.last_velocity = Some([vx, vy, vz]);
@@ -152,12 +208,73 @@ mod tests {
         // Hard braking (about 1 g) isn't a hit.
         impacts.update(moving(9.85), false, 0.016);
         assert_eq!(impacts.thump, 0.0);
-        impacts.update(moving(0.0), false, 0.016);
+        // 6 m/s in one tick: the full thump.
+        impacts.update(moving(3.85), false, 0.016);
         assert!(
-            (impacts.thump - THUMP_GAIN).abs() < 1e-6,
+            (impacts.thump - THUMP_GAIN).abs() < 1e-5,
             "{}",
             impacts.thump
         );
+        // 20 m/s and more: the big hit's share on top.
+        let mut impacts = Impacts::default();
+        impacts.update(moving(30.0), false, 0.016);
+        impacts.update(moving(5.0), false, 0.016);
+        assert!(
+            (impacts.thump - THUMP_GAIN - THUMP_BIG).abs() < 1e-5,
+            "{}",
+            impacts.thump
+        );
+    }
+
+    #[test]
+    fn hard_braking_is_no_crash_at_any_frame_rate() {
+        // 2.8 g for a second, at 100, 60 and 30 frames a second.
+        for fps in [100.0_f32, 60.0, 30.0] {
+            let mut impacts = Impacts::default();
+            for n in 0..fps as i32 {
+                let v = 40.0 - 2.8 * 9.81 * n as f32 / fps;
+                impacts.update(moving(v), false, 1.0 / fps);
+                assert_eq!(impacts.thump, 0.0, "{fps} fps, frame {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_crash_spread_over_many_ticks_is_a_hit() {
+        let mut impacts = Impacts::default();
+        let mut v = 40.0;
+        impacts.update(moving(v), false, 0.016);
+        // 147 to 28 km/h in half a second: 1 m/s per tick, under the one-tick threshold.
+        for _ in 0..31 {
+            v -= 1.0;
+            impacts.update(moving(v), false, 0.016);
+        }
+        assert!(
+            impacts.thump >= THUMP_GAIN * THUMP_HIT_FLOOR,
+            "{}",
+            impacts.thump
+        );
+        // Hard braking at 1.2 g for two seconds isn't one.
+        let mut impacts = Impacts::default();
+        let mut v = 40.0;
+        for _ in 0..125 {
+            impacts.update(moving(v), false, 0.016);
+            v -= 0.19;
+        }
+        assert_eq!(impacts.thump, 0.0);
+    }
+
+    #[test]
+    fn braking_through_a_frame_hitch_is_not_a_hit() {
+        let mut impacts = Impacts::default();
+        let mut v = 30.0;
+        // Braking at 1 g, with one 0.35 s frame in the middle.
+        for tick in 0..60 {
+            let dt = if tick == 30 { 0.35 } else { 0.016 };
+            v -= 9.81 * dt;
+            impacts.update(moving(v), false, dt);
+            assert_eq!(impacts.thump, 0.0, "tick {tick}");
+        }
     }
 
     #[test]

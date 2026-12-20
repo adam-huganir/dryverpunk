@@ -14,4 +14,5 @@ Part of [task 8: Force feedback](../08-ffb.md).
 - [Task 08.8: Engine and drivetrain](08.8-engine-drivetrain.md) - Engine vibration and gear-shift kicks.
 - [Task 08.9: Output shaping](08.9-output-shaping.md) - Combining the effects into one force the G923 can play well: gain, deadband compensation, clipping and filtering.
 - [Task 08.10: Safety gate](08.10-safety-gate.md) - Zero or fade force outside active driving, plus a watchdog and kill switch.
+- [Task 08.12: Effects from the wheels' own data](08.12-tire-effects.md) - Brake buzz and lock-up pulse, wheelspin from the wheels, steering weight from the front load, suspension swell, flat tire wobble and pull, and wall grind, ported from Hardwired.
 - [Task 08.11: Damage feel](08.11-damage.md) - More force feedback as the car takes damage: a rougher, shakier, less even wheel on a wrecked car.

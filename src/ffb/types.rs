@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
+use super::tires::TireFeel;
 use crate::car::{Chassis, Motion};
 
 /// The vibration cue playing (one at a time), for the HUD: its number is exported.
@@ -21,11 +22,16 @@ pub enum Cue {
     Engine,
     /// The starter turning a stalled engine (manual gearbox).
     Crank,
+    /// Front tires slipping under the brake, a front wheel close to locked, and a wall
+    /// grinding along the car (`tires.rs`).
+    Brake,
+    Lockup,
+    Grind,
 }
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 14] = [
         "none",
         "front_buzz",
         "rear_rumble",
@@ -37,6 +43,9 @@ impl Cue {
         "shift",
         "engine",
         "crank",
+        "brake",
+        "lockup",
+        "grind",
     ];
 }
 
@@ -79,7 +88,10 @@ impl Cue {
             | Cue::Thump
             | Cue::Road
             | Cue::Shift
-            | Cue::Engine => Waveform::Sine,
+            | Cue::Engine
+            | Cue::Brake
+            | Cue::Lockup
+            | Cue::Grind => Waveform::Sine,
             Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
         }
     }
@@ -97,7 +109,10 @@ impl Cue {
             | Cue::Road
             | Cue::Shift
             | Cue::Engine
-            | Cue::Crank => Side::Right,
+            | Cue::Crank
+            | Cue::Brake
+            | Cue::Lockup
+            | Cue::Grind => Side::Right,
         }
     }
 }
@@ -122,11 +137,22 @@ pub enum Category {
     Shift,
     Limiter,
     Centering,
+    /// The brake buzz and the lock-up pulse.
+    Brake,
+    /// The wall grind: its rasp, its pull and the steering keeping its weight.
+    Grind,
+    /// The flat tire's wobble and pull.
+    FlatTire,
+    /// The suspension swell.
+    Heave,
+    TorqueSteer,
+    /// Driving into water.
+    Water,
 }
 
 impl Category {
     /// Each category's name, by bit, for recordings.
-    pub const NAMES: [&'static str; 16] = [
+    pub const NAMES: [&'static str; 22] = [
         "aligning",
         "soft_lock",
         "impact",
@@ -143,10 +169,16 @@ impl Category {
         "shift",
         "limiter",
         "centering",
+        "brake",
+        "grind",
+        "flat_tire",
+        "heave",
+        "torque_steer",
+        "water",
     ];
 
     /// Every category on (the settings' default; checked by tests).
-    pub const ALL_ON: u32 = (1 << (Category::Centering as u32 + 1)) - 1;
+    pub const ALL_ON: u32 = (1 << (Category::Water as u32 + 1)) - 1;
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
@@ -195,6 +227,8 @@ pub struct Conditions {
     pub motion: Option<Motion>,
     /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
     pub throttle: f32,
+    /// Brake pedal, 0..1 (the wheel's pedal), for the brake buzz and the lock-up pulse.
+    pub brake: f32,
     /// The front road-wheel angle, rad, right positive: the engine's when `chassis` is read,
     /// else what the game is commanded to. `None` skips the front slip angle, a CSV
     /// diagnostic (unknown car lock, or not in direct mode).
@@ -216,6 +250,8 @@ pub struct Conditions {
     pub stall_shudder: bool,
     /// The starter is turning a stalled engine: play the crank.
     pub crank: bool,
+    /// The car is in water (the game's `IsInWater`): no landing thump, no stall shudder.
+    pub in_water: bool,
     /// The game's gear (-1 neutral, 0 reverse, 1.. forward), if known.
     pub gear: Option<i32>,
     /// RPM as a fraction of idle..max, `None` when unknown or the engine is off.
@@ -268,11 +304,14 @@ pub struct CueLevels {
     pub shift: f32,
     pub limiter: f32,
     pub crank: f32,
+    pub brake: f32,
+    pub lockup: f32,
+    pub grind: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 10] = [
+    pub const CUES: [Cue; 13] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -283,9 +322,12 @@ impl CueLevels {
         Cue::Shift,
         Cue::Limiter,
         Cue::Crank,
+        Cue::Brake,
+        Cue::Lockup,
+        Cue::Grind,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 10] = [
+    pub const NAMES: [&'static str; 13] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -296,9 +338,12 @@ impl CueLevels {
         "shift",
         "limiter",
         "crank",
+        "brake",
+        "lockup",
+        "grind",
     ];
 
-    pub fn to_array(&self) -> [f32; 10] {
+    pub fn to_array(&self) -> [f32; 13] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -310,6 +355,9 @@ impl CueLevels {
             self.shift,
             self.limiter,
             self.crank,
+            self.brake,
+            self.lockup,
+            self.grind,
         ]
     }
 
@@ -328,6 +376,9 @@ impl CueLevels {
             Cue::Shift => &mut out.shift,
             Cue::Engine => &mut out.engine,
             Cue::Crank => &mut out.crank,
+            Cue::Brake => &mut out.brake,
+            Cue::Lockup => &mut out.lockup,
+            Cue::Grind => &mut out.grind,
         };
         *slot = level;
         out
@@ -362,9 +413,8 @@ pub struct Output {
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
-    /// The surface texture floor part of `road` (before the bumps are added in).
-    pub surface: f32,
-    /// Impact jolt part of `force` (after the fade), and the thump strength.
+    /// Impact jolt part of `force` (after the fade), and the thump strength (hits, landings
+    /// and bumps).
     pub impact: f32,
     pub thump: f32,
     /// The car is in the air.
@@ -375,7 +425,8 @@ pub struct Output {
     pub shift: f32,
     /// Rev limiter shudder strength (after its switch).
     pub limiter: f32,
-    /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
+    /// The game's wheel slip level (for telemetry), and the wheelspin cue's level, 0..1, from the
+    /// wheels' own speeds.
     pub wheel_slip: f32,
     pub wheelspin: f32,
     /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).
@@ -403,6 +454,14 @@ pub struct Output {
     pub friction: f32,
     /// Triggered magnitude of every individual vibration cue candidate before arbitration.
     pub cue_levels: CueLevels,
+    /// The readings and effects from the wheels' own data (`tires.rs`), the forces after their
+    /// switches.
+    pub tires: TireFeel,
+    /// Share of the steering weight left by the front tires' grip (1 = full; grip from the
+    /// tires, `aligning.rs`).
+    pub tire_weight: f32,
+    /// The counter-steer pull in a rear slide, as a force (right positive).
+    pub counter: f32,
     /// Each cue's level as `cue_levels` but whatever its `ffb.fx.*` switch says: what it would
     /// ask for switched on.
     pub cue_raw: CueLevels,
@@ -426,7 +485,6 @@ impl From<Shaped> for Output {
             waveform: Waveform::Sine,
             first_pull: Side::Right,
             road: 0.0,
-            surface: 0.0,
             impact: 0.0,
             thump: 0.0,
             in_air: false,
@@ -449,6 +507,9 @@ impl From<Shaped> for Output {
             damper: 0.0,
             friction: 0.0,
             cue_levels: CueLevels::default(),
+            tires: TireFeel::default(),
+            tire_weight: 1.0,
+            counter: 0.0,
             cue_raw: CueLevels::default(),
             cue_hz: CueLevels::default(),
         };

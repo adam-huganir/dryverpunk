@@ -72,14 +72,13 @@ Plugin.FFB = {
     wheel_slip = 20,
     wheelspin = 21,
     road = 22,
-    surface = 23,
-    engine_buzz = 24,
-    shift_kick = 25,
-    rev_limiter = 26,
-    cue = 27,
-    centering = 28,
-    speed_damper = 29,
-    rim_speed = 30,
+    engine_buzz = 23,
+    shift_kick = 24,
+    rev_limiter = 25,
+    cue = 26,
+    centering = 27,
+    speed_damper = 28,
+    rim_speed = 29,
 }
 
 -- Status and identity.
@@ -169,6 +168,9 @@ function Plugin.setOverlayOpen(on)
 end
 function Plugin.setRefs(gear, rpm)
     return try(function() return Game.Dryverpunk_SetRefs(gear, rpm) end)
+end
+function Plugin.setInWater(on)
+    return try(function() return Game.Dryverpunk_SetInWater(on) end)
 end
 -- `generation` from Plugin.vehicleGeneration(): the plugin keeps the info only for the
 -- vehicle it saw last, so a push read before it saw a change is dropped.

@@ -67,6 +67,8 @@ pub struct Chassis {
     pub ground_speed: [[f32; 2]; 4],
     /// Each wheel's vertical load, N (`+0xFC`).
     pub load: [f32; 4],
+    /// The rigid body's world velocity, m/s (z up; `PhysicsData + 0x18`).
+    pub velocity: [f32; 3],
     /// Each wheel's logical spring compression, m (`springCompression`, `+0x120`).
     pub spring_compression: [f32; 4],
     /// Each wheel's total vertical suspension travel, m (wheel setup `+0x64`, or `0` if
@@ -74,7 +76,8 @@ pub struct Chassis {
     pub suspension_travel: [f32; 4],
     /// Each wheel's tire radius, m (wheel setup `+0x6C`, or `0` if unreadable).
     pub tire_radius: [f32; 4],
-    /// Each wheel's angular velocity, rad/s (wheel runtime `+0xE4`, or `0` if unreadable).
+    /// Each wheel's angular velocity, rad/s (wheel runtime `+0xE4`; NaN if unreadable, since 0
+    /// would read as a locked wheel).
     pub angular_vel: [f32; 4],
     /// Whether each wheel is driven (wheel setup `+0xE0 != 0`).
     pub driven: [bool; 4],
@@ -93,6 +96,22 @@ impl Chassis {
     /// No wheel on the ground.
     pub fn airborne(&self) -> bool {
         self.contact.iter().all(|c| !c)
+    }
+
+    /// No wheel carries any load (N), whatever the contact flags say; false if a load can't
+    /// be read.
+    pub fn unloaded(&self) -> bool {
+        self.wheels()
+            .iter()
+            .all(|&w| self.load[w].is_finite() && self.load[w] < 1.0)
+    }
+
+    /// The front axle's share of the car's weight standing still, N, from the mass and the
+    /// axles' distances from the center of mass.
+    pub fn static_front_load(&self) -> Option<f32> {
+        let (front, rear) = self.axles?;
+        let ok = self.mass.is_finite() && self.mass > 0.0 && front > 0.0 && rear > 0.0;
+        ok.then(|| self.mass * 9.81 * rear / (front + rear))
     }
 
     /// The front wheels: 0 and 1 on a car, 0 on a motorcycle.
@@ -159,6 +178,7 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
         damper_force: [front_damper[0], front_damper[1], 0.0, 0.0],
         ground_speed: [[0.0; 2]; 4],
         load: [3700.0; 4],
+        velocity: [0.0; 3],
         spring_compression: [0.0; 4],
         suspension_travel: [0.0; 4],
         tire_radius: [0.0; 4],
