@@ -113,9 +113,10 @@ pub const G29: WheelProfile = WheelProfile {
     }),
     // Cross, the game's own handbrake button.
     handbrake_button: Some(0),
-    // + and −.
-    ffb_toggle_button: Some(19),
-    gearbox_toggle_button: Some(20),
+    // + (19) and − (20) are free: as toggles they were pressed by accident while driving
+    // (owner of the G29, 2026-12-20). Pause is the kill switch; the binds can still be set.
+    ffb_toggle_button: None,
+    gearbox_toggle_button: None,
     // The dial press (Enter): it reads as a start button.
     engine_start_button: Some(23),
     pad_buttons: &PLAYSTATION_PAD,

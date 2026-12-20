@@ -61,6 +61,8 @@ const SWITCH_OFF_HOLD: Duration = Duration::from_millis(700);
 const START_THROTTLE: f32 = 0.5;
 /// The cruise bind held this long sets the speed and switches cruise on; shorter is a tap.
 const CRUISE_HOLD: Duration = Duration::from_millis(500);
+/// Delete: clears the bind row that listens.
+const DELETE_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x2E);
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
 /// The middle mouse button: a middle click on a bind's row puts back its default.
@@ -129,6 +131,8 @@ struct Probe {
     device: device::Snapshot,
     /// The actions held last tick (they act on a press): [`Action`].
     actions_held: [bool; ACTIONS],
+    /// `ffb.enabled` last tick, to see it switched on (it clears the kill switch).
+    ffb_on_was: Option<bool>,
     /// The Vehicle binds held last tick (`mapping::VEHICLE_ACTIONS`).
     vehicle_held: [bool; mapping::VEHICLE_ACTIONS.len()],
     /// How each action's input acts: tap, hold, double tap and the modifier's layer
@@ -539,6 +543,7 @@ impl Probe {
             rate: 0.0,
             device: device::snapshot(),
             actions_held: [false; ACTIONS],
+            ffb_on_was: None,
             vehicle_held: [false; mapping::VEHICLE_ACTIONS.len()],
             gestures: input::gesture::Gestures::default(),
             capture: input::gesture::Capture::default(),
@@ -863,8 +868,35 @@ impl Probe {
             natives::recording::request_record_toggle();
         }
         if on(Action::Kill) || on(Action::FfbToggle) {
-            device::toggle_kill();
+            let killed = device::toggle_kill();
+            let by = if on(Action::Kill) {
+                "Pause".to_owned()
+            } else {
+                map.ffb_toggle.text(&WORDS)
+            };
+            let text = if killed {
+                "Force feedback off (Pause turns it back on)"
+            } else {
+                "Force feedback on"
+            };
+            info!(
+                env,
+                "force feedback {} (kill switch: {by})",
+                if killed { "off" } else { "on" }
+            );
+            if let Err(e) = natives::car::notify(text, 4.0) {
+                warn!(env, "kill switch: message not shown ({e})");
+            }
         }
+        // Switching `ffb.enabled` on in the menu clears the kill switch: with its bind unset the
+        // menu showed force feedback on while it stayed dead (G29, 2026-12-20).
+        if settings.ffb_on && self.ffb_on_was == Some(false) && device::clear_kill() {
+            info!(
+                env,
+                "force feedback on (kill switch cleared by ffb.enabled)"
+            );
+        }
+        self.ffb_on_was = Some(settings.ffb_on);
         if on(Action::GearboxToggle) {
             let manual = !settings.gearbox_manual;
             settings::apply(&format!("gearbox.manual={}", u8::from(manual)));
@@ -1115,7 +1147,11 @@ impl Probe {
         };
         natives::input::end_timed_out_listen(env);
         let middle = t.window_focused && window::down(MIDDLE_BUTTON);
-        if middle && !self.middle_held && natives::input::bind_hovered() {
+        if t.listening.is_some() && t.window_focused && window::down(DELETE_KEY) {
+            // Delete while a row listens clears it: the default can be the profile's button.
+            self.capture.reset();
+            natives::input::set_bind(env, input::bind::UNSET);
+        } else if middle && !self.middle_held && natives::input::bind_hovered() {
             natives::input::reset_hovered_bind(env);
         } else if let Some(trigger) = captured {
             let name = match trigger.input.source() {
@@ -1613,6 +1649,18 @@ impl Probe {
             settings.strict_clutch,
             pedal(0),
         );
+        let paddle_stall_speeds = if settings.strict_clutch {
+            gearbox::stall_speeds(
+                forward,
+                &bands,
+                t.rpm_range(),
+                settings.stall_share,
+                false,
+                pedal(0),
+            )
+        } else {
+            stall_speeds.clone()
+        };
         let speeds = gearbox::GearSpeeds {
             min: min_speeds,
             max: max_speeds,
@@ -1676,7 +1724,10 @@ impl Probe {
             self.paddles.clutch(clutch_in);
             let picked = self.paddles.update(up, down, h, forward, t.speed);
             // A dual clutch's paddles never lug: too slow for the gear, it shifts down.
-            let gear = self.paddles.fit(&stall_speeds, t.speed);
+            // By the gears' own stall speeds with strict clutch too: its full minimum speeds
+            // refused 3rd under 74 km/h (G29, 2026-12-20).
+            let gear = self.paddles.fit(&paddle_stall_speeds, t.speed);
+
             if gear != picked {
                 info!(
                     Dryverpunk::env(),

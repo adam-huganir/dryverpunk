@@ -2,6 +2,9 @@
 
 ## 2026-12-20
 
+- **Fix** The FFB kill switch (`device::KILLED`) logs each change with its input, shows on the HUD's warning line, and is cleared when `ffb.enabled` goes from off to on (`device::clear_kill`). Jaco killed FFB with a wheel button, unbound the button, and the menu's Enable force feedback neither showed nor ended it (G29, 2026-12-20).
+- **Update** The G29 / G923 PlayStation profile has no FFB or gearbox toggle button (+ 19 and − 20 are free; Jaco). Delete while a bind row listens sets it to Unset (`Probe::listen`).
+- **Fix** With strict clutch the paddles step down by the gears' stall speeds without strict clutch (`paddle_stall_speeds`), not their full minimum speeds: 3rd (minimum 20.5 m/s) was refused five times at 13 m/s (G29, 2026-12-20).
 - **Result** Driven on a G29, game 2.50, with Authentic Shift installed: `physics.uphill_assist` off set the slope factor to 0 on 96 of 96 drive helpers and 1st stalled on a 2% incline; the other-mods warning showed in game and the log names the mod; cruise held 57.0 and 63.0 km/h, the half-second hold set 47 km/h and the brake switched it off.
 - **Update** Cruise control is on one bind (`cruise.toggle`): held `CRUISE_HOLD` (0.5 s) it sets the speed, tapped it resumes or switches off (Jaco). The resume bind and the speed limiter (bind, kickdown setting, `Mode::Limiter`) are gone: the limiter didn't hold its speed at part throttle in the drive, and Jaco saw no use for it.
 - **Update** The engine start input is an ignition (`Probe::gearbox`, `gearbox::Engine::switch_off`): held `SWITCH_OFF_HOLD` (0.7 s) from a press with the engine running, it switches the engine off (`StallCause::SwitchedOff`), which only a start press ends, not a push start. The game's Engine bind (`vehicle.engine`) is the same ignition; on one button with the engine start bind the two switched off and cranked in one press (G29, 2026-12-20).

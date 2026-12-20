@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.15.0-alpha.0": >-
+  The force feedback kill switch says when it goes off or on, and Enable force feedback
+  clears it. G29: + and - are free. Delete clears a bind row. With Strict clutch the paddles
+  no longer refuse a gear the car can pull.
+
 "0.14.0-alpha.0": >-
   New: cruise control on one button (hold to set, tap to resume or switch off). The game's
   uphill assist is off, so slopes slow a car and roll it back. A warning when another driving
