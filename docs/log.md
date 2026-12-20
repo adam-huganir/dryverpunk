@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- **Update** [Split into mods](design/mod-split.md): the owner's answers. Shared memory between the DLLs, each DLL linking its own copy of the shared crates, one version and one Nexus page with feel as an add-on to input, and the names input and feel. The crate layout is on the page, and the empty crates are in the workspace.
 - **Creation** [Code style](contributing/code-style.md): the owner's style for the Rust code, from a round of questions. Concise comments with no history, methods on the owning type, a trait per variant, config structs for feel values, typed errors at the boundaries, aggressive splitting.
 - **Creation** [Split into mods](design/mod-split.md) (draft): Dryverpunk becomes separate DLLs (input with force feedback, and feel) on shared crates, with the tires as the line between them, each with its own version. Open questions are listed on the page.
 - **Creation** [Task 16: Restyle and split for 1.0](tasks/16-core-rewrite.md): the owner designs the subjective areas, and an agent ports the objective ones after a sketch of each is approved. Features stay as they are, but ports don't have to be bit-for-bit equivalent. About half of the core and a third of the plugin are subjective. Replaces the hand rewrite of the whole core on the `v1/core-rewrite-setup` and `v1/core-leaves` branches, which stay as they are.

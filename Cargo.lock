@@ -274,6 +274,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "dryverpunk-feel"
+version = "0.12.0-alpha.0"
+
+[[package]]
+name = "dryverpunk-ffb"
+version = "0.12.0-alpha.0"
+
+[[package]]
+name = "dryverpunk-game"
+version = "0.12.0-alpha.0"
+
+[[package]]
+name = "dryverpunk-input"
+version = "0.12.0-alpha.0"
+
+[[package]]
+name = "dryverpunk-link"
+version = "0.12.0-alpha.0"
+
+[[package]]
+name = "dryverpunk-logic"
+version = "0.12.0-alpha.0"
+
+[[package]]
 name = "dryverpunk-overlay"
 version = "0.12.0-alpha.0"
 dependencies = [
@@ -295,6 +319,14 @@ dependencies = [
  "windows",
  "winresource",
 ]
+
+[[package]]
+name = "dryverpunk-plumbing"
+version = "0.12.0-alpha.0"
+
+[[package]]
+name = "dryverpunk-record"
+version = "0.12.0-alpha.0"
 
 [[package]]
 name = "euclid"

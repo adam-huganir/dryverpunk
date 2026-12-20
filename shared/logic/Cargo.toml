@@ -1,0 +1,15 @@
+[package]
+name = "dryverpunk-logic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Logic shared by the mods, with no game access"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_logic"

@@ -12,7 +12,19 @@ publish = false
 workspace = true
 
 [workspace]
-members = ["plugin", "overlay", "binds"]
+members = [
+    "plugin",
+    "overlay",
+    "binds",
+    "input",
+    "ffb",
+    "feel",
+    "shared/logic",
+    "shared/game",
+    "shared/record",
+    "shared/plumbing",
+    "shared/link",
+]
 resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).

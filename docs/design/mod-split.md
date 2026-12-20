@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Split into mods
-description: Dryverpunk becomes separate downloads (input with force feedback, and feel), each its own RED4ext DLL on shared library crates, with the tires as the line between them.
+description: Dryverpunk becomes two RED4ext DLLs on shared library crates, input (with force feedback) and a feel add-on, with the tires as the line between them.
 tags: [architecture, red4ext, crates, release]
 status: draft
 generated:
@@ -11,9 +11,9 @@ generated:
 
 # Split into mods
 
-**Draft for the owner's review. Nothing is built yet, and the names are placeholders.**
+**Draft. The open questions are answered; the empty crates exist, and no code has moved yet.**
 
-Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes separate downloads, each its own RED4ext DLL, built from one workspace on shared library crates. Each mod has its own version and release. Features stay as they are now.
+Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes two RED4ext DLLs, input and feel, built from one workspace on shared library crates. Input is the main mod, and feel is an add-on to it. Features stay as they are now.
 
 # The parts
 
@@ -26,6 +26,23 @@ Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes sep
 | **Overlay** | A separate tool, as now | |
 
 **The line between input and feel is the tires.** Feel owns anything that changes the car's own physics: traction first, plus rolling resistance and air drag. Input owns everything the driver controls, including the manual gearbox with its stalls, clutch slip, hold and rev matching. The taper patch goes to input, because it exists for wheel steering.
+
+# Crates
+
+| Crate | Folder | Kind | Holds |
+| --- | --- | --- | --- |
+| `dryverpunk-input` | `input/` | `cdylib`, `dryverpunk_input.dll` | The input mod |
+| `dryverpunk-ffb` | `ffb/` | Library, linked by input | Force feedback |
+| `dryverpunk-feel` | `feel/` | `cdylib`, `dryverpunk_feel.dll` | The feel mod |
+| `dryverpunk-logic` | `shared/logic/` | Library | Pure logic |
+| `dryverpunk-game` | `shared/game/` | Library | Game access |
+| `dryverpunk-record` | `shared/record/` | Library | Recordings and telemetry |
+| `dryverpunk-plumbing` | `shared/plumbing/` | Library | Settings and natives machinery, diagnostics |
+| `dryverpunk-link` | `shared/link/` | Library | The shared memory between the DLLs |
+
+The dependencies, added as code lands: input on FFB, binds and every shared crate; FFB and the other shared crates on logic; feel on logic, game, plumbing and link.
+
+Both DLLs link the shared crates, so each gets its own copy. That's fine while the crates stay small. One workspace version and one release keep the copies from drifting apart.
 
 # What moves where
 
@@ -52,10 +69,14 @@ From today's files. `tick/mod.rs` is the one file that splits across parts: each
 
 The CET Lua and the redscript stay shared for now, and split when feel ships something.
 
+# Decisions
+
+- **Runtime contact:** what crosses between the DLLs goes through shared memory (`dryverpunk-link`). Input and FFB share state in process.
+- **Shared crates:** each DLL links its own copy. Fine while the crates stay small, with the versions kept in step.
+- **Versions and Nexus:** one workspace version and one release for both DLLs, and one Nexus page. Input is the main mod and feel an optional add-on to it. Feel may become independent later.
+- **Names:** input and feel for now.
+
 # Open questions
 
-- **Runtime contact between DLLs.** FFB lives inside input, so input and FFB share state in process. Feel needs nothing from input. Does anything need to cross between DLLs (for example, feel's state in input's `.drvp` recordings)? If so, how: exported functions, shared memory, or redscript?
-- **Runtime parts of the shared crates.** Two DLLs linking the same crate get two copies of it. Is that fine for each shared service (recordings, the offsets scan, settings), or does one DLL own a service the others use?
-- **Settings pages.** Each mod gets its own Mod Settings page. How do they share the master switch and the debug tools?
-- **Releases and Nexus.** Per-mod versions need per-mod tags, changelogs, `nexus/` folders and CI version checks. Is input the existing Nexus page, with feel as a new one?
-- **Names.** The mods and the crates.
+- **Settings pages.** Each mod gets its own Mod Settings page. They probably don't need to share the master switch or the debug tools; to be settled when feel has settings.
+- **What crosses the link.** Nothing yet: feel has no code. Decided when feel needs something from input, or input records something from feel.

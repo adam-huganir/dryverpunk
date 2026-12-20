@@ -1,0 +1,16 @@
+[package]
+name = "dryverpunk-feel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "RED4ext plugin: changes to how cars drive in Cyberpunk 2077, an add-on to the input mod"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_feel"
+crate-type = ["cdylib"]

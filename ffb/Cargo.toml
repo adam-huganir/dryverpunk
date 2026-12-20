@@ -1,0 +1,15 @@
+[package]
+name = "dryverpunk-ffb"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Force feedback for the input mod"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_ffb"

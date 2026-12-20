@@ -1,0 +1,16 @@
+[package]
+name = "dryverpunk-input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "RED4ext plugin: controls, from a wheel or other devices, for Cyberpunk 2077"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_input"
+crate-type = ["cdylib"]
