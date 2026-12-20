@@ -12,7 +12,7 @@ A RED4ext plugin (Rust, red4ext-rs) that drives Cyberpunk 2077 with a Logitech G
 
 ## `core/` is hand-written
 
-`core/` is Adam's hand rewrite of the core crate (`src/`), and he writes every line of it himself ([task 16](docs/tasks/16-core-rewrite.md)). Agents never create, edit, format or delete files under `core/`, even when asked to "just fix" something there or when `cargo fmt` or clippy would change them. In that case, explain the change in a review comment instead. Agents may read `core/` and review it, and write the equivalence harness in `equiv/` and briefs under `docs/tasks/16-core-rewrite/`. `src/` is frozen as the oracle the harness compares against: change it only in both crates at once, or with Adam's go-ahead.
+`core/` is Adam's hand rewrite of the core crate (`src/`), and he writes every line of it himself ([task 16](docs/tasks/16-core-rewrite.md)). Agents never create, edit or delete files under `core/` by hand, even when asked to "just fix" something there: explain the change in a review comment instead. Tool rewrites are fine: `cargo fmt` and clippy's automatic fixes (`cargo clippy --fix`) may change files there. Agents may read `core/` and review it, and write the equivalence harness in `equiv/` and briefs under `docs/tasks/16-core-rewrite/`. `src/` is frozen as the oracle the harness compares against: change it only in both crates at once, or with Adam's go-ahead.
 
 ## Quick reference
 

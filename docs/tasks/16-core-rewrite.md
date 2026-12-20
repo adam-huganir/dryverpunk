@@ -57,7 +57,7 @@ Leaves first, from the crate's own dependencies:
 
 | # | Module(s) | Checked by |
 | --- | --- | --- |
-| 1 | `signal`, `steering`, `drag`, `car` | property tests |
+| 1 | `signal`, `steering`, `drag`, `car` ([brief](16-core-rewrite/01-signal-steering-drag-car.md)) | property tests |
 | 2 | `pad`, `input` | property tests |
 | 3 | `clutch` | stateful sequences, its 19 scenarios |
 | 4 | `zip`, `drvp` | `zip` byte goldens; `drvp` round trips through the new reader, `drvp_decode.py --self-test`, the overlay reading it |
