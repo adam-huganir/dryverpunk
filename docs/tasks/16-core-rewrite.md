@@ -29,12 +29,12 @@ Measured over every `.rs` file on 2026-12-20:
 
 | Crate | Lines | Tests | Code | Comment share of text | Consts | Statics | Free fns | Fns over 60 lines |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| core `src/` | 15.1k | 4.6k | 7.5k | 36% | 287 | 0 | 154 | 11 |
-| `plugin/` | 17.4k | 2.3k | 11.9k | 27% | 246 | 114 | 375 | 27 |
-| `binds/` | 1.7k | 0.6k | 0.9k | ~17% | 26 | 0 | 7 | 1 |
-| `overlay/` | 2.3k | 0.3k | 1.7k | ~8% | 29 | 0 | 28 | 6 |
+| core `crates/core/src/` | 15.1k | 4.6k | 7.5k | 36% | 287 | 0 | 154 | 11 |
+| `crates/plugin/` | 17.4k | 2.3k | 11.9k | 27% | 246 | 114 | 375 | 27 |
+| `crates/binds/` | 1.7k | 0.6k | 0.9k | ~17% | 26 | 0 | 7 | 1 |
+| `crates/overlay/` | 2.3k | 0.3k | 1.7k | ~8% | 29 | 0 | 28 | 6 |
 
-About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are subjective. Every file breaks the comment rules, with about 130 lines of history in comments. The biggest offenders: `src/gearbox.rs` (4.1k lines; an 80-line header, 65 consts, 34 free fns, one `decide()` with a 20-field input), `plugin/src/tick/mod.rs` (2.5k lines, a 473-line function) and `plugin/src/game/transmission.rs` (1.6k lines, a 303-line function).
+About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are subjective. Every file breaks the comment rules, with about 130 lines of history in comments. The biggest offenders: `crates/core/src/gearbox.rs` (4.1k lines; an 80-line header, 65 consts, 34 free fns, one `decide()` with a 20-field input), `crates/plugin/src/tick/mod.rs` (2.5k lines, a 473-line function) and `crates/plugin/src/game/transmission.rs` (1.6k lines, a 303-line function).
 
 | Area | Subjective | Who |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 | `clutch` and its hook | Feel and gameplay | Owner designs |
 | `settings/schema.rs` | UX and defaults | Owner decides the content |
 | `steer_taper`, `resistance`, `rev_lights`, VR dash mounts | Small choices | Owner reviews; agent ports |
-| Hook statics, `drvp`, `telemetry_export`, `directinput`, `profile`, `memscan`, `env_scan`, offsets, natives, `binds/`, `overlay/` | Objective | Agent ports |
+| Hook statics, `drvp`, `telemetry_export`, `directinput`, `profile`, `memscan`, `env_scan`, offsets, natives, `crates/binds/`, `crates/overlay/` | Objective | Agent ports |
 
 # Priority
 
@@ -56,7 +56,7 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 5. Settings content review.
 6. The objective core, one sketch-approved area at a time.
 7. Plugin plumbing: statics into per-subsystem owners, splitting `tick/mod.rs`, typed errors on memory reads.
-8. `binds/` and `overlay/`.
+8. `crates/binds/` and `crates/overlay/`.
 
 # Result
 

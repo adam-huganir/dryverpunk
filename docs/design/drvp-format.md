@@ -19,7 +19,7 @@ The format aims for three things:
 - **Easy to extend.** The file carries each stream's schema, so the decoder reads any channel without changes. Adding a channel is one line in the stream's declaration.
 - **Mixed content.** Any number of streams at their own rates, and events with variable-size fields (text, bytes) between them.
 
-Code: `src/drvp/` (the format, writer and a minimal reader), `src/telemetry_export/recorder.rs` (when a file opens and closes), `src/telemetry_export/frame.rs` (the `frame` stream), `plugin/src/tick/recording.rs`, `plugin/src/device/record.rs` and `plugin/src/natives/recording.rs` (the plugin's streams). Decoder: `scripts/drvp_decode.py` (`task telemetry:decode`), Python standard library only.
+Code: `crates/core/src/drvp/` (the format, writer and a minimal reader), `crates/core/src/telemetry_export/recorder.rs` (when a file opens and closes), `crates/core/src/telemetry_export/frame.rs` (the `frame` stream), `crates/plugin/src/tick/recording.rs`, `crates/plugin/src/device/record.rs` and `crates/plugin/src/natives/recording.rs` (the plugin's streams). Decoder: `scripts/drvp_decode.py` (`task telemetry:decode`), Python standard library only.
 
 # File layout
 
@@ -105,7 +105,7 @@ drvp_stream! {
 }
 ```
 
-Add a line, fill the field where the row is built, and the decoder shows it. Arrays become one channel per element (`suspension_fl`...). A stream whose channels are known only at run time builds a `Schema` and writes rows with a `FieldWriter` (`phys`, `cet`). Register a new stream on the open file's `Sink`, as `plugin/src/tick/recording.rs` does.
+Add a line, fill the field where the row is built, and the decoder shows it. Arrays become one channel per element (`suspension_fl`...). A stream whose channels are known only at run time builds a `Schema` and writes rows with a `FieldWriter` (`phys`, `cet`). Register a new stream on the open file's `Sink`, as `crates/plugin/src/tick/recording.rs` does.
 
 # Decoding
 

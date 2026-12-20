@@ -7,7 +7,7 @@ local Plugin = require("plugin_bridge")
 
 local GearboxSettings = {}
 
--- Switches, by setting key (plugin/src/settings/schema.rs), in the order shown.
+-- Switches, by setting key (crates/plugin/src/settings/schema.rs), in the order shown.
 local SWITCHES = {
     { "gearbox.manual", "Manual gearbox" },
     { "gearbox.clutch_slip", "Clutch slip (experimental)" },
@@ -24,7 +24,7 @@ local SWITCHES = {
 }
 
 -- The clutch pedal's bind (`wheel.clutch`), by the bind texts the plugin saves
--- (plugin/src/input/bind.rs): unset it to test a wheel without a clutch pedal (strict clutch's
+-- (crates/plugin/src/input/bind.rs): unset it to test a wheel without a clutch pedal (strict clutch's
 -- warning), or put it back at Profile.
 local CLUTCH_KEY = "wheel.clutch"
 local PROFILE = "Profile (Click to bind)"

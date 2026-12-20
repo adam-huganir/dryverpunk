@@ -1,0 +1,18 @@
+[package]
+name = "dryverpunk"
+description = "Core library: the DirectInput8 wheel layer and wheel profiles, shared by the plugin and the probes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+dryverpunk-logic = { path = "../logic" }
+input-binds = { path = "../binds" }
+miniz_oxide = { workspace = true }
+windows = { workspace = true }

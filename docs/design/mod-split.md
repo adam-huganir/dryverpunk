@@ -31,14 +31,14 @@ Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes two
 
 | Crate | Folder | Kind | Holds |
 | --- | --- | --- | --- |
-| `dryverpunk-input` | `input/` | `cdylib`, `dryverpunk_input.dll` | The input mod |
-| `dryverpunk-ffb` | `ffb/` | Library, linked by input | Force feedback |
-| `dryverpunk-feel` | `feel/` | `cdylib`, `dryverpunk_feel.dll` | The feel mod |
-| `dryverpunk-logic` | `shared/logic/` | Library | Pure logic |
-| `dryverpunk-game` | `shared/game/` | Library | Game access |
-| `dryverpunk-record` | `shared/record/` | Library | Recordings and telemetry |
-| `dryverpunk-plumbing` | `shared/plumbing/` | Library | Settings and natives machinery, diagnostics |
-| `dryverpunk-link` | `shared/link/` | Library | The shared memory between the DLLs |
+| `dryverpunk-input` | `crates/input/` | `cdylib`, `dryverpunk_input.dll` | The input mod |
+| `dryverpunk-ffb` | `crates/ffb/` | Library, linked by input | Force feedback |
+| `dryverpunk-feel` | `crates/feel/` | `cdylib`, `dryverpunk_feel.dll` | The feel mod |
+| `dryverpunk-logic` | `crates/logic/` | Library | Pure logic |
+| `dryverpunk-game` | `crates/game/` | Library | Game access |
+| `dryverpunk-record` | `crates/record/` | Library | Recordings and telemetry |
+| `dryverpunk-plumbing` | `crates/plumbing/` | Library | Settings and natives machinery, diagnostics |
+| `dryverpunk-link` | `crates/link/` | Library | The shared memory between the DLLs |
 
 The dependencies, added as code lands: input on FFB, binds and every shared crate; FFB and the other shared crates on logic; feel on logic, game, plumbing and link.
 
@@ -48,13 +48,13 @@ Both DLLs link the shared crates, so each gets its own copy. That's fine while t
 
 From today's files. `tick/mod.rs` is the one file that splits across parts: each DLL gets its own tick loop.
 
-| Part | From `src/` | From `plugin/src/` |
+| Part | From `crates/core/src/` | From `crates/plugin/src/` |
 | --- | --- | --- |
 | Shared: logic | `signal`, `car`, `steering` | |
 | Shared: game access | | `game/offsets/`, `game/mem.rs`, `game/types.rs`, `game/systems.rs`, `game/player_vehicle.rs`, `game/wheel_phys.rs`, `game/engine.rs`, `game/memscan.rs` |
 | Shared: recordings and telemetry | `drvp/`, `telemetry_export/`, `zip` | `tick/recording.rs`, `device/record.rs`, `natives/recording.rs`, `report.rs` |
 | Shared: plumbing and diagnostics | | The settings machinery (`settings/{mod,value,reds,legacy}.rs`; each mod keeps its own `schema`), `natives/mod.rs`, `natives/index_tables.rs`, `env_scan.rs`, `triage.rs`, `log.rs`, `version.rs`, `paths.rs`, `window.rs`, `atomic.rs` |
-| Input | `directinput/`, `profile/`, `input`, `pad`, `gearbox`, `clutch`; the `binds/` crate | `input/`, `tick/mapping.rs`, `tick/prnd.rs`, `tick/blinker.rs`, `game/input_hook.rs`, `game/gear_hook.rs`, `game/transmission.rs`, `game/clutch_hook.rs`, `game/shift_sound.rs`, `game/steer_taper.rs`, `vr.rs`, `vr_mounts.rs`, `natives/{input,car,hud,vr,status,settings}.rs` |
+| Input | `directinput/`, `profile/`, `input`, `pad`, `gearbox`, `clutch`; the `crates/binds/` crate | `input/`, `tick/mapping.rs`, `tick/prnd.rs`, `tick/blinker.rs`, `game/input_hook.rs`, `game/gear_hook.rs`, `game/transmission.rs`, `game/clutch_hook.rs`, `game/shift_sound.rs`, `game/steer_taper.rs`, `vr.rs`, `vr_mounts.rs`, `natives/{input,car,hud,vr,status,settings}.rs` |
 | FFB | `ffb/` | `device/mod.rs`, `rev_lights.rs`, `natives/telemetry.rs` |
 | Feel | `drag` | `game/resistance.rs` |
 
@@ -65,7 +65,7 @@ From today's files. `tick/mod.rs` is the one file that splits across parts: each
 1. This page is reviewed and settled.
 2. Empty crates are created in the workspace, with today's code untouched.
 3. Code is ported area by area straight into its crate, following [Code style](../contributing/code-style.md) and the priority on [task 16](../tasks/16-core-rewrite.md).
-4. The old `src/` and `plugin/` go when nothing uses them.
+4. The old `crates/core/src/` and `crates/plugin/` go when nothing uses them.
 
 The CET Lua and the redscript stay shared for now, and split when feel ships something.
 

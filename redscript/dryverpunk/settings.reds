@@ -1,4 +1,4 @@
-// GENERATED from plugin/src/settings/schema.rs by `task settings:reds`; don't edit.
+// GENERATED from crates/plugin/src/settings/schema.rs by `task settings:reds`; don't edit.
 // The Dryverpunk and Dryverpunk: Advanced pages in Mod Settings
 // (docs/using/settings.md#how-it-works). Each field is one plugin setting; each
 // service sends its values to the plugin at start and after each change. Without

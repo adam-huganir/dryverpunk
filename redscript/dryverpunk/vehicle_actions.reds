@@ -1,4 +1,4 @@
-// The Vehicle binds (plugin/src/tick/mod.rs, `Probe::vehicle_actions`): the plugin calls
+// The Vehicle binds (crates/plugin/src/tick/mod.rs, `Probe::vehicle_actions`): the plugin calls
 // `DryverpunkVehicle_Act` when a bind is pressed or released, and the car the player drives
 // is acted on directly, with no pad button in between.
 //

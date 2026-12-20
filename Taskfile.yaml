@@ -69,7 +69,7 @@ tasks:
       - cargo run --example telemetry_probe -- {{.CLI_ARGS}}
 
   settings:reds:
-    desc: "Regenerate redscript/dryverpunk/settings.reds (the Mod Settings page) from plugin/src/settings/schema.rs"
+    desc: "Regenerate redscript/dryverpunk/settings.reds (the Mod Settings page) from crates/plugin/src/settings/schema.rs"
     env:
       DRYVERPUNK_WRITE_REDS: "1"
     cmds:

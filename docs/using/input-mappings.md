@@ -16,12 +16,12 @@ Decided 2026-11-30. A wheel button can reach the game in three ways:
 | Path | Good | Bad |
 | --- | --- | --- |
 | **A. Keystrokes** (`SendInput`; the first handbrake, removed) | Simple; the player's key bindings | Keyboard input next to the XInput pad: the game switches its prompts between keyboard and pad by the last device used. Needs focus, a key held for at least a tick (2026-11-25), and the player's key bindings |
-| **B. Buttons on the virtual pad** (the `XInputGetState` hook, `plugin/src/input/xinput.rs`) | One virtual pad (it carried the steering too in the XInput mode, removed 2026-12-03). The game's pad bindings already cover nearly every action and switch by context themselves (dialogue, menus, radio, combat). Hold and tap work as the game expects | 14 pad buttons, and the game's pad layout decides what each means. Keyboard-only actions (quick save) have no pad button |
+| **B. Buttons on the virtual pad** (the `XInputGetState` hook, `crates/plugin/src/input/xinput.rs`) | One virtual pad (it carried the steering too in the XInput mode, removed 2026-12-03). The game's pad bindings already cover nearly every action and switch by context themselves (dialogue, menus, radio, combat). Hold and tap work as the game expects | 14 pad buttons, and the game's pad layout decides what each means. Keyboard-only actions (quick save) have no pad button |
 | **C. Engine calls or memory writes** (like `game/transmission.rs`) | Exact; can do what no binding can | A separate reverse-engineering job per action; can skip the game's own checks |
 
 **B is the main path**, in every input mode (the buttons are separate from the injected axes). **C** only where B can't: the gears (the H-shifter and the paddles, [task 9](../tasks/09-manual-gearbox.md)), and later the mod's own controls. **A** only as a fallback for keyboard-only actions, if any are added.
 
-How it works (`plugin/src/input/pad_buttons.rs`): each pad button is a bind row in the **Game actions** group (`pad.*`, [Settings](settings.md); since 2026-12-11, before that a fixed list in each wheel profile), labelled with its button and what it does. Its default, Profile, is the wheel's own button for it (`WheelProfile::pad_buttons`, and the wheel's D-pad), so the table below holds unless rebound; a row can also take a button on another device or a key, or be unset. Each tick, while the game is focused and no bind's row listens, the held rows become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
+How it works (`crates/plugin/src/input/pad_buttons.rs`): each pad button is a bind row in the **Game actions** group (`pad.*`, [Settings](settings.md); since 2026-12-11, before that a fixed list in each wheel profile), labelled with its button and what it does. Its default, Profile, is the wheel's own button for it (`WheelProfile::pad_buttons`, and the wheel's D-pad), so the table below holds unless rebound; a row can also take a button on another device or a key, or be unset. Each tick, while the game is focused and no bind's row listens, the held rows become pad bits, ORed onto controller 0's buttons in the hook. With no real pad, controller 0 then reports as connected for as long as the wheel is readable; the bits are 0 when unfocused instead of the pad disconnecting. Turning `input.pad_buttons` off (it's on by default) turns the pass-through off; the handbrake still goes through then.
 
 # Vehicle binds
 
@@ -46,7 +46,7 @@ The **Vehicle** rows (`vehicle.*`, [Settings](settings.md); 2026-12-11) are path
 | Crystal Coat picker, Crystal Coat on/off | The picker opens as the game's D-pad left hold opens it: `QuickSlotButtonHoldStartEvent { dPadItemDirection = VehicleVisualCustomization }` queued on the player, after the game's checks (enabled on this car, not damaged, up to date, not in combat); otherwise the game's own notice shows. On/off queues `SwitchVehicleVisualCustomizationStateEvent` on the car, or opens the picker when no paint is chosen yet |
 | Police lights, siren | `VehicleComponent.ToggleLightsAndSirens(lights, sound)` on cars with `m_useAuxiliary`; the siren turns the lights on, the lights off take the siren with them |
 
-A left or right blinker turned on by its bind cancels itself, as a real car's does, once the wheel has turned its way past `vehicle.blinker_cancel_deg` (90° at the rim) and come back within `vehicle.blinker_center_deg` (20°) of center (`plugin/src/tick/blinker.rs`, then the script's `blinker_cancel`); the hazards never do, and `vehicle.blinker_cancel` turns it off.
+A left or right blinker turned on by its bind cancels itself, as a real car's does, once the wheel has turned its way past `vehicle.blinker_cancel_deg` (90° at the rim) and come back within `vehicle.blinker_center_deg` (20°) of center (`crates/plugin/src/tick/blinker.rs`, then the script's `blinker_cancel`); the hazards never do, and `vehicle.blinker_cancel` turns it off.
 
 They act only while driving the car, out of menus. The plugin log has a line for each press with what the script did, such as `vehicle action: high_beams: headlights high beams`. The light toggles' state is kept per car by the script (`DryverpunkVehicleLights`); the game keeps none for them. They start unset, since the wheel's buttons are Game actions by default; a Vehicle bind on a button the pad also passes acts twice (the horn) or cycles twice (the lights) until that Game actions row is unset. None of them is tried in game yet; the calls come from [NativeDB](../references/game-api/nativedb.md#vehicle-lights) and the [decompiled game scripts](../references/credits.md), and the later ones from reading [Enhanced Vehicle System](https://github.com/hgyi56/enhanced-vehicle-system) ([task 14](../tasks/14-car-controls.md)).
 
@@ -54,7 +54,7 @@ They act only while driving the car, out of menus. The plugin log has a line for
 
 # Tap, hold, double tap and the modifier
 
-Wheels have few buttons, so one input can do several actions ([task 15](../tasks/15-bind-gestures.md), `binds/src/gesture.rs`). Every action row (Controls, Vehicle, Game actions, Record, Mark) takes a kind with its bind, set by how the input is pressed while the row listens:
+Wheels have few buttons, so one input can do several actions ([task 15](../tasks/15-bind-gestures.md), `crates/binds/src/gesture.rs`). Every action row (Controls, Vehicle, Game actions, Record, Mark) takes a kind with its bind, set by how the input is pressed while the row listens:
 
 | Bind | Set by | Acts |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputCo
 
 - **Radio:** the in-car radio is RB, which the paddles take over with the manual gearbox, so the Xbox button is RB too (2026-11-30). Windows Game Bar may also open on the Xbox button; turn its controller shortcut off if it does.
 - **Other mod controls** (FFB strength, recenter): only the dial's two turns are left free, but [the modifier, holds and double taps](#tap-hold-double-tap-and-the-modifier) give any button more actions.
-- **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click. The device thread latches every button read down until the game tick takes it (2026-12-11, `plugin/src/input/latch.rs`), so a click bound to anything counts once; the engine start was on the clockwise turn until 2026-12-19, and passed in game there.
+- **The dial turns (20 clockwise, 21 counter-clockwise)** are one brief pulse per click. The device thread latches every button read down until the game tick takes it (2026-12-11, `crates/plugin/src/input/latch.rs`), so a click bound to anything counts once; the engine start was on the clockwise turn until 2026-12-19, and passed in game there.
 - **Keyboard-only actions:** quick save (F5) has no pad binding outside the pause menu.
 - **Bike lean** is on the left stick's Y axis, which the wheel doesn't drive.
 - **Aiming and the map cursor** need a stick or the mouse.

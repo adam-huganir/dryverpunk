@@ -1,29 +1,17 @@
-[package]
-name = "dryverpunk"
-description = "Core library: the DirectInput8 wheel layer and wheel profiles, shared by the plugin and the probes"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
-publish = false
-
-[lints]
-workspace = true
-
 [workspace]
 members = [
-    "plugin",
-    "overlay",
-    "binds",
-    "input",
-    "ffb",
-    "feel",
-    "shared/logic",
-    "shared/game",
-    "shared/record",
-    "shared/plumbing",
-    "shared/link",
+    "crates/core",
+    "crates/plugin",
+    "crates/overlay",
+    "crates/binds",
+    "crates/input",
+    "crates/ffb",
+    "crates/feel",
+    "crates/logic",
+    "crates/game",
+    "crates/record",
+    "crates/plumbing",
+    "crates/link",
 ]
 resolver = "3"
 
@@ -72,12 +60,6 @@ windows = { version = "0.101.0", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
-
-[dependencies]
-dryverpunk-logic = { path = "shared/logic" }
-input-binds = { path = "binds" }
-miniz_oxide = { workspace = true }
-windows = { workspace = true }
 
 # Temporary patch for game 2.51 SDK support (WopsS/RED4ext.SDK#241 + jac3km4/red4ext-rs#112)
 # until jac3km4/red4ext-rs and red4ext-rs-bindings release a 2.51 tag.

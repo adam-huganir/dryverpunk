@@ -15,7 +15,7 @@ Written 2026-11-30, **not tested with any real lever**. No values here are measu
 
 # How it works
 
-A standalone handbrake is its own USB game controller, not part of the wheel. Most report one analog axis; some report a button, or have a switch for either. It's bound like any input ([Binds](../settings.md#binds)): the **Handbrake lever** bind (`handbrake.lever`) names the device by its VID and PID, and the plugin opens it as an input-only device (`InputDevice` in `src/directinput/input_device.rs`, through `plugin/src/input/devices.rs`): no force feedback, non-exclusive, so SimHub and others can still read it. `plugin/src/input/handbrake.rs` reads the bind.
+A standalone handbrake is its own USB game controller, not part of the wheel. Most report one analog axis; some report a button, or have a switch for either. It's bound like any input ([Binds](../settings.md#binds)): the **Handbrake lever** bind (`handbrake.lever`) names the device by its VID and PID, and the plugin opens it as an input-only device (`InputDevice` in `crates/core/src/directinput/input_device.rs`, through `crates/plugin/src/input/devices.rs`): no force feedback, non-exclusive, so SimHub and others can still read it. `crates/plugin/src/input/handbrake.rs` reads the bind.
 
 The game's handbrake is on or off (`Vehicle_Handbrake`, a button), so an analog lever counts as pulled past `handbrake.on_at` (0.3) and released 0.1 below that, so a lever resting at the line doesn't flicker. Until the axis first reports, it counts as released: an unread axis reads 0, which is half way. The lever goes to the game as the pad's A button, the pad handbrake, ORed with the Handbrake bind (`controls.handbrake`; [Input mappings](../input-mappings.md)). The [manual gearbox](../../tasks/09-manual-gearbox.md) sees it as the handbrake too.
 
@@ -23,7 +23,7 @@ A progressive handbrake (partial braking) would need the game's handbrake value 
 
 # Known levers
 
-With **Handbrake lever** unset, a known lever that is plugged in at game start is used without binding it, on its own axis and travel (`src/profile/lever.rs`, `Mapping::known_lever`), in place of **On past**:
+With **Handbrake lever** unset, a known lever that is plugged in at game start is used without binding it, on its own axis and travel (`crates/core/src/profile/lever.rs`, `Mapping::known_lever`), in place of **On past**:
 
 | Lever | VID:PID | Axis | On past |
 | --- | --- | --- | --- |

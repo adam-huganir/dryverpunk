@@ -1,4 +1,4 @@
-// The bind rows on the Dryverpunk pages (plugin/src/input/bind.rs), set like a key binding: click a
+// The bind rows on the Dryverpunk pages (crates/plugin/src/input/bind.rs), set like a key binding: click a
 // row and it listens, its label asking for the input (DryverpunkBindPrompt, generated into
 // settings.reds); the plugin writes the next input pressed or axis moved into the row
 // (DryverpunkSettings_BindCaptured), where Apply saves it with the rest of the page. Click again to

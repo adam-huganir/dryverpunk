@@ -35,7 +35,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 # Implementation
 
-- `plugin/src/game/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
+- `crates/plugin/src/game/wheel_phys.rs` reads the table above each tick through `ReadProcessMemory`, so a wrong pointer gives NaN instead of a crash. It only reads.
 - The overlay's `phys:` line showed the anchor check (`maxWheelTurnDeg` against TweakDB: MATCH or MISMATCH), the back-pointer check, mass and speed, and wheel 0's turn angle and spring compression. Removed 2026-11-26; the same values are in the CSV (`phys maxWheelTurnDeg` against `max wheel turn deg`, `phys data backptr ok`, `phys total mass`, `phys data |v|`).
 - The CET CSV gains `phys …` columns: the car values, the physics object's steering values, and 25 floats per wheel (`phys w0 steerAngle`, `phys w0 load`, … `phys w3 u18C`). Column names come from the plugin (`Dryverpunk_PhysNames`). Since 2026-12-10 the plugin records these itself, as the `.drvp` recording's `phys` stream ([format](../design/drvp-format.md)), with the same names without the `phys ` prefix; the CSV and `Dryverpunk_PhysNames` are gone.
 - [Memory scan](../internals/memory-scan.md) poke preset **1: physics check** watches the same anchors without writing; **2: find maxWheelTurnDeg 45** searches for the anchor's value.
@@ -52,7 +52,7 @@ Does the vehicle physics layout in jackhumbert's RED4ext SDK fork hold on game 2
 
 ## Wheel load range
 
-How far the wheel loads go over the car's weight sets the load limit in `plausible()` (`plugin/src/game/wheel_phys.rs`), the check that the wheel blocks are this layout. The FFB doesn't use the loads themselves.
+How far the wheel loads go over the car's weight sets the load limit in `plausible()` (`crates/plugin/src/game/wheel_phys.rs`), the check that the wheel blocks are this layout. The FFB doesn't use the loads themselves.
 
 **Driving** (11 recordings from 2026-12-02 to 12-05, 21,210 rows, 6 cars of 1,100–1,930 kg, up to 144 km/h): the four loads sum to 1.00 m·g on five of the cars at every speed. On the sixth (1,875 kg) downforce raises the sum from about 50 km/h: over 1.1 m·g in 12% of rows at 50–80 km/h, 30% at 80–120 and all of them at 120–160, reaching **1.40 m·g** and staying flat there from 120 km/h, which hints at a cap on downforce. No recording had a landing.
 
@@ -120,7 +120,7 @@ The CSV columns are renamed to these meanings (`load`, `contact`, `slip?`, `brak
 - Wheel world positions (block `+0x00`) give the wheelbase (3.20 m car 1, 3.37 m car 3, against the 2.8 m we assumed) and the rear order: **w2 rear right, w3 rear left**.
 - The body's world position (`+0x170`) is the center of mass: 0.461 of the wheelbase from the rear axle on car 1, its front load share exactly.
 
-Now used by `src/ffb/` through `car::Chassis`, falling back to the old estimates when unreadable:
+Now used by `crates/core/src/ffb/` through `car::Chassis`, falling back to the old estimates when unreadable:
 
 | Was | Now |
 | --- | --- |

@@ -26,8 +26,8 @@ Since [task 13](13-bindable-actions.md) every action is a bind row holding one i
 
 ## Bind kinds
 
-- **`Trigger`** (`binds/src/bind.rs`): an action's bind is its input, a `Kind` (`Press`, `Hold`, `Double`) and whether it's in the modifier's layer. It's kept as text with prefixes: `Mod + Double: D-input: G923 (046D:C26E) button 15`. Text with no prefix reads as before, so saved settings carry over. `MAX_TEXT` went from 64 to 80 to fit both prefixes. Only rows that take `Accepts::GESTURE` (every action row) accept a kind. The modifier row (`Accepts::MODIFIER`) takes a plain input.
-- **`Gestures`** (`binds/src/gesture.rs`) turns each input's presses into what each trigger reads as held this tick. `Probe::actions`, `vehicle_actions` and `pad_buttons` read it instead of the raw input, so their edge detection is unchanged.
+- **`Trigger`** (`crates/binds/src/bind.rs`): an action's bind is its input, a `Kind` (`Press`, `Hold`, `Double`) and whether it's in the modifier's layer. It's kept as text with prefixes: `Mod + Double: D-input: G923 (046D:C26E) button 15`. Text with no prefix reads as before, so saved settings carry over. `MAX_TEXT` went from 64 to 80 to fit both prefixes. Only rows that take `Accepts::GESTURE` (every action row) accept a kind. The modifier row (`Accepts::MODIFIER`) takes a plain input.
+- **`Gestures`** (`crates/binds/src/gesture.rs`) turns each input's presses into what each trigger reads as held this tick. `Probe::actions`, `vehicle_actions` and `pad_buttons` read it instead of the raw input, so their edge detection is unchanged.
   - **Layer:** decided when the input goes down. A press is in the modifier's layer only if the modifier is held then and some `Mod +` trigger uses that input; otherwise it's plain.
   - **Hold:** held from the hold time until the input is released.
   - **Double:** pulses on a second press within the double-tap window, and that press is used up.
@@ -58,7 +58,7 @@ The game opens the picker on a 1.0 s hold of `VehicleVisualCustomization` (D-pad
 
 `vehicle.crystal_coat_toggle` turns the paint on or off with `SwitchVehicleVisualCustomizationStateEvent`, or opens the picker when no paint is saved yet. That's how EVS does it ([task 14](14-car-controls.md#for-issue-73)).
 
-- **Its own crate** (owner, 2026-12-12): the binds, the triggers, the listener and the gestures moved from the plugin to `input-binds` (`binds/`). That crate has no dependencies and nothing of Dryverpunk's, so another mod can use it. It reads devices through its `Device` trait, which the core crate implements for `State`; the D-pad bits are its `pov` bits. The plugin keeps the rows' kinds, the H-shifter and the device threads. The crate's names and texts are its own: the main device is `Source::Primary` and the row's default `Bind::Default`. Every call that reads or writes text takes the caller's `Words`, and the plugin passes Dryverpunk's (`Profile (Click to bind)`, `Unset (Click to bind)`, `wheel`), so the saved text is unchanged.
+- **Its own crate** (owner, 2026-12-12): the binds, the triggers, the listener and the gestures moved from the plugin to `input-binds` (`crates/binds/`). That crate has no dependencies and nothing of Dryverpunk's, so another mod can use it. It reads devices through its `Device` trait, which the core crate implements for `State`; the D-pad bits are its `pov` bits. The plugin keeps the rows' kinds, the H-shifter and the device threads. The crate's names and texts are its own: the main device is `Source::Primary` and the row's default `Bind::Default`. Every call that reads or writes text takes the caller's `Words`, and the plugin passes Dryverpunk's (`Profile (Click to bind)`, `Unset (Click to bind)`, `wheel`), so the saved text is unchanged.
 
 # Result
 

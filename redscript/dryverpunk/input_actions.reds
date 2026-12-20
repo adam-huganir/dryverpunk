@@ -1,5 +1,5 @@
 // The game's own input actions while driving (handbrake, horn, lights, ...), passed to the
-// plugin for `.drvp` dumps (plugin/src/natives/input.rs). The game only calls a listener for
+// plugin for `.drvp` dumps (crates/plugin/src/natives/input.rs). The game only calls a listener for
 // input it received itself, so keys typed into an overlay (Steam, Discord, CET) never get here.
 
 native func Dryverpunk_GameAction(index: Int32, down: Bool) -> Void;

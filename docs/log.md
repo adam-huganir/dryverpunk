@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- **Update** Every crate now lives under `crates/` (the old core library `src/` and its probes are `crates/core/`; the root `Cargo.toml` is only the workspace). Paths in the pages, the scripts, the CET mod and the redscript comments follow; this log and the audits keep the paths of their time.
 - **Update** [Task 16](tasks/16-core-rewrite.md#result) and [Development](contributing/development.md): `signal`, `car` and `steering` moved into `shared/logic/` (`dryverpunk-logic`), bit-identical to the old functions; `Chassis` holds a `WheelState` per wheel. [In-game checks](contributing/in-game-checks.md) gains the drive to confirm it.
 - **Update** [Split into mods](design/mod-split.md): the owner's answers. Shared memory between the DLLs, each DLL linking its own copy of the shared crates, one version and one Nexus page with feel as an add-on to input, and the names input and feel. The crate layout is on the page, and the empty crates are in the workspace.
 - **Creation** [Code style](contributing/code-style.md): the owner's style for the Rust code, from a round of questions. Concise comments with no history, methods on the owning type, a trait per variant, config structs for feel values, typed errors at the boundaries, aggressive splitting.

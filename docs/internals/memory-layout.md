@@ -17,7 +17,7 @@ generated:
 
 # How to use this page
 
-This page is the source of truth for game memory offsets. The code's copy is one module, `plugin/src/game/offsets/`: every offset and the hook's address hash in `mod.rs`, and in `build.rs` each known game build with its exe version and what differs on it. The code and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
+This page is the source of truth for game memory offsets. The code's copy is one module, `crates/plugin/src/game/offsets/`: every offset and the hook's address hash in `mod.rs`, and in `build.rs` each known game build with its exe version and what differs on it. The code and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
 
 - **Game:** the tables were found on Cyberpunk 2077 **2.50**, exe 3.0.88.46235. Offsets can change between patches; [Game builds](#game-builds) says what holds on each build.
 - **Paths** are written the way the poke box takes them: `[vehicle+0x2D0]+0xC50` is `0x2d0 0xc50` (each offset but the last read as a pointer). `vehicle` is the player car's `vehicle::BaseObject` (`player_vehicle::player_vehicle_ptr`).
@@ -25,11 +25,11 @@ This page is the source of truth for game memory offsets. The code's copy is one
   - **Confirmed**: checked in game on 2.50, with the date and how.
   - **Fork**: from the [SDK fork](#sources), not yet checked on 2.50.
   - **Wrong on 2.50**: the fork's offset doesn't hold.
-- **When adding:** put the offset in the right table with its status and source and the constant in `plugin/src/game/offsets/`, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
+- **When adding:** put the offset in the right table with its status and source and the constant in `crates/plugin/src/game/offsets/`, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
 
 # Game builds
 
-The plugin knows each game build by its exe's numeric file version and picks the running one at load (`plugin/src/game/offsets/build.rs`). The game's string FileVersion is something else (`3.0.5832351` on 2.51), so it isn't used. The offsets on this page hold on every known build; what differs between builds, so far the [steering taper](#steering-speed-taper-code)'s code addresses, is per build in `build.rs`.
+The plugin knows each game build by its exe's numeric file version and picks the running one at load (`crates/plugin/src/game/offsets/build.rs`). The game's string FileVersion is something else (`3.0.5832351` on 2.51), so it isn't used. The offsets on this page hold on every known build; what differs between builds, so far the [steering taper](#steering-speed-taper-code)'s code addresses, is per build in `build.rs`.
 
 On an exe that matches no enabled build, `on_load` logs an error, publishes it as the status and returns without installing hooks or starting the tick loop.
 
@@ -150,7 +150,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x50`…`+0x58` | | Vector3 | Unit longitudinal tire force direction (world space; `WheeledPhysics_ApplyTireForces` `0x1406e14e8`) | Ghidra 2.50 |
 | `+0x5C`…`+0x64` | | Vector3 | Unit lateral tire force direction (world space; `WheeledPhysics_ApplyTireForces` `0x1406e14e8`) | Ghidra 2.50 |
 | `+0x70` | | f32 | Raw suspension normal force (used by `WheeledPhysics_GetWheelVerticalLoad` when mode `0`) | Ghidra 2.50 |
-| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Data-driven `CName`s from `base\physics\physicsmaterials.physmatlib` (84 materials total: `default_material.physmat` plus 83 named materials, all listed in `src/ffb/surfaces.rs`; only `sand`, `mud` and `dirt` carry `vehicleTraction = Gravel`). `default_material.physmat` appears for a third to a half of a drive, including roads driven at 27 m/s | **Confirmed** 2026-11-26 (names resolve through the engine's name pool); full library dumped via WolvenKit 2026-12-16 |
+| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Data-driven `CName`s from `base\physics\physicsmaterials.physmatlib` (84 materials total: `default_material.physmat` plus 83 named materials, all listed in `crates/core/src/ffb/surfaces.rs`; only `sand`, `mud` and `dirt` carry `vehicleTraction = Gravel`). `default_material.physmat` appears for a third to a half of a drive, including roads driven at 27 m/s | **Confirmed** 2026-11-26 (names resolve through the engine's name pool); full library dumped via WolvenKit 2026-12-16 |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
 | `+0xE4` | | f32 | **Wheel angular velocity** (rad/s; `angularVel`), positive forward / negative reverse, averaged across driven wheels in `WheeledPhysics::GetDrivenWheelRpm` ([#82](https://github.com/adam-huganir/dryverpunk/issues/82)) | **Confirmed** 2026-12-16 (car `0.425 m`, 6-wheel Alvarado `0.400 m`, motorcycle `0.290 m` front / `0.320 m` rear) |
 | `+0xE8` | | f32 | **Applied longitudinal tire force (N)** (`WheeledPhysics_UpdateTires` `0x14061ce1c` → `WheeledPhysics_ApplyTireForces` `0x1406e14e8`; earlier recordings guessed `brakeTorque?`) | Ghidra 2.50 |
@@ -254,7 +254,7 @@ Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*
 
 # Steering speed taper (code)
 
-Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. They are kept per game build in `plugin/src/game/build.rs`, which holds everything that differs between builds and picks the running one by the exe's numeric file version. Steering checks that build's instruction bytes at each address first and does nothing if they don't match, or if the exe is no known build.
+Linear steering (`crates/plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. They are kept per game build in `crates/plugin/src/game/build.rs`, which holds everything that differs between builds and picks the running one by the exe's numeric file version. Steering checks that build's instruction bytes at each address first and does nothing if they don't match, or if the exe is no known build.
 
 | | 2.50 (exe 3.0.88.46235) | 2.51 (exe 3.0.88.65183) |
 | --- | --- | --- |
@@ -268,7 +268,7 @@ Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) 
 
 # The engine tick
 
-Each physics step one function moves the engine's speed on and sets the speed the driven wheels turn at. `plugin/src/game/clutch_hook.rs` (setting `gearbox.clutch_slip`) hooks it: `0x6E01E8` on 2.50, `0x26B9CB0` on 2.51, `void (engine, dt: f32)`, its first bytes checked before. The engine is `[vehicle+0xBD0]`:
+Each physics step one function moves the engine's speed on and sets the speed the driven wheels turn at. `crates/plugin/src/game/clutch_hook.rs` (setting `gearbox.clutch_slip`) hooks it: `0x6E01E8` on 2.50, `0x26B9CB0` on 2.51, `void (engine, dt: f32)`, its first bytes checked before. The engine is `[vehicle+0xBD0]`:
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
@@ -288,7 +288,7 @@ Read from both exes (2026-12-17). Driven on 2.50 the same day (Avenger and Emper
 
 # Gear-change sound
 
-The game plays a car's gear-change sound from its own gear change request, which the manual gearbox doesn't go through. `plugin/src/game/shift_sound.rs` (setting `gearbox.shift_sound`) does that part itself. The code addresses are kept per game build in `offsets/build.rs` and their bytes checked first, as for the steering taper.
+The game plays a car's gear-change sound from its own gear change request, which the manual gearbox doesn't go through. `crates/plugin/src/game/shift_sound.rs` (setting `gearbox.shift_sound`) does that part itself. The code addresses are kept per game build in `offsets/build.rs` and their bytes checked first, as for the steering taper.
 
 Between two gears (not from neutral) the request also starts the exhaust's effect, `veh_on_gear_change` on `exhaust_gear`: `0x12E5D78` on 2.50, `0x26F5FB0` on 2.51, with `[vehicle+0x5F8]`, an object that begins with a pointer to the car. It queues an event on the car's entity under the entity's own lock.
 

@@ -1,4 +1,4 @@
-// The plugin's global natives the redscript calls (plugin/src/natives/), the Dryverpunk_Hud
+// The plugin's global natives the redscript calls (crates/plugin/src/natives/), the Dryverpunk_Hud
 // indices, and a script method the HUD needs from the game.
 
 native func Dryverpunk_Hud(index: Int32) -> Float;
@@ -15,7 +15,7 @@ native func Dryverpunk_VrDashAttach(entity: ref<IScriptable>, parent: ref<IScrip
 native func Dryverpunk_VrDashDespawn(entity: ref<IScriptable>, id: EntityID) -> Void;
 native func Dryverpunk_VrDashCleanupAll() -> Void;
 native func Dryverpunk_VrDashSurfaceReady(component: ref<IComponent>, root: ref<inkWidget>) -> Bool;
-// The vehicle's dash HUD mount (plugin/data/vr-dash-mounts.txt; bike: a motorcycle, which has its
+// The vehicle's dash HUD mount (crates/plugin/data/vr-dash-mounts.txt; bike: a motorcycle, which has its
 // own fallback): (right, up, forward) in meters from its steering_wheel slot with the panel's size
 // (a multiple of the quad) in W, and fixed (yaw, pitch) in degrees, NaN where the tilt is
 // automatic.
@@ -27,7 +27,7 @@ native func Dryverpunk_VrDashWorldRot(vehRight: Vector4, vehUp: Vector4, vehFwd:
 native func Dryverpunk_VrDashLocalPos(parentPos: Vector4, parentRot: Quaternion, worldPos: Vector4) -> Vector4;
 native func Dryverpunk_VrDashLocalRot(parentRot: Quaternion, worldRot: Quaternion) -> Quaternion;
 
-// Dryverpunk_Hud indices (plugin/src/natives/hud.rs `Hud`). A plugin test checks this enum
+// Dryverpunk_Hud indices (crates/plugin/src/natives/hud.rs `Hud`). A plugin test checks this enum
 // against it.
 enum DryverpunkHudValue {
     Driving = 0,

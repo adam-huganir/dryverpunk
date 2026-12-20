@@ -1,4 +1,4 @@
-# Writes the plugin DLL's version (its ProductVersion, set by plugin/build.rs) into the CET
+# Writes the plugin DLL's version (its ProductVersion, set by crates/plugin/build.rs) into the CET
 # mod folder as version.lua, so the Lua files carry the same version as the DLL they were
 # installed with. Used by `task deploy` and the release workflow; prints the version.
 param(

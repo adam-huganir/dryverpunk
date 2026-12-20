@@ -39,7 +39,7 @@ The panel is 958 × 300 px at 1080p and scales with the footage. Its two widgets
 
 ## Groups
 
-The model has more parts than viewers can learn colours for, so the overlay groups them (`overlay/src/draw/groups.rs`):
+The model has more parts than viewers can learn colours for, so the overlay groups them (`crates/overlay/src/draw/groups.rs`):
 
 | Group | Colour | Parts |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Vibration strengths are drawn on a square-root scale so weak ones still show; th
 
 # The tool
 
-`overlay/` (`dryverpunk-overlay`), run through `task overlay`. It needs `ffmpeg` and `ffprobe` on the PATH.
+`crates/overlay/` (`dryverpunk-overlay`), run through `task overlay`. It needs `ffmpeg` and `ffprobe` on the PATH.
 
 ```
 task overlay -- drive.drvp --still 53.7 -o look.png
@@ -76,9 +76,9 @@ task overlay -- drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 
 ## Input
 
-The tool draws from its own recording model (`overlay/src/recording.rs`): one frame per recorded game frame with every value it draws, each defaulting to zero when a source doesn't have it. One module per format in `overlay/src/input/` converts into it, picked by file extension:
+The tool draws from its own recording model (`crates/overlay/src/recording.rs`): one frame per recorded game frame with every value it draws, each defaulting to zero when a source doesn't have it. One module per format in `crates/overlay/src/input/` converts into it, picked by file extension:
 
-- **`.drvp`:** the plugin's recording ([`.drvp` v3](../drvp-format.md)), read with the core crate's own chunk and block decoding (`overlay/src/input/drvp.rs`). The values come from the `frame` stream, found by channel name in the file's schema, so a channel the file lacks reads as zero, and so does NaN. Times are seconds since the file opened. The mark key's `marker` events (`mark_key`) are the sync marks. Recordings from before v3 don't load.
+- **`.drvp`:** the plugin's recording ([`.drvp` v3](../drvp-format.md)), read with the core crate's own chunk and block decoding (`crates/overlay/src/input/drvp.rs`). The values come from the `frame` stream, found by channel name in the file's schema, so a channel the file lacks reads as zero, and so does NaN. Times are seconds since the file opened. The mark key's `marker` events (`mark_key`) are the sync marks. Recordings from before v3 don't load.
 - **`.json`:** the model itself, for any converter to write.
 
 The `frame` channels the overlay reads:
