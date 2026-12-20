@@ -76,6 +76,7 @@ generated:
 
 # Conventions
 
+- **Code follows [Code style](code-style.md).** Existing code doesn't yet; it's being brought there for 1.0 ([task 16](../tasks/16-core-rewrite.md)).
 - **Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).** The form is `type(scope): summary`, for example `feat(ffb): ramp the minimum force through center` or `fix(hud): end a stale tick chain after detach`. Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. The scope is optional; use the area (`ffb`, `hud`, `vr`, `steer`, `settings`, `cet`, `wheel`). Mark a breaking change, such as a renamed setting key, with `!` (`feat(settings)!: ...`). A squash merge uses the PR title as the commit on `main`, so the PR title must follow the form too.
 - **Pull requests are squash-merged, and a branch ends when its PR merges.** Commits pushed to a branch after its PR merges never reach `main`. Branch again from the current `main` for follow-up work.
 - **No settings migrations until the first non-prerelease version.** While versions are prereleases (`0.x` alphas, `v*-alpha.*` tags), don't write code to migrate saved settings when a key, choice list or default changes; note the change in the [log](../log.md) and the [Settings](../using/settings.md) row instead, and mark it breaking in the commit (`!`). Migrations start with the first stable release.

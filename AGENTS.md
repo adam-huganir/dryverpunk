@@ -10,6 +10,10 @@ A RED4ext plugin (Rust, red4ext-rs) that drives Cyberpunk 2077 with a Logitech G
 - **Keep it current.** When work changes or confirms something the wiki describes, update the page in the same change. Examples: a task result, a measured hardware value, a design decision. Record the change in `docs/log.md`.
 - **Follow its format.** `docs/contributing/wiki-conventions.md` has the rules for frontmatter, page types, `status`, `verified`, links, indexes and the log. `task docs` builds the site and catches frontmatter Kiso can't read.
 
+## Restyle and split for 1.0
+
+Adam designs the types in the subjective areas (gameplay rules, feel tuning, UX and defaults) and may write any part himself. Agents port the rest to [`docs/contributing/code-style.md`](docs/contributing/code-style.md), but first sketch each area's shape and wait for Adam's approval. They adapt callers, and never rewrite code Adam wrote without asking. See [task 16](docs/tasks/16-core-rewrite.md) and [Split into mods](docs/design/mod-split.md).
+
 ## Quick reference
 
 - Repo conventions: `docs/contributing/development.md#conventions`. For example, YAML files use `.yaml`.
