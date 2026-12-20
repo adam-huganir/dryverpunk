@@ -8,3 +8,4 @@ cet/dryverpunk/version.lua
 dumps/
 hs_err_pid*.log
 equiv/recordings/*.drvp
+docs/internals/weather-and-wetness.md
