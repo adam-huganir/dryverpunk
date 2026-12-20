@@ -182,6 +182,11 @@ crate::drvp_stream! {
         gearbox_free_rpm: f32 = Ty::F32, "rpm";
         /// The last forward gear engaged (0 none yet).
         gearbox_last_forward: i8 = Ty::I8, "";
+        /// Cruise control (`cruise::Mode`), its set speed and the throttle
+        /// it sends (the driver's pedal while off).
+        cruise_mode: u8 = enumeration(&["off", "cruise"]), "";
+        cruise_target: f32 = Ty::F32, "km/h";
+        cruise_throttle: f32 = q8(0.0, UNIT), "";
         /// The gearbox's status line.
         gearbox_status: String = Ty::Str, "";
         /// The selected gear's stall speed (NaN in neutral or without a gear table).

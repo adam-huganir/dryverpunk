@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.14.0-alpha.0": >-
+  New: cruise control on one button (hold to set, tap to resume or switch off). The game's
+  uphill assist is off, so slopes slow a car and roll it back. A warning when another driving
+  mod (Authentic Shift) changes the car you drive.
+
 "0.13.0-alpha.0": >-
   Manual gearbox: the engine start button is an ignition (hold it to switch the engine off), a
   stalled engine starts only on it or a push start, and holding the handbrake at a stop latches

@@ -472,7 +472,13 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         }
         this.gearText.SetText(gearName);
         let manual = Dryverpunk_Hud_Get(DryverpunkHudValue.Manual);
-        this.modeText.SetText(Dryverpunk_Known(manual) ? (manual > 0.5 ? "MANUAL" : "AUTO") : "");
+        let mode = Dryverpunk_Known(manual) ? (manual > 0.5 ? "MANUAL" : "AUTO") : "";
+        // Cruise control's set speed, km/h.
+        let cruise = Dryverpunk_Hud_Get(DryverpunkHudValue.Cruise);
+        if Dryverpunk_Known(cruise) && cruise > 0.5 {
+            mode = mode + "  CRUISE " + IntToString(RoundF(cruise));
+        }
+        this.modeText.SetText(mode);
         if (bits & 8) != 0 {
             let cueValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Cue);
             this.cueText.SetText(DryverpunkCueName(Dryverpunk_Known(cueValue) ? Cast<Int32>(cueValue) : 0));

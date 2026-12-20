@@ -2,6 +2,14 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.14.0-alpha.0 — Cruise control, real slopes and a warning about other driving mods (2026-12-20)
+
+- **Breaking, hills:** the game's uphill assist is off. The game pushes cars up slopes of up to 20 degrees; without it a slope slows a car going up and rolls it back, as it does a real one. **Game's uphill assist** (Mod Settings, Dryverpunk: Advanced, Steering & gearbox tuning; off) puts it back. It is read when the game starts, so restart after changing it.
+- **Cruise control** on one button (**Cruise control**, Controls; unset by default): hold it for half a second and cruise holds the speed you have, with the throttle only, so it never brakes. Tap it to go back to the last set speed, or to switch cruise off when it is on. **Cruise speed +** and **-** move the set speed by 1 km/h a press, 5 km/h at a time while held. The brake, the clutch, the handbrake, neutral, a stall, an impact, a lugging engine or falling under its lowest speed (30 km/h) switch it off, and the HUD says why. Pressing the throttle past what cruise gives drives the car while held. With the manual gearbox you still shift: the clutch switches cruise off, and a tap brings it back.
+- **Other driving mods:** on entering a car whose driving setup another mod changes, the HUD says which mod and what of it overlaps with Dryverpunk, once a session per mod; the plugin log has it for every car. Authentic Shift is the first one known. **Warn about other driving mods** (Advanced; on) turns the HUD message off.
+- **For bug reports:** the plugin log has each car's drive helpers once per car (`car data:`), and recordings have the cruise mode, set speed and throttle.
+- Cruise, the uphill switch and the Authentic Shift warning were driven on a G29, game 2.50. Not driven on a G923 or game 2.51.
+
 ## v0.13.0-alpha.0 — An ignition and a parking brake (2026-12-20)
 
 - **Breaking, manual gearbox:** the throttle no longer starts a stalled engine when a start input is bound (**Engine start**, or the game's own **Engine on/off** bind). Start it with that input, with the clutch in or in neutral, or push start it. The new **Throttle starts a stalled engine** switch (Mod Settings, Dryverpunk, Transmission; off) brings the throttle start back. With no start input bound at all, the throttle still starts it.

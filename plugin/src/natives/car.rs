@@ -5,6 +5,10 @@
 use std::sync::Mutex;
 
 use red4ext_rs::types::RedString;
+use red4ext_rs::{PluginOps, call};
+
+use crate::Dryverpunk;
+use crate::log::info;
 
 use super::Reported;
 
@@ -111,4 +115,36 @@ pub fn fresh_refs() -> Option<(f32, f32)> {
 /// memory scan's reference values.
 pub fn last_refs() -> (f32, f32) {
     REFS.last().unwrap_or((f32::NAN, f32::NAN))
+}
+
+/// `Dryverpunk_NoteCar(text: String)`, called by the CET mod once per car: a line of the car's
+/// TweakDB data for the plugin log, such as its drive helpers (`vehicle_data.lua`), so a drive
+/// can be read without the CET console.
+pub fn note_car(text: RedString) {
+    let text = text.to_string();
+    let text: String = text.chars().filter(|c| !c.is_control()).take(600).collect();
+    info!(Dryverpunk::env(), "car data: {text}");
+}
+
+/// The record names the CET mod read for the player's car, one per line, waiting for the tick
+/// ([`take_car_records`]).
+static CAR_RECORDS: Mutex<Option<String>> = Mutex::new(None);
+
+/// `Dryverpunk_CarRecords(records: String)`, called by the CET mod once per car: its vehicle,
+/// drive model, engine and drive helper record names, one per line, for
+/// `dryverpunk_core::other_mods::detect`.
+pub fn car_records(records: RedString) {
+    *CAR_RECORDS.lock().unwrap_or_else(|e| e.into_inner()) = Some(records.to_string());
+}
+
+/// The records pushed since the last call, if any.
+pub fn take_car_records() -> Option<String> {
+    CAR_RECORDS.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// Shows `text` on the HUD's warning line for `seconds` (`DryverpunkNotify`, `notify.reds`).
+/// `Ok(false)` with no HUD. Game thread only.
+pub fn notify(text: &str, seconds: f32) -> Result<bool, String> {
+    call!("DryverpunkNotify;StringFloat" (RedString::from(text), seconds) -> bool)
+        .map_err(|e| e.to_string())
 }

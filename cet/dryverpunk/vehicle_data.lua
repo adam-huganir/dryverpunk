@@ -4,6 +4,7 @@
 -- text lines for the window's Drive model section and the method dump.
 
 local Util = require("util")
+local Plugin = require("plugin_bridge")
 
 local try = Util.try
 
@@ -210,6 +211,36 @@ local function readGearTable(recordId, name)
     end
 end
 
+-- The drive model's helpers (TweakDB `driveHelpers`): each one's record, type and, for the
+-- uphill helper, `slopeCompensationFactor` and `slopeCompensationMaxAngle`. The uphill helper
+-- is the suspect for the rolling resistance reading 0 on climbs (docs/log.md, 2026-12-18), and
+-- General Vehicle Fixes zeroes it on some cars only. Into the Drive model lines and the plugin
+-- log, once per car.
+local HELPER_FLATS = { "slopeCompensationFactor", "slopeCompensationMaxAngle" }
+
+local function readDriveHelpers(model, name)
+    local helpers = try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".driveHelpers")) end)
+    local parts, names = {}, {}
+    if type(helpers) ~= "table" or #helpers == 0 then
+        table.insert(parts, "none")
+    else
+        for _, helper in ipairs(helpers) do
+            local kind = try(function() return TweakDB:GetFlat(TweakDBID.new(helper, ".type")) end)
+            table.insert(names, name(helper))
+            local text = name(helper) .. " (" .. (kind and name(kind) or "?") .. ")"
+            for _, flat in ipairs(HELPER_FLATS) do
+                local value = try(function() return TweakDB:GetFlat(TweakDBID.new(helper, "." .. flat)) end)
+                if value ~= nil then text = text .. " " .. flat .. "=" .. tostring(value) end
+            end
+            table.insert(parts, text)
+        end
+    end
+    local line = "drive helpers                      " .. table.concat(parts, "; ")
+    table.insert(state.driveModel, line)
+    Plugin.noteCar(state.recordName .. " drive model " .. name(model) .. ": helpers " .. table.concat(parts, "; "))
+    return names
+end
+
 -- `debug`: also read the wheel presets (and write their file). Part of the cache key, so
 -- turning the debug tools on reads them for the current car.
 function VehicleData.read(vehicle, debug)
@@ -248,6 +279,9 @@ function VehicleData.read(vehicle, debug)
         table.insert(state.driveModel, string.format("%-34s %s", flat, value == nil and "n/a" or tostring(value)))
     end
     readGearTable(recordId, name)
+    local records = readDriveHelpers(model, name)
+    table.insert(records, state.recordName)
+    table.insert(records, name(model))
     -- Engine limits (vehEngineData maxRPM, minRPM), for the plugin's engine
     -- buzz and the CSV.
     local engine = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehEngineData")) end)
@@ -256,6 +290,8 @@ function VehicleData.read(vehicle, debug)
     end
     state.rpmMax = type(get("maxRPM")) == "number" and get("maxRPM") or nil
     state.rpmIdle = type(get("minRPM")) == "number" and get("minRPM") or nil
+    if engine then table.insert(records, name(engine)) end
+    Plugin.carRecords(table.concat(records, "\n"))
     if debug then readWheelPresets(recordId, model, name) end
 end
 
