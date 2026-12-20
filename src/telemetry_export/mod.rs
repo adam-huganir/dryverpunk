@@ -24,7 +24,7 @@ pub use sender::{Config, Exporter, Stats, parse_target};
 
 use std::time::{Duration, Instant};
 
-use crate::car::Motion;
+use dryverpunk_logic::car::Motion;
 
 /// Wire protocol selected by the `telemetry.protocol` setting (UDP Forza Data Out only).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -181,13 +181,13 @@ impl AccelTracker {
             return [0.0; 3];
         };
         if !(dt.is_finite() && dt > 1e-4 && dt < 0.5) {
-            self.last_world_vel = Some(m.world_velocity);
+            self.last_world_vel = Some(m.world_velocity_m_s.into());
             return self.smoothed;
         }
         if let Some(prev) = self.last_world_vel {
-            let dv = [0, 1, 2].map(|i| (m.world_velocity[i] - prev[i]) / dt);
-            let raw = m
-                .to_local(dv)
+            let now: [f32; 3] = m.world_velocity_m_s.into();
+            let dv = [0, 1, 2].map(|i| (now[i] - prev[i]) / dt);
+            let raw = <[f32; 3]>::from(m.axes.to_local(dv.into()))
                 .map(|a| a.clamp(-MAX_ACCEL_MPS2, MAX_ACCEL_MPS2));
             let alpha = dt / (ACCEL_TAU + dt);
             for (smoothed, r) in self.smoothed.iter_mut().zip(raw) {
@@ -196,7 +196,7 @@ impl AccelTracker {
                 }
             }
         }
-        self.last_world_vel = Some(m.world_velocity);
+        self.last_world_vel = Some(m.world_velocity_m_s.into());
         self.smoothed
     }
 }
@@ -242,6 +242,7 @@ pub(crate) fn finite(v: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dryverpunk_logic::car::{Axes, Vec3};
 
     #[test]
     fn protocol_round_trip() {
@@ -280,22 +281,16 @@ mod tests {
         let mut tracker = AccelTracker::default();
         // Facing +y: forward = (0, 1), right = (1, 0).
         let base = Motion {
-            v_x: 0.0,
-            v_y: 0.0,
-            heading: std::f32::consts::FRAC_PI_2,
-            pitch: 0.0,
-            roll: 0.0,
-            world_velocity: [0.0, 10.0, 0.0],
-            forward: [0.0, 1.0],
-            axes: Motion::flat_axes([0.0, 1.0]),
-            in_air: false,
-            wheel_slip: 0.0,
-            collision_force: [0.0; 3],
+            heading_rad: std::f32::consts::FRAC_PI_2,
+            world_velocity_m_s: Vec3::new(0.0, 10.0, 0.0),
+            flat_forward: [0.0, 1.0],
+            axes: Axes::flat([0.0, 1.0]),
+            ..Motion::default()
         };
         assert_eq!(tracker.update(Some(base), 0.05), [0.0, 0.0, 0.0]);
         // Accelerate +5 m/s^2 right (+x) and +10 m/s^2 forward (+y) over 0.05 s.
         let next = Motion {
-            world_velocity: [0.25, 10.5, 0.1],
+            world_velocity_m_s: Vec3::new(0.25, 10.5, 0.1),
             ..base
         };
         // With dt == ACCEL_TAU (0.05), alpha = 0.5.
@@ -313,25 +308,24 @@ mod tests {
         // Nose 30 degrees up, facing +x: climbing at a steady speed reads no vertical accel,
         // and speeding up along the slope reads as forward only.
         let (s, c) = (0.5f32, 0.75f32.sqrt());
-        let axes = [[0.0, -1.0, 0.0], [-s, 0.0, c], [c, 0.0, s]];
-        let base = Motion {
-            v_x: 10.0 * c,
-            v_y: 0.0,
-            heading: 0.0,
-            pitch: s.asin(),
-            roll: 0.0,
-            world_velocity: [10.0 * c, 0.0, 10.0 * s],
-            forward: [1.0, 0.0],
-            axes,
-            in_air: false,
-            wheel_slip: 0.0,
-            collision_force: [0.0; 3],
+        let axes = Axes {
+            right: Vec3::new(0.0, -1.0, 0.0),
+            up: Vec3::new(-s, 0.0, c),
+            forward: Vec3::new(c, 0.0, s),
         };
-        assert!(base.to_local(base.world_velocity)[1].abs() < 1e-5);
+        let base = Motion {
+            forward_speed_m_s: 10.0 * c,
+            pitch_rad: s.asin(),
+            world_velocity_m_s: Vec3::new(10.0 * c, 0.0, 10.0 * s),
+            flat_forward: [1.0, 0.0],
+            axes,
+            ..Motion::default()
+        };
+        assert!(base.axes.to_local(base.world_velocity_m_s).y.abs() < 1e-5);
         let mut tracker = AccelTracker::default();
         tracker.update(Some(base), 0.05);
         let next = Motion {
-            world_velocity: [10.1 * c, 0.0, 10.1 * s],
+            world_velocity_m_s: Vec3::new(10.1 * c, 0.0, 10.1 * s),
             ..base
         };
         let a = tracker.update(Some(next), 0.05);

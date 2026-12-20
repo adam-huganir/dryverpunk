@@ -21,8 +21,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use crate::log::{info, warn};
-use dryverpunk_core::car::Chassis;
 use dryverpunk_core::drvp;
+use dryverpunk_logic::car::{Chassis, Layout, PerWheel, WheelState};
 use red4ext_rs::PluginOps;
 use red4ext_rs::types::CName;
 
@@ -453,23 +453,37 @@ pub fn update(vehicle: usize, bike: bool) {
                         0.0
                     }
                 });
+                let wheels = std::array::from_fn(|w| {
+                    let (tire_radius_m, suspension_travel_m, driven) = setups[w];
+                    let compression = spring_compression[w];
+                    WheelState {
+                        contact: contact[w] > 0.0,
+                        steer_deg: steer_deg.get(w).copied().unwrap_or(0.0),
+                        load_n: load[w],
+                        damper_force_n: damper_force[w],
+                        ground_speed_m_s: ground_speed[w],
+                        spring_compression_m: if compression.is_finite() {
+                            compression.max(0.0)
+                        } else {
+                            0.0
+                        },
+                        suspension_travel_m,
+                        tire_radius_m,
+                        angular_velocity_rad_s: angular_vel[w],
+                        driven,
+                    }
+                });
                 chassis = Some(Chassis {
-                    yaw_rate,
-                    steer_deg,
-                    contact: contact.map(|c| c > 0.0),
-                    damper_force,
-                    ground_speed,
-                    load,
-                    spring_compression: spring_compression
-                        .map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 }),
-                    suspension_travel: setups.map(|(_, travel, _)| travel),
-                    tire_radius: setups.map(|(radius, _, _)| radius),
-                    angular_vel,
-                    driven: setups.map(|(_, _, is_drive)| is_drive),
-                    position: com.map(|c| if c.is_finite() { c } else { 0.0 }),
-                    axles: axles.distances,
-                    two_wheels,
-                    mass,
+                    layout: if two_wheels {
+                        Layout::Motorcycle
+                    } else {
+                        Layout::Car
+                    },
+                    wheels: PerWheel(wheels),
+                    yaw_rate_rad_s: yaw_rate,
+                    position: com.map(|c| if c.is_finite() { c } else { 0.0 }).into(),
+                    axles_m: axles.distances,
+                    mass_kg: mass,
                 });
             }
         }
@@ -544,7 +558,7 @@ mod tests {
         LOAD_FIELD, SPRING_COMPRESSION_FIELD, WHEEL_FIELDS, axle_distances, parse_flat_tires,
         plausible, plausible_max_wheel_turn, schema, wheel_layout_matches,
     };
-    use dryverpunk_core::car::Chassis;
+    use dryverpunk_logic::car::{Chassis, Layout, PerWheel, WheelState};
 
     #[test]
     fn phys_stream_has_every_value_and_each_surface() {
@@ -559,21 +573,18 @@ mod tests {
 
     fn chassis(steer_deg: [f32; 2], contact: [bool; 4], two_wheels: bool) -> Chassis {
         Chassis {
-            yaw_rate: 0.0,
-            steer_deg,
-            contact,
-            damper_force: [0.0; 4],
-            ground_speed: [[0.0; 2]; 4],
-            load: [0.0; 4],
-            spring_compression: [0.0; 4],
-            suspension_travel: [0.0; 4],
-            tire_radius: [0.0; 4],
-            angular_vel: [0.0; 4],
-            driven: [false; 4],
-            position: [0.0; 3],
-            axles: None,
-            two_wheels,
-            mass: 1500.0,
+            layout: if two_wheels {
+                Layout::Motorcycle
+            } else {
+                Layout::Car
+            },
+            wheels: PerWheel(std::array::from_fn(|w| WheelState {
+                contact: contact[w],
+                steer_deg: steer_deg.get(w).copied().unwrap_or(0.0),
+                ..WheelState::default()
+            })),
+            mass_kg: 1500.0,
+            ..Chassis::default()
         }
     }
 
@@ -581,9 +592,9 @@ mod tests {
     fn motorcycle_front_is_wheel_zero() {
         // A car averages both front wheels; a motorcycle's wheel 1 is the rear (steer 0).
         let car = chassis([20.0, 10.0], [true; 4], false);
-        assert!((car.road_wheel() + 15f32.to_radians()).abs() < 1e-6);
+        assert!((car.road_wheel_rad() + 15f32.to_radians()).abs() < 1e-6);
         let bike = chassis([20.0, 0.0], [true, true, false, false], true);
-        assert!((bike.road_wheel() + 20f32.to_radians()).abs() < 1e-6);
+        assert!((bike.road_wheel_rad() + 20f32.to_radians()).abs() < 1e-6);
         // A wheelie: the front is off with the rear down.
         assert!(chassis([0.0; 2], [false, true, false, false], true).front_off());
         assert!(!chassis([0.0; 2], [false, true, true, true], false).front_off());

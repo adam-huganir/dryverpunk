@@ -21,7 +21,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::log::{error, info};
-use dryverpunk_core::steering::CENTER_EPSILON;
+use dryverpunk_logic::steering::CENTER_EPSILON;
 use red4ext_rs::{SdkEnv, addr_hashes, hooks};
 
 use super::offsets::{ACCELERATE, DECELERATE, FORWARD_AXIS, TURN_X, UPDATE_VEHICLE_CAMERA_INPUT};

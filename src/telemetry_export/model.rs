@@ -5,6 +5,7 @@
 
 use crate::drvp::{self, Ty, bits32, enumeration};
 use crate::ffb::{Category, Conditions, Cue, Output, Target, Waveform};
+use dryverpunk_logic::car::{Chassis, Layout, Motion, Wheel};
 
 const NAN: f32 = f32::NAN;
 
@@ -126,8 +127,8 @@ impl Model {
         let opt = |v: Option<f32>| v.unwrap_or(NAN);
         let m = c.motion.as_ref();
         let ch = c.chassis.as_ref();
-        let m3 = |f: fn(&crate::car::Motion) -> [f32; 3]| m.map_or([NAN; 3], f);
-        let c4 = |f: fn(&crate::car::Chassis) -> [f32; 4]| ch.map_or([NAN; 4], f);
+        let m3 = |f: fn(&Motion) -> [f32; 3]| m.map_or([NAN; 3], f);
+        let c4 = |f: fn(&Chassis) -> [f32; 4]| ch.map_or([NAN; 4], f);
         Model {
             enabled: c.enabled,
             gain: c.gain,
@@ -155,32 +156,41 @@ impl Model {
             tire_window: [c.tire_window.0, c.tire_window.1],
             mass_weight: c.mass_weight,
             motion: m.is_some(),
-            motion_v: m.map_or([NAN; 2], |m| [m.v_x, m.v_y]),
-            motion_heading: m.map_or(NAN, |m| m.heading),
-            motion_pitch: m.map_or(NAN, |m| m.pitch),
-            motion_roll: m.map_or(NAN, |m| m.roll),
-            motion_world_velocity: m3(|m| m.world_velocity),
-            motion_forward: m.map_or([NAN; 2], |m| m.forward),
-            motion_axes: m.map_or([NAN; 9], |m| std::array::from_fn(|i| m.axes[i / 3][i % 3])),
-            motion_in_air: m.is_some_and(|m| m.in_air),
-            motion_wheel_slip: m.map_or(NAN, |m| m.wheel_slip),
-            motion_collision_force: m3(|m| m.collision_force),
-            chassis: ch.is_some(),
-            chassis_yaw_rate: ch.map_or(NAN, |c| c.yaw_rate),
-            chassis_steer_deg: ch.map_or([NAN; 2], |c| c.steer_deg),
-            chassis_contact: ch.map_or([false; 4], |c| c.contact),
-            chassis_damper_force: c4(|c| c.damper_force),
-            chassis_ground_speed: ch.map_or([NAN; 8], |c| {
-                std::array::from_fn(|i| c.ground_speed[i / 2][i % 2])
+            motion_v: m.map_or([NAN; 2], |m| [m.forward_speed_m_s, m.right_speed_m_s]),
+            motion_heading: m.map_or(NAN, |m| m.heading_rad),
+            motion_pitch: m.map_or(NAN, |m| m.pitch_rad),
+            motion_roll: m.map_or(NAN, |m| m.roll_rad),
+            motion_world_velocity: m3(|m| m.world_velocity_m_s.into()),
+            motion_forward: m.map_or([NAN; 2], |m| m.flat_forward),
+            motion_axes: m.map_or([NAN; 9], |m| {
+                m.axes.rows().as_flattened().try_into().unwrap()
             }),
-            chassis_load: c4(|c| c.load),
-            chassis_spring_compression: c4(|c| c.spring_compression),
-            chassis_suspension_travel: c4(|c| c.suspension_travel),
-            chassis_tire_radius: c4(|c| c.tire_radius),
-            chassis_position: ch.map_or([NAN; 3], |c| c.position),
-            chassis_axles: ch.and_then(|c| c.axles).map_or([NAN; 2], |(f, r)| [f, r]),
-            chassis_two_wheels: ch.is_some_and(|c| c.two_wheels),
-            chassis_mass: ch.map_or(NAN, |c| c.mass),
+            motion_in_air: m.is_some_and(|m| m.in_air),
+            motion_wheel_slip: m.map_or(NAN, |m| m.skid),
+            motion_collision_force: m3(|m| m.collision_force.into()),
+            chassis: ch.is_some(),
+            chassis_yaw_rate: ch.map_or(NAN, |c| c.yaw_rate_rad_s),
+            chassis_steer_deg: ch.map_or([NAN; 2], |c| {
+                [Wheel::FrontLeft, Wheel::FrontRight].map(|w| c.wheels[w].steer_deg)
+            }),
+            chassis_contact: ch.map_or([false; 4], |c| c.wheels.map(|w| w.contact).0),
+            chassis_damper_force: c4(|c| c.wheels.map(|w| w.damper_force_n).0),
+            chassis_ground_speed: ch.map_or([NAN; 8], |c| {
+                c.wheels
+                    .map(|w| w.ground_speed_m_s)
+                    .0
+                    .as_flattened()
+                    .try_into()
+                    .unwrap()
+            }),
+            chassis_load: c4(|c| c.wheels.map(|w| w.load_n).0),
+            chassis_spring_compression: c4(|c| c.wheels.map(|w| w.spring_compression_m).0),
+            chassis_suspension_travel: c4(|c| c.wheels.map(|w| w.suspension_travel_m).0),
+            chassis_tire_radius: c4(|c| c.wheels.map(|w| w.tire_radius_m).0),
+            chassis_position: ch.map_or([NAN; 3], |c| c.position.into()),
+            chassis_axles: ch.and_then(|c| c.axles_m).map_or([NAN; 2], |(f, r)| [f, r]),
+            chassis_two_wheels: ch.is_some_and(|c| c.layout == Layout::Motorcycle),
+            chassis_mass: ch.map_or(NAN, |c| c.mass_kg),
             target_requested: t.requested,
             target_center: t.center,
             target_damping: t.damping,

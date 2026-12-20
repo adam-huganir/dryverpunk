@@ -79,7 +79,7 @@
 use std::time::{Duration, Instant};
 
 use crate::input::Gear;
-use crate::signal::Since;
+use dryverpunk_logic::time::Since;
 
 /// Automatic clutch: brake pedal for a hard stop (it then stays open down to
 /// `CLUTCH_STOP_BRAKE`); brake pedal, and the speed (m/s) under which it acts in any gear (in

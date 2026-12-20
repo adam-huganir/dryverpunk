@@ -60,4 +60,6 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 
 # Result
 
-Pending. The owner has already rewritten `signal` and part of `steering` by hand on `v1/core-leaves`.
+Pending.
+
+- **Shared logic** (2026-12-20): `signal`, `car` and `steering` moved into `dryverpunk-logic` from an approved sketch. `time.rs` is the owner's hand-written `signal`, with clippy's fixes. `steering` is `CabinWheel` (measured consts) and `DirectSteering` (config); `car` gives `Chassis` one `WheelState` per `Wheel`, and units in every field's name. Compared with the old functions in a scratch crate, bit for bit: the cabin inverse over every float within ±400° plus NaN and infinity (2.29 billion inputs), 40M random `steer_input` and `rim_for` calls, and 4M random `Rate` and `Since` steps, with no differences. The `.drvp` columns are unchanged.

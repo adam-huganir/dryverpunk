@@ -1,28 +1,45 @@
-//! Small trackers shared by the tick's components: how fast a reading changes ([`Rate`]) and
-//! how long a value has held ([`Since`]).
-
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
-/// How fast a reading changes per second: the difference from the last reading over the
-/// tick's `dt`, low-passed over a time constant. Starts again (rate 0) when there is no
-/// reading.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Debug, PartialEq)]
+pub struct Since<T> {
+    at: Option<(T, Instant)>,
+}
+
+impl<T> Default for Since<T> {
+    fn default() -> Self {
+        Since { at: None }
+    }
+}
+
+impl<T: PartialEq> Since<T> {
+    pub fn elapsed(&self, now: Instant) -> Option<Duration> {
+        self.at.as_ref().map(|at| now - at.1)
+    }
+
+    pub fn update(&mut self, value: T, now: Instant) -> bool {
+        if let Some(at) = self.at.as_ref()
+            && at.0 == value
+        {
+            return false;
+        }
+        self.at = Some((value, now));
+        true
+    }
+    pub fn clear(&mut self) {
+        self.at = None
+    }
+}
+
+#[derive(Default, Debug)]
 pub struct Rate {
     last: Option<f32>,
     rate: f32,
 }
 
 impl Rate {
-    /// Ticks shorter or longer than this (seconds) give no difference: the same instant, or a
-    /// stalled frame.
-    const DT: std::ops::Range<f32> = 0.0005..0.25;
+    const DT: Range<f32> = 0.0005..0.25;
 
-    /// `value`: this tick's reading (`None` or not finite: no reading); `dt`: seconds since
-    /// the last tick; `tau`: the smoothing time constant, seconds. Returns the smoothed rate.
-    ///
-    /// The game can update a reading less often than the plugin ticks (physics at 60 Hz
-    /// under a 144 Hz frame rate): the raw difference then reads 0 on most ticks and a
-    /// multiple of the real rate on the others, which the smoothing evens out.
     pub fn update(&mut self, value: Option<f32>, dt: f32, tau: f32) -> f32 {
         let Some(value) = value.filter(|v| v.is_finite()) else {
             *self = Rate::default();
@@ -39,50 +56,13 @@ impl Rate {
         self.rate
     }
 
-    /// The smoothed rate as of the last update.
     pub fn get(&self) -> f32 {
         self.rate
     }
 }
 
-/// A value and when it started: the clock starts again whenever the value changes.
-#[derive(Clone, Copy, Debug)]
-pub struct Since<T> {
-    at: Option<(T, Instant)>,
-}
-
-impl<T> Default for Since<T> {
-    fn default() -> Self {
-        Since { at: None }
-    }
-}
-
-impl<T: PartialEq> Since<T> {
-    /// Note this tick's `value`. Returns whether the clock (re)started: the first value, or
-    /// one that differs from the last.
-    pub fn update(&mut self, value: T, now: Instant) -> bool {
-        let fresh = self.at.as_ref().is_none_or(|(last, _)| *last != value);
-        if fresh {
-            self.at = Some((value, now));
-        }
-        fresh
-    }
-
-    /// How long the value has held, `None` when there is none.
-    pub fn elapsed(&self, now: Instant) -> Option<Duration> {
-        self.at
-            .as_ref()
-            .map(|(_, t)| now.saturating_duration_since(*t))
-    }
-
-    /// No value: the next [`Since::update`] starts the clock.
-    pub fn clear(&mut self) {
-        self.at = None;
-    }
-}
-
 #[cfg(test)]
-mod tests {
+mod test {
     use super::*;
 
     #[test]
@@ -120,7 +100,9 @@ mod tests {
         let t = Instant::now();
         let ms = Duration::from_millis(1);
         let mut s = Since::default();
+        println!("{s:?}");
         assert_eq!(s.elapsed(t), None);
+        println!("{s:?}");
         assert!(s.update(3, t));
         assert!(!s.update(3, t + 50 * ms));
         assert_eq!(s.elapsed(t + 50 * ms), Some(50 * ms));

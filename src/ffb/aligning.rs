@@ -8,7 +8,7 @@ use std::f32::consts::PI;
 
 use super::by_speed;
 use super::vibration::FRONT_VIB_START;
-use crate::car::{Chassis, Motion};
+use dryverpunk_logic::car::{Chassis, Motion};
 
 /// Lateral acceleration (m/s^2) for full aligning torque (1 g).
 const LAT_ACCEL_FULL: f32 = 9.81;
@@ -44,15 +44,15 @@ const TIRE_GRIP_TAU: f32 = 0.1;
 /// on the ground rolls faster than [`TIRE_SLIP_MIN_SPEED`].
 pub fn front_tire_slip(ch: &Chassis) -> Option<f32> {
     let (mut sum, mut weight) = (0.0, 0.0);
-    for &w in ch.front_wheels() {
-        let [along, across] = ch.ground_speed[w];
-        if ch.contact[w]
+    for wheel in ch.front() {
+        let [along, across] = wheel.ground_speed_m_s;
+        if wheel.contact
             && along.is_finite()
             && across.is_finite()
             && along.abs() > TIRE_SLIP_MIN_SPEED
         {
-            let load = if ch.load[w].is_finite() {
-                ch.load[w].max(1.0)
+            let load = if wheel.load_n.is_finite() {
+                wheel.load_n.max(1.0)
             } else {
                 1.0
             };
@@ -131,10 +131,10 @@ impl YawRate {
                 if let Some(last) = self.last_heading
                     && dt > 0.0
                 {
-                    let raw = -wrap_angle(m.heading - last) / dt;
+                    let raw = -wrap_angle(m.heading_rad - last) / dt;
                     self.rate += (raw - self.rate) * (dt / (YAW_TAU + dt));
                 }
-                self.last_heading = Some(m.heading);
+                self.last_heading = Some(m.heading_rad);
             }
             None => {
                 self.last_heading = None;
@@ -142,7 +142,7 @@ impl YawRate {
             }
         }
         if let (Some(ch), Some(_)) = (chassis, motion) {
-            self.rate = -ch.yaw_rate;
+            self.rate = -ch.yaw_rate_rad_s;
         }
         self.rate
     }
@@ -221,8 +221,8 @@ pub(super) fn cornering(
     let (front_axle, rear_axle) = axles.unwrap_or((FRONT_AXLE, REAR_AXLE));
     // Front slip angle: where the front tires point minus where the front axle goes.
     let slip_angle = match (motion, road_wheel) {
-        (Some(m), Some(delta)) if m.v_x > 0.5 => {
-            Some(delta - (m.v_y + front_axle * yaw_rate).atan2(m.v_x))
+        (Some(m), Some(delta)) if m.forward_speed_m_s > 0.5 => {
+            Some(delta - (m.right_speed_m_s + front_axle * yaw_rate).atan2(m.forward_speed_m_s))
         }
         _ => None,
     };
@@ -235,11 +235,11 @@ pub(super) fn cornering(
     };
     // Lateral acceleration (steady-state part, v_x * yaw rate: smooth, and zero going
     // straight), the grip in use, and the rear axle's slip angle.
-    if let Some(m) = motion.filter(|m| m.v_x > 0.5) {
-        let lat_accel = m.v_x * yaw_rate;
-        let rear = (m.v_y - rear_axle * yaw_rate).atan2(m.v_x);
+    if let Some(m) = motion.filter(|m| m.forward_speed_m_s > 0.5) {
+        let lat_accel = m.forward_speed_m_s * yaw_rate;
+        let rear = (m.right_speed_m_s - rear_axle * yaw_rate).atan2(m.forward_speed_m_s);
         out.grip_use = tire.grip_use;
-        let fade_in = by_speed(m.v_x, (0.0, 1.0), ALIGN_SPEEDS);
+        let fade_in = by_speed(m.forward_speed_m_s, (0.0, 1.0), ALIGN_SPEEDS);
         // Nothing to align against with the front wheels off the ground.
         if !front_off {
             let torque = -(lat_accel / LAT_ACCEL_FULL).clamp(-1.0, 1.0) * tire.weight;
@@ -254,43 +254,59 @@ pub(super) fn cornering(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::car::test_chassis;
+    use crate::ffb::test_chassis;
+    use dryverpunk_logic::car::Wheel::*;
+
+    fn ground(ch: &mut Chassis, speeds: [[f32; 2]; 4]) {
+        for (wheel, speed) in ch.wheels.0.iter_mut().zip(speeds) {
+            wheel.ground_speed_m_s = speed;
+        }
+    }
+
+    fn loads(ch: &mut Chassis, loads: [f32; 4]) {
+        for (wheel, load) in ch.wheels.0.iter_mut().zip(loads) {
+            wheel.load_n = load;
+        }
+    }
 
     #[test]
     fn front_tire_slip_from_ground_speeds() {
         let mut ch = test_chassis([0.0; 2], true);
         // 20 m/s along, 2 m/s across: atan(0.1) = 5.71 deg, on both fronts.
-        ch.ground_speed = [[20.0, 2.0], [20.0, 2.0], [20.0, 0.0], [20.0, 0.0]];
+        ground(
+            &mut ch,
+            [[20.0, 2.0], [20.0, 2.0], [20.0, 0.0], [20.0, 0.0]],
+        );
         let slip = front_tire_slip(&ch).unwrap();
         assert!((slip.to_degrees() - 5.71).abs() < 0.01);
         // Weighted by load: the loaded tire counts more.
-        ch.ground_speed[1] = [20.0, 0.0];
-        ch.load = [6000.0, 2000.0, 3700.0, 3700.0];
+        ch.wheels[FrontRight].ground_speed_m_s = [20.0, 0.0];
+        loads(&mut ch, [6000.0, 2000.0, 3700.0, 3700.0]);
         let slip = front_tire_slip(&ch).unwrap();
         assert!((slip.to_degrees() - 5.71 * 0.75).abs() < 0.05);
         // Size only, whichever way across reads.
-        ch.ground_speed[0] = [20.0, -2.0];
+        ch.wheels[FrontLeft].ground_speed_m_s = [20.0, -2.0];
         assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71 * 0.75).abs() < 0.05);
         // Reversing: the size of along is used.
-        ch.ground_speed[0] = [-20.0, 2.0];
+        ch.wheels[FrontLeft].ground_speed_m_s = [-20.0, 2.0];
         assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71 * 0.75).abs() < 0.05);
         // Opposite signs on the two fronts (mirrored frames) don't cancel.
-        ch.ground_speed[0] = [20.0, 2.0];
-        ch.ground_speed[1] = [20.0, -2.0];
-        ch.load = [3700.0, 3700.0, 3700.0, 3700.0];
+        ch.wheels[FrontLeft].ground_speed_m_s = [20.0, 2.0];
+        ch.wheels[FrontRight].ground_speed_m_s = [20.0, -2.0];
+        loads(&mut ch, [3700.0; 4]);
         assert!((front_tire_slip(&ch).unwrap().to_degrees() - 5.71).abs() < 0.01);
     }
 
     #[test]
     fn front_tire_slip_needs_a_rolling_front_tire_on_the_ground() {
         let mut ch = test_chassis([0.0; 2], true);
-        ch.ground_speed = [[1.5, 1.0], [1.5, 1.0], [20.0, 5.0], [20.0, 5.0]];
+        ground(&mut ch, [[1.5, 1.0], [1.5, 1.0], [20.0, 5.0], [20.0, 5.0]]);
         assert_eq!(front_tire_slip(&ch), None);
-        ch.ground_speed[0] = [20.0, 1.0];
-        ch.contact = [false, true, true, true];
+        ch.wheels[FrontLeft].ground_speed_m_s = [20.0, 1.0];
+        ch.wheels[FrontLeft].contact = false;
         assert_eq!(front_tire_slip(&ch), None);
-        ch.ground_speed[0] = [f32::NAN, 1.0];
-        ch.contact[0] = true;
+        ch.wheels[FrontLeft].ground_speed_m_s = [f32::NAN, 1.0];
+        ch.wheels[FrontLeft].contact = true;
         assert_eq!(front_tire_slip(&ch), None);
     }
 
@@ -332,19 +348,12 @@ mod tests {
         assert!((w.update(None, (12.0, 22.0), 0.016).weight - 1.0).abs() < 1e-3);
     }
 
-    fn moving(v_x: f32) -> Motion {
+    fn moving(forward_speed_m_s: f32) -> Motion {
         Motion {
-            v_x,
-            v_y: 0.0,
-            heading: 0.0,
-            pitch: 0.0,
-            roll: 0.0,
-            world_velocity: [0.0; 3],
-            forward: [1.0, 0.0],
-            axes: Motion::flat_axes([1.0, 0.0]),
-            in_air: false,
-            wheel_slip: 0.0,
-            collision_force: [0.0; 3],
+            forward_speed_m_s,
+            flat_forward: [1.0, 0.0],
+            axes: dryverpunk_logic::car::Axes::flat([1.0, 0.0]),
+            ..Motion::default()
         }
     }
 

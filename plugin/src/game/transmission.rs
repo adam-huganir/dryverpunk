@@ -16,7 +16,7 @@ use dryverpunk_core::gearbox::{
     spins_past_stall, throttle_brakes,
 };
 use dryverpunk_core::input::Gear;
-use dryverpunk_core::signal::Rate;
+use dryverpunk_logic::time::Rate;
 use red4ext_rs::PluginOps;
 
 use super::clutch_hook;

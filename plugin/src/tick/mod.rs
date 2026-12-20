@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
-use dryverpunk_core::{ffb, gearbox, pad, profile, steering, telemetry_export};
+use dryverpunk_core::{ffb, gearbox, pad, profile, telemetry_export};
+use dryverpunk_logic::car::Layout;
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
@@ -32,7 +33,7 @@ use crate::{
 use input::bind::{
     Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
 };
-use mapping::{Mapping, effective_steer_range_deg, steer_command};
+use mapping::{Mapping, direct_steering, effective_steer_range_deg};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 const RETRY_OPEN_EVERY: Duration = Duration::from_secs(5);
@@ -1093,15 +1094,11 @@ impl Probe {
                 &t.input,
                 game::wheel_phys::max_wheel_turn(),
             ) {
-                (Some(ch), ..) => Some(ch.road_wheel()),
+                (Some(ch), ..) => Some(ch.road_wheel_rad()),
                 (None, InputMode::Direct, Some(state), Some(max)) => Some(
-                    steer_command(
-                        map.steer(state),
-                        map.steer_range,
-                        settings,
-                        t.vr.stereo_active,
-                        t.bike,
-                    ) * max.to_radians(),
+                    direct_steering(map.steer_range, settings, t.vr.stereo_active, t.bike)
+                        .steer_input(map.steer(state))
+                        * max.to_radians(),
                 ),
                 _ => None,
             },
@@ -1113,12 +1110,10 @@ impl Probe {
                 chassis,
                 game::wheel_phys::max_wheel_turn(),
             ) {
-                (true, Some(ch), Some(max)) => Some(steering::follow_position(
-                    ch.road_wheel(),
-                    max,
-                    map.steer_range,
-                    mapping::vr_cabin_lock_active(settings, t.vr.stereo_active, t.bike),
-                )),
+                (true, Some(ch), Some(max)) => Some(
+                    direct_steering(map.steer_range, settings, t.vr.stereo_active, t.bike)
+                        .rim_for(ch.road_wheel_rad(), max),
+                ),
                 _ => None,
             },
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
@@ -1139,9 +1134,11 @@ impl Probe {
             centering: settings.ffb_centering,
             centering_damper: settings.ffb_centering_damper,
             // Steering weight by the car's mass (from memory); not on motorcycles.
-            mass_weight: chassis.filter(|ch| !ch.two_wheels).map_or(1.0, |ch| {
-                ffb::mass_weight(ch.mass, settings.ffb_mass_weight)
-            }),
+            mass_weight: chassis
+                .filter(|ch| ch.layout == Layout::Car)
+                .map_or(1.0, |ch| {
+                    ffb::mass_weight(ch.mass_kg, settings.ffb_mass_weight)
+                }),
             tire_window: (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
         };
         for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
@@ -1526,7 +1523,7 @@ impl Probe {
             pitch: held
                 .then(game::player_vehicle::motion)
                 .flatten()
-                .map_or(f32::NAN, |m| m.pitch),
+                .map_or(f32::NAN, |m| m.pitch_rad),
         };
         let hill_hold = self.hill.update(&hill, now);
         // As of last tick: the gearbox decides on the slip with this tick's gear.
@@ -1821,18 +1818,18 @@ impl Probe {
         let handbrake = if self.handbrake { 1.0 } else { lever };
         let (vel_local, heading, pitch, roll, body_slip, wheel_slip) = match conditions.motion {
             Some(m) => {
-                let slip = if m.v_x.abs() > 1.0 {
-                    m.v_y.atan2(m.v_x.abs())
+                let slip = if m.forward_speed_m_s.abs() > 1.0 {
+                    m.right_speed_m_s.atan2(m.forward_speed_m_s.abs())
                 } else {
                     0.0
                 };
                 (
-                    m.to_local(m.world_velocity),
-                    m.heading,
-                    m.pitch,
-                    m.roll,
+                    m.axes.to_local(m.world_velocity_m_s).into(),
+                    m.heading_rad,
+                    m.pitch_rad,
+                    m.roll_rad,
                     slip,
-                    m.wheel_slip,
+                    m.skid,
                 )
             }
             None => ([0.0; 3], 0.0, 0.0, 0.0, 0.0, 0.0),
@@ -1840,7 +1837,10 @@ impl Probe {
         // telemetry_export's wheel order is [FL, FR, RL, RR]; these are the chassis wheels in
         // that order: [FL, FR, RR, RL] on a car, front 0 and rear 1 on a bike (both shown on
         // each side).
-        let wheel_map: [usize; 4] = if conditions.chassis.map_or(t.bike, |ch| ch.two_wheels) {
+        let wheel_map: [usize; 4] = if conditions
+            .chassis
+            .map_or(t.bike, |ch| ch.layout == Layout::Motorcycle)
+        {
             [0, 0, 1, 1]
         } else {
             [0, 1, 3, 2]
@@ -1856,13 +1856,13 @@ impl Probe {
             mass,
         ) = match conditions.chassis {
             Some(ch) => (
-                wheel_map.map(|i| ch.contact[i]),
-                reorder(ch.damper_force),
-                reorder(ch.spring_compression),
-                reorder(ch.suspension_travel),
-                reorder(ch.tire_radius),
-                ch.position,
-                ch.mass,
+                wheel_map.map(|i| ch.wheels.0[i].contact),
+                reorder(ch.wheels.map(|w| w.damper_force_n).0),
+                reorder(ch.wheels.map(|w| w.spring_compression_m).0),
+                reorder(ch.wheels.map(|w| w.suspension_travel_m).0),
+                reorder(ch.wheels.map(|w| w.tire_radius_m).0),
+                ch.position.into(),
+                ch.mass_kg,
             ),
             None => (
                 [!ffb_out.in_air; 4],
@@ -2199,7 +2199,7 @@ impl Probe {
                     rpm_max,
                     gear_count: t.forward_gear_count(),
                     max_wheel_turn_deg: game::wheel_phys::max_wheel_turn(),
-                    axles_m: conditions.chassis.and_then(|ch| ch.axles),
+                    axles_m: conditions.chassis.and_then(|ch| ch.axles_m),
                     tire_radius_m: tire_radius,
                     suspension_max_travel_m: suspension_max_travel,
                     gear_min_speeds_mps,
@@ -2308,7 +2308,8 @@ impl Probe {
                     && settings.vr_suppress_hand_steering
                     && !t.vr.weapon_drawn;
                 game::input_hook::publish(
-                    steer_command(wheel, map.steer_range, settings, t.vr.stereo_active, t.bike),
+                    direct_steering(map.steer_range, settings, t.vr.stereo_active, t.bike)
+                        .steer_input(wheel),
                     values.throttle,
                     values.brake,
                     hold_center,

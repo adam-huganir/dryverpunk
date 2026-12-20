@@ -5,7 +5,7 @@
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
 use dryverpunk_core::pad;
 use dryverpunk_core::profile::{Shifter, WheelProfile};
-use dryverpunk_core::steering;
+use dryverpunk_logic::steering::{CabinWheel, DirectSteering};
 
 use crate::input::bind::{
     self, Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
@@ -519,27 +519,25 @@ pub fn vr_cabin_lock_active(s: &Settings, vr_stereo_active: bool, bike: bool) ->
 /// `vr.match_cabin_lock` is on (for a car), matches CyberpunkVR Port's 325° cabin wheel range.
 pub fn effective_steer_range_deg(s: &Settings, vr_stereo_active: bool, bike: bool) -> f32 {
     if vr_cabin_lock_active(s, vr_stereo_active, bike) {
-        steering::CABIN_LOCK_DEG
+        CabinWheel::LOCK_DEG
     } else {
         s.steer_range_deg
     }
 }
 
-/// Direct-mode `TurnX` for the current tick: the cabin-lock match when it's active on a car
-/// ([`vr_cabin_lock_active`]), else the steering curve (`steering::steer_command`).
-pub fn steer_command(
-    wheel: f32,
+/// Direct steering for this tick: the cabin match when it's active ([`vr_cabin_lock_active`]),
+/// else the steering curve.
+pub fn direct_steering(
     range: f32,
     s: &Settings,
     vr_stereo_active: bool,
     bike: bool,
-) -> f32 {
-    steering::steer_command(
-        wheel,
+) -> DirectSteering {
+    DirectSteering {
         range,
-        s.steer_curve,
-        vr_cabin_lock_active(s, vr_stereo_active, bike),
-    )
+        curve: s.steer_curve,
+        match_cabin: vr_cabin_lock_active(s, vr_stereo_active, bike),
+    }
 }
 
 #[cfg(test)]
@@ -915,20 +913,16 @@ mod tests {
         assert_eq!(effective_steer_range_deg(&s, false, false), 540.0);
         assert_eq!(
             effective_steer_range_deg(&s, true, false),
-            steering::CABIN_LOCK_DEG
+            CabinWheel::LOCK_DEG
         );
         // Motorcycles keep the configured steering range.
         assert_eq!(effective_steer_range_deg(&s, true, true), 540.0);
 
-        // When active on a car, steer_command uses the cabin cubic rather than steer_curve
-        // (even if a user has steer.curve > 1 saved).
+        // When active on a car, the cabin match replaces the curve.
         s.steer_curve = 1.9;
-        let range = steering::CABIN_LOCK_DEG / 900.0;
-        let one_deg_wheel = 1.0 / 450.0;
-        assert_eq!(
-            steer_command(one_deg_wheel, range, &s, true, false),
-            steering::steer_command(one_deg_wheel, range, 1.9, true)
-        );
+        let range = CabinWheel::LOCK_DEG / 900.0;
+        assert!(direct_steering(range, &s, true, false).match_cabin);
+        assert!(!direct_steering(range, &s, true, true).match_cabin);
 
         s.vr_enabled = false;
         assert_eq!(effective_steer_range_deg(&s, true, false), 540.0);

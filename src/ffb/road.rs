@@ -3,7 +3,7 @@
 
 use super::by_speed;
 use super::surfaces::{SURFACE_UNKNOWN, texture as surface_texture};
-use crate::car::Chassis;
+use dryverpunk_logic::car::{Chassis, Wheel};
 
 /// Each wheel's damper force minus its short average (time constant `ROAD_TAU`, s;
 /// short enough to keep weight transfer under braking out) is the bumps. Its size (N) where
@@ -38,11 +38,11 @@ fn front_surfaces<'a>(
     surfaces: &'a [String; 2],
     ch: &'a Chassis,
 ) -> impl Iterator<Item = &'a str> + 'a {
-    ch.front_wheels()
+    ch.layout
+        .front()
         .iter()
-        .copied()
-        .filter(|&w| ch.contact[w] && !surfaces[w].is_empty())
-        .map(|w| surfaces[w].as_str())
+        .filter(|&&w| ch.wheels[w].contact && !surfaces[w.index()].is_empty())
+        .map(|&w| surfaces[w.index()].as_str())
 }
 
 /// The surfaces under the front wheels on the ground that `SURFACES` doesn't list (they get
@@ -108,22 +108,23 @@ impl Road {
         };
         let alpha = dt / (ROAD_TAU + dt);
         let mut bump = 0.0_f32;
-        for w in 0..4 {
-            // A motorcycle has wheels 0 (front) and 1 (rear) only.
-            if !ch.wheels().contains(&w) {
-                self.average[w] = None;
+        for w in Wheel::ALL {
+            let i = w.index();
+            if !ch.layout.wheels().contains(&w) {
+                self.average[i] = None;
                 continue;
             }
             // Per wheel, so one wheel's bad reading or lift doesn't clear the others.
-            let force = ch.damper_force[w];
-            if !ch.contact[w] || !force.is_finite() {
-                self.average[w] = None;
+            let wheel = ch.wheels[w];
+            let force = wheel.damper_force_n;
+            if !wheel.contact || !force.is_finite() {
+                self.average[i] = None;
                 continue;
             }
-            let average = self.average[w].get_or_insert(force);
+            let average = self.average[i].get_or_insert(force);
             let fast = force - *average;
             *average += fast * alpha;
-            let weight = if ch.front_wheels().contains(&w) {
+            let weight = if ch.layout.front().contains(&w) {
                 1.0
             } else {
                 ROAD_REAR
@@ -139,12 +140,13 @@ impl Road {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::car::test_chassis as chassis;
+    use crate::ffb::test_chassis as chassis;
+    use dryverpunk_logic::car::Layout;
 
     #[test]
     fn motorcycle_surface_ignores_rear_wheel_but_bumps_count_it() {
         let bike = |damper: [f32; 2]| Chassis {
-            two_wheels: true,
+            layout: Layout::Motorcycle,
             ..chassis(damper, true)
         };
         let surfaces = ["asphalt.physmat".to_string(), "sand.physmat".to_string()];
@@ -158,9 +160,10 @@ mod tests {
 
     #[test]
     fn rear_wheel_over_a_curb_is_a_bump() {
-        let car = |rear: f32| Chassis {
-            damper_force: [5_000.0, 5_000.0, rear, 5_000.0],
-            ..chassis([5_000.0; 2], true)
+        let car = |rear: f32| {
+            let mut ch = chassis([5_000.0; 2], true);
+            ch.wheels[Wheel::RearRight].damper_force_n = rear;
+            ch
         };
         let mut road = Road::default();
         for _ in 0..50 {

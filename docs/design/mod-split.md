@@ -11,7 +11,7 @@ generated:
 
 # Split into mods
 
-**Draft. The open questions are answered; the empty crates exist, and no code has moved yet.**
+**Draft. The open questions are answered and the crates exist. `signal`, `car` and `steering` have moved into `dryverpunk-logic`.**
 
 Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes two RED4ext DLLs, input and feel, built from one workspace on shared library crates. Input is the main mod, and feel is an add-on to it. Features stay as they are now.
 

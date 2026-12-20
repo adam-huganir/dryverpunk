@@ -9,7 +9,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
-use dryverpunk_core::car::Motion;
+use dryverpunk_logic::car::{Axes, Motion, Vec3};
 use red4ext_rs::call;
 use red4ext_rs::types::{GameInstance, IScriptable, Ref, WeakRef};
 use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
@@ -92,27 +92,27 @@ fn player_vehicle() -> Option<Seen> {
         ) {
             (Some(right), Some(up)) => (
                 (-right.z).atan2(up.z),
-                [
-                    [right.x, right.y, right.z],
-                    [up.x, up.y, up.z],
-                    [forward.x, forward.y, forward.z],
-                ],
+                Axes {
+                    right: Vec3::new(right.x, right.y, right.z),
+                    up: Vec3::new(up.x, up.y, up.z),
+                    forward: Vec3::new(forward.x, forward.y, forward.z),
+                },
             ),
-            _ => (0.0, Motion::flat_axes([fx, fy])),
+            _ => (0.0, Axes::flat([fx, fy])),
         };
         Some(Motion {
-            v_x: velocity.x * fx + velocity.y * fy,
-            v_y: velocity.x * fy - velocity.y * fx,
-            heading: fy.atan2(fx),
-            pitch,
-            roll,
-            world_velocity: [velocity.x, velocity.y, velocity.z],
-            forward: [fx, fy],
+            forward_speed_m_s: velocity.x * fx + velocity.y * fy,
+            right_speed_m_s: velocity.x * fy - velocity.y * fx,
+            heading_rad: fy.atan2(fx),
+            pitch_rad: pitch,
+            roll_rad: roll,
+            world_velocity_m_s: Vec3::new(velocity.x, velocity.y, velocity.z),
+            flat_forward: [fx, fy],
             axes,
             in_air: call!(vehicle, "IsInAir" () -> bool).unwrap_or(false),
-            wheel_slip: wheel_slip(&vehicle),
+            skid: wheel_slip(&vehicle),
             collision_force: call!(vehicle, "GetCollisionForce" () -> Vector4)
-                .map(|f| [f.x, f.y, f.z])
+                .map(|f| Vec3::new(f.x, f.y, f.z))
                 .unwrap_or_default(),
         })
     })();

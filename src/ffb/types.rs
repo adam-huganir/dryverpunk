@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
-use crate::car::{Chassis, Motion};
+use dryverpunk_logic::car::{Chassis, Motion};
 
 /// The vibration cue playing (one at a time), for the HUD: its number is exported.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

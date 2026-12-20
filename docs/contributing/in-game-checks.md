@@ -9,6 +9,14 @@ generated:
   at: 2026-12-03
 ---
 
+# Shared logic crate
+
+From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): steering and the car state moved into `dryverpunk-logic`. The steering math is bit-identical to the old; the car state was reshaped, so its readers need a drive.
+
+- [ ] **Steering and follow.** Direct mode steers as before, with `steer.curve` above 1 too; autodrive turns the rim with the tires.
+- [ ] **VR cabin match.** In the headset with `vr.match_cabin_lock`, the cabin wheel still turns 1:1 with the rim.
+- [ ] **FFB and telemetry.** Aligning, road texture, impacts and the mass weight feel as before, on a car and a motorcycle; a `.drvp` recording decodes with the chassis and motion channels filled.
+
 # Game 2.51
 
 From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe. On 2.51 the build pick (`game code matches 2.51`, `hooked Transmission::ChangeGear`, no fallback warning), inputs, the steering taper (`maxWheelTurnDeg` held at 45° to 60 m/s), the physics reads (loads, steering angles, wheel spin, wheel count, surfaces, RPM) and the manual gearbox and PRND passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).

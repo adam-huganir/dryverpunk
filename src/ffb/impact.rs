@@ -3,7 +3,7 @@
 //! on hits and landings.
 
 use super::vibration::CUE_FLOOR;
-use crate::car::Motion;
+use dryverpunk_logic::car::{Motion, Vec3};
 
 /// World-velocity change in one tick (m/s) that counts as a hit (well above normal driving),
 /// and the change for full strength.
@@ -56,13 +56,13 @@ impl Impacts {
         if self.thump < CUE_FLOOR {
             self.thump = 0.0;
         }
-        let [vx, vy, vz] = m.world_velocity;
+        let [vx, vy, vz]: [f32; 3] = m.world_velocity_m_s.into();
         if let Some([lx, ly, lz]) = self.last_velocity {
             let (dx, dy) = (vx - lx, vy - ly);
-            let [fx, fy] = m.forward;
+            let [fx, fy] = m.flat_forward;
             // Toward the car's right.
             let rightward = |x: f32, y: f32| x * fy - y * fx;
-            let [cx, cy, _] = m.collision_force;
+            let Vec3 { x: cx, y: cy, .. } = m.collision_force;
             let jump = if dt <= IMPACT_DT_MAX {
                 dx.hypot(dy)
             } else {
@@ -111,6 +111,7 @@ impl Impacts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dryverpunk_logic::car::Axes;
 
     fn moving(vx: f32) -> Option<Motion> {
         touching(vx, [0.0; 3])
@@ -118,17 +119,12 @@ mod tests {
 
     fn touching(vx: f32, collision_force: [f32; 3]) -> Option<Motion> {
         Some(Motion {
-            v_x: vx,
-            v_y: 0.0,
-            heading: 0.0,
-            pitch: 0.0,
-            roll: 0.0,
-            world_velocity: [vx, 0.0, 0.0],
-            forward: [1.0, 0.0],
-            axes: Motion::flat_axes([1.0, 0.0]),
-            in_air: false,
-            wheel_slip: 0.0,
-            collision_force,
+            forward_speed_m_s: vx,
+            world_velocity_m_s: Vec3::new(vx, 0.0, 0.0),
+            flat_forward: [1.0, 0.0],
+            axes: Axes::flat([1.0, 0.0]),
+            collision_force: collision_force.into(),
+            ..Motion::default()
         })
     }
 

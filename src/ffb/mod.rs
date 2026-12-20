@@ -41,8 +41,30 @@ use impact::Impacts;
 use road::Road;
 use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
 
-#[cfg(doc)]
-use crate::car::Chassis;
+#[cfg(any(doc, test))]
+use dryverpunk_logic::car::Chassis;
+
+/// A car on the ground at rest, with the front dampers at `front_damper`.
+#[cfg(test)]
+pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
+    use dryverpunk_logic::car::{PerWheel, WheelState};
+    let wheel = |damper_force_n| WheelState {
+        contact,
+        damper_force_n,
+        load_n: 3700.0,
+        ..WheelState::default()
+    };
+    Chassis {
+        wheels: PerWheel([
+            wheel(front_damper[0]),
+            wheel(front_damper[1]),
+            wheel(0.0),
+            wheel(0.0),
+        ]),
+        mass_kg: 1500.0,
+        ..Chassis::default()
+    }
+}
 
 /// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
 fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
@@ -116,7 +138,7 @@ impl Ffb {
             c.motion,
             c.road_wheel,
             yaw_rate,
-            c.chassis.and_then(|ch| ch.axles),
+            c.chassis.and_then(|ch| ch.axles_m),
             front_off,
             c.mass_weight,
             tire,
@@ -128,7 +150,7 @@ impl Ffb {
         };
         let requested = requested + aligning;
 
-        let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
+        let wheel_slip = c.motion.map_or(0.0, |m| m.skid);
         let wheelspin = vibration::wheelspin(wheel_slip, c.throttle, in_air);
         // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
         // with the switch.
@@ -246,9 +268,10 @@ mod tests {
     use std::time::Duration;
 
     use super::shaper::FOLLOW_MAX;
+    use super::test_chassis as chassis;
     use super::vibration::{LIMITER_HZ, LIMITER_VIB};
     use super::*;
-    use crate::car::{Motion, test_chassis as chassis};
+    use dryverpunk_logic::car::{Axes, Motion, Vec3};
 
     /// Both stages at once, with the device's view of the wheel fixed: [`Ffb::effects`], then
     /// the shaper on the frame's target.
@@ -698,17 +721,12 @@ mod tests {
         c.speed = 20.0;
         c.throttle = 1.0;
         c.motion = Some(Motion {
-            v_x: 20.0,
-            v_y: 0.0,
-            heading: 0.0,
-            pitch: 0.0,
-            roll: 0.0,
-            world_velocity: [20.0, 0.0, 0.0],
-            forward: [1.0, 0.0],
-            axes: Motion::flat_axes([1.0, 0.0]),
-            in_air: false,
-            wheel_slip: 5.0,
-            collision_force: [0.0; 3],
+            forward_speed_m_s: 20.0,
+            world_velocity_m_s: Vec3::new(20.0, 0.0, 0.0),
+            flat_forward: [1.0, 0.0],
+            axes: Axes::flat([1.0, 0.0]),
+            skid: 5.0,
+            ..Motion::default()
         });
         let (_, plain) = Ffb::new().effects(0.0, &c);
         c.flat_tires = 0b0001;
