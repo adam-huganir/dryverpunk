@@ -12,6 +12,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
   - **Torque steer:** a pull under throttle on front- and all-wheel drive cars when one front wheel drives more than the other.
   - **Driving into water:** a dull thump on entry, then a light rim with some drag, and a short shudder as the engine dies.
 - **Wheelspin** comes from the wheels' own slip, so it starts and ends with the tires instead of with the game's slip level.
+- **Counter-steer:** in a rear slide the rim pulls toward where the front wheels point the way the car is going, so it helps you catch the slide. It belongs to the aligning torque and has no switch of its own.
 - **Steering weight** follows the load on the front tires: lighter over a crest, heavier in a dip and under braking. The road texture goes quiet over a crest with it.
 - **Road:** the thump from bumps is read from the front suspension's speed, and each surface material has its own texture strength. **Impact thump** is now **Thump (hits, landings, bumps)**.
 - **For bug reports:** `.drvp` recordings carry the new effects (three more vibration cues, and the pulls, wobble, swell and torque steer).
