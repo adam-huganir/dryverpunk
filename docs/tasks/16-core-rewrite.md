@@ -25,6 +25,7 @@ The core crate `dryverpunk` (`src/`, about 15k lines and 208 unit tests) was wri
 - **Every piece gets its own branch** (`v1/core-<module>`), cut from and merged back into `v1/core-rewrite-setup` until the switch merges it into `main`. The PR title is `refactor(core): rewrite <module>`.
 - **The `.drvp` format is free to change.** Recordings are our own debug format, so the rewrite may reshape them (streams, columns, encoding) rather than copy them byte for byte. What has to hold is that a recording still carries what the old one did. The checks are: the new writer's files read back through the new reader with the same values that were written, `scripts/drvp_decode.py` and the overlay (`overlay/src/input/`) read them, and the file `VERSION` goes up when the layout changes. The decoder and the overlay change in the same PR as the format. The `frame` stream (`telemetry_export`) follows the same rule.
 - **Version `1.0.0-beta.0`.** The rewrite ships as 1.0. The version is already bumped on the setup branch (`v1/core-rewrite-setup`), so CI's version check fails there until the switch is ready to merge.
+- **The pre-commit hooks skip `core/` until the switch.** rustfmt skips it, and clippy skips it and `equiv/`, because `equiv/` builds `core/` and clippy would lint it there (`.pre-commit-config.yaml`, marked temporary). `task check` and CI still check both. Remove the excludes at the switch.
 - **`core/` doesn't ship until the switch.** It isn't in `RELEASE_PATHS` (`scripts/release.py`), so module PRs that touch only `core/`, `equiv/` and `docs/` need no version bump.
 
 # Style targets
@@ -81,7 +82,7 @@ Leaves first, from the crate's own dependencies:
 # The switch
 
 1. Point `plugin/` and `examples/` at `core/` (the owner writes it; an agent reviews it).
-2. Record the replay outputs from the old crate as golden files, then delete `src/`. Make the root `Cargo.toml` a workspace only, add `core/` to `RELEASE_PATHS`, and update [Development](../contributing/development.md#layout) and [Architecture](../design/architecture.md).
+2. Record the replay outputs from the old crate as golden files, then delete `src/`. Make the root `Cargo.toml` a workspace only, add `core/` to `RELEASE_PATHS`, remove the temporary `core/` excludes from `.pre-commit-config.yaml`, and update [Development](../contributing/development.md#layout) and [Architecture](../design/architecture.md).
 3. Make a version bump PR, run `task check`, try the probes on the bench, and drive in game. Each area goes on the [In-game checks](../contributing/in-game-checks.md) list until it passes.
 
 # Result

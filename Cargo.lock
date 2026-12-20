@@ -357,6 +357,9 @@ dependencies = [
 [[package]]
 name = "dryverpunk-core"
 version = "1.0.0-beta.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "dryverpunk-overlay"

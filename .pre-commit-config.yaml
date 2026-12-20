@@ -41,10 +41,18 @@ repos:
         entry: rustfmt --edition 2024
         language: system
         types: [rust]
+        # TEMPORARY: skip core/ while the hand rewrite is in progress (docs/tasks/16-core-rewrite.md).
+        # Remove at the switch, when core/ replaces src/.
+        exclude: ^core/
 
       - id: clippy
         name: clippy
-        entry: cargo clippy --workspace --all-targets --locked -- -D warnings
+        # TEMPORARY: skips core/ while the hand rewrite is in progress
+        # (docs/tasks/16-core-rewrite.md), and equiv/ with it, since equiv/ builds core/ and
+        # clippy would lint it there. `task check` and CI still lint both. Remove the excludes
+        # at the switch, when core/ replaces src/.
+        entry: cargo clippy --workspace --exclude dryverpunk-core --exclude equiv --all-targets --locked -- -D warnings
         language: system
         types_or: [rust, toml]
+        exclude: ^core/
         pass_filenames: false

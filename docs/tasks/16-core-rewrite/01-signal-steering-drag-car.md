@@ -253,4 +253,4 @@ These are suggestions only; the design is yours.
 
 # Result
 
-Pending.
+Pending. `signal` matches: `Rate` and `Since` (`core/src/util/time.rs`) pass `equiv/tests/leaves.rs`, with random sequences, steady ticks and the old tests' scenarios (1,024 cases each). `steering`, `drag` and `car` are still to come.
