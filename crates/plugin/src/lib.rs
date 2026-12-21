@@ -53,13 +53,7 @@ impl Plugin for Dryverpunk {
     const NAME: &'static U16CStr = wcstr!("Dryverpunk");
     const AUTHOR: &'static U16CStr = wcstr!("Dryverpunk");
     // From the workspace version in Cargo.toml; RED4ext logs it at load.
-    const VERSION: SemVer = SemVer::exact(
-        version::parse_version_part(env!("CARGO_PKG_VERSION_MAJOR")) as u8,
-        version::parse_version_part(env!("CARGO_PKG_VERSION_MINOR")) as u16,
-        version::parse_version_part(env!("CARGO_PKG_VERSION_PATCH")),
-        version::prerelease_type(env!("CARGO_PKG_VERSION_PRE")),
-        version::prerelease_number(env!("CARGO_PKG_VERSION_PRE")),
-    );
+    const VERSION: SemVer = version::SEMVER;
 
     fn exports() -> impl Exportable {
         natives::exports()

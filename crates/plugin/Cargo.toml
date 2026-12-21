@@ -32,5 +32,7 @@ red4ext-rs-bindings = { git = "https://github.com/jac3km4/red4ext-rs-bindings", 
 windows = { workspace = true }
 
 [build-dependencies]
+# Parses Cargo's version into RED4ext's `SemVer` (build.rs).
+semver = "1.0.28"
 # Writes the version into the DLL's Windows file properties (build.rs).
 winresource = { version = "0.1.34", default-features = false }
