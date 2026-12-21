@@ -13,6 +13,7 @@ pub mod offsets;
 pub mod player_vehicle;
 pub mod resistance;
 pub mod shift_sound;
+pub mod spec;
 pub mod steer_taper;
 pub mod systems;
 pub mod transmission;

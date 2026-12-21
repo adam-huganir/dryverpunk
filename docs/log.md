@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- **Update** [Memory layout](internals/memory-layout.md#wheel-setup) and [Development](contributing/development.md): the car's fixed values (masses, engine torque and flywheel, gears, shift time, each wheel's preset) are read once per car from the engine's live copies into `Spec`; `Chassis` keeps only what changes each tick. The frame stream drops its per-tick tire radius, suspension travel and mass columns, which the recording's metadata already holds.
 - **Update** Every crate now lives under `crates/` (the old core library `src/` and its probes are `crates/core/`; the root `Cargo.toml` is only the workspace). Paths in the pages, the scripts, the CET mod and the redscript comments follow; this log and the audits keep the paths of their time.
 - **Update** [Task 16](tasks/16-core-rewrite.md#result) and [Development](contributing/development.md): `signal`, `car` and `steering` moved into `shared/logic/` (`dryverpunk-logic`), bit-identical to the old functions; `Chassis` holds a `WheelState` per wheel. [In-game checks](contributing/in-game-checks.md) gains the drive to confirm it.
 - **Update** [Split into mods](design/mod-split.md): the owner's answers. Shared memory between the DLLs, each DLL linking its own copy of the shared crates, one version and one Nexus page with feel as an add-on to input, and the names input and feel. The crate layout is on the page, and the empty crates are in the workspace.

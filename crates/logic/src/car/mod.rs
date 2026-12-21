@@ -2,8 +2,10 @@
 
 mod chassis;
 mod motion;
+mod spec;
 mod wheel;
 
 pub use chassis::{Chassis, WheelState};
 pub use motion::{Axes, Motion, Vec3};
+pub use spec::{EngineSpec, GearSpec, Spec, WheelSpec};
 pub use wheel::{Layout, PerWheel, Wheel};

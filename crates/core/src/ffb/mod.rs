@@ -61,7 +61,6 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
             wheel(0.0),
             wheel(0.0),
         ]),
-        mass_kg: 1500.0,
         ..Chassis::default()
     }
 }

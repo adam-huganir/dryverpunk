@@ -82,13 +82,10 @@ crate::drvp_stream! {
         ];
         chassis_load: [f32; 4] = Ty::F32, "N", drvp::WHEELS;
         chassis_spring_compression: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
-        chassis_suspension_travel: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
-        chassis_tire_radius: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
         chassis_position: [f32; 3] = Ty::F32, "m", drvp::XYZ;
         /// Center of mass to the front and rear axle (NaN until known).
         chassis_axles: [f32; 2] = Ty::F32, "m", ["front", "rear"];
         chassis_two_wheels: bool = Ty::Bool, "";
-        chassis_mass: f32 = Ty::F32, "kg";
         /// Device-stage target: the requested force.
         target_requested: f32 = Ty::F32, "";
         /// Device-stage target: high-speed centering pull at saturation.
@@ -185,12 +182,9 @@ impl Model {
             }),
             chassis_load: c4(|c| c.wheels.map(|w| w.load_n).0),
             chassis_spring_compression: c4(|c| c.wheels.map(|w| w.spring_compression_m).0),
-            chassis_suspension_travel: c4(|c| c.wheels.map(|w| w.suspension_travel_m).0),
-            chassis_tire_radius: c4(|c| c.wheels.map(|w| w.tire_radius_m).0),
             chassis_position: ch.map_or([NAN; 3], |c| c.position.into()),
             chassis_axles: ch.and_then(|c| c.axles_m).map_or([NAN; 2], |(f, r)| [f, r]),
             chassis_two_wheels: ch.is_some_and(|c| c.layout == Layout::Motorcycle),
-            chassis_mass: ch.map_or(NAN, |c| c.mass_kg),
             target_requested: t.requested,
             target_center: t.center,
             target_damping: t.damping,

@@ -29,9 +29,8 @@ use red4ext_rs::types::CName;
 use super::mem::{f32_at, ptr_at, read, u8_at, u32_at};
 use super::offsets::{
     DATA_CHASSIS_MASS, DATA_POSITION, DATA_TOTAL_MASS, DATA_VEHICLE, DATA_VELOCITY, DATA_YAW_RATE,
-    MAX_WHEEL_TURN, PHYS_FIELDS, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SETUP_COMP_LEN, SETUP_DROOP,
-    SETUP_IS_DRIVE, SETUP_TIRE_RADIUS, SETUP_TOTAL_TRAVEL, SURFACE, WHEEL_COUNT, WHEEL_FIELDS,
-    WHEEL_IS_FLAT, WHEEL_SETUP_SIZE, WHEEL_SETUPS, WHEEL_SIZE, WHEELS,
+    MAX_WHEEL_TURN, PHYS_FIELDS, PHYSICS_BEFORE_DATA, PHYSICS_DATA, SURFACE, WHEEL_COUNT,
+    WHEEL_FIELDS, WHEEL_IS_FLAT, WHEEL_SIZE, WHEELS,
 };
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
@@ -158,31 +157,6 @@ pub fn flat_tires() -> Option<u8> {
 
 fn vec3_at(addr: usize) -> [f32; 3] {
     [0, 4, 8].map(|o| f32_at(addr + o))
-}
-
-/// Read `(tire_radius, total_suspension_travel, is_drive)` from the `vehicle::Wheel` setup
-/// struct for wheel `w`; numeric fields are `0.0` when unreadable or outside plausible bounds.
-fn wheel_setup(physics: usize, w: usize) -> (f32, f32, bool) {
-    let base = physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE;
-    let radius = f32_at(base + SETUP_TIRE_RADIUS);
-    let tire_radius = if radius.is_finite() && (0.1..=1.5).contains(&radius) {
-        radius
-    } else {
-        0.0
-    };
-    let total = f32_at(base + SETUP_TOTAL_TRAVEL);
-    let travel = if total.is_finite() && (0.05..=2.0).contains(&total) {
-        total
-    } else {
-        let sum = f32_at(base + SETUP_DROOP) + f32_at(base + SETUP_COMP_LEN);
-        if sum.is_finite() && (0.05..=2.0).contains(&sum) {
-            sum
-        } else {
-            0.0
-        }
-    };
-    let is_drive = u8_at(base + SETUP_IS_DRIVE) == Some(1);
-    (tire_radius, travel, is_drive)
 }
 
 /// Center of mass to the front and rear axle, from the wheel positions (four, or a
@@ -372,6 +346,9 @@ pub fn update(vehicle: usize, bike: bool) {
     let mut surfaces: [(String, u64); 4] = Default::default();
     let mut wheel_count = None;
     let mut flat_flags = [None; 4];
+    if vehicle == 0 {
+        super::spec::clear();
+    }
     if vehicle != 0 {
         let (physics_at, data_at) = locate(vehicle);
         if let Some(physics) = ptr_at(vehicle + physics_at) {
@@ -437,13 +414,6 @@ pub fn update(vehicle: usize, bike: bool) {
                 if let Some((front, rear)) = axles.distances {
                     (v[6], v[7]) = (front, rear);
                 }
-                let setups = [0, 1, 2, 3].map(|w| {
-                    if two_wheels && w >= 2 {
-                        (0.0, 0.0, false)
-                    } else {
-                        wheel_setup(physics, w)
-                    }
-                });
                 let angular_vel = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
                         0.0
@@ -454,7 +424,6 @@ pub fn update(vehicle: usize, bike: bool) {
                     }
                 });
                 let wheels = std::array::from_fn(|w| {
-                    let (tire_radius_m, suspension_travel_m, driven) = setups[w];
                     let compression = spring_compression[w];
                     WheelState {
                         contact: contact[w] > 0.0,
@@ -467,10 +436,7 @@ pub fn update(vehicle: usize, bike: bool) {
                         } else {
                             0.0
                         },
-                        suspension_travel_m,
-                        tire_radius_m,
                         angular_velocity_rad_s: angular_vel[w],
-                        driven,
                     }
                 });
                 chassis = Some(Chassis {
@@ -483,8 +449,8 @@ pub fn update(vehicle: usize, bike: bool) {
                     yaw_rate_rad_s: yaw_rate,
                     position: com.map(|c| if c.is_finite() { c } else { 0.0 }).into(),
                     axles_m: axles.distances,
-                    mass_kg: mass,
                 });
+                super::spec::update(vehicle, physics, data, if two_wheels { 2 } else { 4 }, v[0]);
             }
         }
         if let Some(data) = ptr_at(vehicle + data_at) {
@@ -583,7 +549,6 @@ mod tests {
                 steer_deg: steer_deg.get(w).copied().unwrap_or(0.0),
                 ..WheelState::default()
             })),
-            mass_kg: 1500.0,
             ..Chassis::default()
         }
     }

@@ -1134,11 +1134,12 @@ impl Probe {
             centering: settings.ffb_centering,
             centering_damper: settings.ffb_centering_damper,
             // Steering weight by the car's mass (from memory); not on motorcycles.
-            mass_weight: chassis
-                .filter(|ch| ch.layout == Layout::Car)
-                .map_or(1.0, |ch| {
-                    ffb::mass_weight(ch.mass_kg, settings.ffb_mass_weight)
-                }),
+            mass_weight: match (chassis, game::spec::spec()) {
+                (Some(ch), Some(spec)) if ch.layout == Layout::Car => {
+                    ffb::mass_weight(spec.mass_kg, settings.ffb_mass_weight)
+                }
+                _ => 1.0,
+            },
             tire_window: (settings.ffb_tire_peak_deg, settings.ffb_tire_fade_deg),
         };
         for name in ffb::unknown_surfaces(&conditions.surfaces, conditions.chassis.as_ref()) {
@@ -1854,17 +1855,17 @@ impl Probe {
             tire_radius,
             world_pos,
             mass,
-        ) = match conditions.chassis {
-            Some(ch) => (
+        ) = match (conditions.chassis, game::spec::spec().unwrap_or_default()) {
+            (Some(ch), spec) => (
                 wheel_map.map(|i| ch.wheels.0[i].contact),
                 reorder(ch.wheels.map(|w| w.damper_force_n).0),
                 reorder(ch.wheels.map(|w| w.spring_compression_m).0),
-                reorder(ch.wheels.map(|w| w.suspension_travel_m).0),
-                reorder(ch.wheels.map(|w| w.tire_radius_m).0),
+                reorder(spec.wheels.map(|w| w.suspension_travel_m).0),
+                reorder(spec.wheels.map(|w| w.tire_radius_m).0),
                 ch.position.into(),
-                ch.mass_kg,
+                spec.mass_kg,
             ),
-            None => (
+            (None, _) => (
                 [!ffb_out.in_air; 4],
                 [0.0; 4],
                 [0.0; 4],

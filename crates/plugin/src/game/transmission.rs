@@ -89,7 +89,6 @@ impl TransmissionState {
     }
 
     /// Forward gears' `torqueMultiplier`, 1st first.
-    #[allow(dead_code)]
     pub fn torque_muls(&self) -> &[f32] {
         &self.torque_muls[..self.forward_count]
     }

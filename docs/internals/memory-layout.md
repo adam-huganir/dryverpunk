@@ -184,6 +184,8 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 
 `vehicle::Wheel` in the fork (`physicsVehiclePhysicsInsert1`, `0x130` bytes), the engine's copy of the car's TweakDB wheel presets: four structs inside the wheeled physics, at `[vehicle+0x2D0]+0x110 + i·0x130` (`0x110`, `0x240`, `0x370`, `0x4A0`). Structs 0 and 1 hold the front preset and 2 and 3 the back preset (left and right within each pair not yet known). Found 2026-11-26 with poke set 5 (`findset` of the Delamain's TweakDB values): every value of both driving presets matched in its struct.
 
+`crates/plugin/src/game/spec.rs` reads the confirmed fields once per car into the car's `Spec` (`crates/logic/src/car/spec.rs`): the dimensions, total travel, rolling resistance, the two friction multipliers, mass, braking torque, spring and swaybar stiffness, damping, and the drive and handbrake flags. It also takes the engine's greatest torque (`+0x64`) and flywheel (`+0x78`), the transmission's gear table and shift time, and the body's masses.
+
 | Offset | Field | Delamain front / back | Status |
 | --- | --- | --- | --- |
 | `+0x60`, `+0x64`, `+0x68` | Fork: boneDistance, actualTotalVerticalDistance, actualVisualSuspensionDroop | 0.45, 0.6, 0.15 | Fork names; not TweakDB values |

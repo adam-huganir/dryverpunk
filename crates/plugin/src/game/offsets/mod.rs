@@ -143,10 +143,24 @@ pub const WHEEL_SETUPS: usize = 0x110;
 pub const WHEEL_SETUP_SIZE: usize = 0x130;
 pub const SETUP_TOTAL_TRAVEL: usize = 0x64;
 pub const SETUP_TIRE_RADIUS: usize = 0x6C;
+pub const SETUP_RIM_RADIUS: usize = 0x70;
+pub const SETUP_TIRE_WIDTH: usize = 0x74;
+pub const SETUP_ROLLING_RESISTANCE: usize = 0x80;
+/// `frictionMulLongitudinal` and `frictionMulLateral`; which is which isn't confirmed.
+pub const SETUP_FRICTION_LONGITUDINAL: usize = 0x84;
+pub const SETUP_FRICTION_LATERAL: usize = 0x88;
+pub const SETUP_MASS: usize = 0x94;
+pub const SETUP_MAX_BRAKE_TORQUE: usize = 0xA0;
+/// TweakDB `springStiffness` and `swaybarStiffness` × 1,635.
+pub const SETUP_SPRING_STIFFNESS: usize = 0xA4;
+pub const SETUP_SWAYBAR_STIFFNESS: usize = 0xA8;
+pub const SETUP_SPRING_DAMPING: usize = 0xB4;
+pub const SETUP_REBOUND_DAMPING: usize = 0xB8;
 pub const SETUP_DROOP: usize = 0xD0;
 pub const SETUP_COMP_LEN: usize = 0xD4;
 /// Driven wheel flag (`u8`: `1` driven, `0` non-driven).
 pub const SETUP_IS_DRIVE: usize = 0xE0;
+pub const SETUP_IS_HANDBRAKE: usize = 0xE2;
 
 /// The mean turning speed (rad/s, positive rolling forward) of the driven wheels among the
 /// first `count` of the wheeled physics at `physics`, read through `u8_at` and `f32_at`: each
