@@ -3,8 +3,9 @@
 
 use std::sync::Mutex;
 
-use dryverpunk_logic::car::{EngineSpec, GearSpec, PerWheel, Spec, WheelSpec};
+use dryverpunk_logic::car::{EngineSpec, GearSpec, Layout, PerWheel, Spec, WheelSpec};
 use red4ext_rs::PluginOps;
+use serde::Serialize;
 
 use crate::Dryverpunk;
 use crate::log::info;
@@ -19,6 +20,18 @@ use super::offsets::{
     TRANSMISSION, WHEEL_SETUP_SIZE, WHEEL_SETUPS,
 };
 use super::{engine, transmission};
+
+/// A recording's `car` section.
+#[derive(Serialize)]
+pub struct CarMeta {
+    pub name: String,
+    /// The TweakDB record.
+    pub record: String,
+    pub layout: Layout,
+    pub axles_m: Option<(f32, f32)>,
+    /// `None` when it wasn't read by the time the metadata was due.
+    pub spec: Option<Spec>,
+}
 
 /// The current car's spec, with the vehicle it was read from.
 static SPEC: Mutex<Option<(usize, Spec)>> = Mutex::new(None);

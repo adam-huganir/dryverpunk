@@ -17,6 +17,7 @@ use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
 use dryverpunk_core::{ffb, gearbox, pad, profile, telemetry_export};
 use dryverpunk_logic::car::Layout;
+use dryverpunk_record::drvp::json::Pairs;
 use dryverpunk_record::recording::Finished;
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
@@ -27,9 +28,7 @@ use crate::natives::hud::{self, Hud};
 use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
-use crate::{
-    Dryverpunk, device, env_scan, game, input, natives, rev_lights, triage, version, vr, window,
-};
+use crate::{Dryverpunk, device, env_scan, game, input, natives, rev_lights, triage, vr, window};
 use input::bind::{
     Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
 };
@@ -2109,7 +2108,8 @@ impl Probe {
 
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
         let (vehicle_name, vehicle_record) = car::vehicle_info();
-        let metadata_ready = conditions.chassis.is_some() && !vehicle_record.is_empty();
+        let spec = game::spec::spec();
+        let metadata_ready = spec.is_some() && !vehicle_record.is_empty();
         let frames_taken = self.recorder.frames_taken();
         if let Some(done) = self.recorder.tick(
             dump_on,
@@ -2119,92 +2119,25 @@ impl Probe {
             metadata_ready,
             now,
             || telemetry_export::Model::new(conditions, target, ffb_out),
-            |started_unix| {
-                let (gear_min_speeds_mps, gear_max_speeds_mps, gear_max_rpms) =
-                    match &t.transmission {
-                        Some(tr) => (
-                            tr.min_speeds().to_vec(),
-                            tr.max_speeds().to_vec(),
-                            tr.max_rpms().to_vec(),
-                        ),
-                        None => (Vec::new(), Vec::new(), Vec::new()),
-                    };
-                let devices = env_scan::devices().iter().map(device_summary).collect();
-                let wheel = self.device.device.as_ref().map(|(d, _)| device_summary(d));
-                let mapping = Some(telemetry_export::MappingSummary {
-                    profile: t.map.profile.to_string(),
-                    verified: t.map.verified,
-                    rotation_deg: t.map.rotation_deg,
-                    steer_range: t.map.steer_range,
-                    steer_axis: t.map.steer.index,
-                    throttle_axis: t.map.throttle.index,
-                    brake_axis: t.map.brake.index,
-                    clutch_axis: t.map.clutch.map(|a| a.index),
-                    pedals_released_at_max: t.map.pedals_released_at_max(),
-                    clutch_as_brake: t.map.clutch_as_brake,
-                    separate_pedals: t.map.separate_pedals(),
-                    force_sign: t.map.force_sign,
-                    shifter_reverse_button: t.map.shifter.map(|(_, s)| s.reverse),
-                    shifter_first_gear_button: t.map.shifter.map(|(_, s)| s.first_gear),
-                    handbrake_button: button_index(t.map.handbrake.input),
-                    upshift_button: button_index(t.map.upshift.input),
-                    downshift_button: button_index(t.map.downshift.input),
-                    ffb_toggle_button: button_index(t.map.ffb_toggle.input),
-                    gearbox_toggle_button: button_index(t.map.gearbox_toggle.input),
-                });
-                let hardware = telemetry_export::HardwareInfo {
-                    wheel,
-                    mapping,
-                    separate_pedals: self
-                        .devices
-                        .infos(&device_ids(
-                            t.map.pedals().iter().flatten().map(|a| a.source),
-                        ))
-                        .first()
-                        .map(|d| device_summary(d)),
-                    external_handbrake: self
-                        .devices
-                        .infos(&device_ids(t.map.lever.source()))
-                        .first()
-                        .map(|d| device_summary(d)),
-                    devices,
-                    vr: telemetry_export::VrSummary {
-                        detected: t.vr.detected,
-                        stereo_active: t.vr.stereo_active,
-                        road_curve_suppressed: t.vr.road_curve_suppressed,
-                        cabin_lock_active: mapping::vr_cabin_lock_active(
-                            &t.settings,
-                            t.vr.stereo_active,
-                            t.bike,
-                        ),
+            |meta| {
+                let car = game::spec::CarMeta {
+                    name: vehicle_name,
+                    record: vehicle_record,
+                    layout: if t.bike {
+                        Layout::Motorcycle
+                    } else {
+                        Layout::Car
                     },
-                    xinput: telemetry_export::XInputSummary {
-                        hooked: input::xinput::is_installed(),
-                        real_pad_connected: xinput_real_pad,
-                    },
-                };
-                telemetry_export::CarMetadata {
-                    dryverpunk_version: version::BUILD_VERSION.to_string(),
-                    started_unix,
-                    rate_hz: dump_rate_hz,
-                    environment: Some(env_scan::snapshot()),
-                    hardware: Some(hardware),
-                    settings: t.settings.sanitized_entries(),
-                    vehicle_name,
-                    vehicle_record,
-                    bike: t.bike,
-                    mass_kg: mass,
-                    rpm_idle,
-                    rpm_max,
-                    gear_count: t.forward_gear_count(),
-                    max_wheel_turn_deg: game::wheel_phys::max_wheel_turn(),
                     axles_m: conditions.chassis.and_then(|ch| ch.axles_m),
-                    tire_radius_m: tire_radius,
-                    suspension_max_travel_m: suspension_max_travel,
-                    gear_min_speeds_mps,
-                    gear_max_speeds_mps,
-                    gear_max_rpms,
-                }
+                    spec,
+                };
+                meta.section("environment", &env_scan::snapshot())
+                    .section(
+                        "hardware",
+                        &hardware_meta(&self.device, &self.devices, t, xinput_real_pad),
+                    )
+                    .section("settings", &Pairs(&t.settings.sanitized_entries()))
+                    .section("car", &car);
             },
         ) {
             log_dump(env, &done);
@@ -2404,6 +2337,67 @@ impl Probe {
 /// A gear for a recording's `i8` channel: −1 neutral, 0 reverse, 1..; −2 for none.
 fn gear_code(gear: Option<i32>) -> u8 {
     telemetry_export::frame::gear_code(gear)
+}
+
+/// The recording's `hardware` section: the controllers, the mapping, VR and XInput.
+fn hardware_meta(
+    device: &device::Snapshot,
+    devices: &input::devices::Devices,
+    t: &Tick,
+    xinput_real_pad: bool,
+) -> telemetry_export::HardwareInfo {
+    let listed = env_scan::devices().iter().map(device_summary).collect();
+    let wheel = device.device.as_ref().map(|(d, _)| device_summary(d));
+    let mapping = Some(telemetry_export::MappingSummary {
+        profile: t.map.profile.to_string(),
+        verified: t.map.verified,
+        rotation_deg: t.map.rotation_deg,
+        steer_range: t.map.steer_range,
+        steer_axis: t.map.steer.index,
+        throttle_axis: t.map.throttle.index,
+        brake_axis: t.map.brake.index,
+        clutch_axis: t.map.clutch.map(|a| a.index),
+        pedals_released_at_max: t.map.pedals_released_at_max(),
+        clutch_as_brake: t.map.clutch_as_brake,
+        separate_pedals: t.map.separate_pedals(),
+        force_sign: t.map.force_sign,
+        shifter_reverse_button: t.map.shifter.map(|(_, s)| s.reverse),
+        shifter_first_gear_button: t.map.shifter.map(|(_, s)| s.first_gear),
+        handbrake_button: button_index(t.map.handbrake.input),
+        upshift_button: button_index(t.map.upshift.input),
+        downshift_button: button_index(t.map.downshift.input),
+        ffb_toggle_button: button_index(t.map.ffb_toggle.input),
+        gearbox_toggle_button: button_index(t.map.gearbox_toggle.input),
+    });
+    telemetry_export::HardwareInfo {
+        wheel,
+        mapping,
+        separate_pedals: devices
+            .infos(&device_ids(
+                t.map.pedals().iter().flatten().map(|a| a.source),
+            ))
+            .first()
+            .map(|d| device_summary(d)),
+        external_handbrake: devices
+            .infos(&device_ids(t.map.lever.source()))
+            .first()
+            .map(|d| device_summary(d)),
+        devices: listed,
+        vr: telemetry_export::VrSummary {
+            detected: t.vr.detected,
+            stereo_active: t.vr.stereo_active,
+            road_curve_suppressed: t.vr.road_curve_suppressed,
+            cabin_lock_active: mapping::vr_cabin_lock_active(
+                &t.settings,
+                t.vr.stereo_active,
+                t.bike,
+            ),
+        },
+        xinput: telemetry_export::XInputSummary {
+            hooked: input::xinput::is_installed(),
+            real_pad_connected: xinput_real_pad,
+        },
+    }
 }
 
 /// Log a closed `.drvp` capture: saved, or cut short by a write error.

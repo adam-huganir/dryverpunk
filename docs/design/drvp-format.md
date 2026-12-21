@@ -32,7 +32,7 @@ chunks: { u8 kind, varint length, payload[length] } ...
 
 | Kind | Chunk | Payload |
 | --- | --- | --- |
-| 1 | Meta | One JSON object: game and mod versions, generic PC specs, controllers, wheel mapping, sanitized settings, the car's physics and gear table. Written once, when the car's data is ready or 500 ms after the file opens. |
+| 1 | Meta | One JSON object with a section per owner: `recording` (mod version, start time, frame rate), `environment` (game version, generic PC specs, mods), `hardware` (controllers, wheel mapping, VR, XInput), `settings` (sanitized), and `car` (name, TweakDB record, `layout`, axles, and its `spec`: masses, engine, gears, each wheel's preset). Written once, when the car's spec is read or 500 ms after the file opens; `spec` is `null` if it wasn't read by then. |
 | 2 | Schema | One stream's schema (JSON, below). Comes before the stream's first block or event, at any point in the file. |
 | 3 | Block | Varint stream id, varint row count, then the zlib-compressed columns (below). |
 | 4 | Event | Varint stream id, varint time (µs), then the fields in schema order. |

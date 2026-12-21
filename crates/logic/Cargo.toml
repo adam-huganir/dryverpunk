@@ -13,3 +13,6 @@ workspace = true
 
 [lib]
 name = "dryverpunk_logic"
+
+[dependencies]
+serde = { workspace = true }

@@ -52,13 +52,13 @@ From today's files. `tick/mod.rs` is the one file that splits across parts: each
 | --- | --- | --- |
 | Shared: logic | `signal`, `car`, `steering` | |
 | Shared: game access | | `game/offsets/`, `game/mem.rs`, `game/types.rs`, `game/systems.rs`, `game/player_vehicle.rs`, `game/wheel_phys.rs`, `game/engine.rs`, `game/memscan.rs` |
-| Shared: recordings | `drvp/` and `zip` (moved), `telemetry_export/recorder` (moved: `Recording`), `telemetry_export/metadata` | `report.rs` |
+| Shared: recordings | `drvp/` and `zip` (moved), `telemetry_export/recorder` (moved: `Recording`) | `report.rs` |
 | Shared: plumbing and diagnostics | | The settings machinery (`settings/{mod,value,reds,legacy}.rs`; each mod keeps its own `schema`), `natives/mod.rs`, `natives/index_tables.rs`, `env_scan.rs`, `triage.rs`, `log.rs`, `version.rs`, `paths.rs`, `window.rs` |
 | Input | `directinput/`, `profile/`, `input`, `pad`, `gearbox`, `clutch`, `telemetry_export/{frame,forza,sender}` and `Sample`; the `crates/binds/` crate | `input/`, `natives/recording.rs`, `tick/recording.rs`, `tick/mapping.rs`, `tick/prnd.rs`, `tick/blinker.rs`, `game/input_hook.rs`, `game/gear_hook.rs`, `game/transmission.rs`, `game/clutch_hook.rs`, `game/shift_sound.rs`, `game/steer_taper.rs`, `vr.rs`, `vr_mounts.rs`, `natives/{input,car,hud,vr,status,settings}.rs` |
 | FFB | `ffb/`, `telemetry_export/model.rs` | `device/mod.rs`, `device/record.rs`, `rev_lights.rs`, `natives/telemetry.rs` |
 | Feel | `drag` | `game/resistance.rs` |
 
-**Recordings.** `record` knows the format and when a drive's file opens and closes, but not the car: each stream lives with the crate that owns its data (`frame` and the UDP telemetry in input, `ffb_model` and `device` in FFB, `phys` in game access) and registers itself through the file's `Sink`. The metadata gets a section per owner, and the car's section is its `Spec`. The meta and schema chunks stay JSON in the binary file.
+**Recordings.** `record` knows the format and when a drive's file opens and closes, but not the car: each stream lives with the crate that owns its data (`frame` and the UDP telemetry in input, `ffb_model` and `device` in FFB, `phys` in game access) and registers itself through the file's `Sink`. The metadata has a section per owner (`recording` from `record`, `environment` and `settings` from plumbing, `hardware` from input, `car` with its `Spec` from game access); the section types in `telemetry_export/metadata.rs` move with their owners. The meta and schema chunks stay JSON in the binary file.
 
 `directinput/` belongs to input, but FFB plays its effects through the same wheel handle. Both are in one DLL, so they share it in process.
 

@@ -31,7 +31,7 @@ struct Drive {
 impl Drive {
     fn new(dir: &Path) -> Self {
         Drive {
-            rec: Recording::new(dir.to_owned(), "telemetry"),
+            rec: Recording::new(dir.to_owned(), "telemetry", "9.9.9"),
             frame: None,
             metas: 0,
         }
@@ -58,9 +58,10 @@ impl Drive {
         if let (Some(sink), Some(frame)) = (step.row, &self.frame) {
             sink.row(frame, |w| w.f32(15.0));
         }
-        if let Some(sink) = step.meta {
+        if let Some(mut meta) = step.meta {
             self.metas += 1;
-            sink.meta(&serde_json::json!({"name": "Quadra"}));
+            meta.section("car", &serde_json::json!({"name": "Quadra"}));
+            meta.write();
         }
         step.closed
     }
@@ -90,11 +91,14 @@ fn records_rows_and_metadata_and_stops_when_the_drive_ends() {
     assert_eq!(raw.len() as u64, done.totals.bytes);
     let file = read::File::parse(&raw).unwrap();
     assert!(file.complete);
+    let meta = file.meta.as_deref().unwrap();
     assert!(
-        file.meta
-            .as_deref()
-            .unwrap()
-            .contains("\"name\":\"Quadra\"")
+        meta.starts_with(r#"{"recording":{"dryverpunk_version":"9.9.9","started_unix":"#),
+        "{meta}"
+    );
+    assert!(
+        meta.ends_with(r#""rate_hz":60},"car":{"name":"Quadra"}}"#),
+        "{meta}"
     );
     let cols = block::columns(&[Ty::F32]);
     assert_eq!(file.rows(1, &cols).len(), 3);

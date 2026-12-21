@@ -6,12 +6,12 @@
 
 use std::time::Instant;
 
-use dryverpunk_core::telemetry_export::{CarMetadata, Frame, Model};
-use dryverpunk_record::drvp::{Handle, Sink};
+use dryverpunk_core::telemetry_export::{Frame, Model};
+use dryverpunk_record::drvp::{Handle, Meta, Sink};
 use dryverpunk_record::recording::{Finished, Recording, Tick};
 
 use crate::settings::Settings;
-use crate::{device, game, natives, paths};
+use crate::{device, game, natives, paths, version};
 
 /// The open file's streams.
 struct Streams {
@@ -41,7 +41,7 @@ pub struct Recorder {
 impl Default for Recorder {
     fn default() -> Self {
         Self {
-            recording: Recording::new(paths::out_dir(), "telemetry"),
+            recording: Recording::new(paths::out_dir(), "telemetry", version::BUILD_VERSION),
             streams: None,
         }
     }
@@ -65,7 +65,7 @@ impl Recorder {
     }
 
     /// One tick of the drive's recording: a `frame`, `phys` and `ffb_model` row when one is due
-    /// (`model` builds the last), and the metadata once (`build_metadata` gets the start time).
+    /// (`model` builds the last), and the metadata once (`meta` adds the sections).
     #[allow(clippy::too_many_arguments)]
     pub fn tick<M, F>(
         &mut self,
@@ -76,11 +76,11 @@ impl Recorder {
         metadata_ready: bool,
         now: Instant,
         model: M,
-        build_metadata: F,
+        meta: F,
     ) -> Option<Finished>
     where
         M: FnOnce() -> Model,
-        F: FnOnce(u64) -> CarMetadata,
+        F: FnOnce(&mut Meta),
     {
         let rate_hz = rate_hz.clamp(1, 240);
         let step = self.recording.tick(Tick {
@@ -91,7 +91,7 @@ impl Recorder {
             meta_ready: metadata_ready,
             now,
         });
-        let (closed, opened, row, meta) = (step.closed, step.opened, step.row, step.meta);
+        let (closed, opened, row, due) = (step.closed, step.opened, step.row, step.meta);
         if opened.is_some() || closed.is_some() {
             attach(&mut self.streams, opened);
         }
@@ -100,14 +100,9 @@ impl Recorder {
             sink.row(&streams.phys, game::wheel_phys::write);
             sink.write(&streams.model, &model());
         }
-        if let Some(sink) = meta {
-            let unix = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-            sink.meta(&CarMetadata {
-                rate_hz,
-                ..build_metadata(unix)
-            });
+        if let Some(mut sections) = due {
+            meta(&mut sections);
+            sections.write();
         }
         closed
     }

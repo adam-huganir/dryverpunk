@@ -492,13 +492,14 @@ def _md_environment(lines: list[str], rec: Recording, all_mods: bool) -> None:
     env = meta.get("environment") or {}
     sys_info = env.get("system") or {}
     mods = env.get("mods") or {}
-    started = meta.get("started_unix", 0)
+    recording = meta.get("recording") or {}
+    started = recording.get("started_unix", 0)
     started_iso = datetime.fromtimestamp(started, tz=UTC).strftime("%Y-%m-%d %H:%M:%S UTC") if started else "unknown"
     lines += [
         "## Game & System",
         (
-            f"- **Recorded:** {started_iso} | Dryverpunk `{meta.get('dryverpunk_version', 'unknown')}` "
-            f"(.drvp v{VERSION}, frame target {meta.get('rate_hz')} Hz)"
+            f"- **Recorded:** {started_iso} | Dryverpunk `{recording.get('dryverpunk_version', 'unknown')}` "
+            f"(.drvp v{VERSION}, frame target {recording.get('rate_hz')} Hz)"
         ),
     ]
     if not meta:
@@ -630,15 +631,19 @@ def format_markdown(rec: Recording, sample_rows: int = 10, all_mods: bool = Fals
     if rec.unknown_chunks:
         lines.append(f"- {rec.unknown_chunks} chunks of a kind this decoder doesn't know were skipped")
 
-    veh = rec.metadata.get("vehicle", {})
+    car = rec.metadata.get("car") or {}
+    spec = car.get("spec") or {}
+    engine = spec.get("engine") or {}
     lines += [
         "",
         "## Vehicle & Drive Summary",
-        f"- **Vehicle:** {veh.get('name') or '(unnamed)'} (`{veh.get('record') or 'unknown'}`)"
-        + (" [motorcycle]" if veh.get("bike") else ""),
+        f"- **Vehicle:** {car.get('name') or '(unnamed)'} (`{car.get('record') or 'unknown'}`)"
+        + (" [motorcycle]" if car.get("layout") == "motorcycle" else ""),
         (
-            f"- **Mass / RPM / Gears:** {veh.get('mass_kg')} kg | RPM {veh.get('rpm_idle')}–{veh.get('rpm_max')} | "
-            f"{veh.get('gear_count')} forward gears | max lock {veh.get('max_wheel_turn_deg')} deg"
+            f"- **Mass / RPM / Gears:** {spec.get('mass_kg')} kg | RPM {engine.get('idle_rpm')}–{engine.get('max_rpm')} | "
+            f"{len(spec.get('gears') or [])} forward gears | max lock {spec.get('max_wheel_turn_deg')} deg"
+            if spec
+            else "- **Spec:** not read before the metadata was written"
         ),
     ]
     if stats["frames"]:
@@ -785,7 +790,10 @@ def self_test(path: Path) -> int:
     """Check the decoder against the fixture `cargo test` writes (`target/drvp-fixture.drvp`)."""
     rec = load(path)
     assert rec.complete, "fixture has no end chunk"
-    assert rec.metadata == {"fixture": True}, rec.metadata
+    assert rec.metadata["recording"]["dryverpunk_version"] == "fixture", rec.metadata
+    report = format_markdown(rec)
+    assert "Fixture (`Vehicle.fixture`)" in report, report
+    assert "1500.0 kg | RPM 800.0–7000.0 | 3 forward gears | max lock 40.0 deg" in report, report
     s = rec.streams["fixture"]
     n = len(s.t_us)
     assert n == 300, n

@@ -371,6 +371,9 @@ version = "0.12.0-alpha.0"
 [[package]]
 name = "dryverpunk-logic"
 version = "0.12.0-alpha.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "dryverpunk-overlay"
@@ -398,6 +401,7 @@ dependencies = [
  "red4ext-rs-bindings",
  "rust-ini",
  "semver",
+ "serde",
  "serde_json",
  "windows",
  "winresource",
@@ -1045,6 +1049,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",

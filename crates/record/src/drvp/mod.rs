@@ -8,6 +8,7 @@ pub mod block;
 mod error;
 mod fields;
 pub mod json;
+mod meta;
 pub mod read;
 mod schema;
 mod session;
@@ -19,6 +20,7 @@ mod writer;
 
 pub use error::Error;
 pub use fields::FieldWriter;
+pub use meta::Meta;
 pub use schema::{Channel, Kind, Schema, Ty, bits16, bits32, enumeration, q8, q16, q16_step, qs16};
 pub use session::{Session, Totals};
 pub use sink::{Handle, QUEUE_LIMIT, Sink};

@@ -14,8 +14,8 @@ mod sender;
 
 pub use frame::Frame;
 pub use metadata::{
-    CarMetadata, DeviceSummary, EnvironmentInfo, GpuInfo, HardwareInfo, MappingSummary, ModEntry,
-    ModsInventory, SystemInfo, VrSummary, XInputSummary,
+    DeviceSummary, EnvironmentInfo, GpuInfo, HardwareInfo, MappingSummary, ModEntry, ModsInventory,
+    SystemInfo, VrSummary, XInputSummary,
 };
 pub use model::Model;
 pub use sender::{Config, Exporter, Stats, parse_target};

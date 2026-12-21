@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use dryverpunk_record::drvp::{Schema, Session, Ty, bits16, enumeration, q16, qs16, read, varint};
+use dryverpunk_record::drvp::{
+    Meta, Schema, Session, Ty, bits16, enumeration, q16, qs16, read, varint,
+};
 
 fn temp_path(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
@@ -108,7 +110,27 @@ fn writes_the_decoder_fixture() {
     log.add("level", enumeration(&["info", "warn"]), "", "")
         .add("msg", Ty::Str, "", "");
     let log = sink.register(&log);
-    sink.meta(&serde_json::json!({"fixture": true}));
+    let mut meta = Meta::new(&sink);
+    meta.section(
+        "recording",
+        &serde_json::json!({"dryverpunk_version": "fixture", "started_unix": 0, "rate_hz": 60}),
+    )
+    .section(
+        "car",
+        &serde_json::json!({
+            "name": "Fixture",
+            "record": "Vehicle.fixture",
+            "layout": "car",
+            "axles_m": [1.4, 1.5],
+            "spec": {
+                "mass_kg": 1500.0,
+                "max_wheel_turn_deg": 40.0,
+                "engine": {"idle_rpm": 800.0, "max_rpm": 7000.0},
+                "gears": [{}, {}, {}],
+            },
+        }),
+    );
+    meta.write();
     for i in 0..300i64 {
         sink.row(&h, |w| {
             w.bool(i % 3 == 0);

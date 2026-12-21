@@ -13,6 +13,15 @@ where
     serializer.collect_map(pairs.as_ref().iter().map(|(k, v)| (k, v)))
 }
 
+/// `(key, value)` pairs that serialize as a JSON object, in their order.
+pub struct Pairs<'a, K, V>(pub &'a [(K, V)]);
+
+impl<K: Serialize, V: Serialize> Serialize for Pairs<'_, K, V> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        ordered_map(self.0, serializer)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[derive(serde::Serialize)]

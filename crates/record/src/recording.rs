@@ -11,7 +11,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dryverpunk_logic::time::Pacer;
 
-use crate::drvp::{Session, Sink, Totals};
+use serde::Serialize;
+
+use crate::drvp::{Meta, Session, Sink, Totals};
 
 /// Longest wait for the metadata to be ready before it's due anyway.
 pub const SETTLE_WAIT: Duration = Duration::from_millis(500);
@@ -48,14 +50,24 @@ pub struct Step<'a> {
     pub opened: Option<&'a Sink>,
     /// A row is due: each row stream writes one.
     pub row: Option<&'a Sink>,
-    /// The metadata is due, once per file.
-    pub meta: Option<&'a Sink>,
+    /// The metadata is due, once per file. It holds the `recording` section; owners add
+    /// theirs and write it.
+    pub meta: Option<Meta<'a>>,
+}
+
+/// The `recording` section of the metadata.
+#[derive(Serialize)]
+struct RecordingMeta {
+    dryverpunk_version: &'static str,
+    started_unix: u64,
+    rate_hz: u16,
 }
 
 struct Open {
     drive: usize,
     session: Session,
     opened_at: Instant,
+    opened_unix: u64,
     meta_written: bool,
     rows: u64,
 }
@@ -79,18 +91,21 @@ pub struct Recording {
     pacer: Pacer,
     dir: PathBuf,
     prefix: &'static str,
+    version: &'static str,
     file_seq: u32,
     last_error: Option<String>,
     rows_taken: u64,
 }
 
 impl Recording {
-    pub fn new(dir: PathBuf, prefix: &'static str) -> Self {
+    /// `version` is the mod's, for the `recording` section.
+    pub fn new(dir: PathBuf, prefix: &'static str, version: &'static str) -> Self {
         Self {
             state: State::Idle,
             pacer: Pacer::default(),
             dir,
             prefix,
+            version,
             file_seq: 0,
             last_error: None,
             rows_taken: 0,
@@ -156,7 +171,7 @@ impl Recording {
             opened = self.open(tick.drive, tick.now);
         }
 
-        let (mut row, mut meta) = (false, false);
+        let (mut row, mut meta) = (false, None);
         if let State::Open(open) = &mut self.state {
             if open.session.sink().stopped() {
                 // The writer thread hit a write error.
@@ -181,7 +196,11 @@ impl Recording {
                     || tick.now.saturating_duration_since(open.opened_at) >= SETTLE_WAIT)
             {
                 open.meta_written = true;
-                meta = true;
+                meta = Some(RecordingMeta {
+                    dryverpunk_version: self.version,
+                    started_unix: open.opened_unix,
+                    rate_hz: tick.rate_hz,
+                });
             }
         }
 
@@ -190,7 +209,11 @@ impl Recording {
             closed,
             opened: sink.filter(|_| opened),
             row: sink.filter(|_| row),
-            meta: sink.filter(|_| meta),
+            meta: sink.zip(meta).map(|(sink, recording)| {
+                let mut meta = Meta::new(sink);
+                meta.section("recording", &recording);
+                meta
+            }),
         }
     }
 
@@ -208,6 +231,7 @@ impl Recording {
                     drive,
                     session,
                     opened_at: now,
+                    opened_unix: unix,
                     meta_written: false,
                     rows: 0,
                 }));

@@ -16,7 +16,7 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): ste
 - [ ] **Steering and follow.** Direct mode steers as before, with `steer.curve` above 1 too; autodrive turns the rim with the tires.
 - [ ] **VR cabin match.** In the headset with `vr.match_cabin_lock`, the cabin wheel still turns 1:1 with the rim.
 - [ ] **Car spec.** `Spec` reads plausible values on a car and a motorcycle: mass, engine torque and flywheel, the gears, and the front and back presets (springs, friction, tire size).
-- [ ] **FFB and telemetry.** Aligning, road texture, impacts and the mass weight feel as before, on a car and a motorcycle; a `.drvp` recording decodes with the chassis and motion channels filled, and with `phys`, `ffb_model`, `device`, `cet`, `log` and `setting` filled too; a second car makes a second file, and the CET debug window's Recordings section follows it.
+- [ ] **FFB and telemetry.** Aligning, road texture, impacts and the mass weight feel as before, on a car and a motorcycle; a `.drvp` recording decodes with the chassis and motion channels filled, and with `phys`, `ffb_model`, `device`, `cet`, `log` and `setting` filled too; a second car makes a second file, and the CET debug window's Recordings section follows it. `task telemetry:decode` on it shows the car's mass, RPM range, gears and max lock (from the `car` section's `spec`).
 - [ ] **Memory scan.** Debug window → Memory scan: a recording of a few gear changes saves `memscan-<time>.drvp` (`saved ... frames`), and `task memscan` ranks the gear at `[vehicle+0xbc8]+0x1c4`.
 
 # Game 2.51

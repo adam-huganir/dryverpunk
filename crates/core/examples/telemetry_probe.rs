@@ -9,10 +9,11 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::thread::sleep;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
-use dryverpunk::telemetry_export::{CarMetadata, Config, Exporter, Frame, Protocol, Sample, forza};
+use dryverpunk::telemetry_export::{Config, Exporter, Frame, Protocol, Sample, forza};
+use dryverpunk_logic::car::{EngineSpec, GearSpec, Spec};
 use dryverpunk_record::drvp::Handle;
 use dryverpunk_record::recording::{Recording, Tick};
 
@@ -117,7 +118,9 @@ fn main() {
     );
 
     let mut exporter = Exporter::new();
-    let mut recording = dump_dir.clone().map(|dir| Recording::new(dir, "telemetry"));
+    let mut recording = dump_dir
+        .clone()
+        .map(|dir| Recording::new(dir, "telemetry", env!("CARGO_PKG_VERSION")));
     let mut frame_stream: Option<Handle> = None;
     let start = Instant::now();
     let mut last_log = start;
@@ -147,29 +150,43 @@ fn main() {
             if let (Some(sink), Some(stream)) = (step.row, &frame_stream) {
                 sink.write(stream, &frame);
             }
-            if let Some(sink) = step.meta {
-                sink.meta(&CarMetadata {
-                    dryverpunk_version: env!("CARGO_PKG_VERSION").into(),
-                    started_unix: SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .map_or(0, |d| d.as_secs()),
-                    rate_hz: config.rate_hz,
-                    vehicle_name: "Telemetry Probe Car".into(),
-                    vehicle_record: "Vehicle.telemetry_probe".into(),
-                    bike: false,
+            if let Some(mut meta) = step.meta {
+                let spec = Spec {
                     mass_kg: sample.mass,
-                    rpm_idle: sample.rpm_idle,
-                    rpm_max: sample.rpm_max,
-                    gear_count: sample.gear_count,
-                    max_wheel_turn_deg: Some(45.0),
-                    axles_m: Some((1.4, 1.4)),
-                    tire_radius_m: sample.tire_radius,
-                    suspension_max_travel_m: sample.suspension_max_travel,
-                    gear_min_speeds_mps: vec![0.0, 10.0, 20.0, 32.0, 44.0, 56.0],
-                    gear_max_speeds_mps: vec![15.0, 28.0, 42.0, 56.0, 70.0, 85.0],
-                    gear_max_rpms: vec![7500.0; 6],
-                    ..CarMetadata::default()
-                });
+                    max_wheel_turn_deg: 45.0,
+                    engine: EngineSpec {
+                        idle_rpm: sample.rpm_idle,
+                        max_rpm: sample.rpm_max,
+                        ..EngineSpec::default()
+                    },
+                    gears: [
+                        (0.0, 15.0),
+                        (10.0, 28.0),
+                        (20.0, 42.0),
+                        (32.0, 56.0),
+                        (44.0, 70.0),
+                        (56.0, 85.0),
+                    ]
+                    .map(|(min_speed_m_s, max_speed_m_s)| GearSpec {
+                        min_speed_m_s,
+                        max_speed_m_s,
+                        max_rpm: 7500.0,
+                        ..GearSpec::default()
+                    })
+                    .to_vec(),
+                    ..Spec::default()
+                };
+                meta.section(
+                    "car",
+                    &serde_json::json!({
+                        "name": "Telemetry Probe Car",
+                        "record": "Vehicle.telemetry_probe",
+                        "layout": "car",
+                        "axles_m": [1.4, 1.4],
+                        "spec": spec,
+                    }),
+                );
+                meta.write();
             }
         }
 

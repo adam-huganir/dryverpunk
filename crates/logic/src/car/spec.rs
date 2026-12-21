@@ -1,7 +1,9 @@
+use serde::Serialize;
+
 use super::PerWheel;
 
 /// A car's fixed values, read once per car from the engine's copies of its TweakDB records.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Spec {
     pub mass_kg: f32,
     pub chassis_mass_kg: f32,
@@ -12,7 +14,7 @@ pub struct Spec {
     pub wheels: PerWheel<WheelSpec>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct EngineSpec {
     pub idle_rpm: f32,
     pub max_rpm: f32,
@@ -21,7 +23,7 @@ pub struct EngineSpec {
     pub shift_time_s: f32,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct GearSpec {
     pub min_speed_m_s: f32,
     pub max_speed_m_s: f32,
@@ -31,7 +33,7 @@ pub struct GearSpec {
 }
 
 /// One wheel's preset. Stiffness and damping are in the engine's own units.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct WheelSpec {
     pub driven: bool,
     pub handbrake: bool,

@@ -1,5 +1,7 @@
 use std::ops::{Index, IndexMut};
 
+use serde::Serialize;
+
 /// A wheel, in the game's order. A motorcycle uses `FrontLeft` (front) and `FrontRight` (rear).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wheel {
@@ -23,7 +25,8 @@ impl Wheel {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Layout {
     #[default]
     Car,
@@ -47,7 +50,7 @@ impl Layout {
 }
 
 /// One value per wheel, indexed by [`Wheel`].
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct PerWheel<T>(pub [T; 4]);
 
 impl<T> PerWheel<T> {

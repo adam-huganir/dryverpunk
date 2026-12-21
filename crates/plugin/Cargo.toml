@@ -24,6 +24,7 @@ flate2 = { workspace = true }
 zip = { workspace = true }
 input-binds = { path = "../binds" }
 rust-ini = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 # `tag`, not `rev`: red4ext-rs-bindings depends on it by tag, and Cargo only unifies the two
 # when the git reference is spelled the same way.
