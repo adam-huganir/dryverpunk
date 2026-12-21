@@ -1,15 +1,11 @@
-//! Channel types and stream schemas. A schema is written into the file as JSON, so a reader
-//! needs nothing else to decode a stream (`docs/design/drvp-format.md`).
+//! Channel types and stream schemas, written into the file as JSON.
 
 use std::fmt::Write as _;
 
 use super::json;
 
-/// How one channel's value is stored.
-///
-/// In a row every type has a fixed width; [`Ty::Str`] is a `u16` id into the file's string
-/// table there. In an event [`Ty::Str`] and [`Ty::Bytes`] are written inline (a LEB128 length,
-/// then the bytes).
+/// How one channel's value is stored. Fixed width in a row; in an event text and bytes go
+/// inline.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ty {
     /// `0`/`1`; one byte in a row, packed to a bit per row in a block.
@@ -160,17 +156,15 @@ pub struct Channel {
     pub desc: String,
 }
 
-/// Whether a stream is rows (fixed width, written in compressed blocks) or events (one
-/// chunk each, fields may vary in size).
+/// Rows go in compressed blocks; events one chunk each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Rows,
     Events,
 }
 
-/// A stream's name, kind and channels. Every row of a row stream also starts with the time
-/// the writer adds (`t_us`, a `u64` of microseconds since the file opened), which isn't
-/// listed here.
+/// A stream's name, kind and channels. Each row also starts with the writer's `t_us`
+/// (`u64`), not listed here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schema {
     pub name: String,
@@ -211,8 +205,7 @@ impl Schema {
         self
     }
 
-    /// Add `count` channels of the same type, named `name` + `_` + each of `elems` (or the
-    /// index when `elems` is empty).
+    /// Add `count` channels named `name_<elem>`, or `name_<index>` without `elems`.
     pub fn add_array(
         &mut self,
         name: &str,

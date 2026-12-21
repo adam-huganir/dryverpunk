@@ -16,7 +16,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dryverpunk_core::drvp::{Handle, Schema, Sink, Ty, enumeration};
+use dryverpunk_record::drvp::{Handle, Schema, Sink, Ty, enumeration};
 use red4ext_rs::types::RedString;
 
 use crate::log::Level;

@@ -1,7 +1,7 @@
 //! The plugin's `.drvp` recording (v3, `docs/design/drvp-format.md`): the overlay's values come
 //! from the `frame` stream, the mark key's presses from the `marker` events.
 //!
-//! Chunks and blocks are decoded by the core crate's reader (`dryverpunk::drvp`); this module
+//! Chunks and blocks are decoded by the core crate's reader (`dryverpunk_record::drvp`); this module
 //! turns the file's schemas into values. Channels are found by name, so a file without one
 //! reads it as zero (NaN, "not read", too). Times are seconds since the file opened.
 //!
@@ -12,9 +12,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use dryverpunk_core::drvp::Ty;
-use dryverpunk_core::drvp::block::{self, read_varint};
-use dryverpunk_core::drvp::read::File;
+use dryverpunk_record::drvp::Ty;
+use dryverpunk_record::drvp::block;
+use dryverpunk_record::drvp::read::File;
+use dryverpunk_record::drvp::varint;
 use serde::Deserialize;
 
 use crate::recording::{Cue, Frame, Meta, Recording};
@@ -160,7 +161,7 @@ fn event_str(stream: &Stream, fields: &[u8], name: &str) -> Option<String> {
     for (n, ty, _) in &stream.channels {
         let len = match ty {
             Ty::Str | Ty::Bytes => {
-                let (len, used) = read_varint(fields.get(pos..)?)?;
+                let (len, used) = varint::read(fields.get(pos..)?)?;
                 pos += used;
                 usize::try_from(len).ok()?
             }
@@ -181,7 +182,7 @@ pub fn load(path: &Path) -> Result<Recording, String> {
 }
 
 fn read(bytes: &[u8]) -> Result<Recording, String> {
-    let file = File::parse(bytes).ok_or("not a .drvp v3 recording")?;
+    let file = File::parse(bytes).map_err(|e| e.to_string())?;
     let mut streams = HashMap::new();
     for json in &file.schemas {
         let (name, stream) = Stream::parse(json)?;
@@ -339,9 +340,9 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
 
 #[cfg(test)]
 mod tests {
-    use dryverpunk_core::drvp::{Schema, Session};
     use dryverpunk_core::telemetry_export::Frame as DrvpFrame;
     use dryverpunk_core::telemetry_export::frame::gear_code;
+    use dryverpunk_record::drvp::{Schema, Session};
 
     use super::*;
 

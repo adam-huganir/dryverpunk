@@ -1,5 +1,4 @@
-//! The small JSON writers the `.drvp` schema and metadata chunks use (no serde in the core
-//! crate).
+//! JSON writers for the schema, metadata and end chunks.
 
 use std::fmt::Write as _;
 

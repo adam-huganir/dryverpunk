@@ -14,7 +14,7 @@
 //! - reads the car's per-wheel physics from memory for the FFB and `.drvp` recordings
 //!   (`game/wheel_phys.rs`);
 //! - records `.drvp` debug recordings: the frame, physics, device-tick and CET streams
-//!   (`tick/recording.rs`, `dryverpunk_core::drvp`);
+//!   (`tick/recording.rs`, `dryverpunk_record::drvp`);
 //! - publishes a status text and values for the CET mod through global native functions
 //!   (`Dryverpunk_*`).
 //!

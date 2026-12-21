@@ -13,6 +13,6 @@ workspace = true
 
 [dependencies]
 dryverpunk-logic = { path = "../logic" }
+dryverpunk-record = { path = "../record" }
 input-binds = { path = "../binds" }
-miniz_oxide = { workspace = true }
 windows = { workspace = true }

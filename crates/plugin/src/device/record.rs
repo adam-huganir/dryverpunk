@@ -5,8 +5,8 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::drvp::{Handle, Sink, Stream, Ty, enumeration, q16, qs16};
 use dryverpunk_core::ffb::{Cue, CueLevels, Gate, Shaped, Waveform};
+use dryverpunk_record::drvp::{Handle, Sink, Stream, Ty, enumeration, q16, qs16};
 
 use super::Frame;
 
@@ -18,7 +18,7 @@ fn cue() -> Ty {
     enumeration(&Cue::NAMES)
 }
 
-dryverpunk_core::drvp_stream! {
+dryverpunk_record::drvp_stream! {
     /// One device tick: the rim and what was sent to the wheel.
     pub struct Device: "device" {
         /// Rim angle, right positive (NaN without a reading).

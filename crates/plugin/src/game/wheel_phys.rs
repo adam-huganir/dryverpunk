@@ -21,8 +21,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use crate::log::{info, warn};
-use dryverpunk_core::drvp;
 use dryverpunk_logic::car::{Chassis, Layout, PerWheel, WheelState};
+use dryverpunk_record::drvp;
 use red4ext_rs::PluginOps;
 use red4ext_rs::types::CName;
 

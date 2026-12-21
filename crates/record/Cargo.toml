@@ -6,10 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = ".drvp recordings and telemetry export shared by the mods"
+description = ".drvp recordings and bug reports shared by the mods"
 
 [lints]
 workspace = true
 
 [lib]
 name = "dryverpunk_record"
+
+[dependencies]
+miniz_oxide = { workspace = true }
+thiserror = { workspace = true }

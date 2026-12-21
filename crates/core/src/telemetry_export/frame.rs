@@ -6,9 +6,9 @@
 //! file, so nothing else changes.
 
 use crate::clutch::Mode as ClutchMode;
-use crate::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 use crate::ffb::{Cue, CueLevels, Gate, Waveform};
 use crate::gearbox::{EngineState, Refused, StallCause};
+use dryverpunk_record::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 
 use super::Sample;
 
@@ -97,7 +97,7 @@ fn gate() -> Ty {
     enumeration(&Gate::NAMES)
 }
 
-crate::drvp_stream! {
+dryverpunk_record::drvp_stream! {
     /// One recorded game tick: the car, the inputs and the force feedback.
     pub struct Frame: "frame" {
         /// Driving, not paused or in a menu (only such ticks are recorded).
@@ -435,7 +435,7 @@ pub fn pack_axes(axes: &[i32; 8]) -> [i16; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drvp::Stream;
+    use dryverpunk_record::drvp::Stream;
 
     #[test]
     fn name_tables_cover_every_value() {

@@ -23,7 +23,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in every crate), 
 | [red4ext-rs-bindings](https://github.com/jac3km4/red4ext-rs-bindings) (jac3km4) | MIT | Generated RTTI types; used for the `GameObject` and `VehicleObject` handle types, and `BikeObject` (`vehicleBikeBaseObject`) for the motorcycle check | `crates/plugin/` (git dependency, pinned to commit `2150067`, the patch 2.50 update) |
 | [RED4ext.SDK](https://github.com/wopss/RED4ext.SDK) (WopsS) | MIT | C++ SDK that red4ext-rs builds and binds | Via red4ext-rs (submodule) |
 | [windows-rs](https://github.com/microsoft/windows-rs) (Microsoft) | MIT or Apache-2.0 (dual; the repo reports Apache-2.0) | DirectInput8, Win32 windows and keyboard, module lookup | `crates/core/src/directinput/`, `crates/plugin/src/`, `crates/core/examples/ffb_probe.rs` |
-| [miniz_oxide](https://github.com/Frommi/miniz_oxide) (Frommi and contributors) | MIT or Zlib or Apache-2.0 | Deflates the `.drvp` recording's row blocks ([format](../design/drvp-format.md)) | `crates/core/src/drvp/` (`miniz_oxide` 0.9) |
+| [miniz_oxide](https://github.com/Frommi/miniz_oxide) (Frommi and contributors) | MIT or Zlib or Apache-2.0 | Deflates the `.drvp` recording's row blocks ([format](../design/drvp-format.md)) | `crates/record/` (`miniz_oxide` 0.9) |
 | [winresource](https://github.com/BenjaminRi/winresource) (BenjaminRi) | MIT | Build time only: compiles the Windows version resource (file properties) into the DLL; none of its code ships | `crates/plugin/build.rs` (build dependency `0.1.34`) |
 | Other crates | Various | Transitive dependencies | Generate the full list with `cargo tree` / `cargo about` before release |
 
@@ -76,6 +76,7 @@ The [FFB video overlay](../design/ffb/overlay.md) renderer, a separate command-l
 | [resvg](https://github.com/linebender/resvg) (with usvg, tiny-skia and fontdb, Linebender) | Apache-2.0 OR MIT | Rasterizes each overlay frame's SVG (crate `0.51.0`, text and system fonts only) |
 | [clap](https://github.com/clap-rs/clap) | MIT OR Apache-2.0 | The command line (crate `4.6`) |
 | [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 | The overlay's own JSON recording format, and reading ffprobe's output |
+| [thiserror](https://github.com/dtolnay/thiserror) (David Tolnay) | MIT OR Apache-2.0 | The typed errors of the recording crate (crate `2`) |
 | [FFmpeg](https://ffmpeg.org/) | LGPL-2.1+ / GPL-2.0+ depending on the build | Run as a separate program the user installs (`ffmpeg`, `ffprobe` on the PATH), never linked or shipped: encodes ProRes 4444 or PNGs, and burns the overlay onto footage |
 | [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch) (Cadson Demak) and [Inter](https://github.com/rsms/inter) (Rasmus Andersson) | SIL Open Font License 1.1 | Named first in the overlay's font list and used when installed or passed with `--fonts`; not shipped. Otherwise the system's Segoe UI or Arial draws the text |
 

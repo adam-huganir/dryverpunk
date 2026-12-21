@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use crate::drvp::json;
+use dryverpunk_record::drvp::json;
 
 /// One GPU adapter reported by DXGI (zero PII).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

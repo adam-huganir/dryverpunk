@@ -1,8 +1,16 @@
-//! A minimal zip writer for bug report bundles: each file deflated (or stored when deflate
-//! doesn't make it smaller, as for an already compressed `.drvp`), UTF-8 names, no zip64
-//! (each file and the archive under 4 GiB).
+//! A minimal zip writer for bug reports: each file deflated, or stored when that's no
+//! smaller; UTF-8 names; no zip64.
 
 use std::io::{self, Write};
+
+/// A zip that couldn't be written.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error("over 4 GiB, which needs zip64")]
+    TooBig,
+}
 
 const LOCAL: u32 = 0x0403_4b50;
 const CENTRAL: u32 = 0x0201_4b50;
@@ -30,8 +38,7 @@ pub fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-/// MS-DOS `(time, date)` for `unix` seconds (UTC), as zip headers hold them; 1980-01-01 for
-/// earlier times.
+/// MS-DOS `(time, date)` for `unix` seconds (UTC); 1980-01-01 for earlier times.
 pub fn dos_time(unix: u64) -> (u16, u16) {
     let days = (unix / 86_400) as i64;
     let secs = unix % 86_400;
@@ -53,15 +60,10 @@ pub fn dos_time(unix: u64) -> (u16, u16) {
     (time as u16, date as u16)
 }
 
-/// Write a zip of `files` (`(name, contents)`) to `out`, dated `unix` seconds.
-pub fn write(out: &mut impl Write, files: &[(&str, &[u8])], unix: u64) -> io::Result<()> {
+/// A zip of `(name, contents)` dated `unix` seconds.
+pub fn write(out: &mut impl Write, files: &[(&str, &[u8])], unix: u64) -> Result<(), Error> {
     let (time, date) = dos_time(unix);
-    let too_big = || {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "zip without zip64: under 4 GiB",
-        )
-    };
+    let too_big = || Error::TooBig;
     let mut offset = 0u32;
     let mut central = Vec::new();
     for (name, data) in files {
@@ -122,7 +124,8 @@ pub fn write(out: &mut impl Write, files: &[(&str, &[u8])], unix: u64) -> io::Re
     end.extend(central_len.to_le_bytes());
     end.extend(offset.to_le_bytes());
     end.extend(0u16.to_le_bytes());
-    out.write_all(&end)
+    out.write_all(&end)?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -69,7 +69,7 @@ pub fn make() -> Result<PathBuf, String> {
         .map(|(name, data)| (name.as_str(), data.as_slice()))
         .collect();
     let mut zip = Vec::new();
-    dryverpunk_core::zip::write(&mut zip, &entries, unix)
+    dryverpunk_record::zip::write(&mut zip, &entries, unix)
         .map_err(|e| format!("couldn't build the zip: {e}"))?;
     fs::write(&path, zip).map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
     Ok(path)

@@ -269,8 +269,8 @@ name = "dryverpunk"
 version = "0.12.0-alpha.0"
 dependencies = [
  "dryverpunk-logic",
+ "dryverpunk-record",
  "input-binds",
- "miniz_oxide 0.9.1",
  "windows",
 ]
 
@@ -304,6 +304,7 @@ version = "0.12.0-alpha.0"
 dependencies = [
  "clap",
  "dryverpunk",
+ "dryverpunk-record",
  "resvg",
  "serde",
  "serde_json",
@@ -315,6 +316,7 @@ version = "0.12.0-alpha.0"
 dependencies = [
  "dryverpunk",
  "dryverpunk-logic",
+ "dryverpunk-record",
  "input-binds",
  "red4ext-rs",
  "red4ext-rs-bindings",
@@ -329,6 +331,10 @@ version = "0.12.0-alpha.0"
 [[package]]
 name = "dryverpunk-record"
 version = "0.12.0-alpha.0"
+dependencies = [
+ "miniz_oxide 0.9.1",
+ "thiserror",
+]
 
 [[package]]
 name = "euclid"

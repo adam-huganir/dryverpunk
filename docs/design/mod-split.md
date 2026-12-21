@@ -36,7 +36,7 @@ Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes two
 | `dryverpunk-feel` | `crates/feel/` | `cdylib`, `dryverpunk_feel.dll` | The feel mod |
 | `dryverpunk-logic` | `crates/logic/` | Library | Pure logic |
 | `dryverpunk-game` | `crates/game/` | Library | Game access |
-| `dryverpunk-record` | `crates/record/` | Library | Recordings and telemetry |
+| `dryverpunk-record` | `crates/record/` | Library | Recordings: the `.drvp` format, each drive's file, its metadata, bug reports |
 | `dryverpunk-plumbing` | `crates/plumbing/` | Library | Settings and natives machinery, diagnostics |
 | `dryverpunk-link` | `crates/link/` | Library | The shared memory between the DLLs |
 
@@ -52,11 +52,13 @@ From today's files. `tick/mod.rs` is the one file that splits across parts: each
 | --- | --- | --- |
 | Shared: logic | `signal`, `car`, `steering` | |
 | Shared: game access | | `game/offsets/`, `game/mem.rs`, `game/types.rs`, `game/systems.rs`, `game/player_vehicle.rs`, `game/wheel_phys.rs`, `game/engine.rs`, `game/memscan.rs` |
-| Shared: recordings and telemetry | `drvp/`, `telemetry_export/`, `zip` | `tick/recording.rs`, `device/record.rs`, `natives/recording.rs`, `report.rs` |
+| Shared: recordings | `drvp/` and `zip` (moved), `telemetry_export/{recorder,metadata}` | `report.rs` |
 | Shared: plumbing and diagnostics | | The settings machinery (`settings/{mod,value,reds,legacy}.rs`; each mod keeps its own `schema`), `natives/mod.rs`, `natives/index_tables.rs`, `env_scan.rs`, `triage.rs`, `log.rs`, `version.rs`, `paths.rs`, `window.rs`, `atomic.rs` |
-| Input | `directinput/`, `profile/`, `input`, `pad`, `gearbox`, `clutch`; the `crates/binds/` crate | `input/`, `tick/mapping.rs`, `tick/prnd.rs`, `tick/blinker.rs`, `game/input_hook.rs`, `game/gear_hook.rs`, `game/transmission.rs`, `game/clutch_hook.rs`, `game/shift_sound.rs`, `game/steer_taper.rs`, `vr.rs`, `vr_mounts.rs`, `natives/{input,car,hud,vr,status,settings}.rs` |
-| FFB | `ffb/` | `device/mod.rs`, `rev_lights.rs`, `natives/telemetry.rs` |
+| Input | `directinput/`, `profile/`, `input`, `pad`, `gearbox`, `clutch`, `telemetry_export/{frame,forza,sender}` and `Sample`; the `crates/binds/` crate | `input/`, `natives/recording.rs`, `tick/recording.rs`, `tick/mapping.rs`, `tick/prnd.rs`, `tick/blinker.rs`, `game/input_hook.rs`, `game/gear_hook.rs`, `game/transmission.rs`, `game/clutch_hook.rs`, `game/shift_sound.rs`, `game/steer_taper.rs`, `vr.rs`, `vr_mounts.rs`, `natives/{input,car,hud,vr,status,settings}.rs` |
+| FFB | `ffb/`, `telemetry_export/model.rs` | `device/mod.rs`, `device/record.rs`, `rev_lights.rs`, `natives/telemetry.rs` |
 | Feel | `drag` | `game/resistance.rs` |
+
+**Recordings.** `record` knows the format and when a drive's file opens and closes, but not the car: each stream lives with the crate that owns its data (`frame` and the UDP telemetry in input, `ffb_model` and `device` in FFB, `phys` in game access) and registers itself through the file's `Sink`. The metadata gets a section per owner, and the car's section is its `Spec`. The meta and schema chunks stay JSON in the binary file.
 
 `directinput/` belongs to input, but FFB plays its effects through the same wheel handle. Both are in one DLL, so they share it in process.
 

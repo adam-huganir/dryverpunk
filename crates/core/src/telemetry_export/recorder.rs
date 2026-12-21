@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use super::Pacer;
 use super::frame::Frame;
 use super::metadata::CarMetadata;
-use crate::drvp::{Handle, Session, Sink, Stream, Totals};
+use dryverpunk_record::drvp::{Handle, Session, Sink, Stream, Totals};
 
 /// Max wait for car metadata (CET TweakDB + `wheel_phys` chassis) before writing it anyway.
 pub const SETTLE_WAIT: Duration = Duration::from_millis(500);
@@ -267,7 +267,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::drvp::{block, read};
+    use dryverpunk_record::drvp::{block, read};
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

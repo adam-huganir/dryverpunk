@@ -18,6 +18,7 @@ crate-type = ["cdylib"]
 [dependencies]
 dryverpunk-core = { package = "dryverpunk", path = "../core" }
 dryverpunk-logic = { path = "../logic" }
+dryverpunk-record = { path = "../record" }
 input-binds = { path = "../binds" }
 # `tag`, not `rev`: red4ext-rs-bindings depends on it by tag, and Cargo only unifies the two
 # when the git reference is spelled the same way.

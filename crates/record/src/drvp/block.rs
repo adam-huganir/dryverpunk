@@ -1,28 +1,20 @@
-//! A block: a run of one row stream's rows, stored by column and compressed.
-//!
-//! Payload: LEB128 stream id, LEB128 row count, then zlib-compressed columns. Each column (the
-//! row time first, then the schema's channels in order) is coded against the row before it
-//! (the row before the first is all zeros):
-//! - `bool`: XOR with the previous value, packed 8 rows a byte, least significant bit first;
-//! - `f32`: XOR of the bit pattern, then split into byte planes;
-//! - every other type: wrapping subtraction as an unsigned integer of its width, then split
-//!   into byte planes (all rows' byte 0, then all rows' byte 1, ...).
-//!
-//! Each block decodes on its own.
+//! A block: one row stream's rows, by column, each coded against the row before (zeros
+//! before the first), then zlib-compressed. Each block decodes on its own.
 
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use miniz_oxide::inflate::decompress_to_vec_zlib;
 
-use super::row::put_varint;
 use super::schema::Ty;
+use super::varint;
 
 /// How a column is coded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Col {
+    /// XOR with the previous value, 8 rows a byte, low bit first.
     Bool,
-    /// Bit-pattern XOR over this many bytes.
+    /// Bit-pattern XOR over this many bytes, in byte planes.
     Xor(usize),
-    /// Wrapping subtraction over this many bytes.
+    /// Wrapping subtraction over this many bytes, in byte planes.
     Sub(usize),
 }
 
@@ -64,8 +56,7 @@ fn mask(width: usize) -> u64 {
     }
 }
 
-/// Lay out `rows` (each `row_len` bytes, columns `cols`) by column, coded as the module docs
-/// say, before compression.
+/// `rows` by column, coded, before compression.
 pub fn transpose(cols: &[Col], row_len: usize, rows: &[u8]) -> Vec<u8> {
     let n = rows.len() / row_len;
     let mut out = Vec::with_capacity(rows.len());
@@ -153,8 +144,8 @@ pub fn untranspose(cols: &[Col], row_len: usize, n: usize, data: &[u8]) -> Optio
 pub fn encode(id: u32, cols: &[Col], row_len: usize, rows: &[u8], level: u8) -> Vec<u8> {
     let n = rows.len() / row_len;
     let mut out = Vec::new();
-    put_varint(&mut out, u64::from(id));
-    put_varint(&mut out, n as u64);
+    varint::put(&mut out, u64::from(id));
+    varint::put(&mut out, n as u64);
     out.extend_from_slice(&compress_to_vec_zlib(
         &transpose(cols, row_len, rows),
         level,
@@ -162,22 +153,10 @@ pub fn encode(id: u32, cols: &[Col], row_len: usize, rows: &[u8], level: u8) -> 
     out
 }
 
-/// Read a LEB128 number from the start of `data`, returning it and the bytes it took.
-pub fn read_varint(data: &[u8]) -> Option<(u64, usize)> {
-    let mut v = 0u64;
-    for (i, &b) in data.iter().enumerate().take(10) {
-        v |= u64::from(b & 0x7F) << (7 * i);
-        if b & 0x80 == 0 {
-            return Some((v, i + 1));
-        }
-    }
-    None
-}
-
 /// The stream id of a block payload, and its rows once `cols_of` gives that stream's columns.
 pub fn decode(payload: &[u8], cols_of: impl FnOnce(u32) -> Option<Vec<Col>>) -> Option<Decoded> {
-    let (id, a) = read_varint(payload)?;
-    let (n, b) = read_varint(&payload[a..])?;
+    let (id, a) = varint::read(payload)?;
+    let (n, b) = varint::read(&payload[a..])?;
     let id = u32::try_from(id).ok()?;
     let cols = cols_of(id)?;
     let row_len = cols.iter().map(|c| c.width()).sum();
@@ -233,13 +212,5 @@ mod tests {
         }
         let payload = encode(1, &cols, 14, &rows, 3);
         assert!(payload.len() < 200, "{} bytes", payload.len());
-    }
-
-    #[test]
-    fn varints() {
-        let mut b = Vec::new();
-        put_varint(&mut b, 300);
-        assert_eq!(b, [0xAC, 0x02]);
-        assert_eq!(read_varint(&b), Some((300, 2)));
     }
 }

@@ -3,13 +3,13 @@
 //! the `frame` stream doesn't carry. With the settings in the metadata and `setting` events,
 //! enough to run a recording back through the model.
 
-use crate::drvp::{self, Ty, bits32, enumeration};
 use crate::ffb::{Category, Conditions, Cue, Output, Target, Waveform};
 use dryverpunk_logic::car::{Chassis, Layout, Motion, Wheel};
+use dryverpunk_record::drvp::{self, Ty, bits32, enumeration};
 
 const NAN: f32 = f32::NAN;
 
-crate::drvp_stream! {
+dryverpunk_record::drvp_stream! {
     /// The FFB model's inputs, device-stage target and remaining outputs, one row with each
     /// `frame` row.
     pub struct Model: "ffb_model" {
@@ -211,7 +211,7 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drvp::Stream;
+    use dryverpunk_record::drvp::Stream;
 
     #[test]
     fn category_names_cover_every_bit() {

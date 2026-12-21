@@ -7,8 +7,8 @@
 use std::path::Path;
 use std::time::Instant;
 
-use dryverpunk_core::drvp::Handle;
 use dryverpunk_core::telemetry_export::{CarMetadata, FinishedDump, Frame, Model, Recorder};
+use dryverpunk_record::drvp::Handle;
 
 use crate::settings::Settings;
 use crate::{device, game, natives};
