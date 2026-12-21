@@ -372,53 +372,13 @@ fn read_small_text(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
 }
 
-/// The string value of the top-level `"key": "value"` in a small JSON manifest, without a JSON
-/// parser crate. Keys inside nested objects or arrays (an author's or a dependency's `name`)
-/// are skipped; a non-string or blank value gives `None`.
+/// The trimmed string value of the top-level `key` in a JSON manifest; `None` if the file
+/// doesn't parse, or the value is missing, not a string or blank.
 fn extract_json_string(text: &str, key: &str) -> Option<String> {
-    let mut chars = text.chars().peekable();
-    let mut depth = 0usize;
-    while let Some(ch) = chars.next() {
-        match ch {
-            '{' | '[' => depth += 1,
-            '}' | ']' => depth = depth.saturating_sub(1),
-            '"' => {
-                let token = read_json_string(&mut chars);
-                if depth != 1 {
-                    continue;
-                }
-                while chars.next_if(|c| c.is_whitespace()).is_some() {}
-                if chars.next_if_eq(&':').is_none() || token != key {
-                    continue; // a value, or another key (its value is scanned next)
-                }
-                while chars.next_if(|c| c.is_whitespace()).is_some() {}
-                chars.next_if_eq(&'"')?;
-                let value = read_json_string(&mut chars);
-                let trimmed = value.trim();
-                return (!trimmed.is_empty()).then(|| trimmed.to_string());
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-/// The rest of a JSON string after its opening quote, through the closing quote. Escapes keep
-/// the escaped character (`\"` gives `"`, `\n` gives `n`), enough for names and versions.
-fn read_json_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
-    let mut out = String::new();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '"' => break,
-            '\\' => {
-                if let Some(esc) = chars.next() {
-                    out.push(esc);
-                }
-            }
-            c => out.push(c),
-        }
-    }
-    out
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let manifest: serde_json::Value = serde_json::from_str(text).ok()?;
+    let value = manifest.get(key)?.as_str()?.trim();
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 fn pe_best_version(path: &Path) -> Option<String> {
@@ -675,6 +635,10 @@ mod tests {
         assert_eq!(extract_json_string(manifest, "missing"), None);
         assert_eq!(extract_json_string(r#"{"version": 3}"#, "version"), None);
         assert_eq!(extract_json_string(r#"{"name": " "}"#, "name"), None);
+        assert_eq!(
+            extract_json_string("\u{feff}{\"version\": \"1\"}", "version").as_deref(),
+            Some("1")
+        );
     }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {

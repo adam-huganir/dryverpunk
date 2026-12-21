@@ -396,6 +396,7 @@ dependencies = [
  "red4ext-rs-bindings",
  "rust-ini",
  "semver",
+ "serde_json",
  "windows",
  "winresource",
  "zip",
