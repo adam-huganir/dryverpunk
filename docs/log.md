@@ -2,6 +2,7 @@
 
 ## 2026-12-21
 
+- **Update** The telemetry target is parsed with std's `SocketAddr` and `IpAddr` parsers and `NonZeroU16`, without a DNS lookup; an IPv6 target (`[::1]:5300`) now works too. The settings text still says IPv4.
 - **Update** [Credits](references/credits.md): `build.rs` parses the version with the `semver` crate and writes RED4ext's `SemVer`, replacing the hand-written const parsers in `version.rs`.
 - **Update** [Credits](references/credits.md): the plugin's shared floats use `atomic_float::AtomicF32` instead of a hand-written one, at the owner's request (the first of a pass replacing hand-written code with established crates).
 

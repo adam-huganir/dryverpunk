@@ -1,44 +1,40 @@
 //! Non-blocking, rate-limited UDP sender for telemetry export.
 
 use std::io::{self, ErrorKind};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::num::NonZeroU16;
 use std::time::Instant;
 
 use super::{Pacer, Protocol, Sample, encode, forza};
 
-/// Parse a user-entered UDP target string into a [`SocketAddr`].
-///
-/// Accepts `IP:port` (`192.168.1.42:5555`), `localhost:port`, bare IP or `localhost` (uses
-/// [`forza::DEFAULT_PORT`]), `:port` (uses `127.0.0.1`), or empty (`127.0.0.1:5300`).
+/// Parses a user-entered UDP target: `IP:port` (IPv6 as `[::1]:port`), a bare IP or
+/// `localhost` (on [`forza::DEFAULT_PORT`]), `:port` (on `127.0.0.1`), or empty
+/// (`127.0.0.1:5300`). No DNS lookup.
 pub fn parse_target(text: &str) -> Result<SocketAddr, String> {
-    let s = text.trim();
-    if s.is_empty() {
-        return Ok(SocketAddr::V4(SocketAddrV4::new(
-            Ipv4Addr::LOCALHOST,
-            forza::DEFAULT_PORT,
-        )));
+    let text = text.trim();
+    if let Ok(addr) = text.parse::<SocketAddr>() {
+        return match addr.port() {
+            0 => Err("port must be 1-65535".into()),
+            _ => Ok(addr),
+        };
     }
-    let (host_str, port) = match s.rsplit_once(':') {
-        Some((h, p)) if !h.contains(':') => {
-            let port: u16 = p
-                .trim()
+    if let Ok(ip) = text.parse::<IpAddr>() {
+        return Ok((ip, forza::DEFAULT_PORT).into());
+    }
+    let (host, port) = match text.rsplit_once(':') {
+        Some((host, port)) => {
+            let port: NonZeroU16 = port
                 .parse()
-                .map_err(|_| format!("invalid port \"{p}\""))?;
-            if port == 0 {
-                return Err("port must be 1-65535".into());
-            }
-            (h.trim(), port)
+                .map_err(|_| format!("invalid port \"{port}\" (1-65535)"))?;
+            (host, port.get())
         }
-        _ => (s, forza::DEFAULT_PORT),
+        None => (text, forza::DEFAULT_PORT),
     };
-    let ip = if host_str.is_empty() || host_str.eq_ignore_ascii_case("localhost") {
-        Ipv4Addr::LOCALHOST
+    if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
+        Ok((Ipv4Addr::LOCALHOST, port).into())
     } else {
-        host_str
-            .parse::<Ipv4Addr>()
-            .map_err(|_| format!("invalid IPv4 address \"{host_str}\""))?
-    };
-    Ok(SocketAddr::V4(SocketAddrV4::new(ip, port)))
+        Err(format!("invalid IP address \"{host}\""))
+    }
 }
 
 /// Target and cadence for [`Exporter::send`].
@@ -226,6 +222,10 @@ mod tests {
         assert!(parse_target("192.168.1.999:5300").is_err());
         assert!(parse_target("127.0.0.1:0").is_err());
         assert!(parse_target("127.0.0.1:abc").is_err());
+        assert_eq!(
+            parse_target("[::1]:5555"),
+            Ok("[::1]:5555".parse().unwrap())
+        );
     }
 
     #[test]
