@@ -17,8 +17,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
-use crate::log::{info, warn};
+use ini::{Ini, ParseOption};
 use red4ext_rs::SdkEnv;
+
+use crate::log::{info, warn};
 
 use super::{Page, SCHEMA};
 use crate::paths;
@@ -146,29 +148,20 @@ fn warning_for(legacy_keys: &[String], backup: &Backup) -> String {
 }
 
 /// Inspect **only** the `[DryverpunkSettings]` section of `contents` and return any legacy
-/// keys found there.
+/// keys found there. An INI that doesn't parse has none.
 fn detect_legacy_keys(contents: &str) -> Vec<String> {
-    let mut in_main = false;
-    let mut seen_keys: Vec<String> = Vec::new();
-    for raw_line in contents.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
-            continue;
-        }
-        if let Some(section) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            in_main = section.trim() == "DryverpunkSettings";
-            continue;
-        }
-        if !in_main {
-            continue;
-        }
-        if let Some((key, _)) = line.split_once('=') {
-            let k = key.trim();
-            if !k.is_empty() {
-                seen_keys.push(k.to_string());
-            }
-        }
-    }
+    let literal = ParseOption {
+        enabled_quote: false,
+        enabled_escape: false,
+        ..ParseOption::default()
+    };
+    let Ok(ini) = Ini::load_from_str_opt(contents, literal) else {
+        return Vec::new();
+    };
+    let seen_keys: Vec<String> = ini
+        .section(Some("DryverpunkSettings"))
+        .map(|section| section.iter().map(|(key, _)| key.to_string()).collect())
+        .unwrap_or_default();
 
     let mut legacy = Vec::new();
     let has_telemetry_enabled = seen_keys.iter().any(|k| k == "telemetry_enabled");

@@ -23,6 +23,7 @@ dryverpunk-record = { path = "../record" }
 flate2 = { workspace = true }
 zip = { workspace = true }
 input-binds = { path = "../binds" }
+rust-ini = { workspace = true }
 # `tag`, not `rev`: red4ext-rs-bindings depends on it by tag, and Cargo only unifies the two
 # when the git reference is spelled the same way.
 red4ext-rs = { git = "https://github.com/jac3km4/red4ext-rs", tag = "v0.11.2" }
