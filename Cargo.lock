@@ -304,6 +304,7 @@ dependencies = [
 name = "dryverpunk"
 version = "0.12.0-alpha.0"
 dependencies = [
+ "bytemuck",
  "dryverpunk-logic",
  "dryverpunk-record",
  "input-binds",

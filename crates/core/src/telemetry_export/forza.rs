@@ -4,8 +4,10 @@
 //!   except for a 12-byte placeholder block between the 232-byte Sled section and the 79-byte
 //!   Dash tail, plus 1 trailing byte.
 //!
-//! All multi-byte fields are little-endian. Coordinate convention in the Forza Sled section is
-//! local car space with X = right, Y = up, Z = forward.
+//! Each packet is a `#[repr(C, packed)]` struct cast to bytes, little-endian. The Sled section is
+//! in local car space: X right, Y up, Z forward.
+
+use bytemuck::{Pod, Zeroable};
 
 use super::{Sample, finite};
 
@@ -70,38 +72,122 @@ pub(crate) fn wheel_rotation_speeds(s: &Sample) -> [f32; 4] {
         speed / radius
     })
 }
+/// The Sled physics section, shared by both packets.
+#[repr(C, packed)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Sled {
+    /// 1 while driving, 0 in menus, paused or on foot.
+    is_race_on: i32,
+    timestamp_ms: u32,
+    engine_max_rpm: f32,
+    engine_idle_rpm: f32,
+    current_engine_rpm: f32,
+    /// Right, up, forward; m/s^2.
+    acceleration: [f32; 3],
+    /// Right, up, forward; m/s.
+    velocity: [f32; 3],
+    /// Pitch, yaw (right positive), roll; rad/s. Pitch and roll aren't read: 0.
+    angular_velocity: [f32; 3],
+    /// Clockwise from +Z, -pi..pi.
+    yaw: f32,
+    pitch: f32,
+    roll: f32,
+    /// 0 droop or in the air, 1 bump.
+    normalized_suspension_travel: [f32; 4],
+    /// The car's skid ratio on every wheel: no per-wheel ratio is read.
+    tire_slip_ratio: [f32; 4],
+    wheel_rotation_speed: [f32; 4],
+    wheel_on_rumble_strip: [i32; 4],
+    wheel_in_puddle_depth: [f32; 4],
+    surface_rumble: [f32; 4],
+    /// The body's slip angle on every wheel.
+    tire_slip_angle: [f32; 4],
+    tire_combined_slip: [f32; 4],
+    suspension_travel_meters: [f32; 4],
+    /// 1 while driving: some receivers drop packets with 0.
+    car_ordinal: i32,
+    car_class: i32,
+    car_performance_index: i32,
+    drivetrain_type: i32,
+    num_cylinders: i32,
+}
+
+/// The Dash tail, shared by both packets.
+#[repr(C, packed)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Dash {
+    /// Forza's world is y-up: x, altitude, z.
+    position: [f32; 3],
+    speed: f32,
+    power: f32,
+    torque: f32,
+    tire_temp: [f32; 4],
+    boost: f32,
+    /// 0..1; full, as Cyberpunk has no fuel.
+    fuel: f32,
+    distance_traveled: f32,
+    best_lap: f32,
+    last_lap: f32,
+    current_lap: f32,
+    current_race_time: f32,
+    lap_number: u16,
+    race_position: u8,
+    accel: u8,
+    brake: u8,
+    clutch: u8,
+    hand_brake: u8,
+    /// 0 R, 1..=10 forward, 11 N.
+    gear: u8,
+    /// -127..127, right positive.
+    steer: i8,
+    normalized_driving_line: i8,
+    normalized_ai_brake_difference: i8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct MotorsportPacket {
+    sled: Sled,
+    dash: Dash,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct HorizonPacket {
+    sled: Sled,
+    gap: [u8; HORIZON_GAP],
+    dash: Dash,
+    tail: u8,
+}
+
+const _: () = assert!(size_of::<Sled>() == SLED_LEN);
+const _: () = assert!(size_of::<MotorsportPacket>() == DASH_LEN);
+const _: () = assert!(size_of::<HorizonPacket>() == HORIZON_LEN);
+const _: () = assert!(
+    cfg!(target_endian = "little"),
+    "Forza packets are little-endian"
+);
+
 /// Encode a 311-byte Forza Motorsport "Car Dash" packet.
 pub fn encode_dash(sample: &Sample) -> [u8; DASH_LEN] {
-    let mut buf = [0u8; DASH_LEN];
-    write_sled(&mut buf, sample);
-    write_dash_tail(&mut buf, SLED_LEN, sample);
-    buf
+    bytemuck::cast(MotorsportPacket {
+        sled: Sled::new(sample),
+        dash: Dash::new(sample),
+    })
 }
 
 /// Encode a 324-byte Forza Horizon 4 / 5 packet.
 pub fn encode_horizon(sample: &Sample) -> [u8; HORIZON_LEN] {
-    let mut buf = [0u8; HORIZON_LEN];
-    write_sled(&mut buf, sample);
-    write_dash_tail(&mut buf, SLED_LEN + HORIZON_GAP, sample);
-    buf
+    bytemuck::cast(HorizonPacket {
+        sled: Sled::new(sample),
+        gap: [0; HORIZON_GAP],
+        dash: Dash::new(sample),
+        tail: 0,
+    })
 }
 
-fn write_i32(buf: &mut [u8], offset: usize, value: i32) {
-    buf[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-
-fn write_u32(buf: &mut [u8], offset: usize, value: u32) {
-    buf[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-
-fn write_f32(buf: &mut [u8], offset: usize, value: f32) {
-    buf[offset..offset + 4].copy_from_slice(&finite(value).to_le_bytes());
-}
-
-fn write_f32x4(buf: &mut [u8], offset: usize, values: [f32; 4]) {
-    for (i, v) in values.into_iter().enumerate() {
-        write_f32(buf, offset + i * 4, v);
-    }
+fn finite4(values: [f32; 4]) -> [f32; 4] {
+    values.map(finite)
 }
 
 fn unit_u8(value: f32) -> u8 {
@@ -118,116 +204,60 @@ pub fn forza_gear(gear: i32) -> u8 {
     }
 }
 
-/// Write the 232-byte Sled physics header into `buf[0..232]`.
-fn write_sled(buf: &mut [u8], s: &Sample) {
-    // 0: s32 IsRaceOn (1 when actively driving, 0 in menus/paused/on foot)
-    write_i32(buf, 0, i32::from(s.active));
-    // 4: u32 TimestampMS
-    write_u32(buf, 4, s.timestamp_ms);
-    // 8..20: f32 EngineMaxRpm, EngineIdleRpm, CurrentEngineRpm
-    write_f32(buf, 8, s.rpm_max.max(0.0));
-    write_f32(buf, 12, s.rpm_idle.max(0.0));
-    write_f32(buf, 16, s.rpm.max(0.0));
-    // 20..32: f32 AccelerationX (right), Y (up), Z (forward), m/s^2
-    write_f32(buf, 20, s.accel_local[0]);
-    write_f32(buf, 24, s.accel_local[1]);
-    write_f32(buf, 28, s.accel_local[2]);
-    // 32..44: f32 VelocityX (right), Y (up), Z (forward), m/s
-    write_f32(buf, 32, s.vel_local[0]);
-    write_f32(buf, 36, s.vel_local[1]);
-    write_f32(buf, 40, s.vel_local[2]);
-    // 44..56: f32 AngularVelocityX (pitch), Y (yaw, right+), Z (roll), rad/s.
-    // Pitch and roll rates stay 0.0: PhysicsData +0x24/+0x28 are unchecked on game 2.50
-    // (docs/internals/memory-layout.md#rigid-body) and the script API has no GetAngularVelocity.
-    write_f32(buf, 44, 0.0);
-    write_f32(buf, 48, s.yaw_rate);
-    write_f32(buf, 52, 0.0);
-    // 56..68: f32 Yaw, Pitch, Roll, rad. Forza's yaw turns clockwise from +Z (Cyberpunk +y,
-    // see the position mapping) in -pi..pi; Cyberpunk's heading turns counter-clockwise from +x.
-    let yaw = (std::f32::consts::FRAC_PI_2 - finite(s.heading) + std::f32::consts::PI)
-        .rem_euclid(std::f32::consts::TAU)
-        - std::f32::consts::PI;
-    write_f32(buf, 56, yaw);
-    write_f32(buf, 60, s.pitch);
-    write_f32(buf, 64, s.roll);
-
-    // 68..84: f32 NormalizedSuspensionTravel[FL, FR, RL, RR] (0 = full droop / air, 1 = bump)
-    // 196..212: f32 SuspensionTravelMeters[FL, FR, RL, RR]
-    let (suspension_norm, suspension_meters) = suspension_values(s);
-    write_f32x4(buf, 68, suspension_norm);
-
-    // 84..100: f32 TireSlipRatio[FL, FR, RL, RR] (0 = grip, >1 = slip).
-    // Broadcast from global IsSkidding threshold: VehicleDef.MeanSlipRatio stays 0 and per-wheel
-    // memory +0x118 (`slip?`) still has unconfirmed scale/sign (docs/internals/memory-layout.md).
-    let slip = finite(s.wheel_slip).max(0.0);
-    write_f32x4(buf, 84, [slip; 4]);
-
-    // 100..116: f32 WheelRotationSpeed[FL, FR, RL, RR], rad/s
-    write_f32x4(buf, 100, wheel_rotation_speeds(s));
-
-    // 116..132: s32 WheelOnRumbleStrip[4] — left 0 (Cyberpunk has no track rumble-strip flag).
-    // 132..148: f32 WheelInPuddleDepth[4] — left 0 (VehicleDef.IsInWater stays 0; no puddle depth).
-    // 148..164: f32 SurfaceRumble[FL, FR, RL, RR] — 0..1 from per-wheel physMaterial roughness.
-    let rumble = s.surface_rumble.map(|v| finite(v).clamp(0.0, 1.0));
-    write_f32x4(buf, 148, rumble);
-
-    // 164..180: f32 TireSlipAngle[FL, FR, RL, RR].
-    // Broadcast from chassis body_slip: Cyberpunk exposes no per-wheel slip angle.
-    let slip_angle = finite(s.body_slip);
-    write_f32x4(buf, 164, [slip_angle; 4]);
-
-    // 180..196: f32 TireCombinedSlip[FL, FR, RL, RR]
-    let combined = slip.hypot(slip_angle);
-    write_f32x4(buf, 180, [combined; 4]);
-
-    // 196..212: f32 SuspensionTravelMeters[FL, FR, RL, RR]
-    write_f32x4(buf, 196, suspension_meters);
-
-    // 212..232: Car metadata.
-    // CarOrdinal: Cyberpunk cars have no Forza IDs; emit 1 while active (0 otherwise) because
-    // some Forza receivers ignore packets with CarOrdinal == 0.
-    write_i32(buf, 212, i32::from(s.active));
-    // 216: CarClass — left 0 (Forza-only class rating; no Cyberpunk equivalent).
-    // 220: CarPerformanceIndex — left 0 (Forza-only PI score; no Cyberpunk equivalent).
-    // 224: DrivetrainType — left 0 (VehicleUIData.DriveLayout / VehicleWheelRole.IsDrive are not
-    //      plumbed from TweakDB to the plugin yet).
-    // 228: NumCylinders — left 0 (not present in Cyberpunk's vehicle TweakDB records).
+/// Cyberpunk's heading turns counter-clockwise from +x; Forza's yaw clockwise from +Z
+/// (Cyberpunk +y), in -pi..pi.
+fn forza_yaw(heading: f32) -> f32 {
+    use std::f32::consts::{FRAC_PI_2, PI, TAU};
+    (FRAC_PI_2 - finite(heading) + PI).rem_euclid(TAU) - PI
 }
 
-/// Write the 79-byte Dash tail starting at `base` (`232` for Motorsport, `244` for Horizon).
-fn write_dash_tail(buf: &mut [u8], base: usize, s: &Sample) {
-    // base + 0..12: f32 PositionX, PositionY (altitude), PositionZ, m.
-    // Convert Cyberpunk world z-up (x, y, z) to Forza world y-up (x, z, y).
-    write_f32(buf, base, s.world_pos[0]);
-    write_f32(buf, base + 4, s.world_pos[2]);
-    write_f32(buf, base + 8, s.world_pos[1]);
-    // base + 12: f32 Speed, m/s (non-negative magnitude)
-    write_f32(buf, base + 12, finite(s.speed).abs());
-    // base + 16: f32 Power (W) — left 0 (no live engine power readout; TweakDB Horsepower is static).
-    // base + 20: f32 Torque (Nm) — left 0 (wheel +0xEC driveTorque? units/scale are unconfirmed).
-    // base + 24..40: f32 TireTemp[4] — left 0 (Cyberpunk does not simulate tire temperature).
-    // base + 40: f32 Boost (PSI) — left 0 (Cyberpunk does not simulate turbo/supercharger boost).
-    // base + 44: f32 Fuel (0..1) — constant FULL_FUEL (no fuel system in Cyberpunk).
-    write_f32(buf, base + 44, FULL_FUEL);
-    // base + 48: f32 DistanceTraveled, m
-    write_f32(buf, base + 48, finite(s.distance_m).max(0.0));
-    // base + 52..64: BestLap, LastLap, CurrentLap — left 0 (open-world driving; no lap timer).
-    // base + 64: f32 CurrentRaceTime, s
-    write_f32(buf, base + 64, s.timestamp_ms as f32 / 1000.0);
-    // base + 68..70: u16 LapNumber — left 0 (no laps).
-    // base + 70: u8 RacePosition — left 0 (no race grid).
-    // base + 71..75: u8 Accel, Brake, Clutch, HandBrake (0..255)
-    buf[base + 71] = unit_u8(s.throttle);
-    buf[base + 72] = unit_u8(s.brake);
-    buf[base + 73] = unit_u8(s.clutch);
-    buf[base + 74] = unit_u8(s.handbrake);
-    // base + 75: u8 Gear (0 = R, 1..10 = forward, 11 = N)
-    buf[base + 75] = forza_gear(s.gear);
-    // base + 76: s8 Steer (-127..127, right positive)
-    let steer_i8 = (finite(s.steer).clamp(-1.0, 1.0) * 127.0).round() as i8;
-    buf[base + 76] = steer_i8 as u8;
-    // base + 77: s8 NormalizedDrivingLine — left 0 (no racing line telemetry).
-    // base + 78: s8 NormalizedAIBrakeDifference — left 0 (no AI braking line telemetry).
+impl Sled {
+    fn new(s: &Sample) -> Self {
+        let (suspension_norm, suspension_meters) = suspension_values(s);
+        let slip = finite(s.wheel_slip).max(0.0);
+        let slip_angle = finite(s.body_slip);
+        Self {
+            is_race_on: i32::from(s.active),
+            timestamp_ms: s.timestamp_ms,
+            engine_max_rpm: finite(s.rpm_max).max(0.0),
+            engine_idle_rpm: finite(s.rpm_idle).max(0.0),
+            current_engine_rpm: finite(s.rpm).max(0.0),
+            acceleration: s.accel_local.map(finite),
+            velocity: s.vel_local.map(finite),
+            angular_velocity: [0.0, finite(s.yaw_rate), 0.0],
+            yaw: forza_yaw(s.heading),
+            pitch: finite(s.pitch),
+            roll: finite(s.roll),
+            normalized_suspension_travel: finite4(suspension_norm),
+            tire_slip_ratio: [slip; 4],
+            wheel_rotation_speed: finite4(wheel_rotation_speeds(s)),
+            surface_rumble: s.surface_rumble.map(|v| finite(v).clamp(0.0, 1.0)),
+            tire_slip_angle: [slip_angle; 4],
+            tire_combined_slip: [slip.hypot(slip_angle); 4],
+            suspension_travel_meters: finite4(suspension_meters),
+            car_ordinal: i32::from(s.active),
+            ..Zeroable::zeroed()
+        }
+    }
+}
+
+impl Dash {
+    fn new(s: &Sample) -> Self {
+        Self {
+            position: [s.world_pos[0], s.world_pos[2], s.world_pos[1]].map(finite),
+            speed: finite(s.speed).abs(),
+            fuel: FULL_FUEL,
+            distance_traveled: finite(s.distance_m).max(0.0),
+            current_race_time: s.timestamp_ms as f32 / 1000.0,
+            accel: unit_u8(s.throttle),
+            brake: unit_u8(s.brake),
+            clutch: unit_u8(s.clutch),
+            hand_brake: unit_u8(s.handbrake),
+            gear: forza_gear(s.gear),
+            steer: (finite(s.steer).clamp(-1.0, 1.0) * 127.0).round() as i8,
+            ..Zeroable::zeroed()
+        }
+    }
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ publish = false
 workspace = true
 
 [dependencies]
+bytemuck = { workspace = true }
 dryverpunk-logic = { path = "../logic" }
 dryverpunk-record = { path = "../record" }
 input-binds = { path = "../binds" }
