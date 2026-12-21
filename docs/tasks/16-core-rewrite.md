@@ -49,7 +49,7 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 # Priority
 
 0. Settle [Split into mods](../design/mod-split.md), then make the empty crates.
-1. `gearbox`: traits per shifter, the rules as owned components, feel values as config.
+1. `gearbox`: traits per shifter, the rules as owned components, feel values as config. One rule at a time, from [Gearbox rules](../design/gearbox-rules.md), so the owner can settle the style on real code. This comes before more objective ports (6).
 2. The rules hidden in the plugin (`transmission.rs`, and PRND, blinker and autodrive in `tick/`) move into types the owner designs.
 3. `ffb`: an effect trait and config structs.
 4. `clutch` with its hook.
@@ -57,6 +57,11 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 6. The objective core, one sketch-approved area at a time.
 7. Plugin plumbing: statics into per-subsystem owners, splitting `tick/mod.rs`, typed errors on memory reads.
 8. `crates/binds/` and `crates/overlay/`.
+
+# Decisions
+
+- **One DLL for 1.0** (2026-12-21): the crates stay, the second DLL waits ([Split into mods](../design/mod-split.md#decisions)).
+- **The open PR stack (#101 to #104)** (2026-12-21): the owner reviews it and ports the features he wants by hand, instead of merging it first.
 
 # Result
 

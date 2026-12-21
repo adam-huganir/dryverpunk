@@ -15,6 +15,8 @@ generated:
 
 Today Dryverpunk is one plugin ([Architecture](architecture.md)). It becomes two RED4ext DLLs, input and feel, built from one workspace on shared library crates. Input is the main mod, and feel is an add-on to it. Features stay as they are now.
 
+**1.0 ships as one DLL.** The crates stay separate, but the feel DLL and `dryverpunk-link` wait until feel has code of its own. Until then, rolling resistance and air drag ship in the one DLL.
+
 # The parts
 
 | Part | Ships as | What it is |
@@ -73,6 +75,7 @@ The CET Lua and the redscript stay shared for now, and split when feel ships som
 
 # Decisions
 
+- **1.0 is one DLL:** a second DLL needs shared memory and its own tick loop, and gives players nothing until feel has code. The decisions below on two DLLs apply from then.
 - **Runtime contact:** what crosses between the DLLs goes through shared memory (`dryverpunk-link`). Input and FFB share state in process.
 - **Shared crates:** each DLL links its own copy. Fine while the crates stay small, with the versions kept in step.
 - **Versions and Nexus:** one workspace version and one release for both DLLs, and one Nexus page. Input is the main mod and feel an optional add-on to it. Feel may become independent later.

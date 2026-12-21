@@ -29,7 +29,7 @@ This is the owner's style. Ports and reviews check against it ([task 16](../task
 
 ## Units
 
-- **In the name** (`speed_mps`, `heading_rad`) while a value stays within a few calls.
+- **In the name** (`speed_m_s`, `heading_rad`) while a value stays within a few calls.
 - **A newtype or enum** once it crosses modules or goes deep (`Wheel::FrontLeft`).
 
 ## Types and functions
