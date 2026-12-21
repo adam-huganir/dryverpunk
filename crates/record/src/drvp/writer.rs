@@ -12,6 +12,8 @@ use super::block::{self, Col};
 use super::schema::{Schema, Ty};
 use super::session::Totals;
 use super::sink::{Msg, Shared};
+use serde::Serialize;
+
 use super::{Chunk, Error, FILE_MAGIC, STRINGS_STREAM, json, varint};
 
 /// Most time a row waits before its block is written.
@@ -228,15 +230,20 @@ impl Writer {
     }
 }
 
+/// The end chunk: rows per stream, events and dropped.
+#[derive(Serialize)]
+struct End<'a> {
+    #[serde(serialize_with = "json::ordered_map")]
+    rows: &'a [(String, u64)],
+    events: u64,
+    dropped: u64,
+}
+
 fn end_json(totals: &Totals) -> String {
-    let rows = totals
-        .rows
-        .iter()
-        .map(|(n, c)| format!("{}:{c}", json::str(n)))
-        .collect::<Vec<_>>()
-        .join(",");
-    format!(
-        "{{\"rows\":{{{rows}}},\"events\":{},\"dropped\":{}}}",
-        totals.events, totals.dropped
-    )
+    let end = End {
+        rows: &totals.rows,
+        events: totals.events,
+        dropped: totals.dropped,
+    };
+    serde_json::to_string(&end).expect("totals serialize")
 }

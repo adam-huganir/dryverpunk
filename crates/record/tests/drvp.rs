@@ -47,7 +47,7 @@ fn writes_streams_events_and_strings_that_read_back() {
         w.int(2);
         w.str("hello");
     });
-    sink.meta("{\"a\":1}".into());
+    sink.meta(&serde_json::json!({"a": 1}));
     worker.join().unwrap();
     let (totals, err) = session.close();
     assert!(err.is_none());
@@ -108,7 +108,7 @@ fn writes_the_decoder_fixture() {
     log.add("level", enumeration(&["info", "warn"]), "", "")
         .add("msg", Ty::Str, "", "");
     let log = sink.register(&log);
-    sink.meta("{\"fixture\":true}".into());
+    sink.meta(&serde_json::json!({"fixture": true}));
     for i in 0..300i64 {
         sink.row(&h, |w| {
             w.bool(i % 3 == 0);

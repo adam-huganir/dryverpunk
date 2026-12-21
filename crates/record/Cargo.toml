@@ -16,4 +16,6 @@ name = "dryverpunk_record"
 
 [dependencies]
 miniz_oxide = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }

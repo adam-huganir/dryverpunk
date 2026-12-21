@@ -2,6 +2,7 @@
 
 ## 2026-12-21
 
+- **Update** [Credits](references/credits.md) and [.drvp format](design/drvp-format.md): the recording's schema, metadata and end chunks are written with serde instead of hand-written JSON, and the overlay reads schemas with the record crate's own `Schema` instead of a copy. Same keys and layout; whole floats now read `60.0`. `Ty`'s label variants are struct variants (`Enum { labels }`).
 - **Update** [Credits](references/credits.md): the environment scan reads mod manifests with `serde_json` instead of a hand-written scanner. A manifest that isn't valid JSON now gives no name or version.
 - **Update** [Credits](references/credits.md): the legacy Mod Settings check reads `user.ini` with the `rust-ini` crate instead of a hand-written line scan.
 - **Update** [Credits](references/credits.md): the probes (`ffb_slots`, `ffb_release`, `ffb_probe`, `telemetry_probe`) parse their options with clap, a dev dependency, so each has `--help`. Same options and defaults; `telemetry_probe --rate` outside 10-120 is an error now instead of being clamped.

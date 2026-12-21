@@ -132,13 +132,13 @@ fn put_int(buf: &mut Vec<u8>, ty: &Ty, v: i64) {
     }
     match ty {
         Ty::Bool => buf.push(u8::from(v != 0)),
-        Ty::U8 | Ty::Enum(_) => buf.push(sat(v, u8::MIN, u8::MAX)),
+        Ty::U8 | Ty::Enum { .. } => buf.push(sat(v, u8::MIN, u8::MAX)),
         Ty::I8 => buf.extend_from_slice(&sat(v, i8::MIN, i8::MAX).to_le_bytes()),
-        Ty::U16 | Ty::Bits16(_) | Ty::Str => {
+        Ty::U16 | Ty::Bits16 { .. } | Ty::Str => {
             buf.extend_from_slice(&sat(v, u16::MIN, u16::MAX).to_le_bytes());
         }
         Ty::I16 => buf.extend_from_slice(&sat(v, i16::MIN, i16::MAX).to_le_bytes()),
-        Ty::U32 | Ty::Bits32(_) => {
+        Ty::U32 | Ty::Bits32 { .. } => {
             buf.extend_from_slice(&sat(v, u32::MIN, u32::MAX).to_le_bytes());
         }
         Ty::I32 => buf.extend_from_slice(&sat(v, i32::MIN, i32::MAX).to_le_bytes()),

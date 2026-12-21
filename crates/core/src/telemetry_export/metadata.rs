@@ -2,21 +2,23 @@
 //! the PC, the controllers and mapping, the settings and the car. No machine names, user
 //! names or serials.
 
-use std::fmt::Write as _;
-
 use dryverpunk_record::drvp::json;
+use serde::ser::SerializeStruct;
+use serde::{Serialize, Serializer};
 
 /// One GPU adapter reported by DXGI (zero PII).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct GpuInfo {
     pub name: String,
     pub vram_mb: u64,
+    #[serde(serialize_with = "hex4")]
     pub vendor_id: u32,
+    #[serde(serialize_with = "hex4")]
     pub device_id: u32,
 }
 
 /// Generic computer hardware & OS specs (zero machine names, usernames, or serials).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct SystemInfo {
     pub os: String,
     pub cpu: String,
@@ -26,7 +28,7 @@ pub struct SystemInfo {
 }
 
 /// One installed mod or plugin with an optional version string and relative path/filename.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ModEntry {
     pub name: String,
     pub version: Option<String>,
@@ -34,7 +36,7 @@ pub struct ModEntry {
 }
 
 /// Installed mods discovered strictly inside `<game_dir>` (relative names only).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ModsInventory {
     pub red4ext: Vec<ModEntry>,
     pub asi: Vec<ModEntry>,
@@ -47,7 +49,7 @@ pub struct ModsInventory {
 }
 
 /// One-time environment snapshot (game executable version, computer specs, installed mods).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct EnvironmentInfo {
     pub exe_name: String,
     pub exe_file_version: Option<String>,
@@ -68,7 +70,7 @@ pub struct DeviceSummary {
 }
 
 /// Resolved wheel profile + setting overrides active at drive start.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct MappingSummary {
     pub profile: String,
     pub rotation_deg: f32,
@@ -92,7 +94,7 @@ pub struct MappingSummary {
 }
 
 /// CyberpunkVR Port compatibility state at drive start.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct VrSummary {
     pub detected: bool,
     pub stereo_active: bool,
@@ -101,14 +103,14 @@ pub struct VrSummary {
 }
 
 /// XInput hook status at drive start.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct XInputSummary {
     pub hooked: bool,
     pub real_pad_connected: bool,
 }
 
 /// Hardware & controller state captured once when a drive starts.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct HardwareInfo {
     pub wheel: Option<DeviceSummary>,
     pub mapping: Option<MappingSummary>,
@@ -144,217 +146,90 @@ pub struct CarMetadata {
     pub gear_max_rpms: Vec<f32>,
 }
 
-impl CarMetadata {
-    /// Format as a self-contained UTF-8 JSON object ending with `\n`.
-    pub fn to_json(&self) -> String {
-        let mut s = String::with_capacity(2048);
-        let _ = write!(
-            s,
-            "{{\"dryverpunk_version\":{},\"started_unix\":{},\"rate_hz\":{},",
-            json::str(&self.dryverpunk_version),
-            self.started_unix,
-            self.rate_hz,
-        );
-        if let Some(env) = &self.environment {
-            s.push_str("\"environment\":");
-            write_env_json(&mut s, env);
-            s.push(',');
-        }
-        if let Some(hw) = &self.hardware {
-            s.push_str("\"hardware\":");
-            write_hw_json(&mut s, hw);
-            s.push(',');
-        }
-        if !self.settings.is_empty() {
-            s.push_str("\"settings\":{");
-            for (i, (k, v)) in self.settings.iter().enumerate() {
-                if i > 0 {
-                    s.push(',');
-                }
-                let _ = write!(s, "{}:{}", json::str(k), json::str(v));
-            }
-            s.push_str("},");
-        }
-        s.push_str("\"vehicle\":{");
-        let _ = write!(
-            s,
-            "\"name\":{},\"record\":{},\"bike\":{},\"mass_kg\":{},\"rpm_idle\":{},\"rpm_max\":{},\"gear_count\":{},",
-            json::str(&self.vehicle_name),
-            json::str(&self.vehicle_record),
-            self.bike,
-            json::f32(self.mass_kg),
-            json::f32(self.rpm_idle),
-            json::f32(self.rpm_max),
-            self.gear_count,
-        );
-        let _ = write!(
-            s,
-            "\"max_wheel_turn_deg\":{},\"axles_m\":{},\"tire_radius_m\":{},\"suspension_max_travel_m\":{},",
-            json::opt_f32(self.max_wheel_turn_deg),
-            match self.axles_m {
-                Some((f, r)) => format!("[{},{}]", json::f32(f), json::f32(r)),
-                None => "null".into(),
+/// `n` as four uppercase hex digits, as Windows shows VIDs and PIDs.
+fn hex4<S: Serializer>(n: &u32, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&format!("{n:04X}"))
+}
+
+/// The VID and PID both as hex text and as numbers.
+impl Serialize for DeviceSummary {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut device = serializer.serialize_struct("DeviceSummary", 7)?;
+        device.serialize_field("name", &self.name)?;
+        device.serialize_field("vid", &format!("{:04X}", self.vid))?;
+        device.serialize_field("pid", &format!("{:04X}", self.pid))?;
+        device.serialize_field("vid_dec", &self.vid)?;
+        device.serialize_field("pid_dec", &self.pid)?;
+        device.serialize_field("force_feedback", &self.force_feedback)?;
+        device.serialize_field("dev_type", &self.dev_type)?;
+        device.end()
+    }
+}
+
+/// The car's values go in a `vehicle` object.
+impl Serialize for CarMetadata {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        MetaJson {
+            dryverpunk_version: &self.dryverpunk_version,
+            started_unix: self.started_unix,
+            rate_hz: self.rate_hz,
+            environment: self.environment.as_ref(),
+            hardware: self.hardware.as_ref(),
+            settings: &self.settings,
+            vehicle: VehicleJson {
+                name: &self.vehicle_name,
+                record: &self.vehicle_record,
+                bike: self.bike,
+                mass_kg: self.mass_kg,
+                rpm_idle: self.rpm_idle,
+                rpm_max: self.rpm_max,
+                gear_count: self.gear_count,
+                max_wheel_turn_deg: self.max_wheel_turn_deg,
+                axles_m: self.axles_m,
+                tire_radius_m: self.tire_radius_m,
+                suspension_max_travel_m: self.suspension_max_travel_m,
+                gear_min_speeds_mps: &self.gear_min_speeds_mps,
+                gear_max_speeds_mps: &self.gear_max_speeds_mps,
+                gear_max_rpms: &self.gear_max_rpms,
             },
-            json::f32_slice(&self.tire_radius_m),
-            json::f32_slice(&self.suspension_max_travel_m),
-        );
-        let _ = writeln!(
-            s,
-            "\"gear_min_speeds_mps\":{},\"gear_max_speeds_mps\":{},\"gear_max_rpms\":{}}}}}",
-            json::f32_slice(&self.gear_min_speeds_mps),
-            json::f32_slice(&self.gear_max_speeds_mps),
-            json::f32_slice(&self.gear_max_rpms),
-        );
-        s
-    }
-}
-
-fn write_env_json(s: &mut String, env: &EnvironmentInfo) {
-    let _ = write!(
-        s,
-        "{{\"exe_name\":{},\"exe_file_version\":{},\"exe_product_version\":{},\"system\":{{\"os\":{},\"cpu\":{},\"logical_cores\":{},\"ram_mb\":{},\"gpus\":[",
-        json::str(&env.exe_name),
-        json::opt_str(env.exe_file_version.as_deref()),
-        json::opt_str(env.exe_product_version.as_deref()),
-        json::str(&env.system.os),
-        json::str(&env.system.cpu),
-        env.system.logical_cores,
-        env.system.ram_mb,
-    );
-    for (i, g) in env.system.gpus.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
         }
-        let _ = write!(
-            s,
-            "{{\"name\":{},\"vram_mb\":{},\"vendor_id\":\"{:04X}\",\"device_id\":\"{:04X}\"}}",
-            json::str(&g.name),
-            g.vram_mb,
-            g.vendor_id,
-            g.device_id,
-        );
-    }
-    s.push_str("]},\"mods\":{\"red4ext\":");
-    write_mod_entries_json(s, &env.mods.red4ext);
-    s.push_str(",\"asi\":");
-    write_mod_entries_json(s, &env.mods.asi);
-    s.push_str(",\"cet\":");
-    write_mod_entries_json(s, &env.mods.cet);
-    s.push_str(",\"redscript\":");
-    write_str_slice_json(s, &env.mods.redscript);
-    s.push_str(",\"tweaks\":");
-    write_str_slice_json(s, &env.mods.tweaks);
-    s.push_str(",\"redmod\":");
-    write_mod_entries_json(s, &env.mods.redmod);
-    s.push_str(",\"archives\":");
-    write_str_slice_json(s, &env.mods.archives);
-    let _ = write!(s, ",\"archives_total\":{}}}}}", env.mods.archives_total);
-}
-
-fn write_mod_entries_json(s: &mut String, entries: &[ModEntry]) {
-    s.push('[');
-    for (i, e) in entries.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
-        }
-        let _ = write!(
-            s,
-            "{{\"name\":{},\"version\":{},\"path\":{}}}",
-            json::str(&e.name),
-            json::opt_str(e.version.as_deref()),
-            json::opt_str(e.path.as_deref()),
-        );
-    }
-    s.push(']');
-}
-
-fn write_str_slice_json(s: &mut String, values: &[String]) {
-    s.push('[');
-    for (i, v) in values.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
-        }
-        s.push_str(&json::str(v));
-    }
-    s.push(']');
-}
-
-fn write_device_json(s: &mut String, d: &DeviceSummary) {
-    let _ = write!(
-        s,
-        "{{\"name\":{},\"vid\":\"{:04X}\",\"pid\":\"{:04X}\",\"vid_dec\":{},\"pid_dec\":{},\"force_feedback\":{},\"dev_type\":{}}}",
-        json::str(&d.name),
-        d.vid,
-        d.pid,
-        d.vid,
-        d.pid,
-        d.force_feedback,
-        d.dev_type,
-    );
-}
-
-fn write_opt_device_json(s: &mut String, d: Option<&DeviceSummary>) {
-    match d {
-        Some(d) => write_device_json(s, d),
-        None => s.push_str("null"),
+        .serialize(serializer)
     }
 }
 
-fn write_hw_json(s: &mut String, hw: &HardwareInfo) {
-    s.push_str("{\"wheel\":");
-    write_opt_device_json(s, hw.wheel.as_ref());
-    s.push_str(",\"mapping\":");
-    match &hw.mapping {
-        Some(m) => {
-            let _ = write!(
-                s,
-                "{{\"profile\":{},\"verified\":{},\"rotation_deg\":{},\"steer_range\":{},\"steer_axis\":{},\"throttle_axis\":{},\"brake_axis\":{},\"clutch_axis\":{},\"pedals_released_at_max\":[{},{},{}],\"clutch_as_brake\":{},\"separate_pedals\":{},\"force_sign\":{},\"shifter_reverse_button\":{},\"shifter_first_gear_button\":{},\"handbrake_button\":{},\"upshift_button\":{},\"downshift_button\":{},\"ffb_toggle_button\":{},\"gearbox_toggle_button\":{}}}",
-                json::str(&m.profile),
-                m.verified,
-                json::f32(m.rotation_deg),
-                json::f32(m.steer_range),
-                m.steer_axis,
-                m.throttle_axis,
-                m.brake_axis,
-                json::opt_usize(m.clutch_axis),
-                m.pedals_released_at_max[0],
-                m.pedals_released_at_max[1],
-                m.pedals_released_at_max[2],
-                m.clutch_as_brake,
-                m.separate_pedals,
-                json::f32(m.force_sign),
-                json::opt_usize(m.shifter_reverse_button),
-                json::opt_usize(m.shifter_first_gear_button),
-                json::opt_usize(m.handbrake_button),
-                json::opt_usize(m.upshift_button),
-                json::opt_usize(m.downshift_button),
-                json::opt_usize(m.ffb_toggle_button),
-                json::opt_usize(m.gearbox_toggle_button),
-            );
-        }
-        None => s.push_str("null"),
-    }
-    s.push_str(",\"separate_pedals\":");
-    write_opt_device_json(s, hw.separate_pedals.as_ref());
-    s.push_str(",\"external_handbrake\":");
-    write_opt_device_json(s, hw.external_handbrake.as_ref());
-    s.push_str(",\"devices\":[");
-    for (i, d) in hw.devices.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
-        }
-        write_device_json(s, d);
-    }
-    let _ = write!(
-        s,
-        "],\"vr\":{{\"detected\":{},\"stereo_active\":{},\"road_curve_suppressed\":{},\"cabin_lock_active\":{}}},\"xinput\":{{\"hooked\":{},\"real_pad_connected\":{}}}}}",
-        hw.vr.detected,
-        hw.vr.stereo_active,
-        hw.vr.road_curve_suppressed,
-        hw.vr.cabin_lock_active,
-        hw.xinput.hooked,
-        hw.xinput.real_pad_connected,
-    );
+#[derive(Serialize)]
+struct MetaJson<'a> {
+    dryverpunk_version: &'a str,
+    started_unix: u64,
+    rate_hz: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    environment: Option<&'a EnvironmentInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hardware: Option<&'a HardwareInfo>,
+    #[serde(
+        serialize_with = "json::ordered_map",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    settings: &'a Vec<(String, String)>,
+    vehicle: VehicleJson<'a>,
+}
+
+#[derive(Serialize)]
+struct VehicleJson<'a> {
+    name: &'a str,
+    record: &'a str,
+    bike: bool,
+    mass_kg: f32,
+    rpm_idle: f32,
+    rpm_max: f32,
+    gear_count: i32,
+    max_wheel_turn_deg: Option<f32>,
+    axles_m: Option<(f32, f32)>,
+    tire_radius_m: [f32; 4],
+    suspension_max_travel_m: [f32; 4],
+    gear_min_speeds_mps: &'a [f32],
+    gear_max_speeds_mps: &'a [f32],
+    gear_max_rpms: &'a [f32],
 }
 
 #[cfg(test)]
@@ -396,7 +271,7 @@ mod tests {
             axles_m: Some((1.4, 1.5)),
             ..CarMetadata::default()
         };
-        let json = meta.to_json();
+        let json = serde_json::to_string(&meta).unwrap();
         assert!(
             json.contains("\"name\":\"Quadra \\\"V-Tech\\\"\""),
             "{json}"

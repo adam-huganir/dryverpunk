@@ -12,11 +12,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use dryverpunk_record::drvp::Ty;
 use dryverpunk_record::drvp::block;
 use dryverpunk_record::drvp::read::File;
 use dryverpunk_record::drvp::varint;
-use serde::Deserialize;
+use dryverpunk_record::drvp::{Schema, Ty};
 
 use crate::recording::{Cue, Frame, Meta, Recording};
 
@@ -37,52 +36,6 @@ const CUE_LABELS: [(Cue, &str); 10] = [
     (Cue::Crank, "crank"),
 ];
 
-#[derive(Deserialize)]
-struct SchemaJson {
-    id: u32,
-    name: String,
-    channels: Vec<ChannelJson>,
-}
-
-#[derive(Deserialize)]
-struct ChannelJson {
-    name: String,
-    #[serde(rename = "type")]
-    ty: String,
-    #[serde(default)]
-    scale: f32,
-    #[serde(default)]
-    offset: f32,
-    #[serde(default)]
-    labels: Vec<String>,
-}
-
-impl ChannelJson {
-    fn ty(&self) -> Result<Ty, String> {
-        let (scale, offset) = (self.scale, self.offset);
-        Ok(match self.ty.as_str() {
-            "bool" => Ty::Bool,
-            "u8" => Ty::U8,
-            "i8" => Ty::I8,
-            "u16" => Ty::U16,
-            "i16" => Ty::I16,
-            "u32" => Ty::U32,
-            "i32" => Ty::I32,
-            "u64" => Ty::U64,
-            "f32" => Ty::F32,
-            "q8" => Ty::Q8 { scale, offset },
-            "q16" => Ty::Q16 { scale, offset },
-            "qs16" => Ty::Qs16 { scale },
-            "enum" => Ty::Enum(self.labels.clone()),
-            "bits16" => Ty::Bits16(self.labels.clone()),
-            "bits32" => Ty::Bits32(self.labels.clone()),
-            "str" => Ty::Str,
-            "bytes" => Ty::Bytes,
-            other => return Err(format!("channel `{}`: unknown type `{other}`", self.name)),
-        })
-    }
-}
-
 /// A stream's channels: name, type, and where each sits in a decoded row (after the time).
 struct Stream {
     id: u32,
@@ -91,16 +44,15 @@ struct Stream {
 
 impl Stream {
     fn parse(json: &str) -> Result<(String, Stream), String> {
-        let s: SchemaJson = serde_json::from_str(json).map_err(|e| format!("schema: {e}"))?;
+        let (id, schema) = Schema::from_json(json).map_err(|e| format!("schema: {e}"))?;
         let mut at = 8;
-        let mut channels = Vec::with_capacity(s.channels.len());
-        for c in &s.channels {
-            let ty = c.ty()?;
-            let width = ty.width();
-            channels.push((c.name.clone(), ty, at));
+        let mut channels = Vec::with_capacity(schema.channels.len());
+        for c in schema.channels {
+            let width = c.ty.width();
+            channels.push((c.name, c.ty, at));
             at += width;
         }
-        Ok((s.name, Stream { id: s.id, channels }))
+        Ok((schema.name, Stream { id, channels }))
     }
 
     fn tys(&self) -> Vec<Ty> {
@@ -130,11 +82,11 @@ fn le<const N: usize>(row: &[u8], at: usize) -> [u8; N] {
 /// or bitmask's raw value.
 fn value(ty: &Ty, row: &[u8], at: usize) -> f32 {
     match ty {
-        Ty::Bool | Ty::U8 | Ty::Enum(_) => f32::from(le::<1>(row, at)[0]),
+        Ty::Bool | Ty::U8 | Ty::Enum { .. } => f32::from(le::<1>(row, at)[0]),
         Ty::I8 => f32::from(le::<1>(row, at)[0] as i8),
-        Ty::U16 | Ty::Bits16(_) | Ty::Str => f32::from(u16::from_le_bytes(le(row, at))),
+        Ty::U16 | Ty::Bits16 { .. } | Ty::Str => f32::from(u16::from_le_bytes(le(row, at))),
         Ty::I16 => f32::from(i16::from_le_bytes(le(row, at))),
-        Ty::U32 | Ty::Bits32(_) => u32::from_le_bytes(le(row, at)) as f32,
+        Ty::U32 | Ty::Bits32 { .. } => u32::from_le_bytes(le(row, at)) as f32,
         Ty::I32 => i32::from_le_bytes(le(row, at)) as f32,
         Ty::U64 => u64::from_le_bytes(le(row, at)) as f32,
         Ty::F32 => f32::from_le_bytes(le(row, at)),
@@ -209,7 +161,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
     };
     let label = |name: &str| -> Label {
         match frame.channel(name) {
-            Some((Ty::Enum(labels), at)) => {
+            Some((Ty::Enum { labels }, at)) => {
                 let labels = labels.clone();
                 Box::new(move |row| labels.get(usize::from(le::<1>(row, at)[0])).cloned())
             }

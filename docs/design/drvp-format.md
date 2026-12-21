@@ -36,7 +36,7 @@ chunks: { u8 kind, varint length, payload[length] } ...
 | 2 | Schema | One stream's schema (JSON, below). Comes before the stream's first block or event, at any point in the file. |
 | 3 | Block | Varint stream id, varint row count, then the zlib-compressed columns (below). |
 | 4 | Event | Varint stream id, varint time (µs), then the fields in schema order. |
-| 5 | End | JSON totals: rows per stream, events, rows and events dropped, bytes. Written at close, so a file without it was cut short. |
+| 5 | End | JSON totals: rows per stream, events, and rows and events dropped. Written at close, so a file without it was cut short. |
 
 A reader skips a chunk kind it doesn't know. A file that ends inside a chunk (the game was killed) reads up to its last whole chunk; the writer flushes each second.
 

@@ -16,7 +16,9 @@ bytemuck = { workspace = true }
 dryverpunk-logic = { path = "../logic" }
 dryverpunk-record = { path = "../record" }
 input-binds = { path = "../binds" }
+serde = { workspace = true }
 windows = { workspace = true }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 clap = { workspace = true }

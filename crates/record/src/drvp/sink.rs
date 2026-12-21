@@ -6,6 +6,8 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use serde::Serialize;
+
 use super::block::{self, Col};
 use super::fields::{FieldWriter, Mode};
 use super::schema::{Kind, Schema, Ty};
@@ -184,8 +186,10 @@ impl Sink {
         self.send(Msg::Event(bytes), len);
     }
 
-    /// The file's metadata (JSON). Only the first is written.
-    pub fn meta(&self, json: String) {
-        let _ = self.shared.tx.send(Msg::Meta(json));
+    /// The file's metadata, as JSON. Only the first is written.
+    pub fn meta(&self, meta: &impl Serialize) {
+        if let Ok(json) = serde_json::to_string(meta) {
+            let _ = self.shared.tx.send(Msg::Meta(json));
+        }
     }
 }

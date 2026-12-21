@@ -185,7 +185,7 @@ impl Recorder {
                     rate_hz,
                     ..build_metadata(unix)
                 };
-                open.session.sink().meta(meta.to_json());
+                open.session.sink().meta(&meta);
             }
         }
 

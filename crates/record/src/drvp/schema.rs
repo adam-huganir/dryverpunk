@@ -1,12 +1,11 @@
 //! Channel types and stream schemas, written into the file as JSON.
 
-use std::fmt::Write as _;
-
-use super::json;
+use serde::{Deserialize, Serialize};
 
 /// How one channel's value is stored. Fixed width in a row; in an event text and bytes go
 /// inline.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
 pub enum Ty {
     /// `0`/`1`; one byte in a row, packed to a bit per row in a block.
     Bool,
@@ -33,11 +32,17 @@ pub enum Ty {
         scale: f32,
     },
     /// A `u8` naming one of `labels`.
-    Enum(Vec<String>),
+    Enum {
+        labels: Vec<String>,
+    },
     /// A `u16` bitmask; bit `i` is `labels[i]` ("" for an unused bit).
-    Bits16(Vec<String>),
+    Bits16 {
+        labels: Vec<String>,
+    },
     /// A `u32` bitmask; bit `i` is `labels[i]`.
-    Bits32(Vec<String>),
+    Bits32 {
+        labels: Vec<String>,
+    },
     /// Text: a `u16` string id in a row, inline in an event.
     Str,
     /// Inline bytes; events only.
@@ -80,24 +85,30 @@ fn labels<S: AsRef<str>>(names: &[S]) -> Vec<String> {
 }
 
 pub fn enumeration<S: AsRef<str>>(names: &[S]) -> Ty {
-    Ty::Enum(labels(names))
+    Ty::Enum {
+        labels: labels(names),
+    }
 }
 
 pub fn bits16<S: AsRef<str>>(names: &[S]) -> Ty {
-    Ty::Bits16(labels(names))
+    Ty::Bits16 {
+        labels: labels(names),
+    }
 }
 
 pub fn bits32<S: AsRef<str>>(names: &[S]) -> Ty {
-    Ty::Bits32(labels(names))
+    Ty::Bits32 {
+        labels: labels(names),
+    }
 }
 
 impl Ty {
     /// Bytes in a row. `0` for [`Ty::Bytes`], which a row can't hold.
     pub fn width(&self) -> usize {
         match self {
-            Ty::Bool | Ty::U8 | Ty::I8 | Ty::Q8 { .. } | Ty::Enum(_) => 1,
-            Ty::U16 | Ty::I16 | Ty::Q16 { .. } | Ty::Qs16 { .. } | Ty::Bits16(_) | Ty::Str => 2,
-            Ty::U32 | Ty::I32 | Ty::F32 | Ty::Bits32(_) => 4,
+            Ty::Bool | Ty::U8 | Ty::I8 | Ty::Q8 { .. } | Ty::Enum { .. } => 1,
+            Ty::U16 | Ty::I16 | Ty::Q16 { .. } | Ty::Qs16 { .. } | Ty::Bits16 { .. } | Ty::Str => 2,
+            Ty::U32 | Ty::I32 | Ty::F32 | Ty::Bits32 { .. } => 4,
             Ty::U64 => 8,
             Ty::Bytes => 0,
         }
@@ -117,47 +128,30 @@ impl Ty {
             Ty::Q8 { .. } => "q8",
             Ty::Q16 { .. } => "q16",
             Ty::Qs16 { .. } => "qs16",
-            Ty::Enum(_) => "enum",
-            Ty::Bits16(_) => "bits16",
-            Ty::Bits32(_) => "bits32",
+            Ty::Enum { .. } => "enum",
+            Ty::Bits16 { .. } => "bits16",
+            Ty::Bits32 { .. } => "bits32",
             Ty::Str => "str",
             Ty::Bytes => "bytes",
-        }
-    }
-
-    fn write_json(&self, s: &mut String) {
-        let _ = write!(s, "\"type\":\"{}\"", self.name());
-        match self {
-            Ty::Q8 { scale, offset } | Ty::Q16 { scale, offset } => {
-                let _ = write!(
-                    s,
-                    ",\"scale\":{},\"offset\":{}",
-                    json::f32(*scale),
-                    json::f32(*offset)
-                );
-            }
-            Ty::Qs16 { scale } => {
-                let _ = write!(s, ",\"scale\":{}", json::f32(*scale));
-            }
-            Ty::Enum(l) | Ty::Bits16(l) | Ty::Bits32(l) => {
-                let _ = write!(s, ",\"labels\":{}", json::str_slice(l));
-            }
-            _ => {}
         }
     }
 }
 
 /// One named, typed value of a stream.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Channel {
     pub name: String,
+    #[serde(flatten)]
     pub ty: Ty,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub unit: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub desc: String,
 }
 
 /// Rows go in compressed blocks; events one chunk each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
     Rows,
     Events,
@@ -165,10 +159,11 @@ pub enum Kind {
 
 /// A stream's name, kind and channels. Each row also starts with the writer's `t_us`
 /// (`u64`), not listed here.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Schema {
     pub name: String,
     pub kind: Kind,
+    #[serde(default)]
     pub desc: String,
     pub channels: Vec<Channel>,
 }
@@ -232,34 +227,22 @@ impl Schema {
 
     /// The schema chunk's JSON, for stream `id`.
     pub fn to_json(&self, id: u32) -> String {
-        let mut s = String::with_capacity(64 + self.channels.len() * 64);
-        let _ = write!(
-            s,
-            "{{\"id\":{id},\"name\":{},\"kind\":\"{}\",\"desc\":{},\"channels\":[",
-            json::str(&self.name),
-            match self.kind {
-                Kind::Rows => "rows",
-                Kind::Events => "events",
-            },
-            json::str(&self.desc),
-        );
-        for (i, c) in self.channels.iter().enumerate() {
-            if i > 0 {
-                s.push(',');
-            }
-            let _ = write!(s, "{{\"name\":{},", json::str(&c.name));
-            c.ty.write_json(&mut s);
-            if !c.unit.is_empty() {
-                let _ = write!(s, ",\"unit\":{}", json::str(&c.unit));
-            }
-            if !c.desc.is_empty() {
-                let _ = write!(s, ",\"desc\":{}", json::str(&c.desc));
-            }
-            s.push('}');
-        }
-        s.push_str("]}");
-        s
+        let chunk = SchemaChunk { id, schema: self };
+        serde_json::to_string(&chunk).expect("a schema serializes")
     }
+
+    /// A schema chunk's stream id and schema.
+    pub fn from_json(json: &str) -> Result<(u32, Schema), serde_json::Error> {
+        let chunk: SchemaChunk<Schema> = serde_json::from_str(json)?;
+        Ok((chunk.id, chunk.schema))
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SchemaChunk<S> {
+    id: u32,
+    #[serde(flatten)]
+    schema: S,
 }
 
 #[cfg(test)]
@@ -281,7 +264,11 @@ mod tests {
         );
         assert_eq!(s.row_len(), 4 * 2 + 2 * 2 + 1);
         let j = s.to_json(3);
-        assert!(j.starts_with("{\"id\":3,\"name\":\"t\",\"kind\":\"rows\""));
-        assert!(j.contains("\"type\":\"q16\",\"scale\":65534,\"offset\":0,\"unit\":\"m\""));
+        assert!(j.starts_with(r#"{"id":3,"name":"t","kind":"rows""#), "{j}");
+        assert!(
+            j.contains(r#""type":"q16","scale":65534.0,"offset":0.0,"unit":"m""#),
+            "{j}"
+        );
+        assert_eq!(Schema::from_json(&j).unwrap(), (3, s));
     }
 }
