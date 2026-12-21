@@ -9,12 +9,12 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use clap::{Parser, ValueEnum};
-use dryverpunk::telemetry_export::{
-    CarMetadata, Config, Exporter, Frame, Protocol, Recorder, Sample, forza,
-};
+use dryverpunk::telemetry_export::{CarMetadata, Config, Exporter, Frame, Protocol, Sample, forza};
+use dryverpunk_record::drvp::Handle;
+use dryverpunk_record::recording::{Recording, Tick};
 
 /// Sends synthetic Forza Data Out packets to check a dashboard without the game.
 #[derive(Parser)]
@@ -117,7 +117,8 @@ fn main() {
     );
 
     let mut exporter = Exporter::new();
-    let mut recorder = Recorder::new();
+    let mut recording = dump_dir.clone().map(|dir| Recording::new(dir, "telemetry"));
+    let mut frame_stream: Option<Handle> = None;
     let start = Instant::now();
     let mut last_log = start;
     let step = Duration::from_secs_f64(1.0 / f64::from(config.rate_hz));
@@ -130,19 +131,28 @@ fn main() {
         }
         let sample = synthetic_sample(elapsed.as_secs_f32(), exporter.timestamp_ms(now));
         exporter.send(config, &sample, now);
-        if let Some(dir) = &dump_dir {
+        if let Some(recording) = &mut recording {
             let frame = Frame::from_sample(&sample);
-            recorder.tick(
-                true,
-                1,
-                config.rate_hz,
-                &frame,
-                true,
-                dir,
+            let step = recording.tick(Tick {
+                enabled: true,
+                drive: 1,
+                rate_hz: config.rate_hz,
+                active: frame.active,
+                meta_ready: true,
                 now,
-                |started_unix| CarMetadata {
+            });
+            if let Some(sink) = step.opened {
+                frame_stream = Some(sink.register_stream::<Frame>());
+            }
+            if let (Some(sink), Some(stream)) = (step.row, &frame_stream) {
+                sink.write(stream, &frame);
+            }
+            if let Some(sink) = step.meta {
+                sink.meta(&CarMetadata {
                     dryverpunk_version: env!("CARGO_PKG_VERSION").into(),
-                    started_unix,
+                    started_unix: SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()),
                     rate_hz: config.rate_hz,
                     vehicle_name: "Telemetry Probe Car".into(),
                     vehicle_record: "Vehicle.telemetry_probe".into(),
@@ -159,8 +169,8 @@ fn main() {
                     gear_max_speeds_mps: vec![15.0, 28.0, 42.0, 56.0, 70.0, 85.0],
                     gear_max_rpms: vec![7500.0; 6],
                     ..CarMetadata::default()
-                },
-            );
+                });
+            }
         }
 
         if now.saturating_duration_since(last_log) >= Duration::from_secs(1) {
@@ -182,10 +192,10 @@ fn main() {
         }
         sleep(step);
     }
-    if let Some(done) = recorder.stop() {
+    if let Some(done) = recording.as_mut().and_then(Recording::stop) {
         println!(
             "dump saved ({} frames, {} bytes): {}",
-            done.frames,
+            done.rows,
             done.totals.bytes,
             done.path.display()
         );

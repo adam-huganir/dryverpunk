@@ -17,6 +17,7 @@ use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
 use dryverpunk_core::{ffb, gearbox, pad, profile, telemetry_export};
 use dryverpunk_logic::car::Layout;
+use dryverpunk_record::recording::Finished;
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
@@ -27,8 +28,7 @@ use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
 use crate::{
-    Dryverpunk, device, env_scan, game, input, natives, paths, rev_lights, triage, version, vr,
-    window,
+    Dryverpunk, device, env_scan, game, input, natives, rev_lights, triage, version, vr, window,
 };
 use input::bind::{
     Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
@@ -225,7 +225,7 @@ struct Probe {
     /// Outbound UDP telemetry stream (Forza Data Out).
     exporter: telemetry_export::Exporter,
     /// Per-drive `.drvp` recording (`debug.telemetry_dump`, or the record key).
-    recorder: recording::Recording,
+    recorder: recording::Recorder,
     /// The record key started a recording of this drive.
     manual_record: bool,
     /// Settle gate for capturing the game's input in `.drvp` dumps.
@@ -567,7 +567,7 @@ impl Probe {
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
             exporter: telemetry_export::Exporter::new(),
-            recorder: recording::Recording::default(),
+            recorder: recording::Recorder::default(),
             manual_record: false,
             input_gate: InputGate::default(),
             actions_latch: 0,
@@ -2110,7 +2110,6 @@ impl Probe {
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
         let (vehicle_name, vehicle_record) = car::vehicle_info();
         let metadata_ready = conditions.chassis.is_some() && !vehicle_record.is_empty();
-        let out_dir = paths::out_dir();
         let frames_taken = self.recorder.frames_taken();
         if let Some(done) = self.recorder.tick(
             dump_on,
@@ -2118,7 +2117,6 @@ impl Probe {
             dump_rate_hz,
             &frame,
             metadata_ready,
-            &out_dir,
             now,
             || telemetry_export::Model::new(conditions, target, ffb_out),
             |started_unix| {
@@ -2409,13 +2407,13 @@ fn gear_code(gear: Option<i32>) -> u8 {
 }
 
 /// Log a closed `.drvp` capture: saved, or cut short by a write error.
-fn log_dump(env: &SdkEnv, done: &telemetry_export::FinishedDump) {
+fn log_dump(env: &SdkEnv, done: &Finished) {
     let t = &done.totals;
     match &done.error {
         None => info!(
             env,
             "telemetry dump saved ({} frames, {} rows, {} events, {} dropped, {} bytes): {}",
-            done.frames,
+            done.rows,
             t.total_rows(),
             t.events,
             t.dropped,
@@ -2425,7 +2423,7 @@ fn log_dump(env: &SdkEnv, done: &telemetry_export::FinishedDump) {
         Some(err) => warn!(
             env,
             "telemetry dump stopped by an error after {} frames ({}): {}",
-            done.frames,
+            done.rows,
             err,
             done.path.display()
         ),

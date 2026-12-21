@@ -5,7 +5,9 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::num::NonZeroU16;
 use std::time::Instant;
 
-use super::{Pacer, Protocol, Sample, encode, forza};
+use dryverpunk_logic::time::Pacer;
+
+use super::{Protocol, Sample, encode, forza};
 
 /// Parses a user-entered UDP target: `IP:port` (IPv6 as `[::1]:port`), a bare IP or
 /// `localhost` (on [`forza::DEFAULT_PORT`]), `:port` (on `127.0.0.1`), or empty

@@ -1,50 +1,71 @@
-//! The plugin's `.drvp` recording: the core [`Recorder`] (per-drive file, `frame` stream) plus
-//! the streams only the plugin can fill: `phys` (the physics read from memory, a row with each
-//! frame), `ffb_model` (the FFB model's inputs, with each frame), `device` (each device tick, recorded by the device thread while a file is open),
-//! `cet` (the CET mod's values) and the `log`, `setting` and `marker` events (through
-//! `natives::recording`).
+//! The plugin's `.drvp` recording: a [`Recording`] per drive, filled with the core's `frame`
+//! stream and the streams only the plugin can fill: `phys` (the physics read from memory, a
+//! row with each frame), `ffb_model` (the FFB model's inputs, with each frame), `device` (each
+//! device tick, recorded by the device thread while a file is open), `cet` (the CET mod's
+//! values) and the `log`, `setting` and `marker` events (through `natives::recording`).
 
-use std::path::Path;
 use std::time::Instant;
 
-use dryverpunk_core::telemetry_export::{CarMetadata, FinishedDump, Frame, Model, Recorder};
-use dryverpunk_record::drvp::Handle;
+use dryverpunk_core::telemetry_export::{CarMetadata, Frame, Model};
+use dryverpunk_record::drvp::{Handle, Sink};
+use dryverpunk_record::recording::{Finished, Recording, Tick};
 
 use crate::settings::Settings;
-use crate::{device, game, natives};
+use crate::{device, game, natives, paths};
 
-/// The open file's plugin-side streams.
+/// The open file's streams.
 struct Streams {
-    file: u32,
+    frame: Handle,
     phys: Handle,
     model: Handle,
     /// The settings last seen while this file was open (its metadata has those at its start).
     settings: Option<Settings>,
 }
 
-#[derive(Default)]
-pub struct Recording {
-    recorder: Recorder,
+impl Streams {
+    fn register(sink: &Sink) -> Self {
+        Streams {
+            frame: sink.register_stream::<Frame>(),
+            phys: sink.register(&game::wheel_phys::schema()),
+            model: sink.register_stream::<Model>(),
+            settings: None,
+        }
+    }
+}
+
+pub struct Recorder {
+    recording: Recording,
     streams: Option<Streams>,
 }
 
-impl Recording {
+impl Default for Recorder {
+    fn default() -> Self {
+        Self {
+            recording: Recording::new(paths::out_dir(), "telemetry"),
+            streams: None,
+        }
+    }
+}
+
+impl Recorder {
     pub fn frames_taken(&self) -> u64 {
-        self.recorder.frames_taken()
+        self.recording.rows_taken()
     }
 
     pub fn status_line(&self) -> Option<String> {
-        self.recorder.status_line()
+        self.recording.status_line()
     }
 
-    pub fn stop(&mut self) -> Option<FinishedDump> {
-        let done = self.recorder.stop();
-        self.sync();
+    pub fn stop(&mut self) -> Option<Finished> {
+        let done = self.recording.stop();
+        if done.is_some() {
+            attach(&mut self.streams, None);
+        }
         done
     }
 
-    /// [`Recorder::tick`], then a `phys` and an `ffb_model` row with each recorded frame
-    /// (`model` builds the latter).
+    /// One tick of the drive's recording: a `frame`, `phys` and `ffb_model` row when one is due
+    /// (`model` builds the last), and the metadata once (`build_metadata` gets the start time).
     #[allow(clippy::too_many_arguments)]
     pub fn tick<M, F>(
         &mut self,
@@ -53,34 +74,42 @@ impl Recording {
         rate_hz: u16,
         frame: &Frame,
         metadata_ready: bool,
-        out_dir: &Path,
         now: Instant,
         model: M,
         build_metadata: F,
-    ) -> Option<FinishedDump>
+    ) -> Option<Finished>
     where
         M: FnOnce() -> Model,
         F: FnOnce(u64) -> CarMetadata,
     {
-        let taken = self.recorder.frames_taken();
-        let done = self.recorder.tick(
+        let rate_hz = rate_hz.clamp(1, 240);
+        let step = self.recording.tick(Tick {
             enabled,
-            vehicle,
+            drive: vehicle,
             rate_hz,
-            frame,
-            metadata_ready,
-            out_dir,
+            active: frame.active,
+            meta_ready: metadata_ready,
             now,
-            build_metadata,
-        );
-        self.sync();
-        if self.recorder.frames_taken() != taken
-            && let (Some(sink), Some(streams)) = (self.recorder.sink(), &self.streams)
-        {
+        });
+        let (closed, opened, row, meta) = (step.closed, step.opened, step.row, step.meta);
+        if opened.is_some() || closed.is_some() {
+            attach(&mut self.streams, opened);
+        }
+        if let (Some(sink), Some(streams)) = (row, &self.streams) {
+            sink.write(&streams.frame, frame);
             sink.row(&streams.phys, game::wheel_phys::write);
             sink.write(&streams.model, &model());
         }
-        done
+        if let Some(sink) = meta {
+            let unix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            sink.meta(&CarMetadata {
+                rate_hz,
+                ..build_metadata(unix)
+            });
+        }
+        closed
     }
 
     /// Record each setting that changed since the last call as a `setting` event.
@@ -102,22 +131,11 @@ impl Recording {
             streams.settings = Some(settings.clone());
         }
     }
+}
 
-    /// When the open file changed (opened, closed or replaced): register the plugin's streams
-    /// in the new one, and point the device thread and the CET natives at it (or at nothing).
-    fn sync(&mut self) {
-        let file = self.recorder.file_id();
-        if file == self.streams.as_ref().map(|s| s.file) {
-            return;
-        }
-        let sink = self.recorder.sink();
-        self.streams = file.zip(sink).map(|(file, sink)| Streams {
-            file,
-            phys: sink.register(&game::wheel_phys::schema()),
-            model: sink.register_stream::<Model>(),
-            settings: None,
-        });
-        device::record::attach(sink);
-        natives::recording::set_open(file.zip(sink));
-    }
+/// Point the streams, the device thread and the CET natives at `sink`'s file, or at none.
+fn attach(streams: &mut Option<Streams>, sink: Option<&Sink>) {
+    *streams = sink.map(Streams::register);
+    device::record::attach(sink);
+    natives::recording::set_open(sink);
 }

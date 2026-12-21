@@ -15,6 +15,7 @@ workspace = true
 name = "dryverpunk_record"
 
 [dependencies]
+dryverpunk-logic = { path = "../logic" }
 miniz_oxide = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

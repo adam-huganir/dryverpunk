@@ -1,5 +1,5 @@
 //! External telemetry export over UDP for dashboard and sim-racing apps (Stryder-IT SIM
-//! Dashboard, SimHub), plus the per-drive `.drvp` debug recorder.
+//! Dashboard, SimHub), plus the `.drvp` recording's `frame` stream and metadata.
 //!
 //! Pure Forza UDP protocol encoding ([`forza`]), the `.drvp` `frame` stream ([`frame`]) and
 //! recording metadata ([`metadata`]), local acceleration tracking ([`AccelTracker`]), and a
@@ -10,7 +10,6 @@ pub mod forza;
 pub mod frame;
 pub mod metadata;
 pub mod model;
-mod recorder;
 mod sender;
 
 pub use frame::Frame;
@@ -19,10 +18,7 @@ pub use metadata::{
     ModsInventory, SystemInfo, VrSummary, XInputSummary,
 };
 pub use model::Model;
-pub use recorder::{FinishedDump, Recorder, SETTLE_WAIT};
 pub use sender::{Config, Exporter, Stats, parse_target};
-
-use std::time::{Duration, Instant};
 
 use dryverpunk_logic::car::Motion;
 
@@ -201,39 +197,6 @@ impl AccelTracker {
     }
 }
 
-/// Paces packets at a target rate when it is only checked once per game frame.
-///
-/// Each send is due at the previous due time plus one interval rather than one interval
-/// after the frame that sent, so frames arriving slightly early don't lose a whole frame and
-/// the average rate matches the target whenever the frame rate is at least as high. Up to
-/// two intervals late it keeps the schedule (one frame sends a little early to make up);
-/// further behind (a hitch, a pause, a lower frame rate) it restarts from now instead of
-/// sending a burst to catch up.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Pacer {
-    next: Option<Instant>,
-}
-
-impl Pacer {
-    /// Whether a packet is due at `now` for `rate_hz` (clamped to `1..=240`); when it is, the
-    /// next due time is scheduled.
-    pub fn due(&mut self, now: Instant, rate_hz: u16) -> bool {
-        let interval = Duration::from_secs_f64(1.0 / f64::from(rate_hz.clamp(1, 240)));
-        let next = match self.next {
-            None => now + interval,
-            Some(next) if now < next => return false,
-            Some(next) if now.saturating_duration_since(next) > interval * 2 => now + interval,
-            Some(next) => next + interval,
-        };
-        self.next = Some(next);
-        true
-    }
-
-    pub fn reset(&mut self) {
-        self.next = None;
-    }
-}
-
 /// Replace non-finite floats (`NaN`, `±inf`) with `0.0` before writing to wire formats.
 pub(crate) fn finite(v: f32) -> f32 {
     if v.is_finite() { v } else { 0.0 }
@@ -331,43 +294,5 @@ mod tests {
         let a = tracker.update(Some(next), 0.05);
         assert!(a[1].abs() < 1e-3, "up accel: {}", a[1]);
         assert!((a[2] - 1.0).abs() < 1e-3, "forward accel: {}", a[2]);
-    }
-
-    #[test]
-    fn pacer_holds_the_target_rate_at_a_matching_frame_rate() {
-        let t0 = Instant::now();
-        let mut pacer = Pacer::default();
-        // 60 fps with +-0.3 ms jitter against a 60 Hz target.
-        let mut t = Duration::ZERO;
-        let mut sent = 0;
-        for i in 0..600 {
-            let jitter = if i % 2 == 0 { -300 } else { 300 };
-            let frame = Duration::from_micros((16_667 + jitter) as u64);
-            t += frame;
-            if pacer.due(t0 + t, 60) {
-                sent += 1;
-            }
-        }
-        assert!(sent >= 595, "sent {sent} of 600");
-
-        // 144 fps against 60 Hz: 60 per second, not 48.
-        let mut pacer = Pacer::default();
-        let frame = Duration::from_micros(6_944);
-        let sent = (1..=1440)
-            .filter(|i| pacer.due(t0 + frame * *i, 60))
-            .count();
-        assert!((598..=601).contains(&sent), "sent {sent} in 10 s");
-    }
-
-    #[test]
-    fn pacer_restarts_after_a_hitch_instead_of_bursting() {
-        let t0 = Instant::now();
-        let mut pacer = Pacer::default();
-        assert!(pacer.due(t0, 10));
-        // One second late: sends once, then waits a full interval.
-        let late = t0 + Duration::from_secs(1);
-        assert!(pacer.due(late, 10));
-        assert!(!pacer.due(late + Duration::from_millis(50), 10));
-        assert!(pacer.due(late + Duration::from_millis(100), 10));
     }
 }

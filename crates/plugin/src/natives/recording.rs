@@ -14,7 +14,7 @@
 //! unparsable is NaN).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use dryverpunk_record::drvp::{Handle, Schema, Sink, Ty, enumeration};
 use red4ext_rs::types::RedString;
@@ -74,12 +74,15 @@ fn open() -> std::sync::MutexGuard<'static, Option<Open>> {
     OPEN.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The open file (its id and sink), or `None`; set by the tick when a file opens or closes.
-pub fn set_open(file: Option<(u32, &Sink)>) {
-    *open() = file.map(|(id, sink)| {
+/// Numbers each file, for [`recording_id`].
+static FILES: AtomicU32 = AtomicU32::new(0);
+
+/// The open file's sink, or `None`; set by the tick when a file opens or closes.
+pub fn set_open(sink: Option<&Sink>) {
+    *open() = sink.map(|sink| {
         let [log, setting, marker] = event_schemas().map(|s| sink.register(&s));
         Open {
-            id,
+            id: FILES.fetch_add(1, Ordering::Relaxed).wrapping_add(1).max(1),
             sink: sink.clone(),
             log,
             setting,
