@@ -31,13 +31,32 @@ unsafe_op_in_unsafe_fn = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
+# Thin LTO: optimizes across the workspace crates (the DLL is smaller with it than without).
+[profile.release]
+lto = "thin"
+
 # `task deploy` installs a debug build by default: optimize the mod's own code so the device
 # thread and the per-tick FFB, telemetry and dump work run close to release timing. Debug
 # assertions and overflow checks stay on.
 [profile.dev.package.dryverpunk]
 opt-level = 2
 
+[profile.dev.package.dryverpunk-ffb]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-input]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-logic]
+opt-level = 2
+
 [profile.dev.package.dryverpunk-plugin]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-plumbing]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-record]
 opt-level = 2
 
 [profile.dev.package.input-binds]
