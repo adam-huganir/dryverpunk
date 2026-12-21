@@ -16,6 +16,7 @@ mod common;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use clap::Parser;
 use dryverpunk::directinput::{self, Wheel};
 use dryverpunk::input::AXIS_MAX;
 use dryverpunk::profile;
@@ -53,8 +54,16 @@ fn list() -> Result<()> {
     Ok(())
 }
 
+/// Wheel probe: the wheel's axes and buttons, and a constant force on the arrow keys.
+#[derive(Parser)]
+struct Args {
+    /// Only list the attached game controllers.
+    #[arg(long)]
+    list: bool,
+}
+
 fn main() -> Result<()> {
-    if std::env::args().any(|a| a == "--list") {
+    if Args::parse().list {
         return list();
     }
     common::stop_on_ctrl_c()?;

@@ -17,3 +17,6 @@ dryverpunk-logic = { path = "../logic" }
 dryverpunk-record = { path = "../record" }
 input-binds = { path = "../binds" }
 windows = { workspace = true }
+
+[dev-dependencies]
+clap = { workspace = true }

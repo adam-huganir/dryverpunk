@@ -39,17 +39,47 @@ use std::mem::size_of;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
 
+use clap::Parser;
 use dryverpunk::directinput::Wheel;
 use windows::Win32::Devices::HumanInterfaceDevice::*;
 use windows::core::{BOOL, GUID, HRESULT, Result};
 
 const INFINITE: u32 = u32::MAX;
 
-fn arg(name: &str) -> Option<String> {
-    let args: Vec<String> = std::env::args().collect();
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1).cloned())
+/// Effect slot probe: how many effects the wheel plays at once, and how the shapes feel.
+#[derive(Parser)]
+struct Args {
+    /// Most sines to add.
+    #[arg(long, default_value_t = 64)]
+    max: usize,
+    /// Each effect's share of full scale [default: 0.005, or 0.05 with --steps or --seq].
+    #[arg(long)]
+    magnitude: Option<f32>,
+    /// Hold once all are added, ms [default: 2000, or 0 with --seq].
+    #[arg(long)]
+    hold_ms: Option<u64>,
+    /// Add this many sines one per --step-ms: 10 Hz, then 15, 20, ...
+    #[arg(long)]
+    steps: Option<usize>,
+    /// Add the listed effects one per --step-ms, such as 'sine@0.5:15hz,saw@10hz'.
+    #[arg(long, allow_hyphen_values = true)]
+    seq: Option<String>,
+    #[arg(long, default_value_t = 1000)]
+    step_ms: u64,
+    /// With --seq, play each alone, then stop for --gap-ms.
+    #[arg(long)]
+    solo: bool,
+    #[arg(long, default_value_t = 1000)]
+    gap_ms: u64,
+    /// With --seq, play each for this many periods (1 without a value) in place of --step-ms.
+    #[arg(long, num_args = 0..=1, default_missing_value = "1")]
+    period: Option<f32>,
+    /// With --period, how long after its periods an effect is stopped, ms.
+    #[arg(long, default_value_t = 100)]
+    allowance_ms: u64,
+    /// Keep the wheel once done, with nothing playing, until Esc or Ctrl+C.
+    #[arg(long)]
+    no_exit: bool,
 }
 
 fn hr_name(hr: HRESULT) -> String {
@@ -195,27 +225,10 @@ fn steps(
     Ok(())
 }
 
-/// `--period`: how many periods each `--seq` item plays, from `--period=N` or `--period N`,
-/// else 1; `None` without the option (or with a count that isn't above 0).
-fn period_count() -> Option<f32> {
-    let args: Vec<String> = std::env::args().collect();
-    let i = args
-        .iter()
-        .position(|a| a == "--period" || a.starts_with("--period="))?;
-    let value = match args[i].strip_prefix("--period=") {
-        Some(v) => Some(v.to_string()),
-        None => args.get(i + 1).filter(|v| !v.starts_with("--")).cloned(),
-    };
-    match value {
-        Some(v) => v.parse::<f32>().ok().filter(|n| *n > 0.0),
-        None => Some(1.0),
-    }
-}
-
 /// With `--no-exit`, keep the wheel (nothing playing) until Esc or Ctrl+C, so handing it back to
 /// Windows, which recenters the rim, waits.
-fn hold_until_quit() {
-    if !std::env::args().any(|a| a == "--no-exit") || common::quit() {
+fn hold_until_quit(no_exit: bool) {
+    if !no_exit || common::quit() {
         return;
     }
     println!("holding the wheel with nothing playing; Esc releases it");
@@ -363,62 +376,33 @@ fn sequence(
 }
 
 fn main() -> Result<()> {
+    let args = Args::parse();
     common::stop_on_ctrl_c()?;
-    if let Some(seq) = arg("--seq") {
-        let magnitude = arg("--magnitude")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0.05);
-        let step = Duration::from_millis(
-            arg("--step-ms")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1000),
-        );
-        let hold =
-            Duration::from_millis(arg("--hold-ms").and_then(|v| v.parse().ok()).unwrap_or(0));
+    let step = Duration::from_millis(args.step_ms);
+    if let Some(seq) = &args.seq {
+        let magnitude = args.magnitude.unwrap_or(0.05);
+        let hold = Duration::from_millis(args.hold_ms.unwrap_or(0));
         let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
         println!("opened {}; Esc stops", wheel.info().name);
-        let solo = std::env::args().any(|a| a == "--solo").then(|| {
-            Duration::from_millis(arg("--gap-ms").and_then(|v| v.parse().ok()).unwrap_or(1000))
-        });
-        let allowance = Duration::from_millis(
-            arg("--allowance-ms")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(100),
-        );
-        let periods = period_count().map(|n| (n, allowance));
-        let result = sequence(&wheel, &seq, magnitude, step, hold, solo, periods);
-        hold_until_quit();
+        let solo = args.solo.then(|| Duration::from_millis(args.gap_ms));
+        let allowance = Duration::from_millis(args.allowance_ms);
+        let periods = args.period.filter(|n| *n > 0.0).map(|n| (n, allowance));
+        let result = sequence(&wheel, seq, magnitude, step, hold, solo, periods);
+        hold_until_quit(args.no_exit);
         return result;
     }
-    if let Some(count) = arg("--steps").and_then(|v| v.parse::<usize>().ok()) {
-        let magnitude = arg("--magnitude")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0.05);
-        let step = Duration::from_millis(
-            arg("--step-ms")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1000),
-        );
-        let hold = Duration::from_millis(
-            arg("--hold-ms")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(2000),
-        );
+    if let Some(count) = args.steps {
+        let magnitude = args.magnitude.unwrap_or(0.05);
+        let hold = Duration::from_millis(args.hold_ms.unwrap_or(2000));
         let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
         println!("opened {}; Esc stops", wheel.info().name);
         let result = steps(&wheel, count, magnitude, step, hold);
-        hold_until_quit();
+        hold_until_quit(args.no_exit);
         return result;
     }
-    let max: usize = arg("--max").and_then(|v| v.parse().ok()).unwrap_or(64);
-    let magnitude: f32 = arg("--magnitude")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.005);
-    let hold = Duration::from_millis(
-        arg("--hold-ms")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(2000),
-    );
+    let max = args.max;
+    let magnitude = args.magnitude.unwrap_or(0.005);
+    let hold = Duration::from_millis(args.hold_ms.unwrap_or(2000));
     let magnitude_di = (magnitude.clamp(0.0, 0.05) * DI_FFNOMINALMAX as f32) as u32;
 
     let wheel = Wheel::open(common::hidden_window("Dryverpunk slot probe")?)?;
@@ -525,7 +509,7 @@ fn main() -> Result<()> {
         }
     }
     drop(effects);
-    hold_until_quit();
+    hold_until_quit(args.no_exit);
     drop(wheel);
     println!("released");
     Ok(())
@@ -533,7 +517,17 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_item;
+    use super::{Args, parse_item};
+    use clap::Parser;
+
+    #[test]
+    fn seq_takes_a_mirrored_item_and_period_defaults_to_one() {
+        let args = Args::parse_from(["ffb_slots", "--seq", "-triangle@0.3:8hz", "--period"]);
+        assert_eq!(args.seq.as_deref(), Some("-triangle@0.3:8hz"));
+        assert_eq!(args.period, Some(1.0));
+        let args = Args::parse_from(["ffb_slots", "--period=0.5", "--seq", "sine@10"]);
+        assert_eq!(args.period, Some(0.5));
+    }
 
     #[test]
     fn items_take_an_optional_magnitude_and_hz_suffix() {

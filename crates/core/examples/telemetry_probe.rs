@@ -11,75 +11,37 @@ use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use clap::{Parser, ValueEnum};
 use dryverpunk::telemetry_export::{
     CarMetadata, Config, Exporter, Frame, Protocol, Recorder, Sample, forza,
 };
 
-fn parse_args() -> Result<(Config, Option<u64>, Option<PathBuf>), String> {
-    let mut host = IpAddr::V4(Ipv4Addr::LOCALHOST);
-    let mut port = forza::DEFAULT_PORT;
-    let mut protocol = Protocol::ForzaDash;
-    let mut rate_hz: u16 = 60;
-    let mut seconds: Option<u64> = None;
-    let mut dump_dir: Option<PathBuf> = None;
+/// Sends synthetic Forza Data Out packets to check a dashboard without the game.
+#[derive(Parser)]
+struct Args {
+    #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST))]
+    host: IpAddr,
+    #[arg(long, default_value_t = forza::DEFAULT_PORT)]
+    port: u16,
+    #[arg(long, value_enum, default_value_t = Format::Dash)]
+    format: Format,
+    /// Packets a second, 10-120.
+    #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u16).range(10..=120))]
+    rate: u16,
+    /// Stop after this many seconds.
+    #[arg(long)]
+    seconds: Option<u64>,
+    /// Also write a recording to this directory.
+    #[arg(long)]
+    dump: Option<PathBuf>,
+}
 
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--host" => {
-                let v = args.next().ok_or("--host needs an IP address")?;
-                host = v.parse().map_err(|e| format!("bad --host \"{v}\": {e}"))?;
-            }
-            "--port" => {
-                let v = args.next().ok_or("--port needs a port number")?;
-                port = v.parse().map_err(|e| format!("bad --port \"{v}\": {e}"))?;
-            }
-            "--format" => {
-                let v = args.next().ok_or("--format needs dash|horizon")?;
-                protocol = match v.as_str() {
-                    "dash" | "forza_dash" => Protocol::ForzaDash,
-                    "horizon" | "forza_horizon" => Protocol::ForzaHorizon,
-                    _ => {
-                        return Err(format!("unknown --format \"{v}\" (use dash or horizon)"));
-                    }
-                };
-            }
-            "--rate" => {
-                let v = args.next().ok_or("--rate needs Hz (10-120)")?;
-                rate_hz = v
-                    .parse::<u16>()
-                    .map_err(|e| format!("bad --rate \"{v}\": {e}"))?
-                    .clamp(10, 120);
-            }
-            "--seconds" => {
-                let v = args.next().ok_or("--seconds needs a number")?;
-                seconds = Some(
-                    v.parse()
-                        .map_err(|e| format!("bad --seconds \"{v}\": {e}"))?,
-                );
-            }
-            "--dump" => {
-                let v = args.next().ok_or("--dump needs a directory path")?;
-                dump_dir = Some(PathBuf::from(v));
-            }
-            "-h" | "--help" => {
-                return Err(
-                    "usage: telemetry_probe [--host 127.0.0.1] [--port 5300] [--format dash|horizon] [--rate 60] [--seconds N] [--dump DIR]"
-                        .into(),
-                );
-            }
-            other => return Err(format!("unknown argument \"{other}\" (try --help)")),
-        }
-    }
-    Ok((
-        Config {
-            protocol,
-            target: SocketAddr::new(host, port),
-            rate_hz,
-        },
-        seconds,
-        dump_dir,
-    ))
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    #[value(alias = "forza_dash")]
+    Dash,
+    #[value(alias = "forza_horizon")]
+    Horizon,
 }
 
 fn synthetic_sample(elapsed_s: f32, timestamp_ms: u32) -> Sample {
@@ -135,13 +97,16 @@ fn synthetic_sample(elapsed_s: f32, timestamp_ms: u32) -> Sample {
 }
 
 fn main() {
-    let (config, limit_s, dump_dir) = match parse_args() {
-        Ok(v) => v,
-        Err(msg) => {
-            eprintln!("{msg}");
-            std::process::exit(if msg.starts_with("usage:") { 0 } else { 2 });
-        }
+    let args = Args::parse();
+    let config = Config {
+        protocol: match args.format {
+            Format::Dash => Protocol::ForzaDash,
+            Format::Horizon => Protocol::ForzaHorizon,
+        },
+        target: SocketAddr::new(args.host, args.port),
+        rate_hz: args.rate,
     };
+    let (limit_s, dump_dir) = (args.seconds, args.dump);
 
     println!(
         "Dryverpunk telemetry probe: {} -> {} at {} Hz{}",

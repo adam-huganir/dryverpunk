@@ -31,6 +31,7 @@ use std::io::{BufWriter, Write};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use clap::Parser;
 use dryverpunk::directinput::{Condition, Wheel};
 use dryverpunk::ffb::{Side, Waveform, shape};
 use dryverpunk::input::AXIS_MAX;
@@ -292,7 +293,22 @@ fn summary(samples: &[(f32, f32)], from: f32) -> String {
     )
 }
 
+/// Release probe: the plugin's high-speed effect set on the bench. Hands off the wheel.
+#[derive(Parser)]
+struct Args {
+    /// Write the rev lights through the driver meanwhile, sweeping the RPM.
+    #[arg(long)]
+    rev_lights: bool,
+    /// With --rev-lights, a new RPM every this many ms.
+    #[arg(long, default_value_t = 50)]
+    rev_lights_every: u64,
+    /// Restart every effect after each write.
+    #[arg(long)]
+    restart: bool,
+}
+
 fn main() -> Result<()> {
+    let args = Args::parse();
     common::stop_on_ctrl_c()?;
     let wheel = Wheel::open(common::hidden_window("Dryverpunk release probe")?)?;
     println!(
@@ -311,7 +327,7 @@ fn main() -> Result<()> {
     let now = Instant::now();
     let mut rig = Rig {
         wheel,
-        restart: std::env::args().any(|a| a == "--restart"),
+        restart: args.restart,
         seen_writes: 0,
         half,
         csv,
@@ -324,15 +340,8 @@ fn main() -> Result<()> {
         led_step: 0,
     };
     std::thread::sleep(Duration::from_secs(2));
-    // --rev-lights: write the rev lights through the driver from the probe's loop, a new RPM
-    // every --rev-lights-every MS (default 50).
-    let args: Vec<String> = std::env::args().collect();
-    let gap = args
-        .iter()
-        .position(|a| a == "--rev-lights-every")
-        .and_then(|i| args.get(i + 1)?.parse().ok())
-        .unwrap_or(50u64);
-    if args.iter().any(|a| a == "--rev-lights") {
+    let gap = args.rev_lights_every;
+    if args.rev_lights {
         match rig.wheel.play_leds(0.0, 0.1, 0.9) {
             Ok(()) => {
                 println!("rev lights on through the driver, a new RPM every {gap} ms");

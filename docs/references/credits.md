@@ -105,6 +105,7 @@ The [FFB video overlay](../design/ffb/overlay.md) renderer, a separate command-l
 | [KaTeX](https://github.com/KaTeX/KaTeX) | MIT | Math rendering in the docs site (pinned 0.16.11), only when a page has math |
 | `scripts/okf_site.py` | The user's own, from another repo | Docs site build script, adapted here |
 | [LLVM / libclang](https://llvm.org/) | Apache-2.0 with LLVM exception | Build-time bindgen for red4ext-rs |
+| [clap](https://github.com/clap-rs/clap) | MIT OR Apache-2.0 | Argument parsing for the probes in `crates/core/examples/` (dev dependency, crate `4.6`, `derive`) |
 
 # The game
 

@@ -51,6 +51,8 @@ thiserror = "2"
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2", "time"] }
 # Picks flate2's default backend, miniz_oxide (pure Rust), for zip.
 flate2 = "1.1.11"
+# Argument parsing for the probes (examples only).
+clap = { version = "4.6", features = ["derive"] }
 # Casts the Forza telemetry packets, packed structs, to bytes.
 bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 windows = { version = "0.101.0", features = [
