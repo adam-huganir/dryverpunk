@@ -23,7 +23,7 @@ Some game state isn't reachable from scripts. The transmission's live gear is th
 
 | Piece | Where | Does |
 | --- | --- | --- |
-| Recorder | `crates/plugin/src/game/memscan.rs` | Copies memory around the player's car every 100 ms, with reference values, to `memscan-<time>.json` + `.bin` in the CET mod folder |
+| Recorder | `crates/plugin/src/game/memscan.rs` | Copies memory around the player's car every 100 ms, with reference values, to `memscan-<time>.drvp` in the CET mod folder ([.drvp format](../design/drvp-format.md)) |
 | Analysis | `scripts/memscan.py` (`task memscan -- --ref gear`) | Ranks every offset against one reference value and prints a poke line (`path;kind`) for each candidate |
 | Poke | Dryverpunk debug window → **Memory scan** | Holds a value at a path every tick, to test whether a candidate actually controls something |
 
@@ -32,11 +32,11 @@ Some game state isn't reachable from scripts. The transmission's live gear is th
 - **Regions:** at the start of a recording, the vehicle object (`0x1000` bytes) is scanned for pointers; each pointer's target (`0x400` bytes; `0x1000` for the wheeled physics at `[vehicle+0x2D0]`, `LARGE_CHILDREN` in `memscan.rs`) becomes a region, and so on down 2 levels, up to 400 regions. Each region is named by its path, for example `vehicle -> +0x2a0 -> +0x58`. The addresses found at the start are re-read every frame.
 - **Safe reads:** `ReadProcessMemory` on the game's own process, so a stale pointer fails the read (stored as zeros, valid byte 0) instead of crashing.
 - **Reference values per frame:** `gear` and `rpm` (vehicle blackboard, pushed by CET with `Dryverpunk_SetRefs`), `speed`, `throttle`, `brake` (pedals), `steer` (wheel), `handbrake` (button held), `shifter` (H-shifter position in the game's numbering: 0 reverse, −1 neutral, 1–6).
-- **Frame layout** (in the JSON header): f64 seconds, the reference values as f32, then per region a valid byte and its bytes.
+- **File:** a [`.drvp`](../design/drvp-format.md) recording. Its meta chunk's `memscan` object lists `interval_ms`, `refs` and the regions (path, name, address at the start, size). Each `memscan` event is a frame: the reference values as `f32`, then `regions`, bytes holding per region a valid byte and its bytes. Recordings from before 2026-12-21 are a `.json` header plus a `.bin` of frames, which the current script doesn't read.
 
 ## Analysis
 
-`uv run scripts/memscan.py [memscan-<time>.json] --ref gear --top 25 --types i32,u8,f32` (newest recording in `--dir` by default; `task memscan` passes the CET mod's folder, found through Steam). Per offset and type:
+`uv run scripts/memscan.py [memscan-<time>.drvp] --ref gear --top 25 --types i32,u8,f32` (newest recording in `--dir` by default; `task memscan` passes the CET mod's folder, found through Steam). Per offset and type:
 
 | Test | For | Scores |
 | --- | --- | --- |

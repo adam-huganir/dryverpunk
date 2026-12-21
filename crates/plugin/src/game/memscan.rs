@@ -10,8 +10,8 @@
 //! bad pointer fails the read instead of crashing the game; a failed region is stored as
 //! zeros with its valid byte 0.
 //!
-//! Files (next to the CET mod's telemetry CSVs): `memscan-<time>.json` describes the regions
-//! and the frame layout, `memscan-<time>.bin` holds the frames.
+//! File (next to the telemetry recordings): `memscan-<time>.drvp`. Its meta chunk lists the
+//! regions; each `memscan` event is one frame.
 //!
 //! Poke: hold values at region paths while recording or not, to test candidates, or watch a
 //! path's current value; several at once, since some state needs more than one field set
@@ -19,9 +19,11 @@
 //! in the same form so a test can be repeated by pasting it again. A write to the wrong place
 //! can crash the game.
 
-use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::path::Path;
 use std::time::{Duration, Instant};
+
+use dryverpunk_record::drvp::{Handle, Schema, Session, Ty};
+use serde_json::json;
 
 use super::mem::{block, looks_like_pointer, read, resolve, write};
 use super::offsets::{PHYSICS_BEFORE_DATA, PHYSICS_DATA};
@@ -42,7 +44,7 @@ const MAX_REGIONS: usize = 400;
 /// Time between frames.
 const INTERVAL: Duration = Duration::from_millis(100);
 
-/// Reference values recorded with each frame, in this order (see the JSON header).
+/// Reference values recorded with each frame, in this order.
 pub const REFS: [&str; 8] = [
     "gear",
     "rpm",
@@ -121,11 +123,27 @@ fn path_text(path: &[usize]) -> String {
 
 struct Recording {
     regions: Vec<Region>,
-    out: BufWriter<File>,
-    started: Instant,
+    session: Session,
+    frames_stream: Handle,
     last: Option<Instant>,
     frames: u32,
     name: String,
+}
+
+/// One event per frame: the [`REFS`], then per region a valid byte and its bytes (zeros if
+/// unreadable).
+fn frame_schema() -> Schema {
+    let mut schema = Schema::events("memscan", "One memory scan frame");
+    for name in REFS {
+        schema.add(name, Ty::F32, "", "Reference value");
+    }
+    schema.add(
+        "regions",
+        Ty::Bytes,
+        "",
+        "Per region in the meta's order: a valid byte, then its bytes",
+    );
+    schema
 }
 
 /// A held value: write `bytes` at the address `path` resolves to (from the vehicle), every
@@ -537,69 +555,72 @@ impl Memscan {
     /// Start (scanning regions under `vehicle`) or stop a recording.
     pub fn toggle(&mut self, vehicle: usize) {
         if let Some(rec) = self.recording.take() {
-            self.message = format!(
-                "saved {} ({} frames, {} regions)",
-                rec.name,
-                rec.frames,
-                rec.regions.len()
-            );
+            let (_, error) = rec.session.close();
+            self.message = match error {
+                None => format!(
+                    "saved {} ({} frames, {} regions)",
+                    rec.name,
+                    rec.frames,
+                    rec.regions.len()
+                ),
+                Some(e) => format!("{} failed: {e}", rec.name),
+            };
             return;
         }
         if vehicle == 0 {
             self.message = "get in a car to record".into();
             return;
         }
+        self.start(vehicle, &out_dir());
+    }
+
+    /// Scan the regions under `vehicle` and open `memscan-<time>.drvp` in `dir`.
+    fn start(&mut self, vehicle: usize, dir: &Path) {
         let regions = discover(vehicle);
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let name = format!("memscan-{stamp}");
-        let dir = out_dir();
-        let frame_bytes = 8 + REFS.len() * 4 + regions.iter().map(|r| 1 + r.size).sum::<usize>();
-        let header = format!(
-            "{{\"version\":1,\"interval_ms\":{},\"refs\":[{}],\"frame_bytes\":{},\"regions\":[{}]}}",
-            INTERVAL.as_millis(),
-            REFS.iter()
-                .map(|r| format!("\"{r}\""))
-                .collect::<Vec<_>>()
-                .join(","),
-            frame_bytes,
-            regions
-                .iter()
-                .map(|r| format!(
-                    "{{\"path\":[{}],\"name\":\"{}\",\"addr\":\"{:#x}\",\"size\":{}}}",
-                    r.path
-                        .iter()
-                        .map(|o| o.to_string())
-                        .collect::<Vec<_>>()
-                        .join(","),
-                    path_text(&r.path),
-                    r.addr,
-                    r.size
-                ))
-                .collect::<Vec<_>>()
-                .join(",")
-        );
-        let opened = std::fs::write(dir.join(format!("{name}.json")), header)
-            .and_then(|_| File::create(dir.join(format!("{name}.bin"))));
-        match opened {
-            Ok(file) => {
-                self.message = format!(
-                    "recording {name}: {} regions, {} KB per frame",
-                    regions.len(),
-                    frame_bytes / 1024
-                );
-                self.recording = Some(Recording {
-                    regions,
-                    out: BufWriter::new(file),
-                    started: Instant::now(),
-                    last: None,
-                    frames: 0,
-                    name,
-                });
+        let name = format!("memscan-{stamp}.drvp");
+        let session = match Session::create(&dir.join(&name)) {
+            Ok(session) => session,
+            Err(e) => {
+                self.message = format!("could not write {}: {e}", dir.display());
+                return;
             }
-            Err(e) => self.message = format!("could not write {}: {e}", dir.display()),
-        }
+        };
+        let regions_meta: Vec<_> = regions
+            .iter()
+            .map(|r| {
+                json!({
+                    "path": r.path,
+                    "name": path_text(&r.path),
+                    "addr": format!("{:#x}", r.addr),
+                    "size": r.size,
+                })
+            })
+            .collect();
+        session.sink().meta(&json!({
+            "memscan": {
+                "interval_ms": INTERVAL.as_millis(),
+                "refs": REFS,
+                "regions": regions_meta,
+            }
+        }));
+        let frames_stream = session.sink().register(&frame_schema());
+        let frame_bytes = regions.iter().map(|r| 1 + r.size).sum::<usize>();
+        self.message = format!(
+            "recording {name}: {} regions, {} KB per frame",
+            regions.len(),
+            frame_bytes / 1024
+        );
+        self.recording = Some(Recording {
+            regions,
+            session,
+            frames_stream,
+            last: None,
+            frames: 0,
+            name,
+        });
     }
 
     /// Whether a recording is running.
@@ -617,9 +638,8 @@ impl Memscan {
         }
     }
 
-    /// Record a frame if one is due. Frame: f64 seconds, the [`REFS`] as f32, then per region
-    /// a valid byte and its bytes (zeros if unreadable). Regions are re-read at the address
-    /// found at the start; the analysis can check a pointer moved by its valid byte.
+    /// Record a frame if one is due. Regions are re-read at the address found at the start;
+    /// the analysis can check a pointer moved by its valid byte.
     pub fn tick(&mut self, refs: &[f32; REFS.len()]) {
         let Some(rec) = &mut self.recording else {
             return;
@@ -628,26 +648,29 @@ impl Memscan {
             return;
         }
         rec.last = Some(Instant::now());
-        let mut frame = Vec::with_capacity(8 + refs.len() * 4);
-        frame.extend_from_slice(&rec.started.elapsed().as_secs_f64().to_le_bytes());
-        for r in refs {
-            frame.extend_from_slice(&r.to_le_bytes());
-        }
+        let mut memory = Vec::new();
         for region in &rec.regions {
-            let start = frame.len() + 1;
-            frame.push(0);
-            frame.resize(start + region.size, 0);
-            if read(region.addr, &mut frame[start..]) {
-                frame[start - 1] = 1;
+            let start = memory.len() + 1;
+            memory.push(0);
+            memory.resize(start + region.size, 0);
+            if read(region.addr, &mut memory[start..]) {
+                memory[start - 1] = 1;
             } else {
-                frame[start..].fill(0);
+                memory[start..].fill(0);
             }
         }
-        if let Err(e) = rec.out.write_all(&frame) {
-            self.message = format!("write failed: {e}");
+        let sink = rec.session.sink();
+        if sink.stopped() {
+            self.message = format!("{}: the writer stopped", rec.name);
             self.recording = None;
             return;
         }
+        sink.event(&rec.frames_stream, |w| {
+            for value in refs {
+                w.f32(*value);
+            }
+            w.bytes(&memory);
+        });
         rec.frames += 1;
     }
 
@@ -873,6 +896,36 @@ impl Memscan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn records_frames_into_a_drvp() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/memscan-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut vehicle = vec![0u8; ROOT_SIZE];
+        let mut scan = Memscan::default();
+        for gear in 1..=3u8 {
+            vehicle[0x10] = gear;
+            if scan.recording.is_none() {
+                scan.start(vehicle.as_ptr() as usize, &dir);
+            }
+            scan.tick(&[f32::from(gear), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            std::thread::sleep(INTERVAL);
+        }
+        scan.toggle(0);
+        assert!(scan.message.starts_with("saved"), "{}", scan.message);
+
+        let path = std::fs::read_dir(&dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let file =
+            dryverpunk_record::drvp::read::File::parse(&std::fs::read(path).unwrap()).unwrap();
+        assert!(file.complete);
+        assert!(file.meta.is_some_and(|meta| meta.contains("\"regions\"")));
+        assert_eq!(file.events.len(), 3);
+    }
 
     #[test]
     fn parses_pasted_lines() {

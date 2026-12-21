@@ -6,9 +6,10 @@
 
     uv run scripts/memscan.py [RECORDING] --ref gear [--top 25] [--types i32,u8,f32]
 
-RECORDING is the path of a memscan-<time>.json (its .bin sits next to it); by default the
-newest one in --dir (the CET mod's folder; `task memscan` passes it, found through Steam). --ref is one of the recorded reference values (see the
-JSON header: gear, rpm, speed, throttle, brake, steer, handbrake, shifter).
+RECORDING is the path of a memscan-<time>.drvp; by default the newest one in --dir (the CET
+mod's folder; `task memscan` passes it, found through Steam). --ref is one of the recorded
+reference values (the meta's `refs`: gear, rpm, speed, throttle, brake, steer, handbrake,
+shifter).
 
 Three tests per offset and type (docs/internals/memory-scan.md):
 - code: within each value of the reference the offset holds one value, and different
@@ -25,27 +26,44 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from drvp_decode import CHUNK_EVENT, CHUNK_META, CHUNK_SCHEMA, _varint, chunks
 
 np.seterr(invalid="ignore")
 
 TYPES = {"i32": ("<i4", 4), "u32": ("<u4", 4), "f32": ("<f4", 4), "u8": ("u1", 1), "i8": ("i1", 1), "i16": ("<i2", 2)}
 
 
-def load(json_path: Path):
-    header = json.loads(json_path.read_text())
-    raw = np.fromfile(json_path.with_suffix(".bin"), dtype=np.uint8)
-    frame = header["frame_bytes"]
-    frames = raw[: len(raw) // frame * frame].reshape(-1, frame)
-    n_refs = len(header["refs"])
-    time = frames[:, :8].copy().view("<f8")[:, 0]
-    refs = frames[:, 8 : 8 + 4 * n_refs].copy().view("<f4")
-    regions, pos = [], 8 + 4 * n_refs
-    for r in header["regions"]:
+def load(path: Path):
+    """The memscan meta, and per frame its time (s), reference values, and each region's valid
+    flags and bytes."""
+    meta, frames_id = {}, None
+    times, ref_rows, memory = [], [], []
+    for kind, payload in chunks(path.read_bytes()):
+        if kind == CHUNK_META:
+            meta = json.loads(bytes(payload))["memscan"]
+        elif kind == CHUNK_SCHEMA:
+            schema = json.loads(bytes(payload))
+            if schema["name"] == "memscan":
+                frames_id, n_refs = schema["id"], len(schema["channels"]) - 1
+        elif kind == CHUNK_EVENT and frames_id is not None:
+            sid, p = _varint(payload, 0)
+            if sid != frames_id:
+                continue
+            t_us, p = _varint(payload, p)
+            ref_rows.append(np.frombuffer(payload[p : p + 4 * n_refs], "<f4"))
+            n, q = _varint(payload, p + 4 * n_refs)
+            memory.append(np.frombuffer(payload[q : q + n], np.uint8))
+            times.append(t_us / 1e6)
+    if not memory:
+        sys.exit(f"{path}: no memscan frames")
+    frames, refs = np.stack(memory), np.stack(ref_rows)
+    regions, pos = [], 0
+    for r in meta["regions"]:
         valid = frames[:, pos] == 1
         data = frames[:, pos + 1 : pos + 1 + r["size"]]
         regions.append({**r, "valid": valid, "data": data})
         pos += 1 + r["size"]
-    return header, time, refs, regions
+    return meta, np.array(times), refs, regions
 
 
 def columns(data: np.ndarray, kind: str):
@@ -108,7 +126,7 @@ def corr_score(ref: np.ndarray, values: np.ndarray) -> np.ndarray:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("recording", nargs="?", help="memscan-<time>.json (default: newest)")
+    ap.add_argument("recording", nargs="?", help="memscan-<time>.drvp (default: newest)")
     ap.add_argument("--dir", help="folder searched for the newest recording (the CET mod's folder)")
     ap.add_argument("--ref", default="gear")
     ap.add_argument("--top", type=int, default=25)
@@ -118,14 +136,14 @@ def main():
     if args.recording:
         path = Path(args.recording)
     else:
-        found = list(Path(args.dir).glob("memscan-*.json")) if args.dir else []
+        found = list(Path(args.dir).glob("memscan-*.drvp")) if args.dir else []
         if not found:
-            sys.exit(f"no memscan-*.json in {args.dir!r}: pass RECORDING or --dir (task memscan GAME_DIR=...)")
+            sys.exit(f"no memscan-*.drvp in {args.dir!r}: pass RECORDING or --dir (task memscan GAME_DIR=...)")
         path = max(found, key=lambda p: p.stat().st_mtime)
-    header, time, refs, regions = load(path)
-    if args.ref not in header["refs"]:
-        sys.exit(f"--ref must be one of {header['refs']}")
-    ref = refs[:, header["refs"].index(args.ref)].astype(np.float64)
+    meta, time, refs, regions = load(path)
+    if args.ref not in meta["refs"]:
+        sys.exit(f"--ref must be one of {meta['refs']}")
+    ref = refs[:, meta["refs"].index(args.ref)].astype(np.float64)
     ok = np.isfinite(ref)
     levels = np.unique(ref[ok])
     discrete = len(levels) <= 12 and np.allclose(levels, np.round(levels))

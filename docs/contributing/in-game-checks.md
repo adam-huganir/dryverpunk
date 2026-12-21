@@ -17,6 +17,7 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): ste
 - [ ] **VR cabin match.** In the headset with `vr.match_cabin_lock`, the cabin wheel still turns 1:1 with the rim.
 - [ ] **Car spec.** `Spec` reads plausible values on a car and a motorcycle: mass, engine torque and flywheel, the gears, and the front and back presets (springs, friction, tire size).
 - [ ] **FFB and telemetry.** Aligning, road texture, impacts and the mass weight feel as before, on a car and a motorcycle; a `.drvp` recording decodes with the chassis and motion channels filled.
+- [ ] **Memory scan.** Debug window → Memory scan: a recording of a few gear changes saves `memscan-<time>.drvp` (`saved ... frames`), and `task memscan` ranks the gear at `[vehicle+0xbc8]+0x1c4`.
 
 # Game 2.51
 

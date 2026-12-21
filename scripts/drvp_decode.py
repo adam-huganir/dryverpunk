@@ -34,6 +34,7 @@ import struct
 import sys
 import zlib
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import accumulate
@@ -242,29 +243,34 @@ def _decode_event(stream: Stream, t_us: int, data: bytes) -> dict[str, Any]:
     return out
 
 
-def load_bytes(raw: bytes, path: Path | None = None) -> Recording:
-    """Parse a `.drvp` v3 recording. A file cut short decodes up to its last whole chunk."""
+def chunks(raw: bytes) -> Iterator[tuple[int, memoryview]]:
+    """Each chunk's kind and payload. A file cut short ends at its last whole chunk."""
     if raw[:4] != FILE_MAGIC:
         raise ValueError(f"bad file magic {raw[:4]!r} (expected {FILE_MAGIC!r}; older captures need an older decoder)")
     version = struct.unpack_from("<H", raw, 4)[0]
     if version != VERSION:
         raise ValueError(f"unsupported .drvp version {version} (expected {VERSION})")
-    by_id: dict[int, Stream] = {}
-    metadata: dict[str, Any] = {}
-    end = None
-    unknown = 0
-    strings: dict[int, str] = {0: ""}
     pos = 6
     while pos < len(raw):
         kind = raw[pos]
         try:
             length, start = _varint(raw, pos + 1)
         except ValueError:
-            break
+            return
         if start + length > len(raw):
-            break
-        payload = memoryview(raw)[start : start + length]
+            return
+        yield kind, memoryview(raw)[start : start + length]
         pos = start + length
+
+
+def load_bytes(raw: bytes, path: Path | None = None) -> Recording:
+    """Parse a `.drvp` v3 recording. A file cut short decodes up to its last whole chunk."""
+    by_id: dict[int, Stream] = {}
+    metadata: dict[str, Any] = {}
+    end = None
+    unknown = 0
+    strings: dict[int, str] = {0: ""}
+    for kind, payload in chunks(raw):
         if kind == CHUNK_META:
             metadata = json.loads(bytes(payload).decode("utf-8"))
         elif kind == CHUNK_SCHEMA:
