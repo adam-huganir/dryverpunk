@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- **Update** [Credits](references/credits.md) and [Development](contributing/development.md): the bug report zip is built with the `zip` crate (deflate and `time` only) instead of a hand-written writer, at the owner's request.
 - **Update** [Task 16](tasks/16-core-rewrite.md#result), [Split into mods](design/mod-split.md#what-moves-where), [Development](contributing/development.md) and [Credits](references/credits.md): the `.drvp` format and the zip writer moved into `dryverpunk-record` (`crates/record/`), with typed errors (thiserror). The recordings plan, approved by the owner: each stream lives with its owner, the UDP telemetry goes to input, the metadata gets a section per owner with the car's `Spec`, and the meta and schema chunks stay JSON.
 - **Update** [Memory layout](internals/memory-layout.md#wheel-setup) and [Development](contributing/development.md): the car's fixed values (masses, engine torque and flywheel, gears, shift time, each wheel's preset) are read once per car from the engine's live copies into `Spec`; `Chassis` keeps only what changes each tick. The frame stream drops its per-tick tire radius, suspension travel and mass columns, which the recording's metadata already holds.
 - **Update** Every crate now lives under `crates/` (the old core library `src/` and its probes are `crates/core/`; the root `Cargo.toml` is only the workspace). Paths in the pages, the scripts, the CET mod and the redscript comments follow; this log and the audits keep the paths of their time.

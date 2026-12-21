@@ -4,10 +4,14 @@
 //! Recordings section (`natives::recording`).
 
 use std::fs;
+use std::io::{Cursor, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 use crate::paths;
 
@@ -64,15 +68,27 @@ pub fn make() -> Result<PathBuf, String> {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let path = paths::out_dir().join(format!("dryverpunk-report-{unix}.zip"));
-    let entries: Vec<(&str, &[u8])> = files
-        .iter()
-        .map(|(name, data)| (name.as_str(), data.as_slice()))
-        .collect();
-    let mut zip = Vec::new();
-    dryverpunk_record::zip::write(&mut zip, &entries, unix)
-        .map_err(|e| format!("couldn't build the zip: {e}"))?;
+    let zip = bundle(&files).map_err(|e| format!("couldn't build the zip: {e}"))?;
     fs::write(&path, zip).map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
     Ok(path)
+}
+
+/// `.drvp` is already compressed, so it's stored.
+fn bundle(files: &[(String, Vec<u8>)]) -> zip::result::ZipResult<Vec<u8>> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in files {
+        let method = if name.ends_with(".drvp") {
+            CompressionMethod::Stored
+        } else {
+            CompressionMethod::Deflated
+        };
+        zip.start_file(
+            name,
+            SimpleFileOptions::default().compression_method(method),
+        )?;
+        zip.write_all(data)?;
+    }
+    Ok(zip.finish()?.into_inner())
 }
 
 /// A file's name and contents.
@@ -108,5 +124,25 @@ mod tests {
         assert_eq!(newest(&dir, "telemetry-", ".drvp"), Some(new));
         assert_eq!(newest(&dir, "memscan-", ".bin"), None);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn bundle_reads_back() {
+        let log = "a log line\n".repeat(200).into_bytes();
+        let files = [
+            ("plugin.log".to_owned(), log.clone()),
+            ("telemetry-1.drvp".to_owned(), vec![7; 64]),
+        ];
+        let mut zip = zip::ZipArchive::new(Cursor::new(bundle(&files).unwrap())).unwrap();
+        for (name, data) in &files {
+            let mut file = zip.by_name(name).unwrap();
+            let mut read = Vec::new();
+            std::io::Read::read_to_end(&mut file, &mut read).unwrap();
+            assert_eq!(&read, data);
+        }
+        assert_eq!(
+            zip.by_name("telemetry-1.drvp").unwrap().compression(),
+            CompressionMethod::Stored
+        );
     }
 }

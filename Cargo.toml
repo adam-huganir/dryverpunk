@@ -46,6 +46,10 @@ opt-level = 2
 [workspace.dependencies]
 miniz_oxide = "0.9.1"
 thiserror = "2"
+# Deflate only (flate2 on miniz_oxide), and `time` to date the entries.
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2", "time"] }
+# Picks flate2's default backend, miniz_oxide (pure Rust), for zip.
+flate2 = "1.1.11"
 windows = { version = "0.101.0", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",

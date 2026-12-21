@@ -1,4 +1,3 @@
-//! Recordings: the `.drvp` format and bug report bundles.
+//! Recordings: the `.drvp` format.
 
 pub mod drvp;
-pub mod zip;
