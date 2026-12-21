@@ -801,7 +801,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "telemetry_enabled")
     @runtimeProperty("ModSettings.displayName", "Target address (IP:port)")
-    @runtimeProperty("ModSettings.description", "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).")
+    @runtimeProperty("ModSettings.description", "Destination IP address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).")
     @runtimeProperty("ModSettings.maxLength", "64")
     public let telemetry_target: String = "127.0.0.1:5300";
 

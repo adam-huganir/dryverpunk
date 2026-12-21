@@ -2,6 +2,7 @@
 
 ## 2026-12-21
 
+- **Update** The `telemetry.target` setting's description says "IP address" instead of "IPv4 address", now that IPv6 targets work (owner's request).
 - **Update** [Memory scan](internals/memory-scan.md): the recorder writes a `.drvp` (regions in the meta chunk, one `memscan` event per frame) instead of its own `.json` and `.bin`, and `scripts/memscan.py` reads it through a new `chunks()` in `scripts/drvp_decode.py`, which stays standard library only. Older `.json` and `.bin` scans aren't read any more. Tested with a recording over a local buffer; [in-game check](contributing/in-game-checks.md) added.
 - **Update** [Credits](references/credits.md) and [.drvp format](design/drvp-format.md): the recording's schema, metadata and end chunks are written with serde instead of hand-written JSON, and the overlay reads schemas with the record crate's own `Schema` instead of a copy. Same keys and layout; whole floats now read `60.0`. `Ty`'s label variants are struct variants (`Enum { labels }`).
 - **Update** [Credits](references/credits.md): the environment scan reads mod manifests with `serde_json` instead of a hand-written scanner. A manifest that isn't valid JSON now gives no name or version.

@@ -378,7 +378,7 @@ settings! {
         "forza_dash sends the 311-byte Forza Motorsport Car Dash packet; forza_horizon sends the 324-byte Forza Horizon 4/5 packet.";
     Main [telemetry_enabled] telemetry_target: Text { 64 } = "127.0.0.1:5300",
         "telemetry.target", "Telemetry/Data Out (Forza)", "Target address (IP:port)",
-        "Destination IPv4 address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
+        "Destination IP address and UDP port, e.g. 127.0.0.1:5300 (same PC) or 192.168.1.42:5555 (phone, tablet or second PC on LAN). Also accepts localhost:port, a bare IP (defaults to port 5300) or :port (defaults to 127.0.0.1).";
     Main [telemetry_enabled] telemetry_rate_hz: Int { 10, 120 } = 60,
         "telemetry.rate_hz", "Telemetry/Data Out (Forza)", "Send rate (Hz)",
         "Maximum telemetry packets per second (10-120; Forza games send around 60 Hz).";
