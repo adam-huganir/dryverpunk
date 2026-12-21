@@ -2,3 +2,4 @@
 
 pub mod drvp;
 pub mod recording;
+pub mod report;

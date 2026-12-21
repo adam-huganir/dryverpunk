@@ -13,3 +13,8 @@ workspace = true
 
 [lib]
 name = "dryverpunk_plumbing"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+windows = { workspace = true }

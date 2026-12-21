@@ -1,23 +1,15 @@
-//! External telemetry export over UDP for dashboard and sim-racing apps (Stryder-IT SIM
-//! Dashboard, SimHub), plus the `.drvp` recording's `frame` stream and metadata.
+//! Telemetry out over UDP for dashboard and sim-racing apps (Stryder-IT SIM Dashboard,
+//! SimHub), and the `.drvp` recording's `frame` stream.
 //!
-//! Pure Forza UDP protocol encoding ([`forza`]), the `.drvp` `frame` stream ([`frame`]) and
-//! recording metadata ([`metadata`]), local acceleration tracking ([`AccelTracker`]), and a
-//! non-blocking rate-limited [`Exporter`] live here in the core crate so unit tests and the
-//! standalone `telemetry_probe` example share the exact same encoders as the game plugin.
+//! The Forza packets ([`forza`]), the `frame` stream ([`frame`]), acceleration tracking
+//! ([`AccelTracker`]) and a non-blocking, rate-limited [`Exporter`]. The `telemetry_probe`
+//! example uses the same encoders as the game.
 
 pub mod forza;
 pub mod frame;
-pub mod metadata;
-pub mod model;
 mod sender;
 
 pub use frame::Frame;
-pub use metadata::{
-    DeviceSummary, EnvironmentInfo, GpuInfo, HardwareInfo, MappingSummary, ModEntry, ModsInventory,
-    SystemInfo, VrSummary, XInputSummary,
-};
-pub use model::Model;
 pub use sender::{Config, Exporter, Stats, parse_target};
 
 use dryverpunk_logic::car::Motion;

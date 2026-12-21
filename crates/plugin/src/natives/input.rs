@@ -13,7 +13,7 @@ use crate::settings::{Kind, SCHEMA};
 use red4ext_rs::types::RedString;
 use red4ext_rs::{SdkEnv, call};
 
-use dryverpunk_core::telemetry_export::frame::game_action;
+use dryverpunk_input::telemetry::frame::game_action;
 
 /// Actions held now.
 static HELD: AtomicU16 = AtomicU16::new(0);

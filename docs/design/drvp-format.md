@@ -19,7 +19,7 @@ The format aims for three things:
 - **Easy to extend.** The file carries each stream's schema, so the decoder reads any channel without changes. Adding a channel is one line in the stream's declaration.
 - **Mixed content.** Any number of streams at their own rates, and events with variable-size fields (text, bytes) between them.
 
-Code: `crates/record/src/drvp/` (the format, writer and a minimal reader), `crates/record/src/recording.rs` (when a file opens and closes), `crates/core/src/telemetry_export/frame.rs` (the `frame` stream), `crates/plugin/src/tick/recording.rs`, `crates/plugin/src/device/record.rs` and `crates/plugin/src/natives/recording.rs` (the plugin's streams). Decoder: `scripts/drvp_decode.py` (`task telemetry:decode`), Python standard library only.
+Code: `crates/record/src/drvp/` (the format, writer and a minimal reader), `crates/record/src/recording.rs` (when a file opens and closes), `crates/input/src/telemetry/frame.rs` (the `frame` stream), `crates/ffb/src/model.rs` (the `ffb_model` stream), `crates/plugin/src/tick/recording.rs`, `crates/plugin/src/device/record.rs` and `crates/plugin/src/natives/recording.rs` (the plugin's streams). Decoder: `scripts/drvp_decode.py` (`task telemetry:decode`), Python standard library only.
 
 # File layout
 

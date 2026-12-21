@@ -250,7 +250,9 @@ static RUNNING: OnceLock<Option<String>> = OnceLock::new();
 /// The running exe's numeric file version, if it could be read.
 pub fn running_exe_version() -> Option<&'static str> {
     RUNNING
-        .get_or_init(|| crate::env_scan::read_pe_fixed_version(&std::env::current_exe().ok()?))
+        .get_or_init(|| {
+            dryverpunk_plumbing::env_scan::read_pe_fixed_version(&std::env::current_exe().ok()?)
+        })
         .as_deref()
 }
 

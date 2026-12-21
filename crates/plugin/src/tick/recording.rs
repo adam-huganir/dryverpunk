@@ -6,12 +6,14 @@
 
 use std::time::Instant;
 
-use dryverpunk_core::telemetry_export::{Frame, Model};
+use dryverpunk_ffb::Model;
+use dryverpunk_input::telemetry::Frame;
+use dryverpunk_plumbing::paths;
 use dryverpunk_record::drvp::{Handle, Meta, Sink};
 use dryverpunk_record::recording::{Finished, Recording, Tick};
 
 use crate::settings::Settings;
-use crate::{device, game, natives, paths, version};
+use crate::{device, game, natives, version};
 
 /// The open file's streams.
 struct Streams {

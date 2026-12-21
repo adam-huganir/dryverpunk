@@ -15,8 +15,11 @@ use std::time::{Duration, Instant};
 use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
-use dryverpunk_core::{ffb, gearbox, pad, profile, telemetry_export};
-use dryverpunk_logic::car::Layout;
+use dryverpunk_core::{ffb, gearbox, pad, profile};
+use dryverpunk_input::hardware;
+use dryverpunk_input::telemetry as export;
+use dryverpunk_logic::car::{Layout, gear_code};
+use dryverpunk_plumbing::env_scan;
 use dryverpunk_record::drvp::json::Pairs;
 use dryverpunk_record::recording::Finished;
 use red4ext_rs::{GameApp, PluginOps, SdkEnv, StateHandlerResult};
@@ -28,7 +31,7 @@ use crate::natives::hud::{self, Hud};
 use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
-use crate::{Dryverpunk, device, env_scan, game, input, natives, rev_lights, triage, vr, window};
+use crate::{Dryverpunk, device, game, input, natives, rev_lights, triage, vr, window};
 use input::bind::{
     Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
 };
@@ -222,7 +225,7 @@ struct Probe {
     /// Runtime compatibility bridge for CyberpunkVR Port (vr.rs).
     vr: vr::VrBridge,
     /// Outbound UDP telemetry stream (Forza Data Out).
-    exporter: telemetry_export::Exporter,
+    exporter: export::Exporter,
     /// Per-drive `.drvp` recording (`debug.telemetry_dump`, or the record key).
     recorder: recording::Recorder,
     /// The record key started a recording of this drive.
@@ -233,7 +236,7 @@ struct Probe {
     /// interval still lands in one.
     actions_latch: u16,
     /// Derived local-space acceleration for outbound telemetry.
-    accel: telemetry_export::AccelTracker,
+    accel: export::AccelTracker,
     last_export_tick: Instant,
     /// When this game tick started, the time since the last one started, and how long the
     /// last one took, for recordings.
@@ -565,12 +568,12 @@ impl Probe {
             keys_logged: String::new(),
             pause_logged: (None, None, None, false, false),
             vr: vr::VrBridge::default(),
-            exporter: telemetry_export::Exporter::new(),
+            exporter: export::Exporter::new(),
             recorder: recording::Recorder::default(),
             manual_record: false,
             input_gate: InputGate::default(),
             actions_latch: 0,
-            accel: telemetry_export::AccelTracker::default(),
+            accel: export::AccelTracker::default(),
             last_export_tick: Instant::now(),
             tick_started: None,
             tick_gap: None,
@@ -990,7 +993,7 @@ impl Probe {
             settings,
             wheel,
         );
-        map.known_lever(crate::env_scan::devices().iter().map(|d| (d.vid, d.pid)));
+        map.known_lever(input::attached::devices().iter().map(|d| (d.vid, d.pid)));
         map.steer_range = (steer_range_deg / map.rotation_deg).clamp(0.05, 1.0);
         let text = match &self.device.device {
             Some((i, _)) => format!("{} ({:04X}:{:04X}), {}", i.name, i.vid, i.pid, map.text()),
@@ -1754,7 +1757,7 @@ impl Probe {
         self.last_export_tick = now;
 
         let udp_config = match t.settings.telemetry_config() {
-            Ok(cfg) if cfg.protocol != telemetry_export::Protocol::Off => Some(cfg),
+            Ok(cfg) if cfg.protocol != export::Protocol::Off => Some(cfg),
             _ => None,
         };
         // The record key (or the CET window's button) starts and stops a recording of this
@@ -1834,7 +1837,7 @@ impl Probe {
             }
             None => ([0.0; 3], 0.0, 0.0, 0.0, 0.0, 0.0),
         };
-        // telemetry_export's wheel order is [FL, FR, RL, RR]; these are the chassis wheels in
+        // The telemetry's wheel order is [FL, FR, RL, RR]; these are the chassis wheels in
         // that order: [FL, FR, RR, RL] on a car, front 0 and rear 1 on a bike (both shown on
         // each side).
         let wheel_map: [usize; 4] = if conditions
@@ -1882,7 +1885,7 @@ impl Probe {
                 0.0
             }
         });
-        let sample = telemetry_export::Sample {
+        let sample = export::Sample {
             active,
             timestamp_ms: self.exporter.timestamp_ms(now),
             speed: t.speed,
@@ -1964,8 +1967,8 @@ impl Probe {
                     Gear::Forward(n) => i32::from(n),
                 }));
                 (
-                    telemetry_export::frame::pack_buttons(&state.buttons),
-                    telemetry_export::frame::pack_axes(&state.axes),
+                    export::frame::pack_buttons(&state.buttons),
+                    export::frame::pack_axes(&state.axes),
                     (state.pov & 0xFFFF) as u16,
                     sg,
                 )
@@ -1984,7 +1987,7 @@ impl Probe {
 
         let (clutch, clutch_share) = game::clutch_hook::probe();
         let clutch_on = clutch.mode() != dryverpunk_core::clutch::Mode::Off;
-        let frame = telemetry_export::Frame {
+        let frame = export::Frame {
             window_focused: t.window_focused,
             input_captured,
             game_input_valid: game_input.is_some(),
@@ -2103,7 +2106,7 @@ impl Probe {
             game_decelerate,
             game_turn,
             game_actions,
-            ..telemetry_export::Frame::from_sample(&sample)
+            ..export::Frame::from_sample(&sample)
         };
 
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;
@@ -2118,7 +2121,7 @@ impl Probe {
             &frame,
             metadata_ready,
             now,
-            || telemetry_export::Model::new(conditions, target, ffb_out),
+            || dryverpunk_ffb::Model::new(conditions, target, ffb_out),
             |meta| {
                 let car = game::spec::CarMeta {
                     name: vehicle_name,
@@ -2334,21 +2337,19 @@ impl Probe {
     }
 }
 
-/// A gear for a recording's `i8` channel: −1 neutral, 0 reverse, 1..; −2 for none.
-fn gear_code(gear: Option<i32>) -> u8 {
-    telemetry_export::frame::gear_code(gear)
-}
-
 /// The recording's `hardware` section: the controllers, the mapping, VR and XInput.
 fn hardware_meta(
     device: &device::Snapshot,
     devices: &input::devices::Devices,
     t: &Tick,
     xinput_real_pad: bool,
-) -> telemetry_export::HardwareInfo {
-    let listed = env_scan::devices().iter().map(device_summary).collect();
+) -> hardware::HardwareInfo {
+    let listed = input::attached::devices()
+        .iter()
+        .map(device_summary)
+        .collect();
     let wheel = device.device.as_ref().map(|(d, _)| device_summary(d));
-    let mapping = Some(telemetry_export::MappingSummary {
+    let mapping = Some(hardware::MappingSummary {
         profile: t.map.profile.to_string(),
         verified: t.map.verified,
         rotation_deg: t.map.rotation_deg,
@@ -2369,7 +2370,7 @@ fn hardware_meta(
         ffb_toggle_button: button_index(t.map.ffb_toggle.input),
         gearbox_toggle_button: button_index(t.map.gearbox_toggle.input),
     });
-    telemetry_export::HardwareInfo {
+    hardware::HardwareInfo {
         wheel,
         mapping,
         separate_pedals: devices
@@ -2383,7 +2384,7 @@ fn hardware_meta(
             .first()
             .map(|d| device_summary(d)),
         devices: listed,
-        vr: telemetry_export::VrSummary {
+        vr: hardware::VrSummary {
             detected: t.vr.detected,
             stereo_active: t.vr.stereo_active,
             road_curve_suppressed: t.vr.road_curve_suppressed,
@@ -2393,7 +2394,7 @@ fn hardware_meta(
                 t.bike,
             ),
         },
-        xinput: telemetry_export::XInputSummary {
+        xinput: hardware::XInputSummary {
             hooked: input::xinput::is_installed(),
             real_pad_connected: xinput_real_pad,
         },
@@ -2424,8 +2425,8 @@ fn log_dump(env: &SdkEnv, done: &Finished) {
     }
 }
 
-fn device_summary(d: &DeviceInfo) -> telemetry_export::DeviceSummary {
-    telemetry_export::DeviceSummary {
+fn device_summary(d: &DeviceInfo) -> hardware::DeviceSummary {
+    hardware::DeviceSummary {
         name: d.name.clone(),
         vid: d.vid,
         pid: d.pid,

@@ -13,10 +13,14 @@
 //! and its unit. A name starting with `$` is text; every other column is a number (empty or
 //! unparsable is NaN).
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use dryverpunk_plumbing::paths;
+use dryverpunk_plumbing::reveal::reveal;
 use dryverpunk_record::drvp::{Handle, Schema, Sink, Ty, enumeration};
+use dryverpunk_record::report;
 use red4ext_rs::types::RedString;
 
 use crate::log::Level;
@@ -105,7 +109,7 @@ pub fn last_recording() -> RedString {
         .as_ref()
         .is_none_or(|(at, _)| now.duration_since(*at) >= LAST_RECORDING_EVERY)
     {
-        let text = crate::report::last_recording().map_or_else(String::new, |path| {
+        let text = newest_recording().map_or_else(String::new, |path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             let kb = std::fs::metadata(&path).map_or(0, |m| m.len().div_ceil(1024));
             let open = if recording_id() != 0 {
@@ -123,9 +127,9 @@ pub fn last_recording() -> RedString {
 /// `Dryverpunk_ShowLastRecording() -> String`: open Explorer with the newest recording
 /// selected; what happened, for the window.
 pub fn show_last_recording() -> RedString {
-    let message = match crate::report::last_recording() {
+    let message = match newest_recording() {
         None => "no recording yet: record a drive first".to_string(),
-        Some(path) => match crate::report::reveal(&path) {
+        Some(path) => match reveal(&path) {
             Ok(()) => format!("shown in Explorer: {}", path.display()),
             Err(e) => e,
         },
@@ -136,14 +140,32 @@ pub fn show_last_recording() -> RedString {
 /// `Dryverpunk_MakeBugReport() -> String`: zip the newest recording and plugin log, and open
 /// Explorer with the zip selected; what happened, for the window.
 pub fn make_bug_report() -> RedString {
-    let message = match crate::report::make() {
-        Ok(path) => match crate::report::reveal(&path) {
+    let message = match make_report() {
+        Ok(path) => match reveal(&path) {
             Ok(()) => format!("bug report zip shown in Explorer: {}", path.display()),
             Err(e) => format!("bug report zip written to {} ({e})", path.display()),
         },
         Err(e) => e,
     };
     RedString::from(message.as_str())
+}
+
+/// The newest recording (the open one while recording).
+fn newest_recording() -> Option<PathBuf> {
+    report::newest(&paths::out_dir(), "telemetry-", ".drvp")
+}
+
+/// Zip the newest recording and the newest plugin log (RED4ext names it after the plugin,
+/// `dryverpunk_plugin-*.log`) next to the recordings.
+fn make_report() -> Result<PathBuf, String> {
+    let recording = newest_recording().ok_or("no recording yet: record a drive first")?;
+    let log = report::newest(
+        &paths::game_dir().join("red4ext/logs"),
+        "dryverpunk",
+        ".log",
+    );
+    let files: Vec<PathBuf> = std::iter::once(recording).chain(log).collect();
+    report::make(&files, &paths::out_dir())
 }
 
 /// Record a plugin log line, if a file is open.

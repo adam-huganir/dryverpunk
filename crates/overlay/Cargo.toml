@@ -22,4 +22,5 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 # The tests write a `frame` stream to read back.
-dryverpunk-core = { package = "dryverpunk", path = "../core" }
+dryverpunk-input = { path = "../input" }
+dryverpunk-logic = { path = "../logic" }

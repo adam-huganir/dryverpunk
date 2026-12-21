@@ -292,8 +292,8 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
 
 #[cfg(test)]
 mod tests {
-    use dryverpunk_core::telemetry_export::Frame as DrvpFrame;
-    use dryverpunk_core::telemetry_export::frame::gear_code;
+    use dryverpunk_input::telemetry::Frame as DrvpFrame;
+    use dryverpunk_logic::car::gear_code;
     use dryverpunk_record::drvp::{Schema, Session};
 
     use super::*;

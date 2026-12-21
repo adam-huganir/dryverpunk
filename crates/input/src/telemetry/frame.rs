@@ -5,9 +5,10 @@
 //! plugin builds the frame (`crates/plugin/src/tick/mod.rs`). Readers take the channels from the
 //! file, so nothing else changes.
 
-use crate::clutch::Mode as ClutchMode;
-use crate::ffb::{Cue, CueLevels, Gate, Waveform};
-use crate::gearbox::{EngineState, Refused, StallCause};
+use dryverpunk_core::clutch::Mode as ClutchMode;
+use dryverpunk_core::ffb::{Cue, CueLevels, Gate, Waveform};
+use dryverpunk_core::gearbox::{EngineState, Refused, StallCause};
+use dryverpunk_logic::car::{GEARS, gear_code};
 use dryverpunk_record::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 
 use super::Sample;
@@ -74,18 +75,7 @@ const UNIT: f32 = 1.0;
 /// Suspension compression steps of 0.1 mm.
 const SUSPENSION_STEP: f32 = 0.0001;
 
-/// Gear labels for recordings, by [`gear_code`]: none, N, R, then the forward gears.
-pub const GEARS: [&str; 19] = [
-    "none", "N", "R", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14",
-    "15", "16",
-];
-
-/// A gear (−1 neutral, 0 reverse, 1.. forward; `None` unknown) as its [`GEARS`] label's number.
-pub fn gear_code(gear: Option<i32>) -> u8 {
-    gear.map_or(0, |g| (g.clamp(-1, 16) + 2) as u8)
-}
-
-pub fn gears() -> Ty {
+fn gears() -> Ty {
     enumeration(&GEARS)
 }
 

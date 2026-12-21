@@ -25,13 +25,10 @@
 //! exits or the plugin unloads.
 
 mod device;
-mod env_scan;
 mod game;
 mod input;
 mod log;
 mod natives;
-mod paths;
-mod report;
 mod rev_lights;
 mod settings;
 mod tick;
@@ -67,7 +64,8 @@ impl Plugin for Dryverpunk {
             return;
         }
         settings::legacy::init(env);
-        env_scan::warm();
+        dryverpunk_plumbing::env_scan::warm();
+        input::attached::warm();
         natives::status::set_status("loaded; waiting for the game loop".into());
         input::xinput::install(env);
         game::input_hook::install(env);

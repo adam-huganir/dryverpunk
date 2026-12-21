@@ -23,7 +23,7 @@ use red4ext_rs::SdkEnv;
 use crate::log::{info, warn};
 
 use super::{Page, SCHEMA};
-use crate::paths;
+use dryverpunk_plumbing::paths;
 
 static WARNING: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new(String::new()));
 

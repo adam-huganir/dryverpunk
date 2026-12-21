@@ -3,6 +3,7 @@
 //! handbrake lever, a shifter), and the wheel's
 //! buttons as Xbox pad buttons through the `XInputGetState` hook.
 
+pub mod attached;
 pub mod bind;
 pub mod devices;
 pub mod handbrake;

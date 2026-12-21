@@ -16,7 +16,7 @@ mod value;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::RwLock;
 
-use dryverpunk_core::telemetry_export::{self, Protocol, forza};
+use dryverpunk_input::telemetry::{self, Protocol, forza};
 
 pub use schema::{SCHEMA, Settings};
 
@@ -159,10 +159,10 @@ impl Settings {
 
     /// The UDP telemetry export configuration resolved from the Telemetry/Data Out (Forza) settings.
     /// Returns `Err` if telemetry is enabled and `telemetry.target` cannot be parsed.
-    pub fn telemetry_config(&self) -> Result<telemetry_export::Config, String> {
+    pub fn telemetry_config(&self) -> Result<telemetry::Config, String> {
         let rate_hz = self.telemetry_rate_hz.clamp(10, 120) as u16;
         if !self.telemetry_enabled {
-            return Ok(telemetry_export::Config {
+            return Ok(telemetry::Config {
                 protocol: Protocol::Off,
                 target: SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, forza::DEFAULT_PORT)),
                 rate_hz,
@@ -173,8 +173,8 @@ impl Settings {
             1 => Protocol::ForzaHorizon,
             _ => Protocol::ForzaDash,
         };
-        let target = telemetry_export::parse_target(&self.telemetry_target)?;
-        Ok(telemetry_export::Config {
+        let target = telemetry::parse_target(&self.telemetry_target)?;
+        Ok(telemetry::Config {
             protocol,
             target,
             rate_hz,
@@ -232,7 +232,7 @@ fn redact_target(raw: &str) -> String {
     if trimmed.is_empty() {
         return String::new();
     }
-    match telemetry_export::parse_target(trimmed) {
+    match telemetry::parse_target(trimmed) {
         Ok(addr) if addr.ip().is_loopback() => trimmed.to_string(),
         Ok(addr) => format!("<redacted>:{}", addr.port()),
         Err(_) => "<redacted>".to_string(),

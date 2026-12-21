@@ -18,10 +18,12 @@ crate-type = ["cdylib"]
 [dependencies]
 atomic_float = { workspace = true }
 dryverpunk-core = { package = "dryverpunk", path = "../core" }
+dryverpunk-ffb = { path = "../ffb" }
+dryverpunk-input = { path = "../input" }
 dryverpunk-logic = { path = "../logic" }
+dryverpunk-plumbing = { path = "../plumbing" }
 dryverpunk-record = { path = "../record" }
 flate2 = { workspace = true }
-zip = { workspace = true }
 input-binds = { path = "../binds" }
 rust-ini = { workspace = true }
 serde = { workspace = true }

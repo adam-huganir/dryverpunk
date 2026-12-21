@@ -3,8 +3,8 @@
 //! the `frame` stream doesn't carry. With the settings in the metadata and `setting` events,
 //! enough to run a recording back through the model.
 
-use crate::ffb::{Category, Conditions, Cue, Output, Target, Waveform};
-use dryverpunk_logic::car::{Chassis, Layout, Motion, Wheel};
+use dryverpunk_core::ffb::{Category, Conditions, Cue, Output, Target, Waveform};
+use dryverpunk_logic::car::{Chassis, GEARS, Layout, Motion, Wheel, gear_code};
 use dryverpunk_record::drvp::{self, Ty, bits32, enumeration};
 
 const NAN: f32 = f32::NAN;
@@ -43,7 +43,7 @@ dryverpunk_record::drvp_stream! {
         stall_shudder: bool = Ty::Bool, "";
         crank: bool = Ty::Bool, "";
         /// The gear the model sees.
-        gear: u8 = super::frame::gears(), "";
+        gear: u8 = enumeration(&GEARS), "";
         /// RPM as a fraction of idle..max (NaN when unknown).
         rpm_fraction: f32 = Ty::F32, "";
         engine_buzz: f32 = Ty::F32, "";
@@ -144,7 +144,7 @@ impl Model {
             stalled: c.stalled,
             stall_shudder: c.stall_shudder,
             crank: c.crank,
-            gear: super::frame::gear_code(c.gear),
+            gear: gear_code(c.gear),
             rpm_fraction: opt(c.rpm_fraction),
             engine_buzz: c.engine_buzz,
             shift_kick: c.shift_kick,

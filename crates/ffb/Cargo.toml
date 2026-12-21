@@ -13,3 +13,8 @@ workspace = true
 
 [lib]
 name = "dryverpunk_ffb"
+
+[dependencies]
+dryverpunk-core = { package = "dryverpunk", path = "../core" }
+dryverpunk-logic = { path = "../logic" }
+dryverpunk-record = { path = "../record" }

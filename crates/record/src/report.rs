@@ -1,22 +1,16 @@
-//! Finding the recordings for a bug report without searching the game folder: the newest
-//! `.drvp` recording, the newest plugin log, a zip of both (`dryverpunk-report-<unix>.zip` next
-//! to the recordings), and showing a file in Explorer. Used by the CET debug window's
-//! Recordings section (`natives::recording`).
+//! Bug reports: the newest recording and log in their folders, and a zip of them
+//! (`dryverpunk-report-<unix>.zip`).
 
 use std::fs;
 use std::io::{Cursor, Write};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::paths;
-
 /// The newest file in `dir` whose name starts with `prefix` and ends with `suffix`.
-fn newest(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
+pub fn newest(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
     fs::read_dir(dir)
         .ok()?
         .flatten()
@@ -30,44 +24,17 @@ fn newest(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
-/// The newest recording (the open one while recording).
-pub fn last_recording() -> Option<PathBuf> {
-    newest(&paths::out_dir(), "telemetry-", ".drvp")
-}
-
-/// The newest plugin log (RED4ext names it after the plugin, `dryverpunk_plugin-*.log`).
-pub fn plugin_log() -> Option<PathBuf> {
-    newest(
-        &paths::game_dir().join("red4ext/logs"),
-        "dryverpunk",
-        ".log",
-    )
-}
-
-/// Open Explorer with `path` selected. Explorer comes to the front, so the game loses focus
-/// (in exclusive fullscreen it minimizes).
-pub fn reveal(path: &Path) -> Result<(), String> {
-    // `raw_arg`: Explorer wants `/select,"<path>"` as one argument, quoted inside.
-    Command::new("explorer.exe")
-        .raw_arg(format!("/select,\"{}\"", path.display()))
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("couldn't open Explorer: {e}"))
-}
-
-/// Zip the newest recording and the newest plugin log into `dryverpunk-report-<unix>.zip` in
-/// the recordings' folder. A recording still open goes in as written so far (it reads up to
-/// its last whole chunk).
-pub fn make() -> Result<PathBuf, String> {
-    let recording = last_recording().ok_or("no recording yet: record a drive first")?;
-    let mut files = vec![read(&recording)?];
-    if let Some(log) = plugin_log() {
-        files.push(read(&log)?);
-    }
+/// Zip `files` into `dryverpunk-report-<unix>.zip` in `out_dir`. A recording still open goes
+/// in as written so far (it reads up to its last whole chunk).
+pub fn make(files: &[PathBuf], out_dir: &Path) -> Result<PathBuf, String> {
+    let files = files
+        .iter()
+        .map(|path| read(path))
+        .collect::<Result<Vec<_>, _>>()?;
     let unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let path = paths::out_dir().join(format!("dryverpunk-report-{unix}.zip"));
+    let path = out_dir.join(format!("dryverpunk-report-{unix}.zip"));
     let zip = bundle(&files).map_err(|e| format!("couldn't build the zip: {e}"))?;
     fs::write(&path, zip).map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
     Ok(path)

@@ -338,13 +338,9 @@ dependencies = [
 name = "dryverpunk"
 version = "0.12.0-alpha.0"
 dependencies = [
- "bytemuck",
  "clap",
  "dryverpunk-logic",
- "dryverpunk-record",
  "input-binds",
- "serde",
- "serde_json",
  "windows",
 ]
 
@@ -355,6 +351,11 @@ version = "0.12.0-alpha.0"
 [[package]]
 name = "dryverpunk-ffb"
 version = "0.12.0-alpha.0"
+dependencies = [
+ "dryverpunk",
+ "dryverpunk-logic",
+ "dryverpunk-record",
+]
 
 [[package]]
 name = "dryverpunk-game"
@@ -363,6 +364,15 @@ version = "0.12.0-alpha.0"
 [[package]]
 name = "dryverpunk-input"
 version = "0.12.0-alpha.0"
+dependencies = [
+ "bytemuck",
+ "clap",
+ "dryverpunk",
+ "dryverpunk-logic",
+ "dryverpunk-record",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "dryverpunk-link"
@@ -380,7 +390,8 @@ name = "dryverpunk-overlay"
 version = "0.12.0-alpha.0"
 dependencies = [
  "clap",
- "dryverpunk",
+ "dryverpunk-input",
+ "dryverpunk-logic",
  "dryverpunk-record",
  "resvg",
  "serde",
@@ -393,7 +404,10 @@ version = "0.12.0-alpha.0"
 dependencies = [
  "atomic_float",
  "dryverpunk",
+ "dryverpunk-ffb",
+ "dryverpunk-input",
  "dryverpunk-logic",
+ "dryverpunk-plumbing",
  "dryverpunk-record",
  "flate2",
  "input-binds",
@@ -405,12 +419,16 @@ dependencies = [
  "serde_json",
  "windows",
  "winresource",
- "zip",
 ]
 
 [[package]]
 name = "dryverpunk-plumbing"
 version = "0.12.0-alpha.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "windows",
+]
 
 [[package]]
 name = "dryverpunk-record"
@@ -421,6 +439,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "zip",
 ]
 
 [[package]]

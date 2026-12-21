@@ -12,7 +12,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
-use dryverpunk::telemetry_export::{Config, Exporter, Frame, Protocol, Sample, forza};
+use dryverpunk_input::telemetry::{Config, Exporter, Frame, Protocol, Sample, forza};
 use dryverpunk_logic::car::{EngineSpec, GearSpec, Spec};
 use dryverpunk_record::drvp::Handle;
 use dryverpunk_record::recording::{Recording, Tick};

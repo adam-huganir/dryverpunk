@@ -194,7 +194,7 @@ impl Exporter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::telemetry_export::forza;
+    use crate::telemetry::forza;
     use std::time::Duration;
 
     #[test]
@@ -348,10 +348,7 @@ mod tests {
             Ok(b.len())
         }));
         assert_eq!(payloads.len(), 1);
-        assert_eq!(
-            payloads[0].len(),
-            crate::telemetry_export::forza::HORIZON_LEN
-        );
+        assert_eq!(payloads[0].len(), forza::HORIZON_LEN);
         assert!(exporter.status_line(cfg).contains("1 pkts"));
     }
 }

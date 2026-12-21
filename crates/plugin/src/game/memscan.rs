@@ -27,7 +27,7 @@ use serde_json::json;
 
 use super::mem::{block, looks_like_pointer, read, resolve, write};
 use super::offsets::{PHYSICS_BEFORE_DATA, PHYSICS_DATA};
-use crate::paths::out_dir;
+use dryverpunk_plumbing::paths::out_dir;
 
 /// Bytes copied from the root (the vehicle object) and from each pointer target.
 const ROOT_SIZE: usize = 0x1000;
