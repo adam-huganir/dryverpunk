@@ -24,7 +24,6 @@
 //! dash HUD mount editor (`vr_mounts::editor`). Every effect is released when `Running`
 //! exits or the plugin unloads.
 
-mod atomic;
 mod device;
 mod env_scan;
 mod game;

@@ -26,6 +26,7 @@ This project is **MIT-licensed** (`LICENSE`; `license = "MIT"` in every crate), 
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide) (Frommi and contributors) | MIT or Zlib or Apache-2.0 | Deflates the `.drvp` recording's row blocks ([format](../design/drvp-format.md)) | `crates/record/` (`miniz_oxide` 0.9) |
 | [zip](https://github.com/zip-rs/zip2) (with flate2 on miniz_oxide, and time) | MIT (flate2, time: MIT OR Apache-2.0) | Builds the bug report zip (crate `9.10`, deflate and `time` only) | `crates/plugin/src/report.rs` |
 | [thiserror](https://github.com/dtolnay/thiserror) (David Tolnay) | MIT OR Apache-2.0 | The typed errors of the recording crate (crate `2`) | `crates/record/` |
+| [atomic_float](https://github.com/thomcc/atomic_float) (Thom Chiovoloni) | MIT OR Apache-2.0 OR Unlicense | `AtomicF32`, the floats the game loop, the input hook and CET share without a lock (crate `1.1`, `atomic_f64` off) | `crates/plugin/src/game/`, `crates/plugin/src/natives/` |
 | [winresource](https://github.com/BenjaminRi/winresource) (BenjaminRi) | MIT | Build time only: compiles the Windows version resource (file properties) into the DLL; none of its code ships | `crates/plugin/build.rs` (build dependency `0.1.34`) |
 | Other crates | Various | Transitive dependencies | Generate the full list with `cargo tree` / `cargo about` before release |
 

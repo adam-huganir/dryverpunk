@@ -4,11 +4,11 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
+use atomic_float::AtomicF32;
 use dryverpunk_core::ffb;
 use red4ext_rs::types::RedString;
 
 use super::hud::Hud;
-use crate::atomic::AtomicF32;
 use crate::game;
 
 /// `Dryverpunk_Ffb` indices, the last FFB tick's values. Read by the CET mod's window; its
@@ -63,7 +63,7 @@ impl FfbValue {
     const COUNT: usize = FfbValue::RimSpeed as usize + 1;
 
     fn set(self, value: f32) {
-        FFB_VALUES[self as usize].store(value);
+        FFB_VALUES[self as usize].store(value, Ordering::Relaxed);
     }
 }
 
@@ -112,7 +112,7 @@ pub fn ffb_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()
         .and_then(|i| FFB_VALUES.get(i))
-        .map_or(f32::NAN, AtomicF32::load)
+        .map_or(f32::NAN, |value| value.load(Ordering::Relaxed))
 }
 
 /// Memory scan (`game/memscan.rs`) requests from CET, handled on the next plugin tick: a toggle,

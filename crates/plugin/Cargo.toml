@@ -16,6 +16,7 @@ name = "dryverpunk_plugin"
 crate-type = ["cdylib"]
 
 [dependencies]
+atomic_float = { workspace = true }
 dryverpunk-core = { package = "dryverpunk", path = "../core" }
 dryverpunk-logic = { path = "../logic" }
 dryverpunk-record = { path = "../record" }

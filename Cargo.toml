@@ -44,6 +44,7 @@ opt-level = 2
 opt-level = 2
 
 [workspace.dependencies]
+atomic_float = { version = "1.1.0", default-features = false }
 miniz_oxide = "0.9.1"
 thiserror = "2"
 # Deflate only (flate2 on miniz_oxide), and `time` to date the entries.

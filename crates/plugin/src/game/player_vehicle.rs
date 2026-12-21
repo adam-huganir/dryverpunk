@@ -9,13 +9,13 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
+use atomic_float::AtomicF32;
 use dryverpunk_logic::car::{Axes, Motion, Vec3};
 use red4ext_rs::call;
 use red4ext_rs::types::{GameInstance, IScriptable, Ref, WeakRef};
 use red4ext_rs_bindings::{BikeObject, GameObject, VehicleObject};
 
 use super::types::Vector4;
-use crate::atomic::AtomicF32;
 
 /// `IsSkidding` thresholds searched each tick, ascending.
 const SLIP_THRESHOLDS: [f32; 8] = [0.2, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
@@ -151,7 +151,7 @@ pub fn track_player_vehicle() {
         },
         Ordering::Relaxed,
     );
-    SPEED.store(speed);
+    SPEED.store(speed, Ordering::Relaxed);
     *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = motion;
 }
 
@@ -164,7 +164,7 @@ pub fn motion() -> Option<Motion> {
 /// The player car's forward speed in m/s (0 when not driving), as of the last
 /// `track_player_vehicle`.
 pub fn speed() -> f32 {
-    SPEED.load()
+    SPEED.load(Ordering::Relaxed)
 }
 
 /// The player car's object address (0 when not driving), as of the last

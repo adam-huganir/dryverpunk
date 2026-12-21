@@ -1,12 +1,15 @@
 //! The HUD script's side (`redscript/dryverpunk/hud.reds`): the values its widgets show, read
 //! each frame, and what it pushes back (autodrive, flat tires).
 
+use std::sync::atomic::Ordering;
+
+use atomic_float::AtomicF32;
+
 use super::Reported;
-use crate::atomic::AtomicF32;
 
 /// The HUD widgets' values (redscript, `redscript/dryverpunk/hud.reds`), by index ([`Hud`]);
 /// NaN when unknown. Set each plugin tick.
-static HUD_VALUES: [AtomicF32; Hud::COUNT] = [const { AtomicF32::nan() }; Hud::COUNT];
+static HUD_VALUES: [AtomicF32; Hud::COUNT] = [const { AtomicF32::new(f32::NAN) }; Hud::COUNT];
 
 /// `Dryverpunk_Hud` indices. The scripts have copies (`natives.reds`, `plugin_bridge.lua`); a
 /// test checks them.
@@ -82,11 +85,11 @@ impl Hud {
     const COUNT: usize = Hud::Prnd as usize + 1;
 
     pub fn set(self, value: f32) {
-        HUD_VALUES[self as usize].store(value);
+        HUD_VALUES[self as usize].store(value, Ordering::Relaxed);
     }
 
     pub fn get(self) -> f32 {
-        HUD_VALUES[self as usize].load()
+        HUD_VALUES[self as usize].load(Ordering::Relaxed)
     }
 }
 
@@ -95,7 +98,7 @@ pub fn hud_value(index: i32) -> f32 {
     usize::try_from(index)
         .ok()
         .and_then(|i| HUD_VALUES.get(i))
-        .map_or(f32::NAN, AtomicF32::load)
+        .map_or(f32::NAN, |value| value.load(Ordering::Relaxed))
 }
 
 /// Whether the game's autodrive is on (`UI_AutodriveData.AutoDriveEnabled`).

@@ -21,6 +21,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use crate::log::{info, warn};
+use atomic_float::AtomicF32;
 use dryverpunk_logic::car::{Chassis, Layout, PerWheel, WheelState};
 use dryverpunk_record::drvp;
 use red4ext_rs::PluginOps;
@@ -34,7 +35,6 @@ use super::offsets::{
 };
 use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
-use crate::atomic::AtomicF32;
 
 /// Where `locate` searches the vehicle for the rigid body pointer, as Direct Wheel's probe
 /// does (`rtti_offsets.cpp`, MIT; docs/references/direct-wheel-comparison.md).
@@ -143,7 +143,7 @@ pub fn chassis() -> Option<Chassis> {
 /// validated against the rigid-body back-pointer and [`MAX_WHEEL_TURN_RANGE`]; `None` when not
 /// driving or unreadable.
 pub fn max_wheel_turn() -> Option<f32> {
-    plausible_max_wheel_turn(MAX_TURN.load())
+    plausible_max_wheel_turn(MAX_TURN.load(Ordering::Relaxed))
 }
 
 /// Native per-wheel flat-tire bitmask (`WheelRuntime + 0x158`, bit 0 front left, 1 front
@@ -200,8 +200,8 @@ const COUNT: usize = WHEEL_START + 4 * WHEEL_FIELDS.len();
 
 const FLAT_TIRES_UNKNOWN: u8 = 0xFF;
 
-static VALUES: [AtomicF32; COUNT] = [const { AtomicF32::nan() }; COUNT];
-static MAX_TURN: AtomicF32 = AtomicF32::nan();
+static VALUES: [AtomicF32; COUNT] = [const { AtomicF32::new(f32::NAN) }; COUNT];
+static MAX_TURN: AtomicF32 = AtomicF32::new(f32::NAN);
 static FLAT_TIRES: AtomicU8 = AtomicU8::new(FLAT_TIRES_UNKNOWN);
 
 /// The vehicle `locate` last found the rigid body pointer for, and its offset.
@@ -320,7 +320,7 @@ pub fn schema() -> drvp::Schema {
 /// Write one `phys` row: the values [`update`] read last.
 pub fn write(w: &mut drvp::FieldWriter<'_>) {
     for v in &VALUES {
-        w.f32(v.load());
+        w.f32(v.load(Ordering::Relaxed));
     }
     for i in 0..4 {
         w.str(&surface_name(i));
@@ -471,7 +471,7 @@ pub fn update(vehicle: usize, bike: bool) {
     } else {
         f32::NAN
     };
-    MAX_TURN.store(max_turn);
+    MAX_TURN.store(max_turn, Ordering::Relaxed);
     let flat_mask = if v[1] == 1.0
         && let Some(count) = wheel_count.filter(|&c| c == 2 || c == 4)
     {
@@ -481,7 +481,7 @@ pub fn update(vehicle: usize, bike: bool) {
     };
     FLAT_TIRES.store(flat_mask, Ordering::Release);
     for (slot, x) in VALUES.iter().zip(v) {
-        slot.store(x);
+        slot.store(x, Ordering::Relaxed);
     }
     *SURFACES.lock().unwrap_or_else(|e| e.into_inner()) = surfaces;
     *CHASSIS.lock().unwrap_or_else(|e| e.into_inner()) = chassis;

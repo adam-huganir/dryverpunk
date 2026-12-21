@@ -23,6 +23,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use atomic_float::AtomicF32;
 use dryverpunk_core::clutch::{Clutch, Drive, RPM_PER_RAD_S};
 use red4ext_rs::{SdkEnv, hooks};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -39,7 +40,6 @@ use super::offsets::{
 };
 use super::player_vehicle::PLAYER_VEHICLE;
 use super::resistance;
-use crate::atomic::AtomicF32;
 use crate::log::{error, info, warn};
 
 hooks! {
@@ -49,9 +49,9 @@ hooks! {
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// How far the clutch is engaged, NaN while the model is off.
-static SHARE: AtomicF32 = AtomicF32::nan();
+static SHARE: AtomicF32 = AtomicF32::new(f32::NAN);
 /// The throttle the engine gets with no gear in, NaN while it gets the game's ([`rev`]).
-static THROTTLE: AtomicF32 = AtomicF32::nan();
+static THROTTLE: AtomicF32 = AtomicF32::new(f32::NAN);
 static SLIPPING: AtomicBool = AtomicBool::new(false);
 static CHOKED: AtomicBool = AtomicBool::new(false);
 static DEAD: AtomicBool = AtomicBool::new(false);
@@ -119,18 +119,18 @@ pub fn installed() -> bool {
 
 /// A forward gear is in with the clutch engaged `share` (0..1).
 pub fn engage(share: f32) {
-    if SHARE.load().is_nan() {
+    if SHARE.load(Ordering::Relaxed).is_nan() {
         // Until the first physics step says otherwise: the pedal has only just come up.
         SLIPPING.store(true, Ordering::Relaxed);
         CHOKED.store(false, Ordering::Relaxed);
         DEAD.store(false, Ordering::Relaxed);
     }
-    SHARE.store(share);
+    SHARE.store(share, Ordering::Relaxed);
 }
 
 /// The gear is out, or the game drives by itself.
 pub fn release() {
-    SHARE.store(f32::NAN);
+    SHARE.store(f32::NAN, Ordering::Relaxed);
     SLIPPING.store(false, Ordering::Relaxed);
 }
 
@@ -138,7 +138,10 @@ pub fn release() {
 /// of travel as a brake (`gearbox::throttle_brakes`), so it doesn't get it. `None`: as the game
 /// has it.
 pub fn rev(throttle: Option<f32>) {
-    THROTTLE.store(throttle.map_or(f32::NAN, |t| t.clamp(0.0, 1.0)));
+    THROTTLE.store(
+        throttle.map_or(f32::NAN, |t| t.clamp(0.0, 1.0)),
+        Ordering::Relaxed,
+    );
 }
 
 /// The clutch slips, as of the last physics step.
@@ -159,7 +162,7 @@ pub fn dead() -> bool {
 /// For the status line: the torque through the clutch, what the engine makes, and the physics
 /// steps it ran.
 pub fn status() -> String {
-    let share = TORQUE.load();
+    let share = TORQUE.load(Ordering::Relaxed);
     let (most, made) = last().map_or((0.0, 0.0), |(d, _)| {
         (d.max_torque, d.geared_torque / d.gear_ratio)
     });
@@ -175,7 +178,7 @@ pub fn status() -> String {
 /// isn't engaging), for recordings.
 pub fn probe() -> (Clutch, f32) {
     let clutch = STATE.lock().unwrap_or_else(PoisonError::into_inner).clutch;
-    (clutch, SHARE.load())
+    (clutch, SHARE.load(Ordering::Relaxed))
 }
 
 /// The gear the model runs in, −1 while it doesn't.
@@ -303,7 +306,7 @@ unsafe extern "C" fn torque_detour(
 ) {
     let base = engine as usize;
     let player = PLAYER_VEHICLE.load(Ordering::Acquire);
-    let throttle = THROTTLE.load();
+    let throttle = THROTTLE.load(Ordering::Relaxed);
     // The rolling resistance rides on this detour (`game::resistance`).
     if resistance::rolling() && base != 0 && player != 0 && unsafe { ptr_in(base) } == player {
         unsafe { resistance::step(player, dt) };
@@ -312,7 +315,11 @@ unsafe extern "C" fn torque_detour(
         // No gear in, so nothing slips.
         return unsafe { revved(throttle, player, || original(engine, dt)) };
     }
-    if SHARE.load().is_nan() || base == 0 || player == 0 || unsafe { ptr_in(base) } != player {
+    if SHARE.load(Ordering::Relaxed).is_nan()
+        || base == 0
+        || player == 0
+        || unsafe { ptr_in(base) } != player
+    {
         return unsafe { original(engine, dt) };
     }
     let target = (base + ENGINE_WHEEL_TARGET) as *mut f32;
@@ -348,7 +355,7 @@ unsafe extern "C" fn detour(
     dt: f32,
     original: unsafe extern "C" fn(*mut c_void, f32),
 ) {
-    let share = SHARE.load();
+    let share = SHARE.load(Ordering::Relaxed);
     let base = engine as usize;
     let player = PLAYER_VEHICLE.load(Ordering::Acquire);
     if base == 0 || player == 0 || unsafe { ptr_in(base) } != player {
@@ -400,6 +407,6 @@ unsafe extern "C" fn detour(
         CHOKED.store(true, Ordering::Relaxed);
     }
     DEAD.store(state.clutch.dead(), Ordering::Relaxed);
-    TORQUE.store(state.clutch.torque);
+    TORQUE.store(state.clutch.torque, Ordering::Relaxed);
     TICKS.fetch_add(1, Ordering::Relaxed);
 }

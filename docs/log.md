@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-21
+
+- **Update** [Credits](references/credits.md): the plugin's shared floats use `atomic_float::AtomicF32` instead of a hand-written one, at the owner's request (the first of a pass replacing hand-written code with established crates).
+
 ## 2026-12-20
 
 - **Update** [Credits](references/credits.md) and [Development](contributing/development.md): the bug report zip is built with the `zip` crate (deflate and `time` only) instead of a hand-written writer, at the owner's request.

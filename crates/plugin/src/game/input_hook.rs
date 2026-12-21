@@ -21,12 +21,12 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::log::{error, info};
+use atomic_float::AtomicF32;
 use dryverpunk_logic::steering::CENTER_EPSILON;
 use red4ext_rs::{SdkEnv, addr_hashes, hooks};
 
 use super::offsets::{ACCELERATE, DECELERATE, FORWARD_AXIS, TURN_X, UPDATE_VEHICLE_CAMERA_INPUT};
 use super::player_vehicle::{PLAYER_VEHICLE, bike};
-use crate::atomic::AtomicF32;
 
 hooks! {
     static UPDATE_HOOK: fn(vehicle: *mut c_void) -> ();
@@ -72,9 +72,9 @@ pub fn install(env: &SdkEnv) {
 /// and turn direct injection on. When `hold_center` is true, `steer` is written even inside
 /// [`CENTER_EPSILON`] so VR hand-grab steering does not leak through while centered.
 pub fn publish(steer: f32, throttle: f32, brake: f32, hold_center: bool) {
-    STEER.store(steer.clamp(-1.0, 1.0));
-    THROTTLE.store(throttle.clamp(0.0, 1.0));
-    BRAKE.store(brake.clamp(0.0, 1.0));
+    STEER.store(steer.clamp(-1.0, 1.0), Ordering::Relaxed);
+    THROTTLE.store(throttle.clamp(0.0, 1.0), Ordering::Relaxed);
+    BRAKE.store(brake.clamp(0.0, 1.0), Ordering::Relaxed);
     HOLD_CENTER.store(hold_center, Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Release);
 }
@@ -126,9 +126,13 @@ fn resolve_turn(wheel: f32, game_turn: f32, hold_center: bool) -> f32 {
 /// before the wheel's values went in: keyboard or pad input that reached the game. `None` when
 /// the detour hasn't read valid values since the last call.
 pub fn take_game_input() -> Option<(f32, f32, f32)> {
-    GAME_INPUT_FRESH
-        .swap(false, Ordering::Acquire)
-        .then(|| (GAME_ACCEL.load(), GAME_DECEL.load(), GAME_TURN.load()))
+    GAME_INPUT_FRESH.swap(false, Ordering::Acquire).then(|| {
+        (
+            GAME_ACCEL.load(Ordering::Relaxed),
+            GAME_DECEL.load(Ordering::Relaxed),
+            GAME_TURN.load(Ordering::Relaxed),
+        )
+    })
 }
 
 unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn(*mut c_void)) {
@@ -157,18 +161,18 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
         INVALID.fetch_add(1, Ordering::Relaxed);
         return;
     }
-    GAME_ACCEL.store(accel);
-    GAME_DECEL.store(decel);
-    GAME_TURN.store(turn);
+    GAME_ACCEL.store(accel, Ordering::Relaxed);
+    GAME_DECEL.store(decel, Ordering::Relaxed);
+    GAME_TURN.store(turn, Ordering::Relaxed);
     GAME_INPUT_FRESH.store(true, Ordering::Release);
     if !ACTIVE.load(Ordering::Acquire) {
         return;
     }
 
-    let wheel = STEER.load();
+    let wheel = STEER.load(Ordering::Relaxed);
     let turn_out = resolve_turn(wheel, turn, HOLD_CENTER.load(Ordering::Relaxed));
-    let accel_out = accel.max(THROTTLE.load());
-    let decel_out = decel.max(BRAKE.load());
+    let accel_out = accel.max(THROTTLE.load(Ordering::Relaxed));
+    let decel_out = decel.max(BRAKE.load(Ordering::Relaxed));
     // Keep the combined axis consistent with the pedals, preserving whatever else the game
     // mixed in; clamped so our own write can't fail the range check next tick.
     let forward_out = (forward + (accel_out - accel) - (decel_out - decel)).clamp(-1.0, 1.0);
