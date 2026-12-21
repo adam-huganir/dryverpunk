@@ -172,8 +172,14 @@ tasks:
     cmds:
       - pwsh -NoProfile -Command "Start-Process -FilePath '{{.GAME_DIR}}/bin/x64/Cyberpunk2077.exe' -WorkingDirectory '{{.GAME_DIR}}/bin/x64' {{if .CLI_ARGS}}-ArgumentList '{{.CLI_ARGS}}'{{end}}"
 
-  plugin:log:
+  plugin:log:tail:
     desc: Show the newest dryverpunk log from RED4ext
     preconditions: *game_dir
     cmds:
       - pwsh -NoProfile -Command "Get-ChildItem '{{.GAME_DIR}}/red4ext/logs' -Filter 'dryverpunk_plugin-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 40"
+
+  plugin:log:
+    desc: Show the newest dryverpunk log from RED4ext
+    preconditions: *game_dir
+    cmds:
+      - pwsh -NoProfile -Command "Get-ChildItem '{{.GAME_DIR}}/red4ext/logs' -Filter 'dryverpunk_plugin-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content {{ .CLI_ARGS }}"
