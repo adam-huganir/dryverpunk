@@ -2,6 +2,14 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.15.0-alpha.0 — A kill switch you can see, and small fixes (2026-12-20)
+
+- **Breaking, G29:** **+** and **-** no longer switch force feedback and the manual gearbox off and on. They were easy to press by accident while driving. Pause is still the force feedback kill switch, and you can bind **Force feedback on/off** and **Manual gearbox on/off** (Controls) to any button. The G923 keeps its + and -.
+- **Force feedback kill switch:** the HUD now says when the kill switch (Pause, or the **Force feedback on/off** input) turns force feedback off or back on, and the plugin log has each change. Switching **Enable force feedback** off and on in Mod Settings clears it. Before, with the input unbound again, the wheel stayed dead while the menu showed force feedback on.
+- **Clearing a bind:** press Delete while a bind row listens and it is set to Unset, also where the default is the wheel profile's button.
+- **Paddles with Strict clutch:** a paddle gear is refused only under the speed where it would stall, as without Strict clutch. Before, 3rd was refused under 74 km/h on one car.
+- Not driven yet: these four came out of a G29 drive on game 2.50 and are covered by the tests only.
+
 ## v0.14.0-alpha.0 — Cruise control, real slopes and a warning about other driving mods (2026-12-20)
 
 - **Breaking, hills:** the game's uphill assist is off. The game pushes cars up slopes of up to 20 degrees; without it a slope slows a car going up and rolls it back, as it does a real one. **Game's uphill assist** (Mod Settings, Dryverpunk: Advanced, Steering & gearbox tuning; off) puts it back. It is read when the game starts, so restart after changing it.
