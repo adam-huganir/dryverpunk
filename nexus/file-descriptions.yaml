@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.16.0-alpha.0": >-
+  Force feedback from each wheel's own data: brake buzz and lock-up pulse, wheelspin, steering
+  weight from the front load, suspension swell, flat tire wobble and pull, wall rasp, torque
+  steer, and driving into water. Each has its own switch.
+
 "0.15.0-alpha.0": >-
   The force feedback kill switch says when it goes off or on, and Enable force feedback
   clears it. G29: + and - are free. Delete clears a bind row. With Strict clutch the paddles

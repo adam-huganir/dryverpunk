@@ -1347,7 +1347,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "9")
-    @runtimeProperty("ModSettings.displayName", "Impact thump")
+    @runtimeProperty("ModSettings.displayName", "Thump (hits, landings, bumps)")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_thump: Bool = true;
 
@@ -1398,6 +1398,54 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.displayName", "High-speed centering")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_centering: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "16")
+    @runtimeProperty("ModSettings.displayName", "Brake slip buzz and lock-up pulse")
+    @runtimeProperty("ModSettings.description", "A buzz as the front tires start to slip under the brake, and a slower pulse once a front wheel is close to locked.")
+    public let fx_brake: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "17")
+    @runtimeProperty("ModSettings.displayName", "Wall rasp and pull")
+    @runtimeProperty("ModSettings.description", "A rasp and a pull toward a wall or another car you grind along, and the steering keeping its weight there.")
+    public let fx_grind: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "18")
+    @runtimeProperty("ModSettings.displayName", "Flat tire wobble and pull")
+    @runtimeProperty("ModSettings.description", "One soft wobble per turn of a flat tire, and a pull toward a flat front one.")
+    public let fx_flat_tire: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "19")
+    @runtimeProperty("ModSettings.displayName", "Suspension swell")
+    @runtimeProperty("ModSettings.description", "A slow, soft back-and-forth when the front suspension is pressed down (a dip, a landing).")
+    public let fx_heave: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "20")
+    @runtimeProperty("ModSettings.displayName", "Torque steer (front- and all-wheel drive)")
+    @runtimeProperty("ModSettings.description", "A pull under throttle when one front wheel drives more than the other.")
+    public let fx_torque_steer: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "21")
+    @runtimeProperty("ModSettings.displayName", "Driving into water")
+    @runtimeProperty("ModSettings.description", "A dull thump on entry, then a light rim with some drag, and a short shudder as the engine dies. Off, the wheel acts as on land, without the landing thump and the stall shake.")
+    public let fx_water: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Custom wheel overrides")
@@ -1636,6 +1684,12 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.fx.shift=" + ToString(this.fx_shift) + "\n";
         text = text + "ffb.fx.limiter=" + ToString(this.fx_limiter) + "\n";
         text = text + "ffb.fx.centering=" + ToString(this.fx_centering) + "\n";
+        text = text + "ffb.fx.brake=" + ToString(this.fx_brake) + "\n";
+        text = text + "ffb.fx.grind=" + ToString(this.fx_grind) + "\n";
+        text = text + "ffb.fx.flat_tire=" + ToString(this.fx_flat_tire) + "\n";
+        text = text + "ffb.fx.heave=" + ToString(this.fx_heave) + "\n";
+        text = text + "ffb.fx.torque_steer=" + ToString(this.fx_torque_steer) + "\n";
+        text = text + "ffb.fx.water=" + ToString(this.fx_water) + "\n";
         text = text + "wheel.rotation_deg=" + ToString(this.wheel_rotation_deg) + "\n";
         text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";
         text = text + "wheel.custom_min_force=" + ToString(this.wheel_custom_min_force) + "\n";

@@ -24,22 +24,26 @@ mod road;
 mod safety;
 mod shaper;
 mod surfaces;
+mod tires;
 mod types;
 mod vibration;
+mod water;
 
 use std::time::Instant;
 
-pub use aligning::{mass_weight, rear_slide};
+pub use aligning::{front_tire_slip, mass_weight, rear_slide};
 pub use road::{surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
-pub use surfaces::{SURFACE_UNKNOWN, SURFACES};
+pub use surfaces::TEXTURE_UNKNOWN;
+pub use tires::TireFeel;
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Side, Target, Waveform};
 
 use aligning::{TireWeight, YawRate};
 use impact::Impacts;
 use road::Road;
-use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
+use tires::{BRAKE_VIB, GRIND_VIB, LOCK_VIB, SPIN_VIB, TireInputs, Tires};
+use vibration::{CRANK_VIB, Cues, REAR_VIB, STALL_VIB, ShiftKick};
 
 #[cfg(doc)]
 use crate::car::Chassis;
@@ -59,6 +63,8 @@ pub struct Ffb {
     road: Road,
     shift: ShiftKick,
     tire_weight: TireWeight,
+    tires: Tires,
+    water: water::Water,
 }
 
 impl Default for Ffb {
@@ -76,6 +82,8 @@ impl Ffb {
             road: Road::default(),
             shift: ShiftKick::default(),
             tire_weight: TireWeight::default(),
+            tires: Tires::default(),
+            water: water::Water::default(),
         }
     }
 
@@ -94,8 +102,10 @@ impl Ffb {
         let yaw_rate = self.yaw.update(c.motion, c.chassis, dt);
         // In the air: no wheel touching (engine), else the game's IsInAir. Aligning torque
         // also needs a front wheel on the ground.
+        // A wheel that reports contact with no load on it isn't on the ground yet (seen while
+        // still falling: the landing was called early and its thump missed).
         let in_air = match c.chassis {
-            Some(ch) => ch.airborne(),
+            Some(ch) => ch.airborne() || ch.unloaded(),
             None => c.motion.is_some_and(|m| m.in_air),
         };
         let front_off = match c.chassis {
@@ -103,15 +113,59 @@ impl Ffb {
             None => in_air,
         };
         self.impacts.update(c.motion, in_air, dt);
+        // Sinking isn't a landing: the fall into the water played as a thump once the car
+        // had settled.
+        let water_fall = if c.in_water {
+            self.impacts.no_landing()
+        } else {
+            0.0
+        };
+        // The water's own effect (`water.rs`), if it is on.
+        let water = self.water.update(
+            c.in_water && on(Category::Water),
+            c.speed,
+            water_fall,
+            c.stalled,
+            dt,
+        );
         // Before its switch, like every cue's raw level below.
         let shift_raw = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt) * c.shift_kick;
         let shift = shift_raw * level(Category::Shift);
-        let (bumps, surface) = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
-        let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
-        let road = bumps.max(surface) * noise;
+        let road = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
+        let mut tires = self.tires.update(
+            c.chassis.as_ref(),
+            &TireInputs {
+                motion: c.motion,
+                yaw_rate,
+                road_wheel: c.road_wheel,
+                throttle: c.throttle,
+                brake: c.brake,
+                flat_tires: c.flat_tires,
+                bumps: road.bump,
+                hit: self.impacts.hit,
+                in_air,
+            },
+            dt,
+        );
+        tires.flat_pull *= level(Category::FlatTire);
+        tires.wobble *= level(Category::FlatTire);
+        tires.grind_pull *= level(Category::Grind);
+        tires.grind_holds &= on(Category::Grind);
+        tires.heave_force *= level(Category::Heave);
+        tires.torque_steer *= level(Category::TorqueSteer);
+        // Over a crest the rim goes quiet as well as light: the road texture and the damper
+        // follow the body's weight.
+        let quiet = if tires.usable {
+            tires.vert_g.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let texture = road.texture * quiet;
 
         let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
-        let tire = self.tire_weight.update(tire_slip, c.tire_window, dt);
+        let tire = self
+            .tire_weight
+            .update(tire_slip, c.tire_window, tires.holds_grip(c.speed), dt);
         let corner = aligning::cornering(
             c.motion,
             c.road_wheel,
@@ -122,23 +176,55 @@ impl Ffb {
             tire,
         );
         let aligning = if on(Category::Aligning) {
-            corner.aligning
+            corner.aligning * tires.load_factor
         } else {
             0.0
         };
-        let requested = requested + aligning;
+        // In a rear slide the rim is pulled toward the slide's angle; not against a wall, in
+        // the air or on a motorcycle (no aligning torque there).
+        let bike = c.chassis.is_some_and(|ch| ch.two_wheels);
+        let counter = if on(Category::Aligning) && !front_off && !tires.holds_grip(c.speed) {
+            // At the front tires' own grip weight: past their peak they have little to pull
+            // with, so the rim still goes light at the limit.
+            aligning::counter_steer(corner.slip_angle, corner.oversteer, corner.rear_slip)
+                * tire.weight
+        } else {
+            0.0
+        };
+        // The wheels' own pushes: toward a flat tire or a wall, the suspension swell, the
+        // flat tire wobble and torque steer.
+        let requested = requested
+            + aligning
+            + counter
+            + tires.flat_pull
+            + tires.grind_pull
+            + tires.heave_force
+            + tires.wobble
+            + tires.torque_steer;
+        // In water the tires have nothing to push against.
+        let requested = requested * water.light;
+        // Against a wall, or on two wheels, front slip isn't a loss of grip: no front buzz.
+        let grip_use = if tires.holds_grip(c.speed) {
+            0.0
+        } else {
+            corner.grip_use
+        };
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.wheel_slip);
-        let wheelspin = vibration::wheelspin(wheel_slip, c.throttle, in_air);
+        let wheelspin = tires.spin_buzz(in_air);
         // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
         // with the switch.
-        let cue_raw = CueLevels {
-            front_buzz: vibration::front_buzz(corner.grip_use),
+        let mut cue_raw = CueLevels {
+            front_buzz: vibration::front_buzz(grip_use),
             rear_rumble: REAR_VIB * corner.oversteer.abs(),
-            wheelspin: SPIN_VIB * wheelspin * noise,
-            thump: self.impacts.thump,
-            road: ROAD_VIB * road,
-            stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
+            wheelspin: SPIN_VIB * wheelspin,
+            thump: self.impacts.thump.max(road.thump),
+            road: texture,
+            stall: if c.stall_shudder && !c.in_water {
+                STALL_VIB
+            } else {
+                0.0
+            },
             engine: if c.stalled {
                 0.0
             } else {
@@ -148,7 +234,24 @@ impl Ffb {
             shift: shift_raw,
             limiter: vibration::limiter(c.stalled, c.rpm_fraction),
             crank: if c.crank { CRANK_VIB } else { 0.0 },
+            brake: BRAKE_VIB * tires.brake_buzz(c.speed, in_air),
+            lockup: if tires.locked { LOCK_VIB } else { 0.0 },
+            grind: GRIND_VIB * tires.grind_rasp(c.speed),
         };
+        if water.active {
+            // No tires on a road: only the entry thump and the dying engine.
+            cue_raw.front_buzz = 0.0;
+            cue_raw.rear_rumble = 0.0;
+            cue_raw.wheelspin = 0.0;
+            cue_raw.brake = 0.0;
+            cue_raw.lockup = 0.0;
+            cue_raw.grind = 0.0;
+            cue_raw.road = 0.0;
+            // The bed under the wheels; hits and landings are already cleared.
+            cue_raw.thump = 0.0;
+            cue_raw.stall = if water.shudder { STALL_VIB } else { 0.0 };
+        }
+        cue_raw.thump = cue_raw.thump.max(water.splash);
         let cue_levels = CueLevels {
             front_buzz: cue_raw.front_buzz * level(Category::FrontBuzz),
             rear_rumble: cue_raw.rear_rumble * level(Category::RearRumble),
@@ -161,6 +264,9 @@ impl Ffb {
             limiter: cue_raw.limiter * level(Category::Limiter),
             // The starter is part of the stall's switch.
             crank: cue_raw.crank * level(Category::Stall),
+            brake: cue_raw.brake * level(Category::Brake),
+            lockup: cue_raw.lockup * level(Category::Brake),
+            grind: cue_raw.grind * level(Category::Grind),
         };
         let cues = Cues {
             front: cue_levels.front_buzz,
@@ -171,7 +277,11 @@ impl Ffb {
             crank: cue_levels.crank,
             limiter: cue_levels.limiter,
             road: cue_levels.road,
+            road_hz: road.texture_hz,
             shift,
+            brake: cue_levels.brake,
+            lock: cue_levels.lockup,
+            grind: cue_levels.grind,
         };
         let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
             cues.strongest(),
@@ -202,9 +312,16 @@ impl Ffb {
             vibration,
             vibration_hz,
             cue,
-            spring: base::spring(c.speed, in_air) * c.mass_weight * level(Category::Spring),
-            damper: base::damper(c.speed, c.parking_weight)
-                * c.mass_weight
+            // A motorcycle has no aligning torque to hand the weight over to: its spring
+            // grows with speed and follows the front tire's load (light in a wheelie).
+            spring: if bike {
+                base::bike_spring(c.speed, front_off) * tires.load_factor
+            } else {
+                base::spring(c.speed, in_air)
+            } * c.mass_weight
+                * water.light
+                * level(Category::Spring),
+            damper: (base::damper(c.speed, c.parking_weight) * c.mass_weight * quiet + water.drag)
                 * level(Category::Damper),
             friction: base::friction(c.speed, c.parking_weight)
                 * c.mass_weight
@@ -218,12 +335,11 @@ impl Ffb {
             requested,
             slip_angle: corner.slip_angle.map_or(f32::NAN, f32::to_degrees),
             aligning,
-            grip_use: corner.grip_use,
+            grip_use,
             rear_slip: corner.rear_slip,
             oversteer: corner.oversteer * level(Category::RearRumble),
-            road: road * level(Category::Road),
-            surface: surface * level(Category::Road),
-            thump: self.impacts.thump * level(Category::Thump),
+            road: texture / road::TEXTURE_MAX * level(Category::Road),
+            thump: cue_levels.thump,
             in_air,
             engine,
             shift,
@@ -232,8 +348,11 @@ impl Ffb {
             wheelspin: wheelspin * level(Category::Wheelspin),
             yaw_rate: yaw_rate.to_degrees(),
             cue_levels,
+            tires,
+            tire_weight: tire.weight,
+            counter,
             cue_raw,
-            cue_hz: vibration::cue_hz(c.rpm_fraction),
+            cue_hz: vibration::cue_hz(c.rpm_fraction, road.texture_hz),
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
         };
@@ -300,6 +419,7 @@ mod tests {
             lock: None,
             motion: None,
             throttle: 0.0,
+            brake: 0.0,
             road_wheel: None,
             chassis: None,
             flat_tires: 0,
@@ -308,6 +428,7 @@ mod tests {
             stalled: false,
             stall_shudder: false,
             crank: false,
+            in_water: false,
             gear: Some(gear),
             rpm_fraction: Some(0.5),
             engine_buzz: 1.0,
@@ -385,22 +506,22 @@ mod tests {
     }
 
     #[test]
-    fn engine_buzz_plays_over_a_light_road_floor() {
-        let on_road = |surface: &str| Conditions {
-            speed: 20.0,
+    fn engine_buzz_plays_over_a_light_road_texture() {
+        let on_road = |surface: &str, speed: f32| Conditions {
+            speed,
             chassis: Some(chassis([0.0; 2], true)),
             surfaces: [format!("{surface}.physmat"), format!("{surface}.physmat")],
             ..engine_conditions(2)
         };
-        // Smooth asphalt's floor (0.08 of the road cue) is under the buzz: the buzz plays.
+        // Asphalt in town is under the buzz: the buzz plays.
         let mut rig = Rig::faded_in();
-        rig.ffb.road.surface_level = 0.08;
-        let out = rig.update(0.0, &on_road("asphalt"));
+        rig.ffb.road.texture = 0.02;
+        let out = rig.update(0.0, &on_road("asphalt", 6.0));
         assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
-        // Sand's texture is stronger than the buzz: the road plays.
+        // Sand is stronger than the buzz: the road plays.
         let mut rig = Rig::faded_in();
-        rig.ffb.road.surface_level = 0.55;
-        let out = rig.update(0.0, &on_road("sand"));
+        rig.ffb.road.texture = 0.25;
+        let out = rig.update(0.0, &on_road("sand", 20.0));
         assert!(out.cue == Cue::Road && out.engine == 0.0, "{out:?}");
     }
 
@@ -409,8 +530,8 @@ mod tests {
         let mut rig = Rig::new();
         rig.update(0.0, &engine_conditions(2));
         assert!(rig.update(0.0, &engine_conditions(3)).shift > 0.0);
-        // The kick fades within half a second, then the buzz is back.
-        for _ in 0..30 {
+        // The kick fades within a second, then the buzz is back.
+        for _ in 0..60 {
             rig.ffb.shift.update(Some(3), 10.0, 0.016);
         }
         let out = rig.update(0.0, &engine_conditions(3));
@@ -564,6 +685,43 @@ mod tests {
     }
 
     #[test]
+    fn each_wheel_effect_has_its_switch() {
+        let mut ch = chassis([0.0; 2], true);
+        ch.tire_radius = [0.35; 4];
+        ch.ground_speed = [[20.0, 0.0]; 4];
+        // Every wheel locked under the brake, with the front right tire flat.
+        let locked = |enabled: u32| Conditions {
+            enabled,
+            speed: 20.0,
+            brake: 1.0,
+            flat_tires: 0b0010,
+            chassis: Some(ch),
+            motion: Some(Motion {
+                v_x: 20.0,
+                v_y: 0.0,
+                heading: 0.0,
+                pitch: 0.0,
+                roll: 0.0,
+                world_velocity: [20.0, 0.0, 0.0],
+                forward: [1.0, 0.0],
+                axes: Motion::flat_axes([1.0, 0.0]),
+                in_air: false,
+                wheel_slip: 0.0,
+                collision_force: [0.0; 3],
+            }),
+            ..engine_conditions(2)
+        };
+        let (on, _) = Ffb::new().effects(0.0, &locked(Category::ALL_ON));
+        assert!(on.cue_levels.brake > 0.0 && on.cue_levels.lockup > 0.0);
+        assert!(on.tires.flat_pull > 0.0 && on.requested >= on.tires.flat_pull);
+        let off = Category::ALL_ON & !Category::Brake.bit() & !Category::FlatTire.bit();
+        let (off, _) = Ffb::new().effects(0.0, &locked(off));
+        assert_eq!((off.cue_levels.brake, off.cue_levels.lockup), (0.0, 0.0));
+        assert_eq!(off.cue_raw.brake, on.cue_raw.brake);
+        assert_eq!((off.tires.flat_pull, off.tires.wobble), (0.0, 0.0));
+    }
+
+    #[test]
     fn unclipped_force_keeps_what_the_clamps_cut() {
         let at = |requested: f32| {
             let (_, t) = Ffb::new().effects(
@@ -690,31 +848,6 @@ mod tests {
         assert!(right.force < 0.0, "{}", right.force);
         let on = run(0.2);
         assert!(on.force.abs() < 0.05, "{}", on.force);
-    }
-
-    #[test]
-    fn flat_tires_make_the_road_and_wheelspin_noisier() {
-        let mut c = engine_conditions(2);
-        c.speed = 20.0;
-        c.throttle = 1.0;
-        c.motion = Some(Motion {
-            v_x: 20.0,
-            v_y: 0.0,
-            heading: 0.0,
-            pitch: 0.0,
-            roll: 0.0,
-            world_velocity: [20.0, 0.0, 0.0],
-            forward: [1.0, 0.0],
-            axes: Motion::flat_axes([1.0, 0.0]),
-            in_air: false,
-            wheel_slip: 5.0,
-            collision_force: [0.0; 3],
-        });
-        let (_, plain) = Ffb::new().effects(0.0, &c);
-        c.flat_tires = 0b0001;
-        let (_, flat) = Ffb::new().effects(0.0, &c);
-        assert!(plain.vibration > 0.0);
-        assert!((flat.vibration / plain.vibration - FLAT_NOISE).abs() < 1e-3);
     }
 
     #[test]

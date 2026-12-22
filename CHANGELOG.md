@@ -2,6 +2,22 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.16.0-alpha.0 — Force feedback from each wheel's own data (2026-12-20)
+
+- **New effects**, read from each wheel's own speed, load and suspension instead of the car's motion as a whole. Each has a switch under Mod Settings, Dryverpunk: Advanced, Force feedback effects, on by default:
+  - **Brake slip buzz and lock-up pulse:** a buzz as the front tires start to slip under the brake, and a slower pulse once a front wheel is close to locked. The buzz fades out toward a stop.
+  - **Wall rasp and pull:** a rasp and a pull toward a wall or another car you grind along.
+  - **Flat tire wobble and pull:** one soft wobble per turn of a flat tire, and a pull toward a flat front one.
+  - **Suspension swell:** a slow, soft back-and-forth when the front suspension is pressed down, in a dip or on a landing.
+  - **Torque steer:** a pull under throttle on front- and all-wheel drive cars when one front wheel drives more than the other.
+  - **Driving into water:** a dull thump on entry, then a light rim with some drag, and a short shudder as the engine dies.
+- **Wheelspin** comes from the wheels' own slip, so it starts and ends with the tires instead of with the game's slip level.
+- **Counter-steer:** in a rear slide the rim pulls toward where the front wheels point the way the car is going, so it helps you catch the slide. It belongs to the aligning torque and has no switch of its own.
+- **Steering weight** follows the load on the front tires: lighter over a crest, heavier in a dip and under braking. The road texture goes quiet over a crest with it.
+- **Road:** the thump from bumps is read from the front suspension's speed, and each surface material has its own texture strength. **Impact thump** is now **Thump (hits, landings, bumps)**.
+- **For bug reports:** `.drvp` recordings carry the new effects (three more vibration cues, and the pulls, wobble, swell and torque steer).
+- Driven on a G29, game 2.50: curbs and steering felt fine, asphalt quiet, dirt different, and the flat tire, brake buzz, wall grind and wheelspin matched the recordings. The brake buzz fade-out and the lock-up fix at the end of a hard stop were not driven. Not driven on a G923, a direct-drive wheel or game 2.51.
+
 ## v0.15.0-alpha.0 — A kill switch you can see, and small fixes (2026-12-20)
 
 - **Breaking, G29:** **+** and **-** no longer switch force feedback and the manual gearbox off and on. They were easy to press by accident while driving. Pause is still the force feedback kill switch, and you can bind **Force feedback on/off** and **Manual gearbox on/off** (Controls) to any button. The G923 keeps its + and -.

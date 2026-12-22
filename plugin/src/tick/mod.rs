@@ -1278,6 +1278,7 @@ impl Probe {
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
             throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (
@@ -1317,6 +1318,7 @@ impl Probe {
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
             stalled: self.gearbox.stalled,
+            in_water: car::in_water(),
             // With strict clutch a shift without it stalls: the stall shudder, not the grind.
             stall_shudder: self.gearbox.shudder
                 || !settings.strict_clutch && self.clutch_shift.grinding(Instant::now())
@@ -1341,7 +1343,7 @@ impl Probe {
             triage::report("surface", name, || {
                 format!(
                     "unknown surface material: road texture uses {}; give it a value in ffb::surfaces::SURFACES",
-                    ffb::SURFACE_UNKNOWN
+                    ffb::TEXTURE_UNKNOWN
                 )
             });
         }
@@ -2353,7 +2355,11 @@ impl Probe {
             ffb_grip_use: ffb_out.grip_use,
             ffb_rear_slip: ffb_out.rear_slip,
             ffb_oversteer: ffb_out.oversteer,
-            ffb_surface: ffb_out.surface,
+            ffb_counter_steer: ffb_out.counter,
+            ffb_pull: ffb_out.tires.flat_pull + ffb_out.tires.grind_pull,
+            ffb_wobble: ffb_out.tires.wobble,
+            ffb_heave: ffb_out.tires.heave_force,
+            ffb_torque_steer: ffb_out.tires.torque_steer,
             ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
             ffb_impact: ffb_out.impact,
@@ -2374,6 +2380,9 @@ impl Probe {
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
+            ffb_brake: ffb_out.cue_levels.brake,
+            ffb_lockup: ffb_out.cue_levels.lockup,
+            ffb_grind: ffb_out.cue_levels.grind,
             ffb_crank: ffb_out.cue_levels.crank,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),

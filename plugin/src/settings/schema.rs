@@ -521,7 +521,7 @@ settings! {
         "ffb.fx.wheelspin", "Force feedback effects", "Wheelspin buzz",
         "On/off, for testing effects one at a time.";
     Advanced fx_thump: Bool = true,
-        "ffb.fx.thump", "Force feedback effects", "Impact thump",
+        "ffb.fx.thump", "Force feedback effects", "Thump (hits, landings, bumps)",
         "On/off, for testing effects one at a time.";
     Advanced fx_road: Bool = true,
         "ffb.fx.road", "Force feedback effects", "Road texture",
@@ -541,6 +541,24 @@ settings! {
     Advanced fx_centering: Bool = true,
         "ffb.fx.centering", "Force feedback effects", "High-speed centering",
         "On/off, for testing effects one at a time.";
+    Advanced fx_brake: Bool = true,
+        "ffb.fx.brake", "Force feedback effects", "Brake slip buzz and lock-up pulse",
+        "A buzz as the front tires start to slip under the brake, and a slower pulse once a front wheel is close to locked.";
+    Advanced fx_grind: Bool = true,
+        "ffb.fx.grind", "Force feedback effects", "Wall rasp and pull",
+        "A rasp and a pull toward a wall or another car you grind along, and the steering keeping its weight there.";
+    Advanced fx_flat_tire: Bool = true,
+        "ffb.fx.flat_tire", "Force feedback effects", "Flat tire wobble and pull",
+        "One soft wobble per turn of a flat tire, and a pull toward a flat front one.";
+    Advanced fx_heave: Bool = true,
+        "ffb.fx.heave", "Force feedback effects", "Suspension swell",
+        "A slow, soft back-and-forth when the front suspension is pressed down (a dip, a landing).";
+    Advanced fx_torque_steer: Bool = true,
+        "ffb.fx.torque_steer", "Force feedback effects", "Torque steer (front- and all-wheel drive)",
+        "A pull under throttle when one front wheel drives more than the other.";
+    Advanced fx_water: Bool = true,
+        "ffb.fx.water", "Force feedback effects", "Driving into water",
+        "A dull thump on entry, then a light rim with some drag, and a short shudder as the engine dies. Off, the wheel acts as on land, without the landing thump and the stall shake.";
 
     Advanced wheel_rotation_deg: Float { 0.0, 3600.0 } = 0.0,
         "wheel.rotation_deg", "Custom wheel overrides", "Rotation, degrees lock to lock (0 = profile)",

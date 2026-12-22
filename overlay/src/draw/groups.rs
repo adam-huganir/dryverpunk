@@ -13,7 +13,7 @@ pub const FORCE_GROUPS: [ForceGroup; 4] = [
     ForceGroup {
         name: "Tires",
         color: "#4cc3ff",
-        sum: |f| f.aligning + f.counter_steer + f.pull + f.heave + f.torque_steer,
+        sum: |f| f.aligning + f.counter_steer + f.pull + f.wobble + f.heave + f.torque_steer,
     },
     ForceGroup {
         name: "Centering",
@@ -47,12 +47,18 @@ pub const VIB_GROUPS: [VibGroup; 5] = [
     VibGroup {
         name: "Slip",
         color: "#ff5ccd",
-        cues: &[Cue::FrontSlip, Cue::RearSlide, Cue::Wheelspin],
+        cues: &[
+            Cue::FrontSlip,
+            Cue::RearSlide,
+            Cue::Wheelspin,
+            Cue::Brake,
+            Cue::Lockup,
+        ],
     },
     VibGroup {
         name: "Thump",
         color: "#ffb86b",
-        cues: &[Cue::Thump],
+        cues: &[Cue::Thump, Cue::Grind],
     },
     VibGroup {
         name: "Engine",

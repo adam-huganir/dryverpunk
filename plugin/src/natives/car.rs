@@ -148,3 +148,17 @@ pub fn notify(text: &str, seconds: f32) -> Result<bool, String> {
     call!("DryverpunkNotify;StringFloat" (RedString::from(text), seconds) -> bool)
         .map_err(|e| e.to_string())
 }
+
+/// The vehicle blackboard's `IsInWater`, from CET each tick in a vehicle; stale values (out
+/// of a car) count as not in water.
+static IN_WATER: Reported<bool> = Reported::new();
+
+/// `Dryverpunk_SetInWater(on: Bool)`, called by the CET mod each tick in a vehicle.
+pub fn set_in_water(on: bool) {
+    IN_WATER.set(on);
+}
+
+/// The car is in water (the game's own flag), if CET said so recently.
+pub fn in_water() -> bool {
+    IN_WATER.get().unwrap_or(false)
+}

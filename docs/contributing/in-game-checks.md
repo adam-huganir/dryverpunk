@@ -174,4 +174,27 @@ From the `.drvp` overhaul (released with the H-shifter handbrake gate in 0.6.0-a
 - [ ] **Events.** Press Pause twice and the Mark bind (`debug.mark`, bind it first): the summary lists `marker` events and a `log` event for the FFB kill. (`setting` and `log` events passed, 2026-12-17.)
 - [ ] **Cut short.** Kill the game mid-drive (Task Manager): the file decodes up to about the last second, and the summary says it was cut short.
 - [ ] **Recordings section.** After a drive, the debug window shows the last recording's name and size (", recording" while one is open). **Show in folder** opens Explorer with it selected; **Make bug report zip** opens Explorer with `dryverpunk-report-<unix>.zip` selected, which Windows opens and holds the recording and the plugin log. With the game in exclusive fullscreen, note what happens.
+- [ ] **Played cue on the same frame.** Drive through slides, bumps and shifts, then check `--stream frame`: each `ffb_played_<cue>` is at most its `ffb_<cue>` (the wall grind excepted: it plays at the wheelspin's level when that is higher; a cue no longer plays one frame after its level drops to 0), and `ffb_cue` changes on the same row as the cue levels. The wheel's vibration feels as before.
 - [ ] **Frame time.** The plugin's frame-time cost (debug window status) with a recording open is about what it is without one.
+
+# Effects from the wheels' own data
+
+From [task 08.12](../tasks/08-ffb/08.12-tire-effects.md) (2026-12-07). Unit tested. A `.drvp` recording has each cue's level and each force.
+
+- [ ] **Brake buzz.** Braking hard from 80 km/h: a buzz builds as the front tires start to slip (HUD cue "Brake slip"), and a slower pulse comes if a front wheel locks ("Wheels locked"). Gentle braking: nothing.
+- [ ] **Wheelspin.** A launch at full throttle buzzes ("Wheelspin") and stops as the tires hook up. Gear changes at full throttle: does it still show on every shift, and do the recording's wheel speeds show the wheels really spinning?
+- [ ] **Load.** Over a crest at speed the steering goes light and quiet; in a dip and under hard braking it gets heavier.
+- [ ] **Heave.** A dip or a landing with the wheel straight: a short soft swell. Smooth road: nothing.
+- [ ] **Flat tire.** Shoot out a front tire: a wobble that speeds up with the car, and a pull toward that side. A rear tire: a slower, softer wobble and no pull.
+- [ ] **Wall grind.** Hold the car against a wall or a barrier with the steering: a rasp ("Wall grind"), a pull toward the wall, and the steering keeps its weight. Ends within about a second of steering away. No false grind in a long understeering corner or a drift.
+- [ ] **Road thump.** A curb, a pothole and a speed bump each give a thud, stronger the harder the hit; a landing after a jump a strong one, and a small drop a light one. Smooth road: none. On sand and broken ground the thumps mustn't run together or cover the brake buzz, the lock-up pulse and the front buzz.
+- [ ] **Road texture.** A fine buzz on asphalt at speed, clearly stronger on dirt, sand and grass, gone at a standstill. `ffb.fx.road` off: none.
+- [ ] **Spin into a wall.** The steering stays light through the spin and against the wall, with the rasp; driving along a barrier it keeps its weight.
+- [ ] **Crash.** A hard crash into traffic gives a strong thump.
+- [ ] **Flat tire pull.** Stronger at speed and under braking than at 40 km/h; a rear flat shakes at a rate the wheel can show.
+- [ ] **Counter-steer.** In a slide the rim turns into it by itself and goes quiet once caught; no pull in normal cornering (`ffb_counter_steer` 0 in a recording).
+- [ ] **Torque steer.** A front- or all-wheel-drive car pulls under hard throttle with one front wheel on a loose surface; a rear-drive car never (`ffb_torque_steer` 0). Is the direction right?
+- [ ] **Motorcycle.** The bars center harder with speed, go light in a wheelie, and the brake buzz, wheelspin and road thump play.
+- [ ] **Load at speed.** Above 120 km/h in a car with downforce `out_load_factor` (the `ffb_model` stream) stays near 1.00 on a level road, rises under the brake and falls over a crest.
+- [ ] **Hard landing.** A long jump (over 1 s in the air) thumps harder than a short one.
+- [ ] **Recorded.** With a `.drvp` recording open, brake hard, grind a wall and slide: `--stream frame` has `ffb_brake`, `ffb_lockup` and `ffb_grind` rising with their cues and `ffb_counter_steer` in the slide.

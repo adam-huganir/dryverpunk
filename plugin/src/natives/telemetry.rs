@@ -45,7 +45,6 @@ enum FfbValue {
     WheelSlip,
     Wheelspin,
     Road,
-    Surface,
     EngineBuzz,
     ShiftKick,
     RevLimiter,
@@ -96,7 +95,6 @@ pub fn set_ffb_values(out: &ffb::Output) {
     F::WheelSlip.set(out.wheel_slip);
     F::Wheelspin.set(out.wheelspin);
     F::Road.set(out.road);
-    F::Surface.set(out.surface);
     F::EngineBuzz.set(out.engine);
     F::ShiftKick.set(out.shift);
     F::RevLimiter.set(out.limiter);
