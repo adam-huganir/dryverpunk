@@ -145,6 +145,13 @@ settings! {
     Main [gearbox_manual] hill_start: Bool = false,
         "gearbox.hill_start", "Transmission", "Hill start assist",
         "Stopped uphill with a gear selected and the clutch in, the car stays put for 2 seconds after you let go of the brake, or until the clutch starts to pull. Not in neutral, not downhill and not from the handbrake. Off, the car rolls back as soon as the brake is let go.";
+    Main [gearbox_manual] throttle_start: Bool = false,
+        "gearbox.throttle_start", "Transmission", "Throttle starts a stalled engine",
+        "Off: a stalled engine starts only on the Engine start input or a push start. On: the throttle starts it too (past half with strict clutch; otherwise 1.5 s after the stall). With no start input bound at all, the throttle always starts it.";
+
+    Main park_brake: Bool = true,
+        "handbrake.park", "Transmission", "Parking brake",
+        "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed.";
 
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",
@@ -199,7 +206,7 @@ settings! {
         "Shifts down with the manual gearbox, or toward P with the PRND automatic (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_engine_start: Bind { ACTION, "Press the engine start input" } = PROFILE,
         "controls.engine_start", "Controls", "Engine start",
-        "Manual gearbox: starts the engine after a stall, with the clutch in or in neutral, as does the game's Engine bind. Profile: the profile's button (the dial press on the G29 and G923). Unset or none: with strict clutch, the throttle past half. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+        "Manual gearbox, the ignition: a press starts the engine (clutch in or neutral) after a stall; held 0.7 s, it switches the engine off. So does the game's Engine bind. Profile: the dial press on the G29 and G923. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
         "controls.seq_up", "Controls", "Sequential shifter up",
         "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox (toward D with the PRND automatic), like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
