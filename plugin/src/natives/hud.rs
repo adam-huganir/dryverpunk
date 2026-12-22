@@ -76,10 +76,14 @@ pub enum Hud {
     /// isn't on. Not NaN: the HUD script's NaN test (`Dryverpunk_Known`) let NaN through, and the
     /// gear showed empty.
     Prnd,
+    /// Cruise control's set speed, km/h; 0 while off.
+    Cruise,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::Prnd as usize + 1;
+    /// How many values there are: the last variant's index + 1. A value past it has no slot in
+    /// `HUD_VALUES`, and setting it panics in the tick (`index_tables` checks the count).
+    pub(super) const COUNT: usize = Hud::Cruise as usize + 1;
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value);
