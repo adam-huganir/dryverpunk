@@ -1,0 +1,160 @@
+use std::time::{Duration, Instant};
+
+use dryverpunk_core::gearbox::StallCause;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StartedBy {
+    Button,
+    Throttle,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum EngineState {
+    Off {
+        stall_cause: StallCause,
+        stalled_at: Instant,
+    },
+    Stalling {
+        stall_cause: StallCause,
+        stalled_at: Instant,
+    },
+    Cranking {
+        started_by: StartedBy,
+        started_at: Instant,
+        stall_cause: StallCause,
+        stalled_at: Instant,
+    },
+    #[default]
+    Running,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EngineConfig {
+    /// How long a stall can still be saved.
+    pub stall_recovery_time: Duration,
+    pub crank_time: Duration,
+    /// From the stall until the throttle can restart it.
+    pub throttle_restart_delay: Duration,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self {
+            stall_recovery_time: Duration::from_millis(1000),
+            crank_time: Duration::from_millis(500),
+            throttle_restart_delay: Duration::from_millis(1500),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Engine {
+    pub config: EngineConfig,
+    state: EngineState,
+}
+
+impl Engine {
+    /// `gear_not_engaged`: clutch disengaged or neutral, not the stall itself. Returns what
+    /// started it, on the tick it starts.
+    pub fn update(
+        &mut self,
+        stall: Option<StallCause>,
+        gear_not_engaged: bool,
+        start_pressed: bool,
+        throttle_start: bool,
+        now: Instant,
+    ) -> Option<StartedBy> {
+        match self.state {
+            EngineState::Off {
+                stalled_at,
+                stall_cause,
+            } => {
+                let started_by =
+                    if throttle_start && now - stalled_at >= self.config.throttle_restart_delay {
+                        Some(StartedBy::Throttle)
+                    } else if start_pressed && gear_not_engaged {
+                        Some(StartedBy::Button)
+                    } else {
+                        None
+                    };
+                if let Some(started_by) = started_by {
+                    self.state = EngineState::Cranking {
+                        started_at: now,
+                        started_by,
+                        stalled_at,
+                        stall_cause,
+                    };
+                }
+            }
+            EngineState::Cranking {
+                started_by,
+                started_at,
+                stall_cause,
+                stalled_at,
+            } => {
+                let keeps_cranking = match started_by {
+                    StartedBy::Button => gear_not_engaged,
+                    StartedBy::Throttle => throttle_start,
+                };
+                if !keeps_cranking {
+                    self.state = EngineState::Off {
+                        stall_cause,
+                        stalled_at,
+                    };
+                } else if now - started_at >= self.config.crank_time {
+                    self.state = EngineState::Running;
+                    return Some(started_by);
+                }
+            }
+            EngineState::Running => {
+                if let Some(stall_cause) = stall {
+                    self.state = EngineState::Stalling {
+                        stall_cause,
+                        stalled_at: now,
+                    };
+                }
+            }
+            EngineState::Stalling {
+                stall_cause,
+                stalled_at,
+            } => {
+                let downshifted = stall_cause == StallCause::Speed && stall.is_none();
+                if gear_not_engaged || downshifted {
+                    self.state = EngineState::Running;
+                } else if now - stalled_at >= self.config.stall_recovery_time {
+                    self.state = EngineState::Off {
+                        stall_cause,
+                        stalled_at,
+                    };
+                }
+            }
+        }
+        None
+    }
+
+    /// Starts an engine that is off, without cranking. Returns whether it did.
+    pub fn push_start(&mut self) -> bool {
+        let off = matches!(
+            self.state,
+            EngineState::Off { .. } | EngineState::Cranking { .. }
+        );
+        if off {
+            self.state = EngineState::Running;
+        }
+        off
+    }
+
+    pub fn state(&self) -> EngineState {
+        self.state
+    }
+
+    /// What stalled it, until it runs again.
+    pub fn stall_cause(&self) -> Option<StallCause> {
+        match self.state {
+            EngineState::Off { stall_cause, .. }
+            | EngineState::Stalling { stall_cause, .. }
+            | EngineState::Cranking { stall_cause, .. } => Some(stall_cause),
+            EngineState::Running => None,
+        }
+    }
+}

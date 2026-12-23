@@ -1,5 +1,11 @@
 # Dryverpunk wiki log
 
+## 2026-12-22
+
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the state of the new gearbox, file by file, and what comes next.
+- **Update** [Task 16](tasks/16-core-rewrite.md#decisions): the paddles act like a real dual clutch in the new gearbox, so strict clutch only affects the H-shifter (the owner's decision). A paddle downshift that would over-rev is refused instead of waiting for the car to slow down (also his).
+- **Update** [Code style](contributing/code-style.md#naming): a name says what it means where it's used (the owner's request).
+
 ## 2026-12-21
 
 - **Creation** [Gearbox rules](design/gearbox-rules.md): every rule in the gearbox as it works now, for the owner's redesign. [Task 16](tasks/16-core-rewrite.md#decisions) and [Split into mods](design/mod-split.md#decisions): 1.0 ships as one DLL, the gearbox comes before more objective ports, and the owner ports the open PR stack (#101 to #104) by hand. [Code style](contributing/code-style.md#units): the unit example is `speed_m_s`, as in the code.

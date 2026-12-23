@@ -24,6 +24,7 @@ This is the owner's style. Ports and reviews check against it ([task 16](../task
 
 ## Naming
 
+- **A name says what it means where it's used.** If a reader has to open the function to know whose behavior it is, what a `bool` being true means, or what a number measures, rename it (`game_brakes_on_throttle`, not `throttle_brakes`).
 - **Full words.** Well-known short forms stay (`dt`, `rpm`, `ffb`, `deg`). No single letters outside tiny closures.
 - **Our own terms inside** (`steer_input`, not `turn_x`). The game's names only at the memory and API boundary.
 

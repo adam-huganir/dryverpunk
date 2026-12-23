@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Copy, Clone)]
 pub struct Since<T> {
     at: Option<(T, Instant)>,
 }
@@ -28,6 +28,10 @@ impl<T: PartialEq> Since<T> {
     }
     pub fn clear(&mut self) {
         self.at = None
+    }
+
+    pub fn get(&self) -> Option<&T> {
+        self.at.as_ref().map(|(inner, _)| inner)
     }
 }
 

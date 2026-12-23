@@ -19,7 +19,6 @@ pub struct State {
 pub enum Gear {
     Reverse,
     Neutral,
-    /// 1–6.
     Forward(u8),
 }
 

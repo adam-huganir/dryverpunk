@@ -1,0 +1,92 @@
+//! Random ticks through the old engine and the new one: same state, cause and starts.
+
+use std::time::{Duration, Instant};
+
+use dryverpunk_core::gearbox::{self as old, StallCause};
+use dryverpunk_input::gearbox::engine::{Engine, EngineState, StartedBy};
+
+const CAUSES: [StallCause; 5] = [
+    StallCause::Speed,
+    StallCause::StoppedInGear,
+    StallCause::Clutch,
+    StallCause::WrongWay,
+    StallCause::NoClutch,
+];
+
+/// xorshift64
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+fn old_state(state: EngineState) -> old::EngineState {
+    match state {
+        EngineState::Running => old::EngineState::Running,
+        EngineState::Stalling { .. } => old::EngineState::Stalling,
+        EngineState::Off { .. } => old::EngineState::Off,
+        EngineState::Cranking { .. } => old::EngineState::Cranking,
+    }
+}
+
+#[test]
+fn matches_the_old_engine() {
+    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let (mut button, mut throttle, mut pushed, mut stopped, mut saved) = (0, 0, 0, 0, 0);
+    for strict_clutch in [false, true] {
+        let mut old = old::Engine::default();
+        old.strict_clutch = strict_clutch;
+        let mut new = Engine::default();
+        new.config.stall_recovery_time = old.shudder_time();
+        let mut now = Instant::now();
+        let (mut stall, mut gear_not_engaged, mut throttle_start) = (None, false, false);
+        for tick in 0..500_000 {
+            now += Duration::from_millis(random.below(40));
+            // Held for a while, as a driver would.
+            if random.below(20) == 0 {
+                stall = CAUSES.get(random.below(8) as usize).copied();
+            }
+            if random.below(40) == 0 {
+                gear_not_engaged = !gear_not_engaged;
+            }
+            if random.below(40) == 0 {
+                throttle_start = !throttle_start;
+            }
+            let start = random.below(20) == 0;
+            let before = new.state();
+            if random.below(200) == 0 {
+                let started = new.push_start();
+                assert_eq!(started, old.push_start(), "tick {tick}");
+                pushed += u32::from(started);
+            }
+            let started = new.update(stall, gear_not_engaged, start, throttle_start, now);
+            assert_eq!(
+                started.map(|by| by == StartedBy::Throttle),
+                old.update(stall, gear_not_engaged, start, throttle_start, now),
+                "tick {tick}"
+            );
+            assert_eq!(old_state(new.state()), old.state(), "tick {tick}");
+            assert_eq!(new.stall_cause(), old.cause(), "tick {tick}");
+            match (before, new.state(), started) {
+                (_, _, Some(StartedBy::Button)) => button += 1,
+                (_, _, Some(StartedBy::Throttle)) => throttle += 1,
+                (EngineState::Cranking { .. }, EngineState::Off { .. }, _) => stopped += 1,
+                (EngineState::Stalling { .. }, EngineState::Running, _) => saved += 1,
+                _ => {}
+            }
+        }
+    }
+    println!(
+        "button {button}, throttle {throttle}, push {pushed}, stopped {stopped}, saved {saved}"
+    );
+    assert!(
+        [button, throttle, pushed, stopped, saved]
+            .iter()
+            .all(|n| *n > 100)
+    );
+}

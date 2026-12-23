@@ -23,7 +23,6 @@ dryverpunk-input = { path = "../input" }
 dryverpunk-logic = { path = "../logic" }
 dryverpunk-plumbing = { path = "../plumbing" }
 dryverpunk-record = { path = "../record" }
-flate2 = { workspace = true }
 input-binds = { path = "../binds" }
 rust-ini = { workspace = true }
 serde = { workspace = true }

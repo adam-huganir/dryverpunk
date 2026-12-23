@@ -62,6 +62,34 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 
 - **One DLL for 1.0** (2026-12-21): the crates stay, the second DLL waits ([Split into mods](../design/mod-split.md#decisions)).
 - **The open PR stack (#101 to #104)** (2026-12-21): the owner reviews it and ports the features he wants by hand, instead of merging it first.
+- **The paddles act like a real dual clutch** (2026-12-22): in the new gearbox, strict clutch only affects the H-shifter. In the old one it also raises the paddles' stall speeds, stops the throttle from starting the engine and turns off some rev matching. Players who use both would notice, so it goes in the changelog when the new gearbox replaces the old one.
+- **A paddle downshift that would over-rev is refused** (2026-12-22), as in a real dual clutch: the driver pulls again. In the old gearbox it waits while the paddle is held and goes in once the car is slow enough. Also for the changelog.
+
+# Gearbox: where it stands
+
+As of 2026-12-22, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game still runs the old one (`crates/core/src/gearbox.rs`, driven by `crates/plugin/src/tick/mod.rs` and `game/transmission.rs`); nothing calls the new one yet, and none of it has been driven.
+
+**How the work goes:** the files started as prototypes with `todo!()` bodies. The owner fills them in one at a time and asks for a check; the agent reviews, explains what the old code did, writes the comparison tests, and fills in what the owner hands over. Names and style follow `ADAMS_RUST_STYLE_RULES.md` in the repo root (untracked, newer than [Code style](../contributing/code-style.md)). The rules to port are in [Gearbox rules](../design/gearbox-rules.md), which uses the old code's names.
+
+| File | State |
+| --- | --- |
+| `engine.rs`, `gear_table.rs`, `pedals.rs`, `shifter.rs`, `paddles.rs` | Done, tested against the old gearbox (`crates/input/tests/gearbox_*.rs`) |
+| `input.rs` | Done (types only) |
+| `clutch.rs` | `ClutchPedal`, `engagement` and `ClutchMode::new` written but not tested, see below; `AutoClutch` open |
+| `refusal.rs` | `over_revs` and `reverse_allowed` done and tested; `Refusals` open |
+| `stall.rs` | `stall_speed_for` done and tested; `StallCheck` open |
+| `lever.rs`, `prnd.rs`, `starter.rs`, `hold.rs`, `shift_sound.rs`, `rev_match/`, `manual.rs` | Prototypes |
+
+**To fix in `clutch.rs`:**
+
+- `ClutchMode::new` gives `Assisted` for the paddles without strict clutch. By the dual clutch decision above, the paddles are always `DualClutch`.
+- `engagement` keeps the full slip range near the ends of the pedal's travel. With the engage point at 0.9, a fully pressed pedal still leaves the clutch a quarter engaged. The old `clutch_share` narrows the range there.
+
+**Next:** `lever.rs`, in the order `Lever::moved` (40 ms in a position, neutral at once; `logic::time::Since` fits), `HighGears`, `HShifter::update`. Then the paddles and the lever together ("both" mode) can be tested. After that `prnd.rs`, `AutoClutch`, `Refusals`, `StallCheck`, `starter.rs`, `hold.rs`, `manual.rs`, and `rev_match/` last, mostly as it is.
+
+**Known differences from the old gearbox,** besides the decisions above: both paddles pressed on the same tick shift up (the old one did up, then down), and a paddle gear also steps down for the speed while a menu is open.
+
+**Before it is done:** remove the `allow` at the top of `gearbox/mod.rs`, connect the plugin, delete the old gearbox, and add the changelog lines and [in-game checks](../contributing/in-game-checks.md).
 
 # Result
 
