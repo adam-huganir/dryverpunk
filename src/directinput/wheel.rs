@@ -10,7 +10,7 @@ use windows::core::{GUID, Result};
 
 use super::{
     DIPROP_AUTOCENTER_ID, DIPROP_RANGE_ID, DeviceInfo, direct_input, enumerate, header,
-    make_diprop, read_state_reacquired, set_data_format,
+    make_diprop, opening, read_state_reacquired, set_data_format,
 };
 use crate::ffb::{Side, Waveform};
 use crate::input::{AXIS_MAX, AXIS_MIN, State};
@@ -171,6 +171,7 @@ impl Wheel {
             })?;
         let profile = profile::for_device(info.vid, info.pid);
 
+        let _opening = opening();
         let mut device = None;
         unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
         let device: IDirectInputDevice8W = device.expect("CreateDevice succeeded without a device");

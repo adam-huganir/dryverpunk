@@ -1,5 +1,14 @@
 # Dryverpunk wiki log
 
+## 2026-12-26
+
+- **Fix** Only one controller is opened at a time (`directinput::OPENING`). The wheel and the bind devices (`input/devices.rs`) open on threads of their own, and opening the PXN-HB handbrake while the wheel's effects were being created could leave the wheel's open hanging, with nothing logged. On the bench (G923, PXN-HB, handbrake opened 175 to 185 ms into the wheel's open): 17 of 21 opens hung before, 0 of 21 after. In game (2.51) one launch had no wheel at all (`telemetry-1798319447.drvp`); on another the wheel had force feedback but no axis or button ever read, and the handbrake never opened (`telemetry-1798319900.drvp`), which the bench didn't reproduce. Driven with the fix (`telemetry-1798320305.drvp`): both opened, the handbrake 7 ms before the wheel, and steering, throttle, paddles and handbrake all read.
+- **Result** The memory write fix below, in game: median plugin cost 0.25 ms a tick above 20 mph (`telemetry-1798319447.drvp`, up to 37 mph, no wheel) and 0.27 with the wheel (`telemetry-1798320305.drvp`, up to 45 mph), against 14.5 before. Version 0.13.1-alpha.0.
+
+## 2026-12-25
+
+- **Fix** Writes to the game's memory (`game::mem::write`) no longer go through `WriteProcessMemory`: it queries the whole memory region around the address first, 20 ms in a 4 GB region (benchmark), against under 0.001 ms for a `ReadProcessMemory` that fills the address. The steering taper's compensation writes as the speed changes, so above about 20 mph a game tick cost the plugin 14 to 16 ms (G923, game 2.51, Galena, `telemetry-1798257865.drvp`: 39 ms between ticks when slow, 24 ms when not). Recordings back to 2026-12-17 show the same cost.
+
 ## 2026-12-20
 
 - **Update** The engine start input is an ignition (`Probe::gearbox`, `gearbox::Engine::switch_off`): held `SWITCH_OFF_HOLD` (0.7 s) from a press with the engine running, it switches the engine off (`StallCause::SwitchedOff`), which only a start press ends, not a push start. The game's Engine bind (`vehicle.engine`) is the same ignition; on one button with the engine start bind the two switched off and cranked in one press (G29, 2026-12-20).
