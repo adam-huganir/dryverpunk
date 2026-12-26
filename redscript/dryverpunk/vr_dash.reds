@@ -37,14 +37,14 @@ public class DryverpunkVrDash extends IScriptable {
         if IsDefined(this.entity) || EntityID.IsDefined(this.id) {
             Dryverpunk_VrDashDespawn(this.entity, this.id);
         }
-        this.id = new EntityID();
+        this.id = EntityID();
         this.entity = null;
         this.rootComp = null;
         this.display = null;
         this.uiComp = null;
         this.widgetRoot = null;
         this.editText = null;
-        this.vehicleId = new EntityID();
+        this.vehicleId = EntityID();
         this.attached = false;
         this.displayOn = false;
         this.poseApplied = false;
@@ -124,7 +124,7 @@ public class DryverpunkVrDash extends IScriptable {
         let vf = vehicle.GetWorldForward();
         worldPos = basePos + vr * rightOff + vu * upOff + vf * fwdOff;
         worldPos.W = 1.0;
-        worldRot = Dryverpunk_VrDashWorldRot(vr, vu, vf, new Vector4(rightOff, upOff, fwdOff, 0.0), tilt);
+        worldRot = Dryverpunk_VrDashWorldRot(vr, vu, vf, Vector4(rightOff, upOff, fwdOff, 0.0), tilt);
         return true;
     }
 
@@ -190,7 +190,7 @@ public class DryverpunkVrDash extends IScriptable {
             this.scale = 0.0;
         }
         if AbsF(mount.W - this.scale) > 0.0005 {
-            this.display.visualScale = new Vector3(DryverpunkVrDashQuadW() * mount.W, DryverpunkVrDashQuadH() * mount.W, 1.0);
+            this.display.visualScale = Vector3(DryverpunkVrDashQuadW() * mount.W, DryverpunkVrDashQuadH() * mount.W, 1.0);
             this.scale = mount.W;
         }
         if !IsDefined(this.rootComp) {
@@ -210,7 +210,7 @@ public class DryverpunkVrDash extends IScriptable {
         if !IsDefined(this.widgetRoot) {
             let root = this.uiComp.GetWidget() as inkCompoundWidget;
             if !IsDefined(root) { return false; }
-            root.SetTintColor(new HDRColor(1.0, 1.0, 1.0, 1.0));
+            root.SetTintColor(HDRColor(1.0, 1.0, 1.0, 1.0));
             root.SetVisible(true);
             root.SetOpacity(1.0);
             this.widgetRoot = root;
@@ -275,10 +275,10 @@ public class DryverpunkVrDash extends IScriptable {
             // The game's UI font: the readout font has no lowercase for record names.
             label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
             label.SetAnchor(inkEAnchor.TopCenter);
-            label.SetAnchorPoint(new Vector2(0.5, 0.0));
+            label.SetAnchorPoint(Vector2(0.5, 0.0));
             label.SetHorizontalAlignment(textHorizontalAlignment.Center);
-            label.SetMargin(new inkMargin(0.0, 24.0, 0.0, 0.0));
-            label.SetTintColor(new HDRColor(1.0, 0.85, 0.2, 1.0));
+            label.SetMargin(inkMargin(0.0, 24.0, 0.0, 0.0));
+            label.SetTintColor(HDRColor(1.0, 0.85, 0.2, 1.0));
             label.Reparent(this.widgetRoot);
             this.editText = label;
         }

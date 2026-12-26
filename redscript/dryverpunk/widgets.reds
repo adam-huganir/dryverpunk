@@ -4,11 +4,11 @@
 // The vehicle HUD atlas (frames, tach parts, indicator icons).
 public func DryverpunkVehicleAtlas() -> ResRef { return r"base\\gameplay\\gui\\widgets\\vehicle\\common_full.inkatlas"; }
 
-public func DryverpunkWhite() -> HDRColor { return new HDRColor(1.0, 1.0, 1.0, 1.0); }
-public func DryverpunkAmber() -> HDRColor { return new HDRColor(1.0, 0.6, 0.1, 1.0); }
-public func DryverpunkRed() -> HDRColor { return new HDRColor(1.0, 0.25, 0.2, 1.0); }
-public func DryverpunkCyan() -> HDRColor { return new HDRColor(0.37, 0.96, 1.0, 1.0); }
-public func DryverpunkGreen() -> HDRColor { return new HDRColor(0.4, 1.0, 0.45, 1.0); }
+public func DryverpunkWhite() -> HDRColor { return HDRColor(1.0, 1.0, 1.0, 1.0); }
+public func DryverpunkAmber() -> HDRColor { return HDRColor(1.0, 0.6, 0.1, 1.0); }
+public func DryverpunkRed() -> HDRColor { return HDRColor(1.0, 0.25, 0.2, 1.0); }
+public func DryverpunkCyan() -> HDRColor { return HDRColor(0.37, 0.96, 1.0, 1.0); }
+public func DryverpunkGreen() -> HDRColor { return HDRColor(0.4, 1.0, 0.45, 1.0); }
 
 // An image of `atlas`'s `part`, anchored top left.
 public func DryverpunkImage(name: CName, atlas: ResRef, part: CName) -> ref<inkImage> {
@@ -31,8 +31,8 @@ public func DryverpunkFrame(name: CName, part: CName) -> ref<inkImage> {
 // wide, hidden until it applies.
 public func DryverpunkLight(name: CName, part: CName, n: Int32, aspect: Float) -> ref<inkImage> {
     let light = DryverpunkImage(name, DryverpunkVehicleAtlas(), part);
-    light.SetMargin(new inkMargin(DryverpunkLightX(n), DryverpunkLightY(n), 0.0, 0.0));
-    light.SetSize(new Vector2(DryverpunkLightSize(), DryverpunkLightSize() * aspect));
+    light.SetMargin(inkMargin(DryverpunkLightX(n), DryverpunkLightY(n), 0.0, 0.0));
+    light.SetSize(Vector2(DryverpunkLightSize(), DryverpunkLightSize() * aspect));
     light.SetVisible(false);
     return light;
 }
@@ -53,6 +53,6 @@ public func DryverpunkReadout(name: CName, size: Int32) -> ref<inkText> {
 // Centers `widget` on the point (x, y) of a `width` x `height` canvas.
 public func DryverpunkCenterAt(widget: ref<inkWidget>, x: Float, y: Float, width: Float, height: Float) -> Void {
     widget.SetAnchor(inkEAnchor.Centered);
-    widget.SetAnchorPoint(new Vector2(0.5, 0.5));
-    widget.SetMargin(new inkMargin(x - width / 2.0, y - height / 2.0, 0.0, 0.0));
+    widget.SetAnchorPoint(Vector2(0.5, 0.5));
+    widget.SetMargin(inkMargin(x - width / 2.0, y - height / 2.0, 0.0, 0.0));
 }
