@@ -26,13 +26,19 @@ From `fix/slow-memory-writes` (2026-12-25): writes to the game's memory without 
 
 From `fix/slow-memory-writes` (2026-12-26): one controller is opened at a time.
 
-- [ ] **Wheel and handbrake both work, launch after launch.** One launch passed (G923, PXN-HB, 2026-12-26). With a handbrake bound, over several more the log has both `opened G923 ...` and `opened controller PXN-HB`, and the wheel steers, shifts and has its pedals.
+- [ ] **Wheel and handbrake both work, launch after launch.** Three launches opened both (G923, PXN-HB, 2026-12-26). With a handbrake bound, over several more the log has both `opened G923 ...` and `opened controller PXN-HB`, and the wheel steers, shifts and has its pedals.
+
+# Handbrake lever outside the car
+
+From `fix/slow-memory-writes` (2026-12-26): the external lever is the pad's A only while driving and out of menus.
+
+- [ ] **The lever only brakes.** Pulled on foot, V doesn't jump; pulled in the settings menu, nothing is selected; in the car it's the handbrake, also when it was already pulled on getting in.
 
 # Redscript 1.0 syntax
 
 From `fix/slow-memory-writes` (2026-12-26): the HUD scripts in redscript 1.0's syntax, and the game actions' names kept in a variable (`input_actions.reds`).
 
-- [ ] **The HUD and game actions still work.** On redscript 1.0.6 the game starts with no migration prompt for Dryverpunk's files, the HUD shows in the car, and a **Game actions** bind on a wheel button works.
+- [ ] **Game actions still work.** On redscript 1.0.6, a **Game actions** bind on a wheel button works. The HUD passed (2026-12-26).
 
 # Car controls
 
