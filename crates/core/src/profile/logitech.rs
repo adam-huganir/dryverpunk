@@ -42,6 +42,7 @@ pub const G923: WheelProfile = WheelProfile {
     shifter: Some(Shifter {
         reverse: 11,
         first_gear: 12,
+        n_forward_gears: 6,
     }),
     // A, the game's own handbrake button.
     handbrake_button: Some(0),
@@ -110,6 +111,7 @@ pub const G29: WheelProfile = WheelProfile {
     shifter: Some(Shifter {
         reverse: 18,
         first_gear: 12,
+        n_forward_gears: 6,
     }),
     // Cross, the game's own handbrake button.
     handbrake_button: Some(0),

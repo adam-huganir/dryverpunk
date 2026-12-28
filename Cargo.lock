@@ -370,6 +370,7 @@ dependencies = [
  "dryverpunk",
  "dryverpunk-logic",
  "dryverpunk-record",
+ "log",
  "serde",
  "serde_json",
 ]

@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use dryverpunk_core::input::Gear;
 
-use crate::gearbox::input::Car;
+use crate::gearbox::car::Car;
 
 /// Cuts the throttle while the shifter moves between gears.
 #[derive(Default)]

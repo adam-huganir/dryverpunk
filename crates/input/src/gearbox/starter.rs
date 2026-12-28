@@ -2,8 +2,13 @@
 
 use dryverpunk_core::input::Gear;
 
+use super::car::Car;
 use super::clutch::ClutchMode;
-use super::input::{Car, Controls};
+use super::input::Controls;
+
+const DEFAULT_THROTTLE_START_MIN_THROTTLE: f32 = 0.1;
+const DEFAULT_PUSH_START_MIN_SPEED_M_S: f32 = 4.47; // 10 mph
+const DEFAULT_THROTTLE_START_MAX_SHARE_OF_TOP_SPEED: f32 = 0.8;
 
 #[derive(Clone, Copy, Debug)]
 pub struct StarterConfig {
@@ -16,9 +21,9 @@ pub struct StarterConfig {
 impl Default for StarterConfig {
     fn default() -> Self {
         Self {
-            min_throttle: 0.1,
-            push_start_min_speed_m_s: 4.47,
-            max_share_of_top_speed: 0.8,
+            min_throttle: DEFAULT_THROTTLE_START_MIN_THROTTLE,
+            push_start_min_speed_m_s: DEFAULT_PUSH_START_MIN_SPEED_M_S,
+            max_share_of_top_speed: DEFAULT_THROTTLE_START_MAX_SHARE_OF_TOP_SPEED,
         }
     }
 }
@@ -49,7 +54,6 @@ impl PushStart {
     pub fn update(
         &mut self,
         lever_gear: Option<Gear>,
-        clutch_disengaged: bool,
         stall_speed_m_s: Option<f32>,
         car: &Car,
         config: &StarterConfig,

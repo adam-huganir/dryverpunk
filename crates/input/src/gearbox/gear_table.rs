@@ -1,55 +1,59 @@
 //! Road speed and engine speed in each forward gear, from the car's spec.
 
-use dryverpunk_logic::car::{EngineSpec, GearSpec};
+use dryverpunk_logic::car::GearSpec;
+
+use super::car::{Gearbox, InCar};
+
+/// The game's top speed for a gear is only usable over this.
+const MIN_USABLE_TOP_SPEED_M_S: f32 = 1.0;
 
 /// Gears count from 1.
-#[derive(Clone, Copy)]
-pub struct GearTable<'a> {
-    pub gears: &'a [GearSpec],
-    pub engine: &'a EngineSpec,
-}
-
-impl GearTable<'_> {
+impl InCar<'_, Gearbox> {
     pub fn top_gear(&self) -> u8 {
         self.gears.len() as u8
     }
 
-    pub fn get(&self, gear: u8) -> Option<&GearSpec> {
+    pub fn spec_for(&self, gear: u8) -> Option<&GearSpec> {
         self.gears.get(usize::from(gear).checked_sub(1)?)
     }
 
     pub fn top_speed_for(&self, gear: u8) -> Option<f32> {
-        Some(self.get(gear)?.max_speed_m_s).filter(|speed| speed.is_finite() && *speed > 1.0)
+        Some(self.spec_for(gear)?.max_speed_m_s)
+            .filter(|speed| speed.is_finite() && *speed > MIN_USABLE_TOP_SPEED_M_S)
     }
 
     /// The engine speed `gear` needs at this road speed, within idle and max.
     pub fn rpm_for(&self, gear: u8, speed_m_s: f32) -> Option<f32> {
         let rpm = self.line(gear)?.rpm_at(speed_m_s.abs());
-        Some(rpm.clamp(self.engine.idle_rpm, self.engine.max_rpm))
+        let engine = &self.car.engine.spec;
+        Some(rpm.clamp(engine.idle_rpm, engine.max_rpm))
     }
 
     /// The road speed where `gear` turns the engine at `rpm`. Negative when it turns faster
     /// than that even at a standstill.
     pub fn speed_for(&self, gear: u8, rpm: f32) -> Option<f32> {
-        self.known_max_rpm(self.get(gear)?)?;
+        self.known_max_rpm(self.spec_for(gear)?)?;
         Some(self.line(gear)?.speed_at(rpm))
     }
 
     /// How far the engine is over the speed `gear` needs, as a share of its range.
     pub fn rpm_error_for(&self, gear: u8, speed_m_s: f32, rpm: f32) -> Option<f32> {
         let matched = self.rpm_for(gear, speed_m_s)?;
-        Some((rpm - matched) / (self.engine.max_rpm - self.engine.idle_rpm))
+        let engine = &self.car.engine.spec;
+        Some((rpm - matched) / (engine.max_rpm - engine.idle_rpm))
     }
 
     fn known_max_rpm(&self, spec: &GearSpec) -> Option<f32> {
-        Some(spec.max_rpm).filter(|rpm| rpm.is_finite() && *rpm > self.engine.idle_rpm)
+        Some(spec.max_rpm).filter(|rpm| rpm.is_finite() && *rpm > self.car.engine.spec.idle_rpm)
     }
 
     fn line(&self, gear: u8) -> Option<GearLine> {
-        let spec = self.get(gear)?;
+        let spec = self.spec_for(gear)?;
         let high = Point {
             speed_m_s: self.top_speed_for(gear)?,
-            rpm: self.known_max_rpm(spec).unwrap_or(self.engine.max_rpm),
+            rpm: self
+                .known_max_rpm(spec)
+                .unwrap_or(self.car.engine.spec.max_rpm),
         };
         let low = Point {
             speed_m_s: spec.min_speed_m_s,

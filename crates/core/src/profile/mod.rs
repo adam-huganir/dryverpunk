@@ -168,7 +168,8 @@ mod tests {
                 p.shifter,
                 Some(Shifter {
                     reverse: 18,
-                    first_gear: 12
+                    first_gear: 12,
+                    n_forward_gears: 6,
                 })
             );
         }

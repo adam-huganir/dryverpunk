@@ -2,10 +2,15 @@
 
 use std::time::Instant;
 
-use super::input::{Car, Controls};
+use super::car::Car;
+use super::input::Controls;
 use super::lever::Lever;
 use super::pedals::GamePedals;
 use super::shifter::{PaddlePresses, Shifter, ShifterInput, Step};
+
+const DEFAULT_CREEP_THROTTLE: f32 = 0.25;
+const DEFAULT_CREEP_MAX_SPEED_M_S: f32 = 1.5;
+const DEFAULT_CREEP_MAX_BRAKE: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Prnd {
@@ -40,9 +45,9 @@ pub struct PrndConfig {
 impl Default for PrndConfig {
     fn default() -> Self {
         Self {
-            creep_throttle: 0.25,
-            creep_max_speed_m_s: 1.5,
-            creep_max_brake: 0.05,
+            creep_throttle: DEFAULT_CREEP_THROTTLE,
+            creep_max_speed_m_s: DEFAULT_CREEP_MAX_SPEED_M_S,
+            creep_max_brake: DEFAULT_CREEP_MAX_BRAKE,
         }
     }
 }

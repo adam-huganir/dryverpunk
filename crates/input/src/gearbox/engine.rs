@@ -1,6 +1,20 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::StallCause;
+use dryverpunk_logic::car::EngineSpec;
+
+const DEFAULT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(1000);
+const DEFAULT_STARTER_CRANK_TIME: Duration = Duration::from_millis(500);
+const DEFAULT_THROTTLE_AUTO_RESTART_DELAY: Duration = Duration::from_millis(1500);
+
+#[derive(Default)]
+pub struct Engine {
+    pub spec: EngineSpec,
+    /// Read from the game.
+    pub rpm: Option<f32>,
+    /// The mod's own: the game's engine never stalls.
+    pub simulated: SimulatedEngine,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StartedBy {
@@ -34,26 +48,27 @@ pub struct EngineConfig {
     pub stall_recovery_time: Duration,
     pub crank_time: Duration,
     /// From the stall until the throttle can restart it.
-    pub throttle_restart_delay: Duration,
+    pub throttle_auto_restart_delay: Duration,
 }
 
 impl Default for EngineConfig {
     fn default() -> Self {
         Self {
-            stall_recovery_time: Duration::from_millis(1000),
-            crank_time: Duration::from_millis(500),
-            throttle_restart_delay: Duration::from_millis(1500),
+            stall_recovery_time: DEFAULT_STALL_RECOVERY_TIME,
+            crank_time: DEFAULT_STARTER_CRANK_TIME,
+            throttle_auto_restart_delay: DEFAULT_THROTTLE_AUTO_RESTART_DELAY,
         }
     }
 }
 
+/// Stalling and starting.
 #[derive(Default)]
-pub struct Engine {
+pub struct SimulatedEngine {
     pub config: EngineConfig,
     state: EngineState,
 }
 
-impl Engine {
+impl SimulatedEngine {
     /// `gear_not_engaged`: clutch disengaged or neutral, not the stall itself. Returns what
     /// started it, on the tick it starts.
     pub fn update(
@@ -69,14 +84,15 @@ impl Engine {
                 stalled_at,
                 stall_cause,
             } => {
-                let started_by =
-                    if throttle_start && now - stalled_at >= self.config.throttle_restart_delay {
-                        Some(StartedBy::Throttle)
-                    } else if start_pressed && gear_not_engaged {
-                        Some(StartedBy::Button)
-                    } else {
-                        None
-                    };
+                let started_by = if throttle_start
+                    && now - stalled_at >= self.config.throttle_auto_restart_delay
+                {
+                    Some(StartedBy::Throttle)
+                } else if start_pressed && gear_not_engaged {
+                    Some(StartedBy::Button)
+                } else {
+                    None
+                };
                 if let Some(started_by) = started_by {
                     self.state = EngineState::Cranking {
                         started_at: now,

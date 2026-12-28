@@ -15,11 +15,28 @@ pub struct State {
 }
 
 /// The H-shifter position: neutral when no gear button is held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Gear {
     Reverse,
+    #[default]
     Neutral,
     Forward(u8),
+}
+
+impl Gear {
+    pub fn into_game_int(value: Self) -> i8 {
+        match value {
+            Gear::Reverse => 0,
+            Gear::Neutral => -1,
+            Gear::Forward(n) => {
+                if n < 127 {
+                    n as i8
+                } else {
+                    -1
+                }
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for Gear {
@@ -87,19 +104,20 @@ impl State {
         if held(shifter.reverse) {
             return Gear::Reverse;
         }
-        match (0..6).find(|&i| held(shifter.first_gear + i)) {
-            Some(i) => Gear::Forward(i as u8 + 1),
+        match (0..shifter.n_forward_gears).find(|&i| held(shifter.first_gear + usize::from(i))) {
+            Some(i) => Gear::Forward(i + 1),
             None => Gear::Neutral,
         }
     }
 }
 
-/// An H-shifter's buttons on the wheel device: reverse, and gears 1–6 on the six buttons
-/// from `first_gear` up.
+/// An H-shifter's buttons on the wheel device: reverse, and the forward gears on the
+/// buttons from `first_gear` up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shifter {
     pub reverse: usize,
     pub first_gear: usize,
+    pub n_forward_gears: u8,
 }
 
 #[cfg(test)]
@@ -125,6 +143,7 @@ mod tests {
         let s = Shifter {
             reverse: 11,
             first_gear: 12,
+            n_forward_gears: 6,
         };
         assert_eq!(with_buttons(&[]).gear(s), Gear::Neutral);
         assert_eq!(with_buttons(&[11]).gear(s), Gear::Reverse);
@@ -136,6 +155,7 @@ mod tests {
         let end = Shifter {
             reverse: 124,
             first_gear: 125,
+            n_forward_gears: 6,
         };
         assert_eq!(with_buttons(&[127]).gear(end), Gear::Forward(3));
     }
@@ -146,6 +166,7 @@ mod tests {
         let s = Shifter {
             reverse: 18,
             first_gear: 12,
+            n_forward_gears: 6,
         };
         assert_eq!(with_buttons(&[18]).gear(s), Gear::Reverse);
         assert_eq!(with_buttons(&[12]).gear(s), Gear::Forward(1));

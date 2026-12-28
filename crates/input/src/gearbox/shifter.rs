@@ -2,18 +2,15 @@
 
 use std::time::Instant;
 
-use super::input::{Car, Controls};
-use super::refusal::RefusalConfig;
-use super::stall::StallConfig;
+use super::car::Car;
+use super::control::DrivetrainConfig;
+use super::input::Controls;
 use dryverpunk_core::input::Gear;
 
 pub struct ShifterInput<'a> {
     pub controls: &'a Controls,
-    pub car: &'a Car<'a>,
-    /// By the pedal.
-    pub clutch_disengaged: bool,
-    pub refusal: &'a RefusalConfig,
-    pub stall: &'a StallConfig,
+    pub car: &'a Car,
+    pub config: &'a DrivetrainConfig,
 }
 
 /// The H-shifter, the paddles and the PRND selector.

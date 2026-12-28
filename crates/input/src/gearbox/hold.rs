@@ -2,9 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::input::Gear;
+use super::car::Car;
+use super::input::Controls;
 
-use super::input::{Car, Controls};
+const DEFAULT_HILL_START_MAX_HOLD_TIME: Duration = Duration::from_secs(2);
+const DEFAULT_HILL_START_MIN_SLOPE_RAD: f32 = 0.03;
+const DEFAULT_HILL_START_RELEASE_AT_CLUTCH_ENGAGEMENT: f32 = 0.1;
 
 #[derive(Clone, Copy, Debug)]
 pub struct HillStartConfig {
@@ -18,24 +21,11 @@ impl Default for HillStartConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            max_hold_time: Duration::from_secs(2),
-            min_slope_rad: 0.03,
-            release_at_clutch_engagement: 0.1,
+            max_hold_time: DEFAULT_HILL_START_MAX_HOLD_TIME,
+            min_slope_rad: DEFAULT_HILL_START_MIN_SLOPE_RAD,
+            release_at_clutch_engagement: DEFAULT_HILL_START_RELEASE_AT_CLUTCH_ENGAGEMENT,
         }
     }
-}
-
-pub struct StandstillHoldInput<'a> {
-    pub gear: Gear,
-    /// Neutral, the clutch, a refusal or a stall.
-    pub gear_not_engaged: bool,
-    /// With the clutch engaged.
-    pub stalled_in_gear: bool,
-    pub clutch_disengaged: bool,
-    /// `None` without the mod's own clutch.
-    pub clutch_engagement: Option<f32>,
-    pub controls: &'a Controls,
-    pub car: &'a Car<'a>,
 }
 
 #[derive(Default)]
@@ -47,7 +37,8 @@ pub struct StandstillHold {
 impl StandstillHold {
     pub fn update(
         &mut self,
-        input: &StandstillHoldInput,
+        controls: &Controls,
+        car: &Car,
         config: &HillStartConfig,
         now: Instant,
     ) -> bool {
@@ -56,7 +47,8 @@ impl StandstillHold {
 
     fn hill_start(
         &mut self,
-        input: &StandstillHoldInput,
+        controls: &Controls,
+        car: &Car,
         config: &HillStartConfig,
         now: Instant,
     ) -> bool {

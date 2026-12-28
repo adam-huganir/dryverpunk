@@ -1,8 +1,6 @@
-//! What the gearbox reads each tick.
+//! What the driver does.
 
 use dryverpunk_core::input::Gear;
-
-use super::gear_table::GearTable;
 
 /// The driver's controls. A pedal not seen yet is 0.
 #[derive(Clone, Copy, Debug, Default)]
@@ -19,14 +17,4 @@ pub struct Controls {
     pub paddle_down: bool,
     /// The paddles are menu buttons.
     pub menu_open: bool,
-}
-
-#[derive(Clone, Copy)]
-pub struct Car<'a> {
-    /// Forward is positive.
-    pub speed_m_s: f32,
-    pub rpm: Option<f32>,
-    /// Nose up is positive.
-    pub pitch_rad: Option<f32>,
-    pub gears: GearTable<'a>,
 }

@@ -1655,7 +1655,7 @@ fn stop_stalls(
 }
 
 /// Under this speed (m/s) the car counts as stopped and the brake sends nothing.
-pub const STOPPED_SPEED: f32 = 0.05;
+const STOPPED_SPEED: f32 = 0.05;
 
 /// The game's (accelerate, decelerate) from the pedals: the throttle drives (decelerate in
 /// R); the brake brakes against the direction of travel, and sends nothing once the car has

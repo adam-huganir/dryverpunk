@@ -1,8 +1,8 @@
 //! Refused gears against the old gearbox's rules.
 
 use dryverpunk_core::gearbox::{self as old, GearBands, OverRev};
-use dryverpunk_input::gearbox::gear_table::GearTable;
-use dryverpunk_input::gearbox::input::Car;
+use dryverpunk_input::gearbox::car::{Car, Drivetrain, Gearbox};
+use dryverpunk_input::gearbox::engine::Engine;
 use dryverpunk_input::gearbox::refusal::{RefusalConfig, over_revs, reverse_allowed};
 use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
@@ -67,6 +67,21 @@ fn over_revs_as_in_the_old_gearbox() {
         .map(|gear| old::limiter_speed(gear, &bands, (800.0, 8100.0)).unwrap_or(f32::NAN))
         .collect();
 
+    let mut car = Car {
+        engine: Engine {
+            spec: engine,
+            ..Engine::default()
+        },
+        drivetrain: Drivetrain {
+            gearbox: Gearbox {
+                gears,
+                ..Gearbox::default()
+            },
+            ..Drivetrain::default()
+        },
+        ..Car::default()
+    };
+
     let (mut refused, mut allowed) = (0, 0);
     for guard in [false, true] {
         let old_car = OverRev {
@@ -82,15 +97,7 @@ fn over_revs_as_in_the_old_gearbox() {
         for step in -900..=900 {
             // Off the round numbers, where rounding decides.
             let speed_m_s = step as f32 / 10.0 + 0.013;
-            let car = Car {
-                speed_m_s,
-                rpm: None,
-                pitch_rad: None,
-                gears: GearTable {
-                    gears: &gears,
-                    engine: &engine,
-                },
-            };
+            car.motion.speed_m_s = speed_m_s;
             for gear in 0..=12 {
                 for downshift in [false, true] {
                     let new = over_revs(gear, downshift, &car, &config);

@@ -5,8 +5,8 @@ use dryverpunk_input::gearbox::pedals::GamePedals;
 
 const PEDALS: [f32; 5] = [0.0, 0.08, 0.3, 0.6, 1.0];
 /// Both sides of a stop, and of the speed that counts as one.
-const SPEEDS: [f32; 11] = [
-    -20.0, -1.0, -0.06, -0.04, -0.001, 0.0, 0.001, 0.04, 0.06, 1.0, 20.0,
+const SPEEDS: [f32; 13] = [
+    -20.0, -1.0, -0.06, -0.05, -0.04, -0.001, 0.0, 0.001, 0.04, 0.05, 0.06, 1.0, 20.0,
 ];
 
 #[test]

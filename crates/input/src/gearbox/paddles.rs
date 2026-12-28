@@ -9,6 +9,8 @@ use crate::gearbox::refusal::{WRONG_WAY_SPEED_M_S, over_revs, reverse_allowed};
 use crate::gearbox::stall::stall_speed_for;
 use dryverpunk_core::input::Gear;
 
+const DEFAULT_PADDLES_FIRST_TO_NEUTRAL_MAX_SPEED_M_S: f32 = 4.0;
+
 #[derive(Clone, Copy, Debug)]
 pub struct PaddlesConfig {
     /// 1st to neutral needs the clutch from this speed.
@@ -18,7 +20,7 @@ pub struct PaddlesConfig {
 impl Default for PaddlesConfig {
     fn default() -> Self {
         PaddlesConfig {
-            neutral_max_speed_m_s: 4.0,
+            neutral_max_speed_m_s: DEFAULT_PADDLES_FIRST_TO_NEUTRAL_MAX_SPEED_M_S,
         }
     }
 }
@@ -52,14 +54,14 @@ impl Paddles {
         match (gear, step) {
             (Gear::Forward(n), Step::Down) => {
                 if n > 1 {
-                    if over_revs(n - 1, true, input.car, input.refusal) {
+                    if over_revs(n - 1, true, input.car, &input.config.refusal) {
                         gear
                     } else {
                         Gear::Forward(n - 1)
                     }
                 } else {
-                    if input.clutch_disengaged
-                        || input.car.speed_m_s.abs() < self.config.neutral_max_speed_m_s
+                    if input.car.drivetrain.clutch.disengaged_by_pedal
+                        || input.car.motion.speed_m_s.abs() < self.config.neutral_max_speed_m_s
                     {
                         Gear::Neutral
                     } else {
@@ -68,21 +70,21 @@ impl Paddles {
                 }
             }
             (Gear::Forward(n), Step::Up) => {
-                if n < input.car.gears.top_gear() {
+                if n < input.car.gearbox().top_gear() {
                     Gear::Forward(n + 1)
                 } else {
                     gear
                 }
             }
             (Gear::Neutral, Step::Up) => {
-                if input.car.speed_m_s < -WRONG_WAY_SPEED_M_S {
+                if input.car.motion.speed_m_s < -WRONG_WAY_SPEED_M_S {
                     gear
                 } else {
                     Gear::Forward(1)
                 }
             }
             (Gear::Neutral, Step::Down) => {
-                if reverse_allowed(input.car.speed_m_s) {
+                if reverse_allowed(input.car.motion.speed_m_s) {
                     Gear::Reverse
                 } else {
                     gear
@@ -102,9 +104,9 @@ impl Paddles {
                 input.controls.throttle,
                 ClutchMode::DualClutch,
                 input.car,
-                input.stall,
+                &input.config.stall,
             )
-            && input.car.speed_m_s < stall_speed_m_s
+            && input.car.motion.speed_m_s < stall_speed_m_s
         {
             gear = Gear::Forward(n - 1);
         }

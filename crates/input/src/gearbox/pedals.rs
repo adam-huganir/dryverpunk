@@ -1,6 +1,7 @@
 //! The pedals as the game's inputs, which swap when reversing.
 
-use dryverpunk_core::gearbox::STOPPED_SPEED;
+/// Under this speed the car counts as stopped.
+const STOPPED_SPEED_M_S: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GamePedals {
@@ -17,9 +18,9 @@ enum Rolling {
 
 impl Rolling {
     fn from_speed(speed_m_s: f32) -> Self {
-        if speed_m_s > STOPPED_SPEED {
+        if speed_m_s >= STOPPED_SPEED_M_S {
             Self::Forwards
-        } else if speed_m_s < -STOPPED_SPEED {
+        } else if speed_m_s <= -STOPPED_SPEED_M_S {
             Self::Backwards
         } else {
             Self::Stopped

@@ -499,10 +499,13 @@ fn shifter(
         (Some(p), _) => Shifter {
             reverse: reverse.unwrap_or(p.reverse),
             first_gear: first_gear.unwrap_or(p.first_gear),
+            n_forward_gears: p.n_forward_gears,
         },
         (None, Some(reverse)) => Shifter {
             reverse,
             first_gear: first_gear.unwrap_or(reverse + 1),
+            // TODO: a setting, for shifters with 7.
+            n_forward_gears: 6,
         },
         (None, None) => return None,
     };
@@ -843,6 +846,7 @@ mod tests {
                 Shifter {
                     reverse,
                     first_gear,
+                    n_forward_gears: 6,
                 },
             ))
         };

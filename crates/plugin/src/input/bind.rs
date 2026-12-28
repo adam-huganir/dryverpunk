@@ -71,7 +71,7 @@ fn shifter_gear(bind: Bind, shifter: Option<(Source, Shifter)>) -> Option<String
     } else if b == s.reverse {
         Some("reverse".into())
     } else {
-        (s.first_gear..s.first_gear + 6)
+        (s.first_gear..s.first_gear + usize::from(s.n_forward_gears))
             .contains(&b)
             .then(|| format!("gear {}", b - s.first_gear + 1))
     }
@@ -129,6 +129,7 @@ mod tests {
         Shifter {
             reverse: 11,
             first_gear: 12,
+            n_forward_gears: 6,
         },
     ));
 

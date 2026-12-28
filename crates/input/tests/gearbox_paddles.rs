@@ -5,12 +5,12 @@ use std::time::Instant;
 
 use dryverpunk_core::gearbox::{self as old, GearBands, OverRev, Sequential};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::gear_table::GearTable;
-use dryverpunk_input::gearbox::input::{Car, Controls};
+use dryverpunk_input::gearbox::car::Car;
+use dryverpunk_input::gearbox::control::DrivetrainConfig;
+use dryverpunk_input::gearbox::input::Controls;
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::refusal::RefusalConfig;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
-use dryverpunk_input::gearbox::stall::StallConfig;
 use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
 // The Type-66 Avenger.
@@ -40,12 +40,16 @@ fn gears() -> Vec<GearSpec> {
         .collect()
 }
 
-fn engine() -> EngineSpec {
-    EngineSpec {
+/// Stopped, in neutral.
+fn car() -> Car {
+    let mut car = Car::default();
+    car.engine.spec = EngineSpec {
         idle_rpm: RANGE.0,
         max_rpm: RANGE.1,
         ..EngineSpec::default()
-    }
+    };
+    car.drivetrain.gearbox.gears = gears();
+    car
 }
 
 /// xorshift64
@@ -70,7 +74,7 @@ fn number(gear: Gear) -> i32 {
 
 #[test]
 fn matches_the_old_paddles() {
-    let (gears, engine, stall) = (gears(), engine(), StallConfig::default());
+    let mut car = car();
     let limiter_speeds: Vec<f32> = (1..=FORWARD)
         .map(|gear| old::limiter_speed(gear, &BANDS, RANGE).unwrap_or(f32::NAN))
         .collect();
@@ -85,9 +89,12 @@ fn matches_the_old_paddles() {
             forward: FORWARD,
             guard,
         };
-        let refusal = RefusalConfig {
-            over_rev_guard: guard,
-            ..RefusalConfig::default()
+        let config = DrivetrainConfig {
+            refusal: RefusalConfig {
+                over_rev_guard: guard,
+                ..RefusalConfig::default()
+            },
+            ..DrivetrainConfig::default()
         };
         let mut old_paddles = Sequential::default();
         let mut new_paddles = Paddles::new(PaddlesConfig::default(), None);
@@ -134,27 +141,18 @@ fn matches_the_old_paddles() {
                 FORWARD,
                 &BANDS,
                 RANGE,
-                stall.max_share_of_min_speed,
+                config.stall.max_share_of_min_speed,
                 false,
                 controls.throttle,
             );
             let expected = old_paddles.fit(&stall_speeds, speed_m_s);
 
-            let car = Car {
-                speed_m_s,
-                rpm: None,
-                pitch_rad: None,
-                gears: GearTable {
-                    gears: &gears,
-                    engine: &engine,
-                },
-            };
+            car.motion.speed_m_s = speed_m_s;
+            car.drivetrain.clutch.disengaged_by_pedal = clutch_disengaged;
             let input = ShifterInput {
                 controls: &controls,
                 car: &car,
-                clutch_disengaged,
-                refusal: &refusal,
-                stall: &stall,
+                config: &config,
             };
             let selection = new_paddles.update(&input, now);
             assert_eq!(
@@ -182,7 +180,7 @@ fn matches_the_old_paddles() {
 
 /// Ticks at one speed with these paddles (up, down), from `gear`.
 fn drive(gear: Gear, ticks: &[(f32, bool, bool)]) -> Vec<Gear> {
-    let (gears, engine) = (gears(), engine());
+    let mut car = car();
     let mut paddles = Paddles::new(PaddlesConfig::default(), None);
     paddles.restart(Selection {
         gear,
@@ -196,21 +194,11 @@ fn drive(gear: Gear, ticks: &[(f32, bool, bool)]) -> Vec<Gear> {
                 paddle_down,
                 ..Controls::default()
             };
-            let car = Car {
-                speed_m_s,
-                rpm: None,
-                pitch_rad: None,
-                gears: GearTable {
-                    gears: &gears,
-                    engine: &engine,
-                },
-            };
+            car.motion.speed_m_s = speed_m_s;
             let input = ShifterInput {
                 controls: &controls,
                 car: &car,
-                clutch_disengaged: false,
-                refusal: &RefusalConfig::default(),
-                stall: &StallConfig::default(),
+                config: &DrivetrainConfig::default(),
             };
             paddles.update(&input, Instant::now()).gear
         })

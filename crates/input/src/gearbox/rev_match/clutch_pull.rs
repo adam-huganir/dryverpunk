@@ -1,4 +1,6 @@
-use crate::gearbox::input::Car;
+use crate::gearbox::car::Car;
+
+const DEFAULT_CLUTCH_PULL_ENGINE_RANGES_PER_S: f32 = 5.0;
 
 /// A closing clutch pulls a slow engine up to the gear.
 #[derive(Clone, Copy, Debug)]
@@ -9,7 +11,7 @@ pub struct ClutchPull {
 impl Default for ClutchPull {
     fn default() -> Self {
         Self {
-            engine_ranges_per_s: 5.0,
+            engine_ranges_per_s: DEFAULT_CLUTCH_PULL_ENGINE_RANGES_PER_S,
         }
     }
 }

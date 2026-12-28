@@ -2,14 +2,19 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::input::Gear;
 use dryverpunk_logic::car::EngineSpec;
 
 pub use dryverpunk_core::gearbox::StallCause;
 
-use super::clutch::{ClutchMode, SlipState};
-use super::input::{Car, Controls};
+use super::car::Car;
+use super::clutch::ClutchMode;
+use super::input::Controls;
 use super::refusal::Refused;
+
+const DEFAULT_STALL_MAX_SHARE_OF_MIN_SPEED: f32 = 0.5;
+const DEFAULT_STALL_MIN_THROTTLE: f32 = 0.05;
+const DEFAULT_STALL_MARGIN_OVER_IDLE: f32 = 0.05;
+const DEFAULT_STALL_HELD_STILL_TIME: Duration = Duration::from_millis(1000);
 
 #[derive(Clone, Copy, Debug)]
 pub struct StallConfig {
@@ -26,10 +31,10 @@ pub struct StallConfig {
 impl Default for StallConfig {
     fn default() -> Self {
         Self {
-            max_share_of_min_speed: 0.5,
-            min_throttle: 0.05,
-            margin_over_idle: 0.05,
-            held_still_time: Duration::from_millis(1000),
+            max_share_of_min_speed: DEFAULT_STALL_MAX_SHARE_OF_MIN_SPEED,
+            min_throttle: DEFAULT_STALL_MIN_THROTTLE,
+            margin_over_idle: DEFAULT_STALL_MARGIN_OVER_IDLE,
+            held_still_time: DEFAULT_STALL_HELD_STILL_TIME,
         }
     }
 }
@@ -42,7 +47,8 @@ pub fn stall_speed_for(
     car: &Car,
     config: &StallConfig,
 ) -> Option<f32> {
-    let spec = car.gears.get(gear)?;
+    let gearbox = car.gearbox();
+    let spec = gearbox.spec_for(gear)?;
     let min_speed_m_s = Some(spec.min_speed_m_s).filter(|speed| speed.is_finite())?;
     if clutch_mode == ClutchMode::Strict {
         return Some(min_speed_m_s);
@@ -51,12 +57,8 @@ pub fn stall_speed_for(
 
     let EngineSpec {
         idle_rpm, max_rpm, ..
-    } = *car.gears.engine;
-    let Some(idle_speed_m_s) = car
-        .gears
-        .speed_for(gear, idle_rpm)
-        .filter(|_| idle_rpm > 0.0)
-    else {
+    } = car.engine.spec;
+    let Some(idle_speed_m_s) = gearbox.speed_for(gear, idle_rpm).filter(|_| idle_rpm > 0.0) else {
         return Some(max_stall_speed_m_s);
     };
     let pushes_at_idle = idle_speed_m_s > 0.0;
@@ -65,7 +67,7 @@ pub fn stall_speed_for(
         (true, false) => return None,
         (false, true) => {
             let stall_rpm = idle_rpm + config.margin_over_idle * (max_rpm - idle_rpm);
-            car.gears.speed_for(gear, stall_rpm)?
+            gearbox.speed_for(gear, stall_rpm)?
         }
         // The game's line isn't a gear ratio here, so one through 0.
         (false, false) => idle_rpm / spec.max_rpm * spec.max_speed_m_s,
@@ -74,15 +76,10 @@ pub fn stall_speed_for(
 }
 
 pub struct StallInput<'a> {
-    pub gear: Gear,
     pub refused: Option<Refused>,
-    /// By the pedal or the automatic clutch.
-    pub clutch_disengaged: bool,
-    /// `None` without the mod's own clutch.
-    pub slip_state: Option<SlipState>,
     pub clutch_mode: ClutchMode,
     pub controls: &'a Controls,
-    pub car: &'a Car<'a>,
+    pub car: &'a Car,
 }
 
 #[derive(Default)]

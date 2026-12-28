@@ -1,9 +1,8 @@
 //! Stall speeds against the old gearbox's.
 
 use dryverpunk_core::gearbox::{self as old, GearBands};
+use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchMode;
-use dryverpunk_input::gearbox::gear_table::GearTable;
-use dryverpunk_input::gearbox::input::Car;
 use dryverpunk_input::gearbox::stall::{StallConfig, stall_speed_for};
 use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
@@ -46,20 +45,14 @@ fn matches_the_old_stall_speeds() {
         min_rpms: &MIN_RPMS,
         max_rpms: &MAX_RPMS,
     };
+    let forward = gears.len() as i32;
+    let mut car = Car::default();
+    car.drivetrain.gearbox.gears = gears;
     for idle_rpm in [0.0, 800.0, 1500.0] {
-        let engine = EngineSpec {
+        car.engine.spec = EngineSpec {
             idle_rpm,
             max_rpm: 8100.0,
             ..EngineSpec::default()
-        };
-        let car = Car {
-            speed_m_s: 0.0,
-            rpm: None,
-            pitch_rad: None,
-            gears: GearTable {
-                gears: &gears,
-                engine: &engine,
-            },
         };
         for (clutch_mode, strict) in [
             (ClutchMode::Assisted, false),
@@ -73,7 +66,7 @@ fn matches_the_old_stall_speeds() {
                 };
                 for throttle in [0.0, 0.04, 0.06, 1.0] {
                     let old = old::stall_speeds(
-                        gears.len() as i32,
+                        forward,
                         &bands,
                         (idle_rpm, 8100.0),
                         max_share_of_min_speed,
