@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox::{self as old, StallCause};
+use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::engine::{EngineState, SimulatedEngine, StartedBy};
 
 const CAUSES: [StallCause; 5] = [
@@ -42,7 +43,11 @@ fn matches_the_old_engine() {
         let mut old = old::Engine::default();
         old.strict_clutch = strict_clutch;
         let mut new = SimulatedEngine::default();
-        new.config.stall_recovery_time = old.shudder_time();
+        let clutch_mode = if strict_clutch {
+            ClutchMode::Strict
+        } else {
+            ClutchMode::Assisted
+        };
         let mut now = Instant::now();
         let (mut stall, mut gear_not_engaged, mut throttle_start) = (None, false, false);
         for tick in 0..500_000 {
@@ -64,7 +69,14 @@ fn matches_the_old_engine() {
                 assert_eq!(started, old.push_start(), "tick {tick}");
                 pushed += u32::from(started);
             }
-            let started = new.update(stall, gear_not_engaged, start, throttle_start, now);
+            let started = new.update(
+                stall,
+                gear_not_engaged,
+                start,
+                throttle_start,
+                clutch_mode,
+                now,
+            );
             assert_eq!(
                 started.map(|by| by == StartedBy::Throttle),
                 old.update(stall, gear_not_engaged, start, throttle_start, now),

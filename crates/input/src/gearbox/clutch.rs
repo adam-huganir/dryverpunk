@@ -16,7 +16,7 @@ const MAX_RELEASE_MARGIN_AS_SHARE_OF_ENGAGE_POINT: f32 = 0.5;
 /// Braking harder than this opens the automatic clutch at any speed.
 const HARD_BRAKE: f32 = 0.6;
 /// Up to this the brake counts as released.
-const RELEASED_BRAKE: f32 = 0.1;
+pub(crate) const RELEASED_BRAKE: f32 = 0.1;
 /// Up to this the throttle counts as released.
 const RELEASED_THROTTLE: f32 = 0.1;
 

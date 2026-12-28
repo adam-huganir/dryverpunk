@@ -6,13 +6,14 @@ use dryverpunk_core::input::Gear;
 
 use super::car::Car;
 use super::clutch::{AutoClutch, ClutchConfig, ClutchMode, ClutchPedal};
-use super::engine::StartedBy;
+use super::engine::{EngineState, StartedBy};
 use super::hold::{HillStartConfig, StandstillHold};
 use super::input::Controls;
 use super::refusal::{RefusalConfig, RefusalInput, Refusals, Refused};
-use super::shifter::{Selection, Shifter, ShifterInput};
-use super::stall::{StallCheck, StallConfig, stall_speed_for};
-use super::starter::{PushStart, StarterConfig};
+use super::shift_sound::{ShiftCue, ShiftCues};
+use super::shifter::{Selection, Shifter, ShifterInput, Source};
+use super::stall::{StallCheck, StallConfig, StallInput, stall_speed_for};
+use super::starter::{PushStart, StarterConfig, throttle_starts};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrivetrainConfig {
@@ -33,6 +34,7 @@ pub struct DrivetrainControl {
     stall_check: StallCheck,
     push_start: PushStart,
     standstill_hold: StandstillHold,
+    shift_cues: ShiftCues,
     /// Kept through neutral.
     last_non_neutral_gear: Gear,
 }
@@ -45,8 +47,11 @@ pub struct Decision {
     pub game_gear: Option<Gear>,
     pub last_non_neutral_gear: Gear,
     pub refused: Option<Refused>,
+    /// Keep the stopped car still: the target gear to write is neutral.
     pub holding: bool,
     pub started_by: Option<StartedBy>,
+    /// Play the car's gear-change sound.
+    pub shift_cue: Option<ShiftCue>,
 }
 
 impl DrivetrainControl {
@@ -60,6 +65,7 @@ impl DrivetrainControl {
             stall_check: Default::default(),
             push_start: Default::default(),
             standstill_hold: Default::default(),
+            shift_cues: ShiftCues::new(Gear::Neutral),
             last_non_neutral_gear: Gear::Forward(1),
         }
     }
@@ -111,20 +117,70 @@ impl DrivetrainControl {
                 && clutch_mode != ClutchMode::Strict;
         car.drivetrain.clutch.disengaged_automatically = should_open;
 
-        let game_gear =
-            if car.clutch().disengaged() || car.drivetrain.gearbox.current_gear == Gear::Neutral {
-                None
-            } else {
-                Some(car.drivetrain.gearbox.current_gear)
-            };
+        let stall_cause = self.stall_check.update(
+            &StallInput {
+                refused,
+                clutch_mode,
+                controls,
+                car,
+            },
+            &self.config.stall,
+            now,
+        );
+        // Not `current_gear`: neutral after a refused gear, which would save the stall.
+        let gear_not_engaged = car.clutch().disengaged() || selection.gear == Gear::Neutral;
+        // Neutral after a refused gear, which can't push start.
+        let lever_gear = match selection.source {
+            Source::Lever => Some(car.drivetrain.gearbox.current_gear),
+            Source::Paddles => None,
+        };
+        if self
+            .push_start
+            .update(lever_gear, stall_speed_m_s, car, &self.config.starter)
+        {
+            car.engine.simulated.push_start();
+        }
+        let throttle_start = throttle_starts(
+            controls,
+            lever_gear,
+            stall_speed_m_s,
+            clutch_mode,
+            car,
+            &self.config.starter,
+        );
+        let started_by = car.engine.simulated.update(
+            stall_cause,
+            gear_not_engaged,
+            controls.start_pressed,
+            throttle_start,
+            clutch_mode,
+            now,
+        );
+
+        let engine_running = car.engine.simulated.state() == EngineState::Running;
+        let game_gear = if !engine_running
+            || car.clutch().disengaged()
+            || car.drivetrain.gearbox.current_gear == Gear::Neutral
+        {
+            None
+        } else {
+            Some(car.drivetrain.gearbox.current_gear)
+        };
+
+        let holding =
+            self.standstill_hold
+                .update(game_gear, controls, car, &self.config.hill_start, now);
+        // After the engine, which decides on the exhaust.
+        let shift_cue = self.shift_cues.update(car);
 
         Decision {
             selection,
             game_gear,
             last_non_neutral_gear: self.last_non_neutral_gear,
             refused,
-            holding: false,
-            started_by: None,
+            holding,
+            started_by,
+            shift_cue,
         }
     }
 
@@ -141,11 +197,13 @@ impl DrivetrainControl {
             Gear::Neutral => Gear::Forward(1),
             gear => gear,
         };
+        car.engine.simulated.restart();
         self.auto_clutch = AutoClutch::default();
         self.clutch_pedal = ClutchPedal::default();
         self.refusals = Refusals::default();
         self.stall_check = StallCheck::default();
         self.push_start = PushStart::default();
         self.standstill_hold = StandstillHold::default();
+        self.shift_cues = ShiftCues::new(selection.gear);
     }
 }

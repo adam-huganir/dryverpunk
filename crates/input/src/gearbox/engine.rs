@@ -3,7 +3,10 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_logic::car::EngineSpec;
 
+use super::clutch::ClutchMode;
+
 const DEFAULT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(1000);
+const DEFAULT_STRICT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(500);
 const DEFAULT_STARTER_CRANK_TIME: Duration = Duration::from_millis(500);
 const DEFAULT_THROTTLE_AUTO_RESTART_DELAY: Duration = Duration::from_millis(1500);
 
@@ -46,6 +49,8 @@ pub enum EngineState {
 pub struct EngineConfig {
     /// How long a stall can still be saved.
     pub stall_recovery_time: Duration,
+    /// The same with strict clutch.
+    pub strict_stall_recovery_time: Duration,
     pub crank_time: Duration,
     /// From the stall until the throttle can restart it.
     pub throttle_auto_restart_delay: Duration,
@@ -55,6 +60,7 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             stall_recovery_time: DEFAULT_STALL_RECOVERY_TIME,
+            strict_stall_recovery_time: DEFAULT_STRICT_STALL_RECOVERY_TIME,
             crank_time: DEFAULT_STARTER_CRANK_TIME,
             throttle_auto_restart_delay: DEFAULT_THROTTLE_AUTO_RESTART_DELAY,
         }
@@ -77,6 +83,7 @@ impl SimulatedEngine {
         gear_not_engaged: bool,
         start_pressed: bool,
         throttle_start: bool,
+        clutch_mode: ClutchMode,
         now: Instant,
     ) -> Option<StartedBy> {
         match self.state {
@@ -134,10 +141,16 @@ impl SimulatedEngine {
                 stall_cause,
                 stalled_at,
             } => {
+                let recovery_time = match clutch_mode {
+                    ClutchMode::Strict => self.config.strict_stall_recovery_time,
+                    ClutchMode::Assisted | ClutchMode::DualClutch => {
+                        self.config.stall_recovery_time
+                    }
+                };
                 let downshifted = stall_cause == StallCause::Speed && stall.is_none();
                 if gear_not_engaged || downshifted {
                     self.state = EngineState::Running;
-                } else if now - stalled_at >= self.config.stall_recovery_time {
+                } else if now - stalled_at >= recovery_time {
                     self.state = EngineState::Off {
                         stall_cause,
                         stalled_at,
@@ -158,6 +171,11 @@ impl SimulatedEngine {
             self.state = EngineState::Running;
         }
         off
+    }
+
+    /// Another car: running.
+    pub fn restart(&mut self) {
+        self.state = EngineState::Running;
     }
 
     pub fn state(&self) -> EngineState {

@@ -11,6 +11,7 @@ use dryverpunk_input::gearbox::input::Controls;
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::refusal::Refused;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
+use dryverpunk_input::gearbox::stall::StallCause;
 use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
 // The Type-66 Avenger.
@@ -361,7 +362,18 @@ fn strict_clutch_turns_the_automatic_clutch_off_for_the_lever_only() {
                 car.drivetrain.clutch.disengaged_automatically, opens,
                 "{at}"
             );
-            assert_eq!(decision.game_gear, (!opens).then_some(gear), "{at}");
+            // Nothing opens the clutch for it, so stopping in gear stalls.
+            let stalls = !opens && speed_m_s == 2.0;
+            assert_eq!(
+                car.engine.simulated.stall_cause(),
+                stalls.then_some(StallCause::StoppedInGear),
+                "{at}"
+            );
+            assert_eq!(
+                decision.game_gear,
+                (!opens && !stalls).then_some(gear),
+                "{at}"
+            );
         }
     }
 }

@@ -31,7 +31,6 @@ pub struct Paddles {
     selection: Selection,
     /// With both in use, a lever move sets the gear too.
     h_shifter: Option<HShifter>,
-    last_lever: Option<Gear>,
 }
 
 impl Paddles {
@@ -45,7 +44,6 @@ impl Paddles {
                 source: Source::Paddles,
             },
             h_shifter,
-            last_lever: Some(Gear::Neutral),
         }
     }
 
@@ -118,23 +116,26 @@ impl Shifter for Paddles {
     type Position = Selection;
 
     fn update(&mut self, input: &ShifterInput, now: Instant) -> Selection {
-        let lever = self
+        let lever_gear = self
             .h_shifter
             .as_mut()
-            .map(|shifter| shifter.update(input, now));
-        if let Some(lever) = lever
-            && self.last_lever != Some(lever.gear)
-        {
-            self.last_lever = Some(lever.gear);
-            self.selection = lever;
+            .and_then(|shifter| shifter.moved(input, now));
+        if let Some(gear) = lever_gear {
+            self.selection = Selection {
+                gear,
+                source: Source::Lever,
+            };
         }
 
         if let Some(step) = self.presses.update(input.controls) {
             let gear = self.step(self.selection.gear, step, input);
-            self.selection = Selection {
-                gear,
-                source: Source::Paddles,
-            };
+            // A refused step leaves a lever gear the lever's.
+            if gear != self.selection.gear {
+                self.selection = Selection {
+                    gear,
+                    source: Source::Paddles,
+                };
+            }
         }
 
         if self.selection.source == Source::Paddles {
@@ -145,6 +146,8 @@ impl Shifter for Paddles {
 
     fn restart(&mut self, position: Selection) {
         self.selection = position;
-        self.last_lever = Some(position.gear);
+        if let Some(h_shifter) = &mut self.h_shifter {
+            h_shifter.restart(position);
+        }
     }
 }
