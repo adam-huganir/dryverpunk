@@ -1,5 +1,11 @@
 # Dryverpunk wiki log
 
+## 2026-12-27
+
+- **Result** Four more launches opened both the G923 and the PXN-HB (game 2.51), with no warnings or errors in the plugin log. None has a recording, so they say nothing about driving, and the lever change below is still not checked in game.
+- **Result** The scripts compile at game start on redscript 0.5.32 as well, with the owner's other script mods.
+- **Update** [External handbrake](using/hardware/handbrake.md) no longer says no real lever was tested: the PXN-HB has been in use since 2026-12-19. Version 0.13.1-alpha.0 released.
+
 ## 2026-12-26
 
 - **Fix** The external handbrake lever is the pad's A only while driving and out of menus, as the H-shifter's handbrake gate already was (`Probe::pad_buttons`). On foot A is jump, so pulling the lever made V jump, and in the settings menu it pressed A (G923, PXN-HB, plugin log of 20:23).

@@ -18,27 +18,28 @@ From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://gi
 
 # Memory writes
 
-From `fix/slow-memory-writes` (2026-12-25): writes to the game's memory without `WriteProcessMemory`.
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-25): writes to the game's memory without `WriteProcessMemory`.
 
 - [ ] **The gearbox still writes.** The manual gearbox shifts, stalls and rev matches as before, and the steering lock doesn't shrink with speed.
 
 # Opening the wheel and other controllers
 
-From `fix/slow-memory-writes` (2026-12-26): one controller is opened at a time.
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): one controller is opened at a time.
 
-- [ ] **Wheel and handbrake both work, launch after launch.** Three launches opened both (G923, PXN-HB, 2026-12-26). With a handbrake bound, over several more the log has both `opened G923 ...` and `opened controller PXN-HB`, and the wheel steers, shifts and has its pedals.
+- [ ] **Wheel and handbrake both work, launch after launch.** Seven launches opened both (G923, PXN-HB, three on 2026-12-26 and four on 2026-12-27). With a handbrake bound, over more the log has both `opened G923 ...` and `opened controller PXN-HB`, and the wheel steers, shifts and has its pedals.
 
 # Handbrake lever outside the car
 
-From `fix/slow-memory-writes` (2026-12-26): the external lever is the pad's A only while driving and out of menus.
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): the external lever is the pad's A only while driving and out of menus.
 
 - [ ] **The lever only brakes.** Pulled on foot, V doesn't jump; pulled in the settings menu, nothing is selected; in the car it's the handbrake, also when it was already pulled on getting in.
 
 # Redscript 1.0 syntax
 
-From `fix/slow-memory-writes` (2026-12-26): the HUD scripts in redscript 1.0's syntax, and the game actions' names kept in a variable (`input_actions.reds`).
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): the HUD scripts in redscript 1.0's syntax, and the game actions' names kept in a variable (`input_actions.reds`).
 
-- [ ] **Game actions still work.** On redscript 1.0.6, a **Game actions** bind on a wheel button works. The HUD passed (2026-12-26).
+- [ ] **Game actions still work.** On redscript 1.0.6, a **Game actions** bind on a wheel button works. The HUD passed on 1.0.6 (2026-12-26).
+- [ ] **HUD on redscript 0.5.32.** The scripts compile at game start (2026-12-27); the HUD looks as it does on 1.0.6.
 
 # Car controls
 

@@ -11,7 +11,7 @@ generated:
 
 # Status
 
-Written 2026-11-30, **not tested with any real lever**. No values here are measured.
+Works with a PXN-HB in game (2026-12-19, and 2026-12-26 on game 2.51). No other lever has been tried. That the lever does nothing on foot and in menus is not checked in game yet ([In-game checks](../../contributing/in-game-checks.md#handbrake-lever-outside-the-car)).
 
 # How it works
 
