@@ -3,10 +3,8 @@
 use std::time::Instant;
 
 use super::lever::HShifter;
-use super::shifter::{PaddlePresses, Selection, Shifter, ShifterInput, Source, Step};
+use super::shifter::{Selection, Shifter, ShifterInput, Source, Step};
 use crate::gearbox::clutch::ClutchMode;
-use crate::gearbox::refusal::{WRONG_WAY_SPEED_M_S, over_revs, reverse_allowed};
-use crate::gearbox::stall::stall_speed_for;
 use dryverpunk_core::input::Gear;
 
 const DEFAULT_PADDLES_FIRST_TO_NEUTRAL_MAX_SPEED_M_S: f32 = 4.0;
@@ -27,7 +25,6 @@ impl Default for PaddlesConfig {
 
 pub struct Paddles {
     pub config: PaddlesConfig,
-    presses: PaddlePresses,
     selection: Selection,
     /// With both in use, a lever move sets the gear too.
     h_shifter: Option<HShifter>,
@@ -38,7 +35,6 @@ impl Paddles {
     pub fn new(config: PaddlesConfig, h_shifter: Option<HShifter>) -> Self {
         Self {
             config,
-            presses: PaddlePresses::default(),
             selection: Selection {
                 gear: Gear::Neutral,
                 source: Source::Paddles,
@@ -52,7 +48,12 @@ impl Paddles {
         match (gear, step) {
             (Gear::Forward(n), Step::Down) => {
                 if n > 1 {
-                    if over_revs(n - 1, true, input.car, &input.config.refusal) {
+                    let over_revs = input
+                        .car
+                        .gearbox()
+                        .gear(n - 1)
+                        .is_some_and(|gear| gear.over_revs(true, &input.config.refusal));
+                    if over_revs {
                         gear
                     } else {
                         Gear::Forward(n - 1)
@@ -75,17 +76,17 @@ impl Paddles {
                 }
             }
             (Gear::Neutral, Step::Up) => {
-                if input.car.motion.speed_m_s < -WRONG_WAY_SPEED_M_S {
+                if input.car.motion.rolling_against(Gear::Forward(1)) {
                     gear
                 } else {
                     Gear::Forward(1)
                 }
             }
             (Gear::Neutral, Step::Down) => {
-                if reverse_allowed(input.car.motion.speed_m_s) {
-                    Gear::Reverse
-                } else {
+                if input.car.motion.rolling_against(Gear::Reverse) {
                     gear
+                } else {
+                    Gear::Reverse
                 }
             }
             (Gear::Reverse, Step::Up) => Gear::Neutral,
@@ -97,11 +98,10 @@ impl Paddles {
     fn fit_speed(&self, mut gear: Gear, input: &ShifterInput) -> Gear {
         while let Gear::Forward(n) = gear
             && n > 1
-            && let Some(stall_speed_m_s) = stall_speed_for(
-                n,
-                input.controls.throttle,
+            && let Some(forward_gear) = input.car.gearbox().gear(n)
+            && let Some(stall_speed_m_s) = forward_gear.stall_speed_for(
+                input.controls.throttle.position(),
                 ClutchMode::DualClutch,
-                input.car,
                 &input.config.stall,
             )
             && input.car.motion.speed_m_s < stall_speed_m_s
@@ -127,7 +127,7 @@ impl Shifter for Paddles {
             };
         }
 
-        if let Some(step) = self.presses.update(input.controls) {
+        if let Some(step) = input.controls.shift_step(input.menu_open) {
             let gear = self.step(self.selection.gear, step, input);
             // A refused step leaves a lever gear the lever's.
             if gear != self.selection.gear {

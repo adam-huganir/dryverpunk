@@ -2,7 +2,10 @@
 
 use dryverpunk_core::gearbox::{self as old, GearBands};
 use dryverpunk_input::gearbox::car::Car;
-use dryverpunk_logic::car::{EngineSpec, GearSpec};
+use dryverpunk_logic::car::EngineSpec;
+
+mod common;
+use common::car_with;
 
 const NAN: f32 = f32::NAN;
 const ENGINE: EngineSpec = EngineSpec {
@@ -27,20 +30,15 @@ const MIN_RPMS: [f32; 11] = [
 const MAX_RPMS: [f32; 11] = [
     6600.0, 6600.0, 6700.0, 6800.0, 6900.0, 7000.0, 8100.0, 8000.0, 8000.0, NAN, 8000.0,
 ];
+const BANDS: GearBands = GearBands {
+    min_speeds: &MIN_SPEEDS,
+    max_speeds: &MAX_SPEEDS,
+    min_rpms: &MIN_RPMS,
+    max_rpms: &MAX_RPMS,
+};
 
 fn car() -> Car {
-    let mut car = Car::default();
-    car.engine.spec = ENGINE;
-    car.drivetrain.gearbox.gears = (0..MIN_SPEEDS.len())
-        .map(|i| GearSpec {
-            min_speed_m_s: MIN_SPEEDS[i],
-            max_speed_m_s: MAX_SPEEDS[i],
-            min_rpm: MIN_RPMS[i],
-            max_rpm: MAX_RPMS[i],
-            torque_multiplier: 1.0,
-        })
-        .collect();
-    car
+    car_with(&BANDS, RANGE)
 }
 
 fn nearly_equal(new: Option<f32>, old: Option<f32>) -> bool {
@@ -54,31 +52,38 @@ fn nearly_equal(new: Option<f32>, old: Option<f32>) -> bool {
 fn matches_the_old_formulas() {
     let car = car();
     let gearbox = car.gearbox();
-    let bands = GearBands {
-        min_speeds: &MIN_SPEEDS,
-        max_speeds: &MAX_SPEEDS,
-        min_rpms: &MIN_RPMS,
-        max_rpms: &MAX_RPMS,
-    };
     assert_eq!(gearbox.top_gear(), 11);
     for gear in 0..=12 {
         let old_gear = i32::from(gear);
         for step in -600..=600 {
             let speed = step as f32 / 10.0;
-            let matched = old::matched_rpm(old_gear, speed, &bands, RANGE);
+            let matched = old::matched_rpm(old_gear, speed, &BANDS, RANGE);
             let error = matched.map(|m| old::rev_error(3000.0, m, RANGE));
             assert!(
-                nearly_equal(gearbox.rpm_for(gear, speed), matched),
+                nearly_equal(
+                    gearbox.gear(gear).and_then(|gear| gear.rpm_for(speed)),
+                    matched
+                ),
                 "{gear} at {speed}"
             );
             assert!(
-                nearly_equal(gearbox.rpm_error_for(gear, speed, 3000.0), error),
+                nearly_equal(
+                    gearbox
+                        .gear(gear)
+                        .and_then(|gear| gear.rpm_error_for(speed, 3000.0)),
+                    error
+                ),
                 "{gear} at {speed}"
             );
         }
-        let limiter = old::limiter_speed(old_gear, &bands, RANGE);
+        let limiter = old::limiter_speed(old_gear, &BANDS, RANGE);
         assert!(
-            nearly_equal(gearbox.speed_for(gear, ENGINE.max_rpm), limiter),
+            nearly_equal(
+                gearbox
+                    .gear(gear)
+                    .and_then(|gear| gear.speed_for(ENGINE.max_rpm)),
+                limiter
+            ),
             "{gear}"
         );
     }
@@ -90,12 +95,14 @@ fn a_gear_over_idle_at_a_standstill_meets_it_below_zero() {
     let gearbox = car.gearbox();
     assert!(
         gearbox
-            .speed_for(2, ENGINE.idle_rpm)
+            .gear(2)
+            .and_then(|gear| gear.speed_for(ENGINE.idle_rpm))
             .is_some_and(|v| v < 0.0)
     );
     assert!(
         gearbox
-            .speed_for(3, ENGINE.idle_rpm)
+            .gear(3)
+            .and_then(|gear| gear.speed_for(ENGINE.idle_rpm))
             .is_some_and(|v| v > 0.0)
     );
 }

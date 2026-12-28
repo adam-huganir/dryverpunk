@@ -5,12 +5,8 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::input::Gear;
 
 use super::car::Car;
-use super::clutch::RELEASED_BRAKE;
-use super::engine::EngineState;
 use super::input::Controls;
 
-/// The hold starts under this speed.
-const HOLD_MAX_SPEED_M_S: f32 = 0.3;
 /// A held car is let go from this speed.
 const HOLD_RELEASE_SPEED_M_S: f32 = 1.0;
 
@@ -55,16 +51,15 @@ impl StandstillHold {
     ) -> bool {
         // Before `holding` changes: it needs last tick's.
         let hill_start = self.hill_start(controls, car, config, now);
-        let braking = controls.brake > RELEASED_BRAKE || controls.handbrake;
-        let max_speed_m_s = if self.holding {
-            HOLD_RELEASE_SPEED_M_S
+        let slow_enough = if self.holding {
+            car.motion.speed_m_s.abs() < HOLD_RELEASE_SPEED_M_S
         } else {
-            HOLD_MAX_SPEED_M_S
+            car.motion.standing_still()
         };
 
         self.holding = game_gear.is_none()
-            && (braking || hill_start || Self::dead_engine_in_gear(car))
-            && car.motion.speed_m_s.abs() < max_speed_m_s;
+            && (controls.braking() || hill_start || Self::dead_engine_in_gear(car))
+            && slow_enough;
         self.holding
     }
 
@@ -85,11 +80,11 @@ impl StandstillHold {
             && self.holding
             && Self::uphill(car, config)
             && clutch_open
-            && !controls.handbrake;
+            && !controls.handbrake.pressed();
 
         if !can_hold {
             self.hill_hold_until = None;
-        } else if controls.brake > RELEASED_BRAKE {
+        } else if controls.brake.pressed() {
             self.hill_hold_until = Some(now + config.max_hold_time);
         }
         self.hill_hold_until.is_some_and(|until| now < until)
@@ -108,7 +103,7 @@ impl StandstillHold {
     }
 
     fn dead_engine_in_gear(car: &Car) -> bool {
-        car.engine.simulated.state() != EngineState::Running
+        !car.engine.simulated.running()
             && car.gearbox().current_gear != Gear::Neutral
             && !car.clutch().disengaged()
     }

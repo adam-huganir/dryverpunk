@@ -11,6 +11,8 @@ pub struct ShifterInput<'a> {
     pub controls: &'a Controls,
     pub car: &'a Car,
     pub config: &'a DrivetrainConfig,
+    /// The paddles are menu buttons.
+    pub menu_open: bool,
 }
 
 /// The H-shifter, the paddles and the PRND selector.
@@ -36,34 +38,14 @@ pub struct Selection {
     pub source: Source,
 }
 
+impl Selection {
+    pub fn from_lever(&self) -> bool {
+        self.source == Source::Lever
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
     Up,
     Down,
-}
-
-/// Turns held paddles into one step per press.
-#[derive(Default)]
-pub struct PaddlePresses {
-    up_held: bool,
-    down_held: bool,
-}
-
-impl PaddlePresses {
-    /// A press while a menu is open isn't a step, then or after it closes.
-    pub fn update(&mut self, controls: &Controls) -> Option<Step> {
-        let up_pressed = !self.up_held && controls.paddle_up;
-        let down_pressed = !self.down_held && controls.paddle_down;
-        self.up_held = controls.paddle_up;
-        self.down_held = controls.paddle_down;
-        if controls.menu_open {
-            None
-        } else if up_pressed {
-            Some(Step::Up)
-        } else if down_pressed {
-            Some(Step::Down)
-        } else {
-            None
-        }
-    }
 }

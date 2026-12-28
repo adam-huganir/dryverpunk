@@ -182,6 +182,11 @@ impl SimulatedEngine {
         self.state
     }
 
+    /// Not while it stalls or cranks.
+    pub fn running(&self) -> bool {
+        self.state == EngineState::Running
+    }
+
     /// What stalled it, until it runs again.
     pub fn stall_cause(&self) -> Option<StallCause> {
         match self.state {

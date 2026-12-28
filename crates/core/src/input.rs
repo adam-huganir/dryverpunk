@@ -24,6 +24,14 @@ pub enum Gear {
 }
 
 impl Gear {
+    /// The number of a forward gear.
+    pub fn forward(self) -> Option<u8> {
+        match self {
+            Self::Forward(n) => Some(n),
+            Self::Reverse | Self::Neutral => None,
+        }
+    }
+
     pub fn into_game_int(value: Self) -> i8 {
         match value {
             Gear::Reverse => 0,

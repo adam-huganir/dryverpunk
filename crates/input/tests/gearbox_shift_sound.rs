@@ -8,39 +8,16 @@ use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::control::{DrivetrainConfig, DrivetrainControl};
 use dryverpunk_input::gearbox::engine::EngineState;
-use dryverpunk_input::gearbox::input::Controls;
+use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::shift_sound::{ShiftCue, ShiftCues};
 use dryverpunk_input::gearbox::shifter::{Selection, Source, Step};
 use dryverpunk_logic::car::GearSpec;
 
+mod common;
+use common::{Random, TICK, car_at, old_number};
+
 const DRIVING_M_S: f32 = 10.0;
-
-/// xorshift64
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % n
-    }
-}
-
-fn code(gear: Gear) -> i32 {
-    match gear {
-        Gear::Neutral => -1,
-        Gear::Reverse => 0,
-        Gear::Forward(gear) => i32::from(gear),
-    }
-}
-
-fn car_at(speed_m_s: f32) -> Car {
-    let mut car = Car::default();
-    car.motion.speed_m_s = speed_m_s;
-    car
-}
 
 fn stall(car: &mut Car) {
     let start = Instant::now();
@@ -72,7 +49,7 @@ fn the_sounds_are_the_same() {
     let mut old_cues = old::ShiftCues::default();
     old_cues.update(Some(-1));
     let mut car = car_at(DRIVING_M_S);
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut random = Random::new();
     let (mut ups, mut downs, mut without_exhaust) = (0, 0, 0);
 
     for tick in 0..500_000 {
@@ -93,9 +70,13 @@ fn the_sounds_are_the_same() {
         }
 
         let cue = cues.update(&car);
-        let old_cue = old_cues.update(Some(code(gear)));
+        let old_cue = old_cues.update(Some(old_number(gear)));
         assert_eq!(
-            cue.map(|cue| (cue.direction == Step::Up, code(cue.gear), cue.with_exhaust)),
+            cue.map(|cue| (
+                cue.direction == Step::Up,
+                old_number(cue.gear),
+                cue.with_exhaust
+            )),
             old_cue.map(|cue| (cue.up, cue.gear, cue.from_gear)),
             "tick {tick}, {gear:?}, {:?}",
             car.motion
@@ -184,15 +165,17 @@ fn the_control_sounds_a_paddle_shift_once() {
         source: Source::Paddles,
     };
     control.restart(second, &mut car);
+    let mut controls = Controls::default();
     let mut now = Instant::now();
     let mut cue = |paddle_up| {
-        now += Duration::from_millis(16);
-        let controls = Controls {
-            paddle_up,
-            throttle: 0.5,
-            ..Controls::default()
+        now += TICK;
+        let raw = RawControls {
+            paddle_up: i32::from(paddle_up),
+            throttle: AxisRange::PEDAL.value_at(0.5),
+            ..RawControls::default()
         };
-        control.update(&controls, &mut car, now).shift_cue
+        controls.update(&raw, now);
+        control.update(&controls, &mut car, false, now).shift_cue
     };
 
     assert_eq!(cue(false), None, "the gear already in");

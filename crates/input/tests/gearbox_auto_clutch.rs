@@ -1,48 +1,40 @@
 //! The automatic clutch against the old gearbox's. The handbrake with the throttle released is
 //! new: it opens the clutch at any speed.
 
+use std::time::Instant;
+
 use dryverpunk_core::gearbox::{self as old, Inputs};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::{AutoClutch, ClutchConfig};
-use dryverpunk_input::gearbox::input::Controls;
+use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 
-/// xorshift64
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % n
-    }
-
-    fn pedal(&mut self) -> f32 {
-        self.below(101) as f32 / 100.0
-    }
-}
+mod common;
+use common::Random;
 
 #[test]
 fn opens_as_before_and_for_handbrake_turns() {
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut random = Random::new();
     let config = ClutchConfig::default();
     let mut auto_clutch = AutoClutch::default();
     let mut old_latch = false;
     let mut car = Car::default();
+    let mut controls = Controls::default();
+    let now = Instant::now();
     let (mut opened, mut closed, mut handbrake_turns) = (0, 0, 0);
 
     for tick in 0..500_000 {
-        let controls = Controls {
-            brake: random.pedal(),
+        let raw = RawControls {
+            brake: AxisRange::PEDAL.value_at(random.share()),
             throttle: if random.below(2) == 0 {
-                0.0
+                0
             } else {
-                random.pedal()
+                AxisRange::PEDAL.value_at(random.share())
             },
-            handbrake: random.below(5) == 0,
-            ..Controls::default()
+            handbrake: i32::from(random.below(5) == 0),
+            ..RawControls::default()
         };
+        controls.update(&raw, now);
         car.motion.speed_m_s = random.below(601) as f32 / 10.0 - 20.0;
         let stall_speed_m_s = (random.below(3) > 0).then(|| random.below(151) as f32 / 10.0);
 
@@ -62,9 +54,9 @@ fn opens_as_before_and_for_handbrake_turns() {
                 own_clutch: false,
                 was_stalled: false,
                 revving: false,
-                brake: controls.brake,
-                throttle: controls.throttle,
-                handbrake: controls.handbrake,
+                brake: controls.brake.position(),
+                throttle: controls.throttle.position(),
+                handbrake: raw.handbrake == 1,
                 speed: car.motion.speed_m_s,
                 forward_gears: Some(1),
                 min_speeds: &[0.0],
@@ -77,13 +69,13 @@ fn opens_as_before_and_for_handbrake_turns() {
             },
         )
         .auto_clutch;
-        let handbrake_turn = controls.handbrake && controls.throttle <= 0.1;
+        let handbrake_turn = raw.handbrake == 1 && controls.throttle.position() <= 0.1;
 
         let open = auto_clutch.update(&controls, &car, stall_speed_m_s, &config);
         assert_eq!(
             open,
             old || handbrake_turn,
-            "tick {tick} at {} m/s, stall speed {stall_speed_m_s:?}, {controls:?}",
+            "tick {tick} at {} m/s, stall speed {stall_speed_m_s:?}, {raw:?}",
             car.motion.speed_m_s
         );
         opened += u32::from(open);
@@ -98,11 +90,13 @@ fn the_throttle_drives_through_the_handbrake_at_speed_only() {
     let open = |throttle, speed_m_s| {
         let mut car = Car::default();
         car.motion.speed_m_s = speed_m_s;
-        let controls = Controls {
-            throttle,
-            handbrake: true,
-            ..Controls::default()
+        let raw = RawControls {
+            throttle: AxisRange::PEDAL.value_at(throttle),
+            handbrake: 1,
+            ..RawControls::default()
         };
+        let mut controls = Controls::default();
+        controls.update(&raw, Instant::now());
         AutoClutch::default().update(&controls, &car, None, &ClutchConfig::default())
     };
     assert!(open(0.0, 20.0));

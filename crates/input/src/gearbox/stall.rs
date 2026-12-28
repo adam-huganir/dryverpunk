@@ -2,21 +2,17 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_logic::car::EngineSpec;
-
 pub use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_core::input::Gear;
 
 use super::car::Car;
-use super::clutch::{ClutchMode, RELEASED_BRAKE};
-use super::engine::EngineState;
+use super::clutch::ClutchMode;
+use super::gear_table::ForwardGear;
 use super::input::Controls;
-use super::refusal::{Refused, WRONG_WAY_SPEED_M_S};
+use super::refusal::Refused;
 
 /// Braking in gear stalls under this speed, or the gear's minimum if that is higher.
 const LOWEST_BRAKING_STALL_SPEED_M_S: f32 = 1.0;
-/// Under this speed the car counts as held still.
-const HELD_STILL_MAX_SPEED_M_S: f32 = 0.3;
 /// The driven wheels spin when the engine is this far over the gear's stall RPM, as a share of
 /// its range.
 const WHEELSPIN_MARGIN_OVER_STALL_RPM: f32 = 0.05;
@@ -49,40 +45,39 @@ impl Default for StallConfig {
     }
 }
 
-/// The speed a forward gear stalls under. `None` never stalls.
-pub fn stall_speed_for(
-    gear: u8,
-    throttle: f32,
-    clutch_mode: ClutchMode,
-    car: &Car,
-    config: &StallConfig,
-) -> Option<f32> {
-    let gearbox = car.gearbox();
-    let spec = gearbox.spec_for(gear)?;
-    let min_speed_m_s = Some(spec.min_speed_m_s).filter(|speed| speed.is_finite())?;
-    if clutch_mode == ClutchMode::Strict {
-        return Some(min_speed_m_s);
-    }
-    let max_stall_speed_m_s = min_speed_m_s * config.max_share_of_min_speed;
-
-    let EngineSpec {
-        idle_rpm, max_rpm, ..
-    } = car.engine.spec;
-    let Some(idle_speed_m_s) = gearbox.speed_for(gear, idle_rpm).filter(|_| idle_rpm > 0.0) else {
-        return Some(max_stall_speed_m_s);
-    };
-    let pushes_at_idle = idle_speed_m_s > 0.0;
-    let stall_speed_m_s = match (throttle > config.min_throttle, pushes_at_idle) {
-        (true, true) => idle_speed_m_s,
-        (true, false) => return None,
-        (false, true) => {
-            let stall_rpm = idle_rpm + config.margin_over_idle * (max_rpm - idle_rpm);
-            gearbox.speed_for(gear, stall_rpm)?
+impl ForwardGear<'_> {
+    /// The speed it stalls under. `None` never stalls.
+    pub fn stall_speed_for(
+        &self,
+        throttle: f32,
+        clutch_mode: ClutchMode,
+        config: &StallConfig,
+    ) -> Option<f32> {
+        let spec = self.spec;
+        let min_speed_m_s = Some(spec.min_speed_m_s).filter(|speed| speed.is_finite())?;
+        if clutch_mode == ClutchMode::Strict {
+            return Some(min_speed_m_s);
         }
-        // The game's line isn't a gear ratio here, so one through 0.
-        (false, false) => idle_rpm / spec.max_rpm * spec.max_speed_m_s,
-    };
-    Some(stall_speed_m_s.min(max_stall_speed_m_s))
+        let max_stall_speed_m_s = min_speed_m_s * config.max_share_of_min_speed;
+
+        let engine = &self.car.engine.spec;
+        let idle_rpm = engine.idle_rpm;
+        let Some(idle_speed_m_s) = self.speed_for(idle_rpm).filter(|_| idle_rpm > 0.0) else {
+            return Some(max_stall_speed_m_s);
+        };
+        let pushes_at_idle = idle_speed_m_s > 0.0;
+        let stall_speed_m_s = match (throttle > config.min_throttle, pushes_at_idle) {
+            (true, true) => idle_speed_m_s,
+            (true, false) => return None,
+            (false, true) => {
+                let stall_rpm = idle_rpm + config.margin_over_idle * engine.rpm_range();
+                self.speed_for(stall_rpm)?
+            }
+            // The game's line isn't a gear ratio here, so one through 0.
+            (false, false) => idle_rpm / spec.max_rpm * spec.max_speed_m_s,
+        };
+        Some(stall_speed_m_s.min(max_stall_speed_m_s))
+    }
 }
 
 pub struct StallInput<'a> {
@@ -112,7 +107,6 @@ impl StallCheck {
         // Every tick, so its timer is never out of date.
         let stopped_in_gear = self.stopped_in_gear(input, slipping, config, now);
         let clutch = input.car.clutch();
-        let stalled_by_clutch = clutch.slip_state.is_some_and(|slip| slip.stalled_engine);
 
         let strict = input.clutch_mode == ClutchMode::Strict;
         let can_stall = input.clutch_mode != ClutchMode::DualClutch;
@@ -122,7 +116,7 @@ impl StallCheck {
             Some(StallCause::WrongWay)
         } else if strict && stopped_in_gear {
             Some(StallCause::StoppedInGear)
-        } else if stalled_by_clutch {
+        } else if clutch.stalled_engine() {
             Some(StallCause::Clutch)
         } else if can_stall && Self::too_slow_for_gear(input, slipping, config) {
             Some(StallCause::Speed)
@@ -130,25 +124,21 @@ impl StallCheck {
             None
         };
 
-        let engine_running = input.car.engine.simulated.state() == EngineState::Running;
-        self.last_driven_gear = match input.car.gearbox().current_gear {
-            Gear::Forward(gear)
-                if engine_running && stall_cause.is_none() && !clutch.disengaged() =>
-            {
-                Some(gear)
-            }
-            Gear::Forward(_) | Gear::Reverse | Gear::Neutral => None,
-        };
+        let driven =
+            input.car.engine.simulated.running() && stall_cause.is_none() && !clutch.disengaged();
+        self.last_driven_gear = input
+            .car
+            .gearbox()
+            .current_gear
+            .forward()
+            .filter(|_| driven);
         stall_cause
     }
 
     /// The engine turns faster than the road speed says: the clutch slips or the wheels spin.
     fn slipping(&self, input: &StallInput, config: &StallConfig) -> bool {
-        let clutch_slipping = input
-            .car
-            .clutch()
-            .slip_state
-            .is_some_and(|slip| slip.slipping && !slip.engine_near_stall);
+        let clutch = input.car.clutch();
+        let clutch_slipping = clutch.slipping() && !clutch.engine_near_stall();
         clutch_slipping || self.wheels_spinning(input, config).unwrap_or(false)
     }
 
@@ -159,30 +149,24 @@ impl StallCheck {
             car,
             ..
         } = *input;
-        let gear = self.last_driven_gear?;
-        let stall_speed_m_s = stall_speed_for(gear, controls.throttle, clutch_mode, car, config)?;
-        let rpm_over_stall = car
-            .gearbox()
-            .rpm_error_for(gear, stall_speed_m_s, car.engine.rpm?)?;
+        let gear = car.gearbox().gear(self.last_driven_gear?)?;
+        let stall_speed_m_s =
+            gear.stall_speed_for(controls.throttle.position(), clutch_mode, config)?;
+        let rpm_over_stall = gear.rpm_error_for(stall_speed_m_s, car.engine.rpm?)?;
         Some(rpm_over_stall > WHEELSPIN_MARGIN_OVER_STALL_RPM)
     }
 
     /// Whether the wheels can stall the engine.
     fn engine_on_the_wheels(input: &StallInput, slipping: bool) -> bool {
         let clutch = input.car.clutch();
-        let near_stall = clutch.slip_state.is_some_and(|slip| slip.engine_near_stall);
-        let open_by_pedal = clutch.disengaged_by_pedal && !near_stall;
+        let open_by_pedal = clutch.disengaged_by_pedal && !clutch.engine_near_stall();
         !(open_by_pedal || clutch.disengaged_automatically || slipping)
     }
 
     fn rolling_against_gear(input: &StallInput, slipping: bool) -> bool {
-        let speed_m_s = input.car.motion.speed_m_s;
-        let wrong_way = match input.car.gearbox().current_gear {
-            Gear::Reverse => speed_m_s > WRONG_WAY_SPEED_M_S,
-            Gear::Forward(_) => speed_m_s < -WRONG_WAY_SPEED_M_S,
-            Gear::Neutral => false,
-        };
-        wrong_way && Self::engine_on_the_wheels(input, slipping)
+        let car = input.car;
+        car.motion.rolling_against(car.gearbox().current_gear)
+            && Self::engine_on_the_wheels(input, slipping)
     }
 
     /// Braked to a stop, or held still as against a wall.
@@ -203,16 +187,15 @@ impl StallCheck {
         let gearbox = car.gearbox();
         let gear_min_speed_m_s = match gearbox.current_gear {
             Gear::Forward(gear) => gearbox
-                .spec_for(gear)
-                .map_or(0.0, |spec| spec.min_speed_m_s),
+                .gear(gear)
+                .map_or(0.0, |gear| gear.spec.min_speed_m_s),
             Gear::Reverse => 0.0,
             Gear::Neutral => return false,
         };
         let stall_speed_m_s = gear_min_speed_m_s.max(LOWEST_BRAKING_STALL_SPEED_M_S);
-        let braking = controls.brake > RELEASED_BRAKE || controls.handbrake;
 
-        braking
-            && controls.throttle <= config.min_throttle
+        controls.braking()
+            && controls.throttle.position() <= config.min_throttle
             && !car.clutch().disengaged()
             && car.motion.speed_m_s.abs() < stall_speed_m_s
     }
@@ -230,7 +213,7 @@ impl StallCheck {
             && matches!(car.gearbox().current_gear, Gear::Reverse | Gear::Forward(1))
             && !car.clutch().disengaged()
             && !slipping
-            && car.motion.speed_m_s.abs() < HELD_STILL_MAX_SPEED_M_S;
+            && car.motion.standing_still();
         if !still_in_gear {
             self.held_still_in_gear_since = None;
             return false;
@@ -252,16 +235,19 @@ impl StallCheck {
             Gear::Forward(_) | Gear::Reverse | Gear::Neutral => return false,
         };
         // With the mod's own clutch the engine's torque decides, until it is near a stall.
-        let engine_running = car.engine.simulated.state() == EngineState::Running;
-        let held_up_by_torque = engine_running
-            && car
-                .clutch()
-                .slip_state
-                .is_some_and(|slip| !slip.engine_near_stall);
+        let clutch = car.clutch();
+        let held_up_by_torque = car.engine.simulated.running()
+            && clutch.slip_state.is_some()
+            && !clutch.engine_near_stall();
 
         !held_up_by_torque
             && Self::engine_on_the_wheels(input, slipping)
-            && stall_speed_for(gear, controls.throttle, clutch_mode, car, config)
+            && car
+                .gearbox()
+                .gear(gear)
+                .and_then(|gear| {
+                    gear.stall_speed_for(controls.throttle.position(), clutch_mode, config)
+                })
                 .is_some_and(|stall_speed_m_s| car.motion.speed_m_s < stall_speed_m_s)
     }
 }

@@ -1,10 +1,12 @@
 //! Refused gears against the old gearbox's rules.
 
 use dryverpunk_core::gearbox::{self as old, GearBands, OverRev};
-use dryverpunk_input::gearbox::car::{Car, Drivetrain, Gearbox};
-use dryverpunk_input::gearbox::engine::Engine;
-use dryverpunk_input::gearbox::refusal::{RefusalConfig, over_revs, reverse_allowed};
-use dryverpunk_logic::car::{EngineSpec, GearSpec};
+use dryverpunk_core::input::Gear;
+use dryverpunk_input::gearbox::car::Motion;
+use dryverpunk_input::gearbox::refusal::RefusalConfig;
+
+mod common;
+use common::{car_with, limiter_speeds};
 
 // The Type-66 Avenger, with an unknown top speed, engine speed and low end in the last four.
 const MIN_SPEEDS: [f32; 11] = [
@@ -39,48 +41,20 @@ const MAX_RPMS: [f32; 11] = [
     8000.0,
     8000.0,
 ];
+const RANGE: (f32, f32) = (800.0, 8100.0);
+const BANDS: GearBands = GearBands {
+    min_speeds: &MIN_SPEEDS,
+    max_speeds: &MAX_SPEEDS,
+    min_rpms: &MIN_RPMS,
+    max_rpms: &MAX_RPMS,
+};
 
 #[test]
 fn over_revs_as_in_the_old_gearbox() {
-    let engine = EngineSpec {
-        idle_rpm: 800.0,
-        max_rpm: 8100.0,
-        ..EngineSpec::default()
-    };
-    let gears: Vec<GearSpec> = (0..MIN_SPEEDS.len())
-        .map(|i| GearSpec {
-            min_speed_m_s: MIN_SPEEDS[i],
-            max_speed_m_s: MAX_SPEEDS[i],
-            min_rpm: MIN_RPMS[i],
-            max_rpm: MAX_RPMS[i],
-            torque_multiplier: 1.0,
-        })
-        .collect();
-    let bands = GearBands {
-        min_speeds: &MIN_SPEEDS,
-        max_speeds: &MAX_SPEEDS,
-        min_rpms: &MIN_RPMS,
-        max_rpms: &MAX_RPMS,
-    };
-    let forward = gears.len() as i32;
-    let limiter_speeds: Vec<f32> = (1..=forward)
-        .map(|gear| old::limiter_speed(gear, &bands, (800.0, 8100.0)).unwrap_or(f32::NAN))
-        .collect();
+    let forward = MIN_SPEEDS.len() as i32;
+    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
 
-    let mut car = Car {
-        engine: Engine {
-            spec: engine,
-            ..Engine::default()
-        },
-        drivetrain: Drivetrain {
-            gearbox: Gearbox {
-                gears,
-                ..Gearbox::default()
-            },
-            ..Drivetrain::default()
-        },
-        ..Car::default()
-    };
+    let mut car = car_with(&BANDS, RANGE);
 
     let (mut refused, mut allowed) = (0, 0);
     for guard in [false, true] {
@@ -100,7 +74,10 @@ fn over_revs_as_in_the_old_gearbox() {
             car.motion.speed_m_s = speed_m_s;
             for gear in 0..=12 {
                 for downshift in [false, true] {
-                    let new = over_revs(gear, downshift, &car, &config);
+                    let new = car
+                        .gearbox()
+                        .gear(gear)
+                        .is_some_and(|gear| gear.over_revs(downshift, &config));
                     assert_eq!(
                         new,
                         old::over_revs(i32::from(gear), speed_m_s, &old_car, downshift),
@@ -117,8 +94,12 @@ fn over_revs_as_in_the_old_gearbox() {
 #[test]
 fn reverse_is_allowed_as_in_the_old_gearbox() {
     for speed in [-20.0, -1.0, 0.0, 0.99, 1.0, 1.01, 20.0, f32::NAN] {
+        let motion = Motion {
+            speed_m_s: speed,
+            pitch_rad: None,
+        };
         assert_eq!(
-            reverse_allowed(speed),
+            !motion.rolling_against(Gear::Reverse),
             old::reverse_allowed(speed),
             "{speed}"
         );

@@ -3,66 +3,17 @@
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox::{self as old, GearBands, OverRev, Sequential};
+use dryverpunk_core::gearbox::{self as old, OverRev, Sequential};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::control::DrivetrainConfig;
-use dryverpunk_input::gearbox::input::Controls;
+use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::refusal::RefusalConfig;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
-use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
-// The Type-66 Avenger.
-const MIN_SPEEDS: [f32; 7] = [0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0];
-const MAX_SPEEDS: [f32; 7] = [14.0, 22.0, 28.0, 33.0, 37.0, 40.0, 44.5];
-const MIN_RPMS: [f32; 7] = [4488.0, 4620.0, 4824.0, 5168.0, 5382.0, 5600.0, 5832.0];
-const MAX_RPMS: [f32; 7] = [6600.0, 6600.0, 6700.0, 6800.0, 6900.0, 7000.0, 8100.0];
-const RANGE: (f32, f32) = (800.0, 8100.0);
-const FORWARD: i32 = 7;
-
-const BANDS: GearBands = GearBands {
-    min_speeds: &MIN_SPEEDS,
-    max_speeds: &MAX_SPEEDS,
-    min_rpms: &MIN_RPMS,
-    max_rpms: &MAX_RPMS,
-};
-
-fn gears() -> Vec<GearSpec> {
-    (0..MIN_SPEEDS.len())
-        .map(|i| GearSpec {
-            min_speed_m_s: MIN_SPEEDS[i],
-            max_speed_m_s: MAX_SPEEDS[i],
-            min_rpm: MIN_RPMS[i],
-            max_rpm: MAX_RPMS[i],
-            torque_multiplier: 1.0,
-        })
-        .collect()
-}
-
-/// Stopped, in neutral.
-fn car() -> Car {
-    let mut car = Car::default();
-    car.engine.spec = EngineSpec {
-        idle_rpm: RANGE.0,
-        max_rpm: RANGE.1,
-        ..EngineSpec::default()
-    };
-    car.drivetrain.gearbox.gears = gears();
-    car
-}
-
-/// xorshift64
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % n
-    }
-}
+mod common;
+use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, RANGE, car};
+use common::{Random, limiter_speeds};
 
 fn number(gear: Gear) -> i32 {
     match gear {
@@ -75,10 +26,8 @@ fn number(gear: Gear) -> i32 {
 #[test]
 fn matches_the_old_paddles() {
     let mut car = car();
-    let limiter_speeds: Vec<f32> = (1..=FORWARD)
-        .map(|gear| old::limiter_speed(gear, &BANDS, RANGE).unwrap_or(f32::NAN))
-        .collect();
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
+    let mut random = Random::new();
     let now = Instant::now();
     let (mut up, mut down, mut refused, mut skipped, mut reverse, mut top) = (0, 0, 0, 0, 0, 0);
 
@@ -98,13 +47,14 @@ fn matches_the_old_paddles() {
         };
         let mut old_paddles = Sequential::default();
         let mut new_paddles = Paddles::new(PaddlesConfig::default(), None);
+        let mut raw = RawControls::default();
         let mut controls = Controls::default();
         let mut clutch_disengaged = false;
         let (mut speed_m_s, mut acceleration) = (0.0_f32, 0.0_f32);
 
         for tick in 0..500_000 {
             if random.below(60) == 0 {
-                acceleration = random.below(101) as f32 / 100.0 - 0.5;
+                acceleration = random.share() - 0.5;
             }
             speed_m_s = (speed_m_s + acceleration).clamp(-8.0, 55.0);
             // Into a wall.
@@ -112,7 +62,7 @@ fn matches_the_old_paddles() {
                 speed_m_s = 0.0;
             }
             if random.below(80) == 0 {
-                controls.throttle = random.below(2) as f32;
+                raw.throttle = AxisRange::PEDAL.value_at(random.below(2) as f32);
             }
             if random.below(80) == 0 {
                 clutch_disengaged = !clutch_disengaged;
@@ -120,16 +70,18 @@ fn matches_the_old_paddles() {
             // One at a time: both at once is a new rule.
             let mut down_pressed = false;
             match random.below(12) {
-                0 => controls.paddle_up = !controls.paddle_up,
+                0 => raw.paddle_up = 1 - raw.paddle_up,
                 1 => {
-                    controls.paddle_down = !controls.paddle_down;
-                    down_pressed = controls.paddle_down;
+                    raw.paddle_down = 1 - raw.paddle_down;
+                    down_pressed = raw.paddle_down == 1;
                 }
                 _ => {}
             }
 
+            controls.update(&raw, now);
+
             let before = old_paddles.gear();
-            let (paddle_up, paddle_down) = (controls.paddle_up, controls.paddle_down);
+            let (paddle_up, paddle_down) = (raw.paddle_up == 1, raw.paddle_down == 1);
             if down_pressed && old::downshift_waits(before, speed_m_s, &over_rev) {
                 old_paddles.hold(paddle_up, paddle_down);
                 refused += 1;
@@ -143,7 +95,7 @@ fn matches_the_old_paddles() {
                 RANGE,
                 config.stall.max_share_of_min_speed,
                 false,
-                controls.throttle,
+                controls.throttle.position(),
             );
             let expected = old_paddles.fit(&stall_speeds, speed_m_s);
 
@@ -153,11 +105,12 @@ fn matches_the_old_paddles() {
                 controls: &controls,
                 car: &car,
                 config: &config,
+                menu_open: false,
             };
             let selection = new_paddles.update(&input, now);
             assert_eq!(
                 selection.gear, expected,
-                "tick {tick}, guard {guard}, from {before:?} at {speed_m_s} m/s, {controls:?}"
+                "tick {tick}, guard {guard}, from {before:?} at {speed_m_s} m/s, {raw:?}"
             );
 
             let change = number(expected) - number(before);
@@ -181,6 +134,7 @@ fn matches_the_old_paddles() {
 /// Ticks at one speed with these paddles (up, down), from `gear`.
 fn drive(gear: Gear, ticks: &[(f32, bool, bool)]) -> Vec<Gear> {
     let mut car = car();
+    let mut controls = Controls::default();
     let mut paddles = Paddles::new(PaddlesConfig::default(), None);
     paddles.restart(Selection {
         gear,
@@ -189,18 +143,21 @@ fn drive(gear: Gear, ticks: &[(f32, bool, bool)]) -> Vec<Gear> {
     ticks
         .iter()
         .map(|&(speed_m_s, paddle_up, paddle_down)| {
-            let controls = Controls {
-                paddle_up,
-                paddle_down,
-                ..Controls::default()
+            let now = Instant::now();
+            let raw = RawControls {
+                paddle_up: i32::from(paddle_up),
+                paddle_down: i32::from(paddle_down),
+                ..RawControls::default()
             };
+            controls.update(&raw, now);
             car.motion.speed_m_s = speed_m_s;
             let input = ShifterInput {
                 controls: &controls,
                 car: &car,
                 config: &DrivetrainConfig::default(),
+                menu_open: false,
             };
-            paddles.update(&input, Instant::now()).gear
+            paddles.update(&input, now).gear
         })
         .collect()
 }

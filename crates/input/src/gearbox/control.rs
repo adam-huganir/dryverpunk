@@ -5,15 +5,15 @@ use std::time::Instant;
 use dryverpunk_core::input::Gear;
 
 use super::car::Car;
-use super::clutch::{AutoClutch, ClutchConfig, ClutchMode, ClutchPedal};
-use super::engine::{EngineState, StartedBy};
+use super::clutch::{AutoClutch, ClutchConfig, ClutchMode};
+use super::engine::StartedBy;
 use super::hold::{HillStartConfig, StandstillHold};
 use super::input::Controls;
 use super::refusal::{RefusalConfig, RefusalInput, Refusals, Refused};
 use super::shift_sound::{ShiftCue, ShiftCues};
 use super::shifter::{Selection, Shifter, ShifterInput, Source};
-use super::stall::{StallCheck, StallConfig, StallInput, stall_speed_for};
-use super::starter::{PushStart, StarterConfig, throttle_starts};
+use super::stall::{StallCheck, StallConfig, StallInput};
+use super::starter::{StarterConfig, push_starts, throttle_starts};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrivetrainConfig {
@@ -28,11 +28,9 @@ pub struct DrivetrainConfig {
 pub struct DrivetrainControl {
     pub config: DrivetrainConfig,
     shifter: Box<dyn Shifter<Position = Selection>>,
-    clutch_pedal: ClutchPedal,
     auto_clutch: AutoClutch,
     refusals: Refusals,
     stall_check: StallCheck,
-    push_start: PushStart,
     standstill_hold: StandstillHold,
     shift_cues: ShiftCues,
     /// Kept through neutral.
@@ -59,11 +57,9 @@ impl DrivetrainControl {
         DrivetrainControl {
             config,
             shifter,
-            clutch_pedal: Default::default(),
             auto_clutch: Default::default(),
             refusals: Default::default(),
             stall_check: Default::default(),
-            push_start: Default::default(),
             standstill_hold: Default::default(),
             shift_cues: ShiftCues::new(Gear::Neutral),
             last_non_neutral_gear: Gear::Forward(1),
@@ -71,15 +67,20 @@ impl DrivetrainControl {
     }
 
     /// Reads the car's motion, RPM and slip state, and updates the rest of it.
-    pub fn update(&mut self, controls: &Controls, car: &mut Car, now: Instant) -> Decision {
-        car.drivetrain.clutch.disengaged_by_pedal = self
-            .clutch_pedal
-            .update(controls.clutch, &self.config.clutch);
+    pub fn update(
+        &mut self,
+        controls: &Controls,
+        car: &mut Car,
+        menu_open: bool,
+        now: Instant,
+    ) -> Decision {
+        car.drivetrain.clutch.disengaged_by_pedal = controls.clutch.pressed();
         let selection = self.shifter.update(
             &ShifterInput {
                 controls,
                 car,
                 config: &self.config,
+                menu_open,
             },
             now,
         );
@@ -90,6 +91,7 @@ impl DrivetrainControl {
             &RefusalInput {
                 selection,
                 clutch_mode,
+                controls,
             },
             &self.config.refusal,
             car,
@@ -108,8 +110,13 @@ impl DrivetrainControl {
         let mut stall_speed_m_s = None;
         if let Gear::Forward(n) = car.drivetrain.gearbox.current_gear {
             car.drivetrain.gearbox.last_forward_gear = Some(n);
-            stall_speed_m_s =
-                stall_speed_for(n, controls.throttle, clutch_mode, car, &self.config.stall);
+            stall_speed_m_s = car.gearbox().gear(n).and_then(|gear| {
+                gear.stall_speed_for(
+                    controls.throttle.position(),
+                    clutch_mode,
+                    &self.config.stall,
+                )
+            });
         }
         let should_open =
             self.auto_clutch
@@ -134,10 +141,13 @@ impl DrivetrainControl {
             Source::Lever => Some(car.drivetrain.gearbox.current_gear),
             Source::Paddles => None,
         };
-        if self
-            .push_start
-            .update(lever_gear, stall_speed_m_s, car, &self.config.starter)
-        {
+        if push_starts(
+            controls,
+            lever_gear,
+            stall_speed_m_s,
+            car,
+            &self.config.starter,
+        ) {
             car.engine.simulated.push_start();
         }
         let throttle_start = throttle_starts(
@@ -151,14 +161,13 @@ impl DrivetrainControl {
         let started_by = car.engine.simulated.update(
             stall_cause,
             gear_not_engaged,
-            controls.start_pressed,
+            controls.start.just_pressed(),
             throttle_start,
             clutch_mode,
             now,
         );
 
-        let engine_running = car.engine.simulated.state() == EngineState::Running;
-        let game_gear = if !engine_running
+        let game_gear = if !car.engine.simulated.running()
             || car.clutch().disengaged()
             || car.drivetrain.gearbox.current_gear == Gear::Neutral
         {
@@ -189,20 +198,15 @@ impl DrivetrainControl {
         self.shifter.restart(selection);
         let gearbox = &mut car.drivetrain.gearbox;
         gearbox.current_gear = selection.gear;
-        gearbox.last_forward_gear = match selection.gear {
-            Gear::Forward(n) => Some(n),
-            Gear::Reverse | Gear::Neutral => None,
-        };
+        gearbox.last_forward_gear = selection.gear.forward();
         self.last_non_neutral_gear = match selection.gear {
             Gear::Neutral => Gear::Forward(1),
             gear => gear,
         };
         car.engine.simulated.restart();
         self.auto_clutch = AutoClutch::default();
-        self.clutch_pedal = ClutchPedal::default();
         self.refusals = Refusals::default();
         self.stall_check = StallCheck::default();
-        self.push_start = PushStart::default();
         self.standstill_hold = StandstillHold::default();
         self.shift_cues = ShiftCues::new(selection.gear);
     }

@@ -1,7 +1,9 @@
 //! One step per paddle press.
 
-use dryverpunk_input::gearbox::input::Controls;
-use dryverpunk_input::gearbox::shifter::{PaddlePresses, Step};
+use std::time::Instant;
+
+use dryverpunk_input::gearbox::input::{Controls, RawControls};
+use dryverpunk_input::gearbox::shifter::Step;
 
 const NONE: (bool, bool) = (false, false);
 const UP: (bool, bool) = (true, false);
@@ -10,14 +12,16 @@ const BOTH: (bool, bool) = (true, true);
 
 /// The step on each tick, from the paddles held and whether a menu is open.
 fn steps<const N: usize>(ticks: [((bool, bool), bool); N]) -> [Option<Step>; N] {
-    let mut presses = PaddlePresses::default();
+    let mut controls = Controls::default();
+    let now = Instant::now();
     ticks.map(|((paddle_up, paddle_down), menu_open)| {
-        presses.update(&Controls {
-            paddle_up,
-            paddle_down,
-            menu_open,
-            ..Controls::default()
-        })
+        let raw = RawControls {
+            paddle_up: i32::from(paddle_up),
+            paddle_down: i32::from(paddle_down),
+            ..RawControls::default()
+        };
+        controls.update(&raw, now);
+        controls.shift_step(menu_open)
     })
 }
 

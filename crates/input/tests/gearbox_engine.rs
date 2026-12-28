@@ -6,6 +6,9 @@ use dryverpunk_core::gearbox::{self as old, StallCause};
 use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::engine::{EngineState, SimulatedEngine, StartedBy};
 
+mod common;
+use common::{Random, old_state};
+
 const CAUSES: [StallCause; 5] = [
     StallCause::Speed,
     StallCause::StoppedInGear,
@@ -14,30 +17,9 @@ const CAUSES: [StallCause; 5] = [
     StallCause::NoClutch,
 ];
 
-/// xorshift64
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % n
-    }
-}
-
-fn old_state(state: EngineState) -> old::EngineState {
-    match state {
-        EngineState::Running => old::EngineState::Running,
-        EngineState::Stalling { .. } => old::EngineState::Stalling,
-        EngineState::Off { .. } => old::EngineState::Off,
-        EngineState::Cranking { .. } => old::EngineState::Cranking,
-    }
-}
-
 #[test]
 fn matches_the_old_engine() {
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut random = Random::new();
     let (mut button, mut throttle, mut pushed, mut stopped, mut saved) = (0, 0, 0, 0, 0);
     for strict_clutch in [false, true] {
         let mut old = old::Engine::default();

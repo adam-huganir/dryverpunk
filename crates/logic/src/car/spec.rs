@@ -52,6 +52,13 @@ pub struct WheelSpec {
     pub swaybar_stiffness: f32,
 }
 
+impl EngineSpec {
+    /// From idle to max.
+    pub fn rpm_range(&self) -> f32 {
+        self.max_rpm - self.idle_rpm
+    }
+}
+
 impl Spec {
     /// The engine's greatest torque at the wheels in `gear` (1 = first).
     pub fn gear_torque_nm(&self, gear: usize) -> Option<f32> {

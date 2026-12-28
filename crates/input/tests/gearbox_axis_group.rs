@@ -1,43 +1,37 @@
-//! The lever's moves against the old gearbox's settled lever.
+//! The H-shifter's gates as an axis group, against the old gearbox's settled lever.
 
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::gearbox as old;
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::lever::Lever;
+use dryverpunk_input::gearbox::input::{AxisGroup, Controls, MAX_SHIFTER_GATES};
+use dryverpunk_input::gearbox::lever::gear_in;
 
-const MIN_TIME: Duration = Duration::from_millis(40);
+mod common;
+use common::{Random, gates_in};
 
-/// xorshift64
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % n
-    }
+fn moved(shifter: &AxisGroup<MAX_SHIFTER_GATES>) -> Option<Gear> {
+    shifter.changed().then(|| gear_in(shifter.pressed()))
 }
 
 /// The moves over these readings, each at its time in ms.
 fn moves(readings: &[(u64, Gear)]) -> Vec<(u64, Gear)> {
     let start = Instant::now();
-    let mut lever = Lever::default();
+    let mut shifter = Controls::default().shifter;
     readings
         .iter()
         .filter_map(|&(ms, gear)| {
-            let now = start + Duration::from_millis(ms);
-            Some((ms, lever.moved(Some(gear), MIN_TIME, now)?))
+            shifter.update(gates_in(gear), start + Duration::from_millis(ms));
+            Some((ms, moved(&shifter)?))
         })
         .collect()
 }
 
 #[test]
 fn matches_the_old_lever() {
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut random = Random::new();
     let mut now = Instant::now();
-    let mut lever = Lever::default();
+    let mut shifter = Controls::default().shifter;
     let (mut old_lever, mut old_start) = (old::Lever::default(), old::LeverStart::default());
     let mut last_position = None;
     let mut raw_position = Some(Gear::Neutral);
@@ -53,12 +47,6 @@ fn matches_the_old_lever() {
                 n => Some(Gear::Forward(n as u8 - 4)),
             };
         }
-        if random.below(500) == 0 {
-            lever.restart();
-            old_lever = old::Lever::default();
-            old_start.reset();
-            last_position = None;
-        }
 
         let position = raw_position
             .map(|gear| old_lever.update(gear, now))
@@ -66,8 +54,9 @@ fn matches_the_old_lever() {
         let expected = position.filter(|_| position != last_position);
         last_position = position.or(last_position);
 
+        shifter.update(raw_position.and_then(gates_in), now);
         assert_eq!(
-            lever.moved(raw_position, MIN_TIME, now),
+            moved(&shifter),
             expected,
             "tick {tick}, lever at {raw_position:?}"
         );
@@ -80,22 +69,6 @@ fn matches_the_old_lever() {
 fn the_resting_position_is_not_a_move() {
     let third = Gear::Forward(3);
     assert_eq!(moves(&[(0, third), (50, third), (100, third)]), []);
-}
-
-#[test]
-fn the_resting_position_is_not_a_move_after_a_restart() {
-    let start = Instant::now();
-    let mut lever = Lever::default();
-    lever.restart();
-    for ms in [0, 50, 100] {
-        let now = start + Duration::from_millis(ms);
-        assert_eq!(lever.moved(Some(Gear::Forward(3)), MIN_TIME, now), None);
-    }
-    let now = start + Duration::from_millis(150);
-    assert_eq!(
-        lever.moved(Some(Gear::Neutral), MIN_TIME, now),
-        Some(Gear::Neutral)
-    );
 }
 
 #[test]
@@ -138,4 +111,13 @@ fn brushing_a_gear_twice_is_not_a_move() {
         ]),
         []
     );
+}
+
+#[test]
+fn the_first_gate_wins() {
+    let mut shifter = Controls::default().shifter;
+    let mut gates = [0; MAX_SHIFTER_GATES];
+    (gates[0], gates[3]) = (1, 1);
+    shifter.update(Some(gates), Instant::now());
+    assert_eq!(gear_in(shifter.pressed()), Gear::Reverse);
 }

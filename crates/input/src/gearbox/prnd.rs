@@ -1,18 +1,19 @@
 //! The PRND selector: the game shifts the forward gears.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use dryverpunk_core::input::Gear;
 
-use super::car::Car;
+use super::car::{Car, Motion};
 use super::input::Controls;
-use super::lever::{DEFAULT_LEVER_MIN_TIME_IN_POSITION, Lever};
+use super::lever::gear_in;
 use super::pedals::GamePedals;
-use super::refusal::{WRONG_WAY_SPEED_M_S, reverse_allowed};
-use super::shifter::{PaddlePresses, Shifter, ShifterInput, Step};
+use super::shifter::{Shifter, ShifterInput, Step};
 
 /// Rolling faster than this, the selector starts in D or R.
 const START_IN_GEAR_MIN_SPEED_M_S: f32 = 1.0;
+/// Park goes in under this speed.
+const PARK_MAX_SPEED_M_S: f32 = 1.0;
 
 const DEFAULT_CREEP_THROTTLE: f32 = 0.25;
 const DEFAULT_CREEP_MAX_SPEED_M_S: f32 = 1.5;
@@ -60,10 +61,10 @@ impl Prnd {
     }
 
     /// The car is slow enough to go into this position.
-    fn allowed_at(self, speed_m_s: f32) -> bool {
+    fn allowed_at(self, motion: &Motion) -> bool {
         match self {
-            Self::Park => speed_m_s.abs() < WRONG_WAY_SPEED_M_S,
-            Self::Reverse => reverse_allowed(speed_m_s),
+            Self::Park => motion.speed_m_s.abs() < PARK_MAX_SPEED_M_S,
+            Self::Reverse => !motion.rolling_against(Gear::Reverse),
             Self::Neutral | Self::Drive => true,
         }
     }
@@ -71,8 +72,6 @@ impl Prnd {
 
 #[derive(Clone, Copy, Debug)]
 pub struct PrndConfig {
-    /// How long the lever must hold a gear before it counts. Neutral counts at once.
-    pub lever_min_time_in_position: Duration,
     /// In D and R at a standstill.
     pub creep_throttle: f32,
     /// The creep has faded out at this speed.
@@ -84,7 +83,6 @@ pub struct PrndConfig {
 impl Default for PrndConfig {
     fn default() -> Self {
         Self {
-            lever_min_time_in_position: DEFAULT_LEVER_MIN_TIME_IN_POSITION,
             creep_throttle: DEFAULT_CREEP_THROTTLE,
             creep_max_speed_m_s: DEFAULT_CREEP_MAX_SPEED_M_S,
             creep_max_brake: DEFAULT_CREEP_MAX_BRAKE,
@@ -94,8 +92,6 @@ impl Default for PrndConfig {
 
 pub struct PrndSelector {
     pub config: PrndConfig,
-    paddle_presses: PaddlePresses,
-    lever: Lever,
     position: Prnd,
     /// Waiting for the car to slow down.
     pending_lever_move: Option<Prnd>,
@@ -106,8 +102,6 @@ impl PrndSelector {
     pub fn new(config: PrndConfig) -> Self {
         Self {
             config,
-            paddle_presses: PaddlePresses::default(),
-            lever: Lever::default(),
             position: Prnd::Neutral,
             pending_lever_move: None,
         }
@@ -120,18 +114,20 @@ impl PrndSelector {
             Prnd::Neutral => 0.0,
             Prnd::Reverse => controls
                 .throttle
+                .position()
                 .max(self.creep_throttle(controls, -speed_m_s)),
             Prnd::Drive => controls
                 .throttle
+                .position()
                 .max(self.creep_throttle(controls, speed_m_s)),
         };
         let in_reverse = self.position == Prnd::Reverse;
-        GamePedals::from_pedals(throttle, controls.brake, in_reverse, speed_m_s)
+        GamePedals::from_pedals(throttle, controls.brake.position(), in_reverse, speed_m_s)
     }
 
     /// Like a torque converter's: all of it rolling against the gear.
     fn creep_throttle(&self, controls: &Controls, speed_along_gear_m_s: f32) -> f32 {
-        if controls.handbrake || controls.brake > self.config.creep_max_brake {
+        if controls.handbrake.pressed() || controls.brake.position() > self.config.creep_max_brake {
             return 0.0;
         }
         let share_of_max_speed = speed_along_gear_m_s / self.config.creep_max_speed_m_s;
@@ -148,27 +144,23 @@ impl Shifter for PrndSelector {
     type Position = Prnd;
 
     fn update(&mut self, input: &ShifterInput, now: Instant) -> Prnd {
-        let speed_m_s = input.car.motion.speed_m_s;
-        let lever_position = self.lever.moved(
-            input.controls.raw_lever_position,
-            self.config.lever_min_time_in_position,
-            now,
-        );
-        if let Some(position) = lever_position {
-            self.pending_lever_move = Some(Prnd::from_lever(position));
+        let motion = &input.car.motion;
+        let shifter = &input.controls.shifter;
+        if shifter.changed() {
+            self.pending_lever_move = Some(Prnd::from_lever(gear_in(shifter.pressed())));
         }
         if let Some(position) = self.pending_lever_move
-            && position.allowed_at(speed_m_s)
+            && position.allowed_at(motion)
         {
             self.position = position;
             self.pending_lever_move = None;
         }
 
-        if let Some(step) = self.paddle_presses.update(input.controls) {
+        if let Some(step) = input.controls.shift_step(input.menu_open) {
             // Even a refused press overrides the waiting lever move.
             self.pending_lever_move = None;
             let position = self.position.step(step);
-            if position.allowed_at(speed_m_s) {
+            if position.allowed_at(motion) {
                 self.position = position;
             }
         }
@@ -178,7 +170,6 @@ impl Shifter for PrndSelector {
     /// The lever is ignored until it moves.
     fn restart(&mut self, position: Prnd) {
         self.position = position;
-        self.lever.restart();
         self.pending_lever_move = None;
     }
 }

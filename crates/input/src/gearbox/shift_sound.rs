@@ -3,11 +3,7 @@
 use dryverpunk_core::input::Gear;
 
 use super::car::Car;
-use super::engine::EngineState;
 use super::shifter::Step;
-
-/// Under this speed, neutral forgets the last gear.
-const STANDSTILL_MAX_SPEED_M_S: f32 = 0.3;
 
 /// A gear going in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,7 +36,7 @@ impl ShiftCues {
         let changed = gear != self.last_tick_gear;
         self.last_tick_gear = gear;
         if gear == Gear::Neutral {
-            if car.motion.speed_m_s.abs() < STANDSTILL_MAX_SPEED_M_S {
+            if car.motion.standing_still() {
                 self.last_non_neutral_gear = None;
             }
             return None;
@@ -55,11 +51,10 @@ impl ShiftCues {
             (Some(Gear::Forward(last_gear)), Gear::Forward(gear)) if gear < last_gear => Step::Down,
             _ => Step::Up,
         };
-        let engine_running = car.engine.simulated.state() == EngineState::Running;
         Some(ShiftCue {
             direction,
             gear,
-            with_exhaust: last_gear.is_some() && engine_running,
+            with_exhaust: last_gear.is_some() && car.engine.simulated.running(),
         })
     }
 }

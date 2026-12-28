@@ -36,33 +36,24 @@ pub fn throttle_starts(
         Some(Gear::Forward(gear)) if gear >= 2 => fast_enough(stall_speed_m_s, car),
         Some(Gear::Forward(_) | Gear::Reverse | Gear::Neutral) | None => true,
     };
-    clutch_mode != ClutchMode::Strict && controls.throttle > config.min_throttle && gear_pulls
+    clutch_mode != ClutchMode::Strict
+        && controls.throttle.position() > config.min_throttle
+        && gear_pulls
 }
 
-#[derive(Default)]
-pub struct PushStart {
-    clutch_was_disengaged: bool,
-}
-
-impl PushStart {
-    /// The clutch pedal let up in a gear that turns the engine over. `lever_gear`: `None` with
-    /// the paddles.
-    pub fn update(
-        &mut self,
-        lever_gear: Option<Gear>,
-        stall_speed_m_s: Option<f32>,
-        car: &Car,
-        config: &StarterConfig,
-    ) -> bool {
-        let clutch_disengaged = car.clutch().disengaged_by_pedal;
-        let clutch_let_up = self.clutch_was_disengaged && !clutch_disengaged;
-        self.clutch_was_disengaged = clutch_disengaged;
-
-        clutch_let_up
-            && matches!(lever_gear, Some(Gear::Forward(_)))
-            && car.motion.speed_m_s >= config.push_start_min_speed_m_s
-            && fast_enough(stall_speed_m_s, car)
-    }
+/// The clutch pedal let up in a gear that turns the engine over. `lever_gear`: `None` with the
+/// paddles.
+pub fn push_starts(
+    controls: &Controls,
+    lever_gear: Option<Gear>,
+    stall_speed_m_s: Option<f32>,
+    car: &Car,
+    config: &StarterConfig,
+) -> bool {
+    controls.clutch.just_released()
+        && matches!(lever_gear, Some(Gear::Forward(_)))
+        && car.motion.speed_m_s >= config.push_start_min_speed_m_s
+        && fast_enough(stall_speed_m_s, car)
 }
 
 /// Over the stall speed. `None` never stalls.

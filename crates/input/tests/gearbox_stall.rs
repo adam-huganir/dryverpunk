@@ -1,10 +1,11 @@
 //! Stall speeds against the old gearbox's.
 
 use dryverpunk_core::gearbox::{self as old, GearBands};
-use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchMode;
-use dryverpunk_input::gearbox::stall::{StallConfig, stall_speed_for};
-use dryverpunk_logic::car::{EngineSpec, GearSpec};
+use dryverpunk_input::gearbox::stall::StallConfig;
+
+mod common;
+use common::car_with;
 
 const NAN: f32 = f32::NAN;
 
@@ -21,6 +22,12 @@ const MIN_RPMS: [f32; 11] = [
 const MAX_RPMS: [f32; 11] = [
     6600.0, 6600.0, 6700.0, 6800.0, 6900.0, 7000.0, 8100.0, 8000.0, 8000.0, 8000.0, NAN,
 ];
+const BANDS: GearBands = GearBands {
+    min_speeds: &MIN_SPEEDS,
+    max_speeds: &MAX_SPEEDS,
+    min_rpms: &MIN_RPMS,
+    max_rpms: &MAX_RPMS,
+};
 
 fn same(new: Option<f32>, old: f32) -> bool {
     new.map_or(old.is_nan(), |new| {
@@ -30,30 +37,9 @@ fn same(new: Option<f32>, old: f32) -> bool {
 
 #[test]
 fn matches_the_old_stall_speeds() {
-    let gears: Vec<GearSpec> = (0..MIN_SPEEDS.len())
-        .map(|i| GearSpec {
-            min_speed_m_s: MIN_SPEEDS[i],
-            max_speed_m_s: MAX_SPEEDS[i],
-            min_rpm: MIN_RPMS[i],
-            max_rpm: MAX_RPMS[i],
-            torque_multiplier: 1.0,
-        })
-        .collect();
-    let bands = GearBands {
-        min_speeds: &MIN_SPEEDS,
-        max_speeds: &MAX_SPEEDS,
-        min_rpms: &MIN_RPMS,
-        max_rpms: &MAX_RPMS,
-    };
-    let forward = gears.len() as i32;
-    let mut car = Car::default();
-    car.drivetrain.gearbox.gears = gears;
+    let forward = MIN_SPEEDS.len() as i32;
     for idle_rpm in [0.0, 800.0, 1500.0] {
-        car.engine.spec = EngineSpec {
-            idle_rpm,
-            max_rpm: 8100.0,
-            ..EngineSpec::default()
-        };
+        let car = car_with(&BANDS, (idle_rpm, 8100.0));
         for (clutch_mode, strict) in [
             (ClutchMode::Assisted, false),
             (ClutchMode::DualClutch, false),
@@ -67,14 +53,17 @@ fn matches_the_old_stall_speeds() {
                 for throttle in [0.0, 0.04, 0.06, 1.0] {
                     let old = old::stall_speeds(
                         forward,
-                        &bands,
+                        &BANDS,
                         (idle_rpm, 8100.0),
                         max_share_of_min_speed,
                         strict,
                         throttle,
                     );
                     for (gear, old) in (1..).zip(old) {
-                        let new = stall_speed_for(gear, throttle, clutch_mode, &car, &config);
+                        let new = car
+                            .gearbox()
+                            .gear(gear)
+                            .and_then(|gear| gear.stall_speed_for(throttle, clutch_mode, &config));
                         assert!(
                             same(new, old),
                             "gear {gear}, {clutch_mode:?}, idle {idle_rpm}, throttle {throttle}, \

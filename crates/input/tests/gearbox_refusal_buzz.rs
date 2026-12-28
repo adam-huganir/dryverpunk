@@ -3,51 +3,27 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::{self as old, ClutchToShift, GearBands, OverRev, OverRevHold};
+use dryverpunk_core::gearbox::{self as old, ClutchToShift, OverRev, OverRevHold};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchMode;
+use dryverpunk_input::gearbox::input::{AxisRange, RawControls};
 use dryverpunk_input::gearbox::refusal::{RefusalConfig, RefusalInput, Refusals};
 use dryverpunk_input::gearbox::shifter::{Selection, Source};
-use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
-// The Type-66 Avenger.
-const MIN_SPEEDS: [f32; 7] = [0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0];
-const MAX_SPEEDS: [f32; 7] = [14.0, 22.0, 28.0, 33.0, 37.0, 40.0, 44.5];
-const MIN_RPMS: [f32; 7] = [4488.0, 4620.0, 4824.0, 5168.0, 5382.0, 5600.0, 5832.0];
-const MAX_RPMS: [f32; 7] = [6600.0, 6600.0, 6700.0, 6800.0, 6900.0, 7000.0, 8100.0];
-const RANGE: (f32, f32) = (800.0, 8100.0);
-
-/// xorshift64
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % n
-    }
-}
+mod common;
+use common::avenger::{BANDS, MAX_SPEEDS, RANGE, car};
+use common::{Random, controls_with_instant_lever, gates_in, limiter_speeds};
 
 #[test]
 fn buzzes_as_before() {
-    let bands = GearBands {
-        min_speeds: &MIN_SPEEDS,
-        max_speeds: &MAX_SPEEDS,
-        min_rpms: &MIN_RPMS,
-        max_rpms: &MAX_RPMS,
-    };
-    let limiter_speeds: Vec<f32> = (1..=7)
-        .map(|gear| old::limiter_speed(gear, &bands, RANGE).unwrap_or(f32::NAN))
-        .collect();
+    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
     let over_rev = OverRev {
         max_speeds: &MAX_SPEEDS,
         limiter_speeds: &limiter_speeds,
         forward: 7,
         guard: false,
     };
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut random = Random::new();
     for (clutch_mode, lever_needs_clutch) in [
         (ClutchMode::Assisted, false),
         (ClutchMode::Assisted, true),
@@ -59,23 +35,10 @@ fn buzzes_as_before() {
             ..RefusalConfig::default()
         };
         let mut refusals = Refusals::default();
+        let mut controls = controls_with_instant_lever();
         let mut old_no_clutch = ClutchToShift::default();
         let mut old_speed = OverRevHold::default();
-        let mut car = Car::default();
-        car.engine.spec = EngineSpec {
-            idle_rpm: RANGE.0,
-            max_rpm: RANGE.1,
-            ..EngineSpec::default()
-        };
-        car.drivetrain.gearbox.gears = (0..MIN_SPEEDS.len())
-            .map(|i| GearSpec {
-                min_speed_m_s: MIN_SPEEDS[i],
-                max_speed_m_s: MAX_SPEEDS[i],
-                min_rpm: MIN_RPMS[i],
-                max_rpm: MAX_RPMS[i],
-                torque_multiplier: 1.0,
-            })
-            .collect();
+        let mut car = car();
 
         let start = Instant::now();
         let (mut lever, mut clutch_down) = (Gear::Neutral, false);
@@ -85,11 +48,7 @@ fn buzzes_as_before() {
         for tick in 0..300_000_u32 {
             let now = start + Duration::from_millis(10) * tick;
             if random.below(60) == 0 {
-                lever = match random.below(9) {
-                    0 => Gear::Reverse,
-                    1 => Gear::Neutral,
-                    n => Gear::Forward(n as u8 - 1),
-                };
+                lever = random.gear();
             }
             if random.below(100) == 0 {
                 car.motion.speed_m_s = random.below(500) as f32 / 10.0 - 5.0;
@@ -97,7 +56,12 @@ fn buzzes_as_before() {
             if random.below(60) == 0 {
                 clutch_down = !clutch_down;
             }
-            car.drivetrain.clutch.disengaged_by_pedal = clutch_down;
+            let raw = RawControls {
+                clutch: if clutch_down { AxisRange::PEDAL.max } else { 0 },
+                shifter: gates_in(lever),
+                ..RawControls::default()
+            };
+            controls.update(&raw, now);
 
             let gear_in = car.drivetrain.gearbox.current_gear;
             let written = Some(match gear_in {
@@ -126,6 +90,7 @@ fn buzzes_as_before() {
                         source: Source::Lever,
                     },
                     clutch_mode,
+                    controls: &controls,
                 },
                 &config,
                 &car,
