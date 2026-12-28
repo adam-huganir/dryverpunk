@@ -35,6 +35,9 @@ This is the owner's style. Ports and reviews check against it ([task 16](../task
 
 ## Types and functions
 
+- **Laid out like the real thing:** the path to a value is the one a person would guess (`car.drivetrain.gearbox.current_gear`), and the value means what its real counterpart does. What the mod makes up is kept apart from what it reads from the game (`car.engine.simulated`).
+- **A part can reach its parents**, read-only (`car.gearbox()`, through `InCar`).
+- **No separate type for something used in one place** without a good reason, such as a rule with its own state. That one stays private to its file.
 - **Behavior is a method** on the type that owns the data. A stateless formula may stay a free function.
 - **Variants are traits:** H-shifter, paddles and PRND implement one trait. Dynamic dispatch, generics or an enum, whichever fits.
 - **Fields:** plain data and config types have pub fields; types with behavior keep theirs private. Keep writes through pub fields to a minimum: state and config are the expected writable ones.
@@ -42,8 +45,9 @@ This is the owner's style. Ports and reviews check against it ([task 16](../task
 
 ## Constants and config
 
-- **Measured facts** (game physics, hardware) are consts.
-- **Chosen feel values** are fields of a config struct, with today's values in its `Default`. Settings override the fields that are settings.
+- **Measured facts** (game physics, hardware) are consts, unless they differ between wheels, shifters or cars: those are passed in (`n_forward_gears`).
+- **Chosen feel values** are fields of a config struct, with today's values as its `Default`. Settings override the fields that are settings.
+- **Numbers at the top:** every value, including the ones a `Default` uses, is a const at the top of its file with a name that reads on its own (`DEFAULT_THROTTLE_AUTO_RESTART_DELAY`). Plain arithmetic (0, 1, the next gear) stays in place.
 
 ## Errors
 

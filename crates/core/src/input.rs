@@ -32,17 +32,21 @@ impl Gear {
         }
     }
 
-    pub fn into_game_int(value: Self) -> i8 {
+    /// The game's number for it: -1 neutral, 0 reverse, 1 and up the forward gears.
+    pub fn into_game_int(self) -> i32 {
+        match self {
+            Self::Reverse => 0,
+            Self::Neutral => -1,
+            Self::Forward(n) => i32::from(n),
+        }
+    }
+
+    /// The other way: 0 is reverse, 1 and up the forward gears, anything else neutral.
+    pub fn from_game_int(value: i32) -> Self {
         match value {
-            Gear::Reverse => 0,
-            Gear::Neutral => -1,
-            Gear::Forward(n) => {
-                if n < 127 {
-                    n as i8
-                } else {
-                    -1
-                }
-            }
+            0 => Gear::Reverse,
+            1.. => u8::try_from(value).map_or(Gear::Neutral, Gear::Forward),
+            _ => Gear::Neutral,
         }
     }
 }
@@ -144,6 +148,20 @@ pub(crate) fn with_buttons(held: &[usize]) -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_gears_survive_the_round_trip() {
+        for gear in [
+            Gear::Reverse,
+            Gear::Neutral,
+            Gear::Forward(1),
+            Gear::Forward(8),
+        ] {
+            assert_eq!(Gear::from_game_int(gear.into_game_int()), gear);
+        }
+        assert_eq!(Gear::from_game_int(-1), Gear::Neutral);
+        assert_eq!(Gear::from_game_int(1000), Gear::Neutral);
+    }
 
     #[test]
     fn gear_with_reverse_before_the_gears() {

@@ -15,7 +15,7 @@ use dryverpunk_input::gearbox::shifter::{Selection, Source, Step};
 use dryverpunk_logic::car::GearSpec;
 
 mod common;
-use common::{Random, TICK, car_at, old_number};
+use common::{Random, TICK, car_at};
 
 const DRIVING_M_S: f32 = 10.0;
 
@@ -70,11 +70,11 @@ fn the_sounds_are_the_same() {
         }
 
         let cue = cues.update(&car);
-        let old_cue = old_cues.update(Some(old_number(gear)));
+        let old_cue = old_cues.update(Some(gear.into_game_int()));
         assert_eq!(
             cue.map(|cue| (
                 cue.direction == Step::Up,
-                old_number(cue.gear),
+                cue.gear.into_game_int(),
                 cue.with_exhaust
             )),
             old_cue.map(|cue| (cue.up, cue.gear, cue.from_gear)),

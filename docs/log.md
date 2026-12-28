@@ -1,5 +1,43 @@
 # Dryverpunk wiki log
 
+## 2026-12-28
+
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `Gear` converts to and from the game's gear numbers, instead of a `match` in each place, also in the plugin.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the gearbox tests share one module for the test car, the random drives and the stand-ins. The random drives are the same as before. That was the last of the helpers.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the small helpers on the car's motion, engine and clutch, `Gear` and `Selection`. Same behavior. Only the shared test module is left of the helpers.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the first helper: `car.gearbox().gear(n)` gives a forward gear that can reach its car, with its speeds, engine speeds, stall speed and over-revs as methods. Same behavior.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `engagement` narrows the slip range near the ends of the clutch pedal's travel, as the old gearbox did, so the pedal always opens and closes the clutch all the way.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the H-shifter is an `AxisGroup` of its gates (the owner's idea), which replaces `Lever` and `NoClutch`'s own lever memory. Every input now keeps track of its own changes. A menu being open is passed in, not one of the controls. Next, the helpers.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the clutch pedal is an `Axis` too, with `pressed_within` for a press just before a shift. `ClutchPedal`, `PushStart` and the refusals' own clutch memory are gone. Same behavior, except that the pedal's state is kept when the car changes. Next, the shift lever.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): buttons and pedals are one type, `Axis`, with a `min` and `max` (the owner's request), since the handbrake and the clutch can be a button or a lever. Readings stay whole numbers, as DirectInput gives them (also the owner's). The handbrake has the external lever's press point (0.3, released 0.1 lower). Next, the clutch.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the throttle and the brake are `Pedal`s that know when they were pressed and released, and `Controls::braking` replaces three copies. Same behavior. Next, the clutch pedal.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the first section of the inputs that know what changed: the paddles, the handbrake and the start input are `Button`s, and `Controls::shift_step` replaces `PaddlePresses`. Same behavior. Next, the pedals.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the helpers to add are listed by the object that gets them, with a sketch of inputs that know what changed since the last tick (the owner's request).
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `shift_sound.rs` is written and `DrivetrainControl` runs it, with the same gear-change sounds as the old gearbox, except that the exhaust effect needs a running engine and a gear picked from neutral at a standstill sounds like the first gear (the owner's decisions). Next, `rev_match/`.
+
+## 2026-12-27
+
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the PRND selector (`prnd.rs`) is written, with the same positions and pedals as the old one on random drives, except that the handbrake stops the creep and a car rolling backward starts in R (the owner's decisions). Next, `shift_sound.rs`.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `HShifter` is written, with the same gears as the old gearbox on random lever moves, alone and with the paddles. Lever moves the paddles missed are followed, and a refused paddle press leaves the gear the lever's. Next, `prnd.rs`.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `hold.rs` is written and connected: the standstill hold and hill start as in the old gearbox, except that a dead engine whose gear was refused lets the car roll (the owner's decision). Every rule is now in `DrivetrainControl`. Next, `HShifter`.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `starter.rs` is written and connected: throttle starts and push starts as in the old gearbox, except that a throttle start keeps the gear, neutral and the paddles' included (the owner's decision) and a gear that never stalls can be started in. Repeated calculations to clean up later are listed there. Next, `hold.rs`.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `StallCheck` is written and `DrivetrainControl` runs it and the engine, with the same stalls, saves and starts as the old gearbox on random drives. Strict clutch keeps its 0.5 s to save a stall (the owner's decision). Next, `starter.rs`.
+- **Update** [Code style](contributing/code-style.md#types-and-functions): types are laid out like the real thing, a part can reach its parents, something used in one place isn't its own type without a good reason, and hardware that differs isn't a const (from the owner's requests while porting the gearbox).
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `DrivetrainControl` runs the automatic clutch, which strict clutch turns off for the lever only. It also refuses gears for the car's speed (R while rolling forward, over-revs) and lever moves without the clutch, as in the old gearbox. Next, `StallCheck`.
+
+## 2026-12-26
+
+- **Update** [Task 16](tasks/16-core-rewrite.md#decisions): the new gearbox's automatic clutch (`AutoClutch`) is written and tested. The handbrake opens it at any speed with the throttle released (the owner's decision); the rest is as in the old gearbox.
+
+## 2026-12-25
+
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `DrivetrainControl` runs the paddles and the clutch pedal, with the same gears as the old gearbox on random drives. Next, the rules one at a time.
+
+## 2026-12-23
+
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the new gearbox's types follow a real car (`car.drivetrain.gearbox.current_gear`), from a sketch the owner approved. The finished code and its tests moved over with the same behavior. `Lever` is done. A part can reach the rest of the car through `InCar` (`car.gearbox()`), which replaces `GearTable`. The work now goes from the top down, starting with `DrivetrainControl::update`.
+- **Update** [Code style](contributing/code-style.md#constants-and-config): values are named consts at the top of the file, including config defaults (the owner's request). The new gearbox follows it.
+
 ## 2026-12-22
 
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the state of the new gearbox, file by file, and what comes next.

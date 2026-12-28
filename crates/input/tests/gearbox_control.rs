@@ -102,11 +102,7 @@ fn the_paddles_drive_the_gearbox_as_before() {
             controls.throttle.position(),
         );
         let selected = old_paddles.fit(&stall_speeds, speed_m_s);
-        let written = Some(match gear_in {
-            Gear::Neutral => -1,
-            Gear::Reverse => 0,
-            Gear::Forward(n) => i32::from(n),
-        });
+        let written = Some(gear_in.into_game_int());
         let refused = old::refuses_over_rev(
             Some(selected),
             written,

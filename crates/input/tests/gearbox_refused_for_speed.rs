@@ -10,9 +10,7 @@ use dryverpunk_input::gearbox::refusal::{RefusalConfig, Refused};
 
 mod common;
 use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, RANGE, car};
-use common::{
-    LeverOrPaddle, Random, controls_with_instant_lever, gates_in, limiter_speeds, old_number,
-};
+use common::{LeverOrPaddle, Random, controls_with_instant_lever, gates_in, limiter_speeds};
 
 #[test]
 fn refuses_for_speed_as_before() {
@@ -69,7 +67,7 @@ fn drive(guard: bool) {
         }
 
         let selected = Some(lever);
-        let written = Some(old_number(gear_in));
+        let written = Some(gear_in.into_game_int());
         let too_fast = old::refuses_over_rev(selected, written, last_forward, speed_m_s, &over_rev)
             || old::refuses_reverse(selected, written, speed_m_s);
         let old_refused = hold

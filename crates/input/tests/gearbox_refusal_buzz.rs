@@ -64,11 +64,7 @@ fn buzzes_as_before() {
             controls.update(&raw, now);
 
             let gear_in = car.drivetrain.gearbox.current_gear;
-            let written = Some(match gear_in {
-                Gear::Neutral => -1,
-                Gear::Reverse => 0,
-                Gear::Forward(n) => i32::from(n),
-            });
+            let written = Some(gear_in.into_game_int());
             let speed_m_s = car.motion.speed_m_s;
             let last_forward = car
                 .drivetrain

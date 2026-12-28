@@ -12,6 +12,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
+use dryverpunk_core::input::Gear;
 use dryverpunk_input::telemetry::{Config, Exporter, Frame, Protocol, Sample, forza};
 use dryverpunk_logic::car::{EngineSpec, GearSpec, Spec};
 use dryverpunk_record::drvp::Handle;
@@ -192,11 +193,7 @@ fn main() {
 
         if now.saturating_duration_since(last_log) >= Duration::from_secs(1) {
             last_log = now;
-            let gear_str = match sample.gear {
-                0 => "R".to_string(),
-                -1 => "N".to_string(),
-                g => g.to_string(),
-            };
+            let gear_str = Gear::from_game_int(sample.gear).to_string();
             println!(
                 "{} | gear {:>2} | {:4.0} rpm | {:5.1} km/h | thr {:3.0}% brk {:3.0}%",
                 exporter.status_line(config),

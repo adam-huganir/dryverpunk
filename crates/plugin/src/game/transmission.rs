@@ -714,11 +714,7 @@ impl Gearbox {
         self.reverse = false;
         self.active = false;
         self.decision = None;
-        self.shifter = input.shifter.map(|g| match g {
-            Gear::Neutral => -1,
-            Gear::Reverse => 0,
-            Gear::Forward(n) => i32::from(n),
-        });
+        self.shifter = input.shifter.map(Gear::into_game_int);
         self.game_gears = None;
         self.matched_rpm = None;
         self.lifted = false;
@@ -1268,11 +1264,7 @@ impl Gearbox {
     }
 
     fn status_text(&self, d: &Decision, ok: bool, input: &Inputs) -> String {
-        let name = |g: i32| match g {
-            -1 => "N".to_string(),
-            0 => "R".to_string(),
-            n => n.to_string(),
-        };
+        let name = |g: i32| Gear::from_game_int(g).to_string();
         let mut status = format!(
             "on, gear {} (engaged {}){}{}",
             // A refused gear isn't the last gear, but it is the one asked for.

@@ -63,33 +63,67 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 - **One DLL for 1.0** (2026-12-21): the crates stay, the second DLL waits ([Split into mods](../design/mod-split.md#decisions)).
 - **The open PR stack (#101 to #104)** (2026-12-21): the owner reviews it and ports the features he wants by hand, instead of merging it first.
 - **The paddles act like a real dual clutch** (2026-12-22): in the new gearbox, strict clutch only affects the H-shifter. In the old one it also raises the paddles' stall speeds, stops the throttle from starting the engine and turns off some rev matching. Players who use both would notice, so it goes in the changelog when the new gearbox replaces the old one.
+- **The new gearbox's types follow a real car** (2026-12-23): `Car` has the engine and the drivetrain, and the drivetrain has the clutch and the gearbox, so the gear is `car.drivetrain.gearbox.current_gear`. The current gear stays in with the clutch disengaged; the gear written to the game is separate (`Decision::game_gear`). What the mod makes up about the engine (stalling, starting) is in `car.engine.simulated`, apart from what is read from the game. A part can reach the rest of the car: `car.gearbox()` is the gearbox with the car attached (`InCar<Gearbox>`), read-only, so `car.gearbox().speed_for(gear, rpm)` can use the engine. Facts about the car are methods on its parts; rules that depend on settings stay outside. Writes go down from the top (`car.drivetrain.gearbox.current_gear = ..`).
 - **A paddle downshift that would over-rev is refused** (2026-12-22), as in a real dual clutch: the driver pulls again. In the old gearbox it waits while the paddle is held and goes in once the car is slow enough. Also for the changelog.
+- **The handbrake opens the automatic clutch at any speed with the throttle released** (2026-12-26), for the paddles and for the lever without strict clutch, so locked rear wheels don't drag the engine down. With the throttle pressed the gear stays in at speed; near a stop the clutch opens either way. The old gearbox did this at speed only with the mod's own clutch in a forward gear, whatever the throttle. Also for the changelog.
+- **Strict clutch keeps its shorter time to save a stall** (2026-12-27): 0.5 s instead of 1 s, as in the old gearbox (`EngineConfig::strict_stall_recovery_time`).
+- **A throttle start keeps the gear** (2026-12-27), for the lever in neutral and for the paddles in any gear. The old gearbox put the car in the gear for its speed, from neutral or R too, and ignored the lever until it moved. Also for the changelog.
 
 # Gearbox: where it stands
 
-As of 2026-12-22, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game still runs the old one (`crates/core/src/gearbox.rs`, driven by `crates/plugin/src/tick/mod.rs` and `game/transmission.rs`); nothing calls the new one yet, and none of it has been driven.
+As of 2026-12-27, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game still runs the old one (`crates/core/src/gearbox.rs`, driven by `crates/plugin/src/tick/mod.rs` and `game/transmission.rs`); nothing calls the new one yet, and none of it has been driven.
 
-**How the work goes:** the files started as prototypes with `todo!()` bodies. The owner fills them in one at a time and asks for a check; the agent reviews, explains what the old code did, writes the comparison tests, and fills in what the owner hands over. Names and style follow `ADAMS_RUST_STYLE_RULES.md` in the repo root (untracked, newer than [Code style](../contributing/code-style.md)). The rules to port are in [Gearbox rules](../design/gearbox-rules.md), which uses the old code's names.
+**How the work goes:** the files started as prototypes with `todo!()` bodies. The agent explains what the old code did, and the owner makes the open decisions. Then either of them fills it in: the agent reviews what the owner writes, and writes the comparison tests. Names and style follow `ADAMS_RUST_STYLE_RULES.md` in the repo root (untracked, newer than [Code style](../contributing/code-style.md)). The rules to port are in [Gearbox rules](../design/gearbox-rules.md), which uses the old code's names.
 
 | File | State |
 | --- | --- |
+| `car.rs` | Done (types only): `Car`, `Motion`, `Drivetrain`, `Gearbox`, and `InCar`, a part that can reach the rest of the car |
 | `engine.rs`, `gear_table.rs`, `pedals.rs`, `shifter.rs`, `paddles.rs` | Done, tested against the old gearbox (`crates/input/tests/gearbox_*.rs`) |
-| `input.rs` | Done (types only) |
-| `clutch.rs` | `ClutchPedal`, `engagement` and `ClutchMode::new` written but not tested, see below; `AutoClutch` open |
-| `refusal.rs` | `over_revs` and `reverse_allowed` done and tested; `Refusals` open |
-| `stall.rs` | `stall_speed_for` done and tested; `StallCheck` open |
-| `lever.rs`, `prnd.rs`, `starter.rs`, `hold.rs`, `shift_sound.rs`, `rev_match/`, `manual.rs` | Prototypes |
+| `input.rs` | Done (types only): the driver's `Controls` |
+| `clutch.rs` | `AutoClutch` done and tested; `ClutchMode::new` done; `engagement` done, tested against the old gearbox, but nothing calls it yet: it goes in `car.drivetrain.clutch.engagement` with the clutch slip setting on |
+| `refusal.rs` | Done, tested against the old gearbox. Nothing calls `Refusals::buzzing` yet |
+| `stall.rs` | Done, tested against the old gearbox |
+| `lever.rs` | Done, tested against the old gearbox, alone and with the paddles |
+| `control.rs` | `new`, `restart` and `update` (clutch pedal, shifter, current gear, automatic clutch, refusals, stalling, starting, hold, shift sounds, `Decision`) done and tested, the lever's rules with stand-in shifters |
+| `starter.rs`, `hold.rs` | Done, tested against the old gearbox |
+| `prnd.rs` | Done, tested against the old selector. Not part of `DrivetrainControl`: the plugin runs one or the other |
+| `shift_sound.rs` | Done, tested against the old gearbox. `Decision::shift_cue` is for the plugin to play, if `gearbox.shift_sound` is on |
+| `rev_match/` | Prototypes |
 
-**To fix in `clutch.rs`:**
+**Helpers** (the owner's request, all done): what is worked out in several places becomes a method on the object that owns the data. Only a move: the comparison tests must still pass. The owner approved the shapes (2026-12-28). Done: the forward gear in its car, `car.gearbox().gear(n)`, a `ForwardGear` with `rpm_for`, `speed_for`, `rpm_error_for`, `top_speed`, `stall_speed_for`, `over_revs`, `fits_speed` and `revs_fit`. Each rule about it stays in its own file. Also done, the small ones:
 
-- `ClutchMode::new` gives `Assisted` for the paddles without strict clutch. By the dual clutch decision above, the paddles are always `DualClutch`.
-- `engagement` keeps the full slip range near the ends of the pedal's travel. With the engage point at 0.9, a fully pressed pedal still leaves the clutch a quarter engaged. The old `clutch_share` narrows the range there.
+- `car.motion`: `rolling_against(gear)` (over 1 m/s the wrong way) and `standing_still()` (under 0.3 m/s).
+- `car.engine`: `simulated.running()` and `spec.rpm_range()`. `rev_match/` can use the second.
+- `car.clutch()`: `slipping()`, `engine_near_stall()` and `stalled_engine()`, all false without the mod's own clutch.
+- `Gear::forward()`, the number of a forward gear, and `Selection::from_lever()`.
+- Tests: `crates/input/tests/common/` has the test car and its gear table (`avenger.rs`), `Random`, the stand-in shifter, the driver who holds the controls, and the conversion to the old gearbox's engine states.
+- `Gear::into_game_int()` and `Gear::from_game_int()`: the game's numbers, -1 neutral, 0 reverse, 1 and up the forward gears. The plugin uses them too.
 
-**Next:** `lever.rs`, in the order `Lever::moved` (40 ms in a position, neutral at once; `logic::time::Since` fits), `HighGears`, `HShifter::update`. Then the paddles and the lever together ("both" mode) can be tested. After that `prnd.rs`, `AutoClutch`, `Refusals`, `StallCheck`, `starter.rs`, `hold.rs`, `manual.rs`, and `rev_match/` last, mostly as it is.
+**Inputs that know what changed** (the owner's request, approved 2026-12-28, done): no rule remembers an input's last value itself. The plugin fills `RawControls`, and `Controls::update(&raw, now)` runs once per tick, before any rule and with the gearbox off too. What changed stays readable until the next tick, for every rule that asks.
 
-**Known differences from the old gearbox,** besides the decisions above: both paddles pressed on the same tick shift up (the old one did up, then down), and a paddle gear also steps down for the speed while a menu is open.
+| Input | Answers | Replaces |
+| --- | --- | --- |
+| `controls.shifter`, an `AxisGroup`: axes of which at most one is pressed | `pressed() -> Option<usize>`, `changed()` | `Lever` in both `HShifter` and `PrndSelector`, its settle time in both configs, and `NoClutch::last_lever_gear` |
+| `controls.clutch` | `position()`, `pressed()`, `just_pressed()`, `just_released()`, `pressed_within(time, now)` | `ClutchPedal` in `clutch.rs`, `Refusals::clutch_was_down`, `NoClutch::clutch_pressed_at`, `PushStart`, now the function `push_starts` |
+| `controls.throttle`, `brake`, `handbrake`, `start`, `paddle_up`, `paddle_down`: each an `Axis` | `position()`, `pressed()`, `just_pressed()`, `just_released()` | `RELEASED_THROTTLE`, `RELEASED_BRAKE`, `PaddlePresses`, and `start_pressed`, which the caller had to find |
 
-**Before it is done:** remove the `allow` at the top of `gearbox/mod.rs`, connect the plugin, delete the old gearbox, and add the changelog lines and [in-game checks](../contributing/in-game-checks.md).
+- `controls.braking()` is the brake or the handbrake, which `clutch.rs`, `stall.rs` and `hold.rs` each worked out.
+- `controls.shift_step(menu_open) -> Option<Step>` is the paddles' press, none while a menu is open. A menu isn't one of the driver's controls, so it is passed in (the owner's request): to `DrivetrainControl::update`, and in `ShifterInput`.
+- `controls.shifter` is the H-shifter's gates (the owner's idea): reverse, then 1st and up, each a button. What gear a gate means is worked out later, by `gear_in` in `lever.rs`, for `HShifter` and `PrndSelector`. A gate counts after 40 ms and letting go of one at once, as before.
+- Every other input is an `Axis` with a `min` and `max` (the owner's request): a button goes from 0 to 1, a pedal from 0 to n, a wheel from −n to n. So the handbrake and the clutch can be a button or a lever, and the rules don't need to know which. `AxisConfig` also has the point where it counts as pressed, and how far below that it is released.
+- Readings stay whole numbers, as DirectInput gives them (the owner's request): the press point becomes a reading and is compared as one, and only `position()` is a float. A pedal is 0 to 65535: DirectInput's -32768 to 32767, moved so that rest is 0. The plugin does that move, and turning an axis that falls when pressed, before `RawControls`.
+- What changed is kept by one small type, `Tracked`: the value and whether it changed this tick. It starts from the value's default, so a button held on the first tick counts as pressed then, as before.
+- The clutch pedal isn't reset for another car either: a foot on it stays on it. Its engage point (setting `gearbox.clutch_bite`) is `controls.clutch.config.press_point`.
+- The lever needs no restart for another car: only a move counts, wherever it rests. Without a reading from the shifter the plugin passes `None`, and it stays as it was.
+- `ShiftCues::last_tick_gear` and `ShiftThrottleCut::last_gear` follow the gearbox, not an input. The same type could give `current_gear` a `changed()` later.
+
+**To decide later,** since they change behavior: the throttle and the brake count as released up to 0.1 (`Axis::pressed`), but the throttle up to 0.05 in `stall.rs`, and the brake up to 0.05 for the PRND creep.
+
+**Next:** both shifters and the PRND selector are done, and every rule is connected in `DrivetrainControl::update`. The helpers above are done too. `rev_match/` comes next, and can use them.
+
+**Known differences from the old gearbox,** besides the decisions above: both paddles pressed on the same tick shift up (the old one did up, then down), a paddle gear also steps down for the speed while a menu is open, and a gear that is in stays in with the clutch pressed: rolling too fast for it with the clutch in and letting the clutch up over-revs, where the old one refused the gear. The buzz for a refused gear stops as soon as no gear is refused (the old one for a shift without the clutch played its full time), and can run on from one refused gear into the next. In a gear that never stalls with the throttle pressed (the Avenger's 2nd), the throttle and a push start start the engine; the old one refused both. A paddle press that doesn't change the gear leaves a lever gear the lever's (the old one made it the paddles', so it could then step down by itself). A gear held with the clutch pressed counts towards the 400 ms before a gear past the shifter's top. A refused gear can't push start, and a dead engine doesn't hold the car if its gear was refused (the owner's decision): the car rolls. The PRND selector doesn't creep with the handbrake on, and starts in R when rolling backward over 1 m/s, where the old one started in D (the owner's decisions). A gear put in with the engine not running sounds without the exhaust effect, and neutral at a standstill forgets the last gear, so the next one sounds like the first: up, or down for reverse, without the exhaust (the owner's decisions). A lever move in a menu sets the PRND position at once, and a shifter reading that comes back doesn't count as a lever move. After a restart with the paddles, the first lever move without the clutch is refused like any other.
+
+**Before it is done:** support shifters with 7 forward gears (`controls.shifter` has the gates for them; `Shifter::n_forward_gears` in `crates/core/src/input.rs` is always 6: it needs a setting, and its value passed to `HShifter::new`), remove the `allow` at the top of `gearbox/mod.rs`, connect the plugin (`handbrake.on_at` goes in `controls.handbrake.config`, with `AxisRange::PEDAL` for a lever that is an axis; PRND only with a wheel, or P holds the handbrake with nothing to leave it), delete the old gearbox, and add the changelog lines and [in-game checks](../contributing/in-game-checks.md).
 
 # Result
 

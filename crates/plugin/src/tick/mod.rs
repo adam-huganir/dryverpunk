@@ -1961,11 +1961,7 @@ impl Probe {
         let (game_accelerate, game_decelerate, game_turn) = game_input.unwrap_or_default();
         let (wheel_buttons, wheel_axes, wheel_pov, shifter_gear) = match &t.input {
             Some(state) => {
-                let sg = gear_code(t.map.shifter.and(t.gear()).map(|g| match g {
-                    Gear::Reverse => 0,
-                    Gear::Neutral => -1,
-                    Gear::Forward(n) => i32::from(n),
-                }));
+                let sg = gear_code(t.map.shifter.and(t.gear()).map(Gear::into_game_int));
                 (
                     export::frame::pack_buttons(&state.buttons),
                     export::frame::pack_axes(&state.axes),
@@ -2175,11 +2171,7 @@ impl Probe {
             telemetry::set_memscan_poke_text(self.memscan.poke_text());
         }
         self.memscan.apply_poke(t.vehicle);
-        let shifter = t.gear().map_or(f32::NAN, |g| match g {
-            Gear::Reverse => 0.0,
-            Gear::Neutral => -1.0,
-            Gear::Forward(n) => f32::from(n),
-        });
+        let shifter = t.gear().map_or(f32::NAN, |g| g.into_game_int() as f32);
         let steer = t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s));
         let (bb_gear, bb_rpm) = car::last_refs();
         let ref_gear = t.live_gear().map_or(bb_gear, |g| g as f32);

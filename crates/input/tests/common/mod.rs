@@ -83,15 +83,6 @@ pub fn limiter_speeds(gears: &GearBands, rpm_range: (f32, f32)) -> Vec<f32> {
         .collect()
 }
 
-/// As the old gearbox counts them: -1 neutral, 0 reverse.
-pub fn old_number(gear: Gear) -> i32 {
-    match gear {
-        Gear::Neutral => -1,
-        Gear::Reverse => 0,
-        Gear::Forward(n) => i32::from(n),
-    }
-}
-
 pub fn old_state(state: EngineState) -> old::EngineState {
     match state {
         EngineState::Running => old::EngineState::Running,
