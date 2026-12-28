@@ -90,7 +90,7 @@ Wheel button numbers are 0-based, as the plugin log prints them, all measured wi
 | 22 accept (dial press) | — | The ignition (`controls.engine_start`, [task 9](../tasks/09-manual-gearbox.md#real-stall)): starts the engine after a manual-gearbox stall or a switch-off, with the clutch in or in neutral; held for 0.7 s with the engine running, switches it off. The game's Engine on/off bind does both too. The handbrake until 2026-12-19, now on A | same |
 | D-pad | D-pad | Left: lights / siren (in VR with CyberpunkVR Port, remapped to Radio `RB` by the VR mod's XInput merge; see [VR compatibility](vr-compatibility.md)). Right: camera. Up: healing item. Down: phone (answer / reject) | Up/down: dialogue choices, menus |
 | 4 / 5 paddles | RB / LB, or gears | Gears with the manual gearbox, P/R/N/D with the [PRND automatic](../tasks/09-manual-gearbox.md#prnd-automatic) ([task 9](../tasks/09-manual-gearbox.md)); otherwise RB = radio and driver-combat shoot, LB = aim | Menu tabs |
-| External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | |
+| External lever | A | Handbrake ([External handbrake](hardware/handbrake.md)) | — (only while driving, out of menus) |
 | H-shifter handbrake gate | A | Handbrake, while the H-shifter is in the gate set in `handbrake.gate` ([Settings](settings.md); `input/bind.rs`); the H-shifter then chooses no gears | — (only while driving, out of menus) |
 
 The game's pad bindings come from `r6/config/inputUserMappings.xml` and `inputContexts.xml` (game 2.50; the installed file's pad entries match the unmodded backup).

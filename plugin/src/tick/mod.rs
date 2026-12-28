@@ -1189,10 +1189,10 @@ impl Probe {
     /// The Game actions binds, and the handbrake (its bind, the external lever and the
     /// H-shifter's handbrake gate), as pad buttons (`input/pad_buttons.rs`), while focused and
     /// while no bind's row listens (so B pressed to bind it doesn't also go back). The
-    /// H-shifter's gate counts only while driving and out of menus, where A isn't the
-    /// handbrake. The paddles shift gears with the manual gearbox (unless it's set to the
-    /// H-shifter only), and are the bumpers otherwise and in menus. With the pad buttons off,
-    /// only the handbrake still goes through. Returns the pad buttons.
+    /// lever and the H-shifter's gate count only while driving and out of menus: elsewhere A
+    /// isn't the handbrake (on foot it's jump). The paddles shift gears with the manual gearbox
+    /// (unless it's set to the H-shifter only), and are the bumpers otherwise and in menus. With
+    /// the pad buttons off, only the handbrake still goes through. Returns the pad buttons.
     fn pad_buttons(&mut self, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
         let none = |_: u16| false;
@@ -1201,7 +1201,9 @@ impl Probe {
             &t.inputs(&none),
             map.lever_on_at.unwrap_or(settings.lever_on_at),
         );
-        let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
+        let in_car = !t.menu && game::player_vehicle::driving();
+        let lever = lever && in_car;
+        let gate = t.held(map.gate) && in_car;
         let actions = if settings.pad_buttons {
             // With the manual gearbox the engine start input is the ignition while driving: it
             // isn't also its pad button there (the G29's dial press is A, the handbrake).
@@ -1217,7 +1219,6 @@ impl Probe {
         };
         // The parking brake latches from the handbrake's button (its bind, or the pad's A while
         // driving): not from a lever or the H-shifter's gate, which stay where they're put.
-        let in_car = !t.menu && game::player_vehicle::driving();
         let button = self.gestures.held(map.handbrake) || actions & pad::HANDBRAKE != 0;
         if !settings.park_brake || !settings.enabled || !game::player_vehicle::driving() {
             self.park.release();

@@ -2,6 +2,14 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.13.1-alpha.0 — Smoother driving, and a wheel connection fix (2026-12-27)
+
+- **Smoother driving:** Dryverpunk no longer slows the game down above about 20 mph. It took about 15 ms of every game tick there and now takes about 0.3 ms (measured with a G923 on game 2.51). Versions back to at least 0.11 had this.
+- **Wheel and handbrake:** with a USB handbrake or another bound controller plugged in, the wheel or the handbrake could fail to connect at game start, with nothing in the log. They now connect one after the other.
+- **Handbrake lever:** pulling a USB handbrake lever on foot no longer makes V jump, and in menus it no longer presses A.
+- **redscript 1.0:** the HUD scripts use its syntax, so redscript 1.0 no longer has to convert them. They still compile with 0.5.32.
+- Driven on a G923 with a PXN handbrake, game 2.51, with the automatic (PRND). Not driven with the manual gearbox, and the handbrake lever change is not checked in game yet.
+
 ## v0.13.0-alpha.0 — An ignition and a parking brake (2026-12-20)
 
 - **Breaking, manual gearbox:** the throttle no longer starts a stalled engine when a start input is bound (**Engine start**, or the game's own **Engine on/off** bind). Start it with that input, with the clutch in or in neutral, or push start it. The new **Throttle starts a stalled engine** switch (Mod Settings, Dryverpunk, Transmission; off) brings the throttle start back. With no start input bound at all, the throttle still starts it.

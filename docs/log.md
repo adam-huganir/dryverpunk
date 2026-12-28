@@ -1,5 +1,23 @@
 # Dryverpunk wiki log
 
+## 2026-12-27
+
+- **Result** Four more launches opened both the G923 and the PXN-HB (game 2.51), with no warnings or errors in the plugin log. None has a recording, so they say nothing about driving, and the lever change below is still not checked in game.
+- **Result** The scripts compile at game start on redscript 0.5.32 as well, with the owner's other script mods.
+- **Update** [External handbrake](using/hardware/handbrake.md) no longer says no real lever was tested: the PXN-HB has been in use since 2026-12-19. Version 0.13.1-alpha.0 released.
+
+## 2026-12-26
+
+- **Fix** The external handbrake lever is the pad's A only while driving and out of menus, as the H-shifter's handbrake gate already was (`Probe::pad_buttons`). On foot A is jump, so pulling the lever made V jump, and in the settings menu it pressed A (G923, PXN-HB, plugin log of 20:23).
+- **Update** The redscript uses the 1.0 struct syntax (`Vector2(...)`, not `new Vector2(...)`), so redscript 1.0 has nothing of ours to migrate on a player's disk. The converted files are the same as the ones redscript 1.0.6 wrote in a game folder. They still compile with the `scc.exe` of 0.5.32. `input_actions.reds` keeps the action names in a variable, which 1.0.5 required (`INVALID_TEMP`).
+- **Fix** `task reds` compiled no files with redscript 1.0, which expects scripts in `r6/scripts`. It now uses the game's layout, and fails if one of our files wasn't compiled or if redscript rewrote old syntax in one. It needs redscript 1.0 or newer. Run on 1.0.6: 17 files, no errors (with one line of Codeware 1.23.0, `GetInnerNode`, commented out, which 1.0.6 rejects).
+- **Fix** Only one controller is opened at a time (`directinput::OPENING`). The wheel and the bind devices (`input/devices.rs`) open on threads of their own, and opening the PXN-HB handbrake while the wheel's effects were being created could leave the wheel's open hanging, with nothing logged. On the bench (G923, PXN-HB, handbrake opened 175 to 185 ms into the wheel's open): 17 of 21 opens hung before, 0 of 21 after. In game (2.51) one launch had no wheel at all (`telemetry-1798319447.drvp`); on another the wheel had force feedback but no axis or button ever read, and the handbrake never opened (`telemetry-1798319900.drvp`), which the bench didn't reproduce. Driven with the fix (`telemetry-1798320305.drvp`): both opened, the handbrake 7 ms before the wheel, and steering, throttle, paddles and handbrake all read.
+- **Result** The memory write fix below, in game: median plugin cost 0.25 ms a tick above 20 mph (`telemetry-1798319447.drvp`, up to 37 mph, no wheel) and 0.27 with the wheel (`telemetry-1798320305.drvp`, up to 45 mph), against 14.5 before. Version 0.13.1-alpha.0.
+
+## 2026-12-25
+
+- **Fix** Writes to the game's memory (`game::mem::write`) no longer go through `WriteProcessMemory`: it queries the whole memory region around the address first, 20 ms in a 4 GB region (benchmark), against under 0.001 ms for a `ReadProcessMemory` that fills the address. The steering taper's compensation writes as the speed changes, so above about 20 mph a game tick cost the plugin 14 to 16 ms (G923, game 2.51, Galena, `telemetry-1798257865.drvp`: 39 ms between ticks when slow, 24 ms when not). Recordings back to 2026-12-17 show the same cost.
+
 ## 2026-12-20
 
 - **Update** The engine start input is an ignition (`Probe::gearbox`, `gearbox::Engine::switch_off`): held `SWITCH_OFF_HOLD` (0.7 s) from a press with the engine running, it switches the engine off (`StallCause::SwitchedOff`), which only a start press ends, not a push start. The game's Engine bind (`vehicle.engine`) is the same ignition; on one button with the engine start bind the two switched off and cranked in one press (G29, 2026-12-20).

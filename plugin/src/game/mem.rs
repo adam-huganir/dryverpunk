@@ -1,9 +1,9 @@
-//! Reads and writes of the game's memory through `ReadProcessMemory`/`WriteProcessMemory` on our
-//! own process, so a stale or bad pointer fails the call instead of crashing the game.
+//! Reads and writes of the game's memory through `ReadProcessMemory` on our own process, so a
+//! stale or bad pointer fails the call instead of crashing the game.
 
 use std::ffi::c_void;
 
-use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows::Win32::System::Threading::GetCurrentProcess;
 
 /// Fill `buf` from `addr`; false if any of it is unreadable.
@@ -21,14 +21,18 @@ pub fn read(addr: usize, buf: &mut [u8]) -> bool {
     ok.is_ok() && done == buf.len()
 }
 
-/// Write `bytes` at `addr`; false if any of it failed.
+/// Write `bytes` at `addr`; false if any of it failed, such as on a read-only page.
+///
+/// This is `ReadProcessMemory` with `addr` as the buffer it fills. `WriteProcessMemory` first
+/// queries the whole memory region around `addr`, which takes 20 ms in a 4 GB region, and the
+/// game's heap is that large; this copy takes under 1 us.
 pub fn write(addr: usize, bytes: &[u8]) -> bool {
     let mut done = 0usize;
     let ok = unsafe {
-        WriteProcessMemory(
+        ReadProcessMemory(
             GetCurrentProcess(),
-            addr as *const c_void,
             bytes.as_ptr().cast(),
+            addr as *mut c_void,
             bytes.len(),
             Some(&mut done),
         )
@@ -144,5 +148,27 @@ impl Overwrite {
     /// The game's value while ours is on.
     pub fn game(&self) -> Option<f32> {
         self.set.map(|(_, game, _)| game)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{f32_at, write};
+
+    #[test]
+    fn write_changes_only_its_bytes() {
+        let mut values = [1.0f32, 2.0, 3.0];
+        let at = values.as_mut_ptr() as usize + size_of::<f32>();
+        assert!(write(at, &7.5f32.to_le_bytes()));
+        assert_eq!(f32_at(at), 7.5);
+        assert_eq!(std::hint::black_box(values), [1.0, 7.5, 3.0]);
+    }
+
+    #[test]
+    fn write_fails_on_unmapped_and_read_only_memory() {
+        static READ_ONLY: [u8; 4] = [1, 2, 3, 4];
+        assert!(!write(0x10, &[0; 4]));
+        assert!(!write(READ_ONLY.as_ptr() as usize, &[0; 4]));
+        assert_eq!(std::hint::black_box(&READ_ONLY), &[1, 2, 3, 4]);
     }
 }

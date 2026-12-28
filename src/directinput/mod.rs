@@ -14,6 +14,7 @@ mod wheel;
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
+use std::sync::{Mutex, MutexGuard};
 
 use windows::Win32::Devices::HumanInterfaceDevice::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -64,6 +65,14 @@ struct RawState {
     sliders: [i32; 2],
     pov: [u32; 4],
     buttons: [u8; 128],
+}
+
+/// Held while a device is opened, so only one is at a time: opening a second controller while
+/// the wheel's effects are created can leave the wheel's open hanging forever.
+static OPENING: Mutex<()> = Mutex::new(());
+
+fn opening() -> MutexGuard<'static, ()> {
+    OPENING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn direct_input() -> Result<IDirectInput8W> {
