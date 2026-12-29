@@ -32,19 +32,37 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands),
 - [ ] **PRND.** The handbrake stops the creep.
 - [ ] **Alt-tab, menus, autodrive.** Move the lever while another window is in front: the gear follows once back. The paddles don't shift in menus. Autodrive takes over and hands back in gear.
 
-# Redscript 1.0 syntax
-
-From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): the HUD scripts in redscript 1.0's syntax, and the game actions' names kept in a variable (`input_actions.reds`).
-
-- [ ] **Game actions still work.** On redscript 1.0.6, a **Game actions** bind on a wheel button works. The HUD passed on 1.0.6 (2026-12-26).
-- [ ] **HUD on redscript 0.5.32.** The scripts compile at game start (2026-12-27); the HUD looks as it does on 1.0.6.
-
 # Game 2.51
 
 From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe. On 2.51 the build pick (`game code matches 2.51`, `hooked Transmission::ChangeGear`, no fallback warning), inputs, the steering taper (`maxWheelTurnDeg` held at 45° to 60 m/s), the physics reads (loads, steering angles, wheel spin, wheel count, surfaces, RPM) and the manual gearbox and PRND passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
 
 - [ ] **Still fine on 2.50.** The same plugin on 2.50: `game code matches 2.50`, and driving, steering taper, gearbox and FFB as before.
 - [ ] **Unknown game version.** On the next game patch, before Dryverpunk knows it: the game starts, the plugin log and the status box say `isn't a game version Dryverpunk knows ... plugin not started`, and the car drives on the game's own input.
+
+# Memory writes
+
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-25): writes to the game's memory without `WriteProcessMemory`.
+
+- [ ] **The gearbox still writes.** The manual gearbox shifts, stalls and rev matches as before, and the steering lock doesn't shrink with speed.
+
+# Opening the wheel and other controllers
+
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): one controller is opened at a time.
+
+- [ ] **Wheel and handbrake both work, launch after launch.** Seven launches opened both (G923, PXN-HB, three on 2026-12-26 and four on 2026-12-27). With a handbrake bound, over more the log has both `opened G923 ...` and `opened controller PXN-HB`, and the wheel steers, shifts and has its pedals.
+
+# Handbrake lever outside the car
+
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): the external lever is the pad's A only while driving and out of menus.
+
+- [ ] **The lever only brakes.** Pulled on foot, V doesn't jump; pulled in the settings menu, nothing is selected; in the car it's the handbrake, also when it was already pulled on getting in.
+
+# Redscript 1.0 syntax
+
+From [#105](https://github.com/adam-huganir/dryverpunk/pull/105) (2026-12-26): the HUD scripts in redscript 1.0's syntax, and the game actions' names kept in a variable (`input_actions.reds`).
+
+- [ ] **Game actions still work.** On redscript 1.0.6, a **Game actions** bind on a wheel button works. The HUD passed on 1.0.6 (2026-12-26).
+- [ ] **HUD on redscript 0.5.32.** The scripts compile at game start (2026-12-27); the HUD looks as it does on 1.0.6.
 
 # Car controls
 

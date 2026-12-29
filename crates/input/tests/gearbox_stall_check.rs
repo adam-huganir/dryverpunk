@@ -206,6 +206,7 @@ fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
                     hill_hold: false,
                     paddles,
                     blocked: held_still,
+                    throttle_start: true,
                 },
             )
         };
@@ -253,6 +254,7 @@ fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
             Some(StallCause::Clutch) => seen.clutch += 1,
             Some(StallCause::WrongWay) => seen.wrong_way += 1,
             Some(StallCause::NoClutch) => seen.no_clutch += 1,
+            Some(StallCause::SwitchedOff) => unreachable!("only the driver switches it off"),
             None => {}
         }
         let foot_off_the_brake = controls.brake.position() <= 0.1 && raw.handbrake == 0;

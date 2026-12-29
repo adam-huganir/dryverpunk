@@ -1119,8 +1119,8 @@ impl Probe {
     /// The Game actions binds, and the handbrake (its bind, the external lever and the
     /// H-shifter's handbrake gate), as pad buttons (`input/pad_buttons.rs`), while focused and
     /// while no bind's row listens (so B pressed to bind it doesn't also go back). The
-    /// H-shifter's gate counts only while driving and out of menus, where A isn't the
-    /// handbrake. The paddles shift gears with the manual gearbox (unless it's set to the
+    /// lever and the H-shifter's gate count only while driving and out of menus: elsewhere A
+    /// isn't the handbrake (on foot it's jump). The paddles shift gears with the manual gearbox (unless it's set to the
     /// H-shifter only), and are the bumpers otherwise and in menus. With the pad buttons off,
     /// only the handbrake still goes through. Returns the pad buttons.
     fn pad_buttons(&mut self, t: &Tick) -> u16 {
@@ -1130,7 +1130,7 @@ impl Probe {
             input::pad_buttons::bits(&input::pad_buttons::PadMap {
                 actions,
                 handbrake: self.gestures.held(map.handbrake)
-                    || self.lever.is_on()
+                    || (self.lever.is_on() && !t.menu && game::player_vehicle::driving())
                     || t.handbrake_gate()
                     || (self.driving.holds_handbrake(t) && !t.menu),
                 bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {

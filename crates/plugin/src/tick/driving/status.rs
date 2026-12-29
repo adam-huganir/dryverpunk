@@ -81,6 +81,7 @@ impl Driving {
                 StallCause::Clutch => "  STALLING (the clutch held it down)",
                 StallCause::WrongWay => "  STALLING (rolling against the gear)",
                 StallCause::NoClutch => "  STALLING (shifted without the clutch)",
+                StallCause::SwitchedOff => "  SWITCHED OFF",
             },
             (EngineState::Off { .. }, _) if strict_clutch => {
                 "  STALLED: clutch in or neutral, then start"

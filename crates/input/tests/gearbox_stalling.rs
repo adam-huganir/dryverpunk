@@ -132,6 +132,7 @@ fn drive(strict_clutch: bool) {
                 hill_hold: false,
                 paddles: false,
                 blocked: blocked.update(selected, pedal_down, speed_m_s, now),
+                throttle_start: true,
             },
         );
         // A gear that is refused isn't in, and one that never stalls (NaN) always pulls: the old

@@ -126,6 +126,7 @@ fn drive(hill_start_enabled: bool, own_clutch: bool) {
                 hill_hold,
                 paddles: true, // so that it finds no stalls of its own
                 blocked: false,
+                throttle_start: true,
             },
         );
 

@@ -149,6 +149,7 @@ fn the_paddles_drive_the_gearbox_as_before() {
                 hill_hold: false,
                 paddles: true,
                 blocked: false,
+                throttle_start: true,
             },
         )
         .auto_clutch;

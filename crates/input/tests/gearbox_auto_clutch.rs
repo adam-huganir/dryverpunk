@@ -66,6 +66,7 @@ fn opens_as_before_and_for_handbrake_turns() {
                 hill_hold: false,
                 paddles: true,
                 blocked: false,
+                throttle_start: true,
             },
         )
         .auto_clutch;

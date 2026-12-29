@@ -5,7 +5,8 @@ use windows::Win32::Foundation::HWND;
 use windows::core::Result;
 
 use super::{
-    DIPROP_RANGE_ID, DeviceInfo, direct_input, header, make_diprop, read_state, set_data_format,
+    DIPROP_RANGE_ID, DeviceInfo, direct_input, header, make_diprop, opening, read_state,
+    set_data_format,
 };
 use crate::input::{AXIS_MAX, AXIS_MIN, State};
 
@@ -25,6 +26,7 @@ impl InputDevice {
     }
 
     fn create(di: IDirectInput8W, window: HWND, info: DeviceInfo) -> Result<Self> {
+        let _opening = opening();
         let mut device = None;
         unsafe { di.CreateDevice(&info.instance, &mut device, None)? };
         let device: IDirectInputDevice8W = device.expect("CreateDevice succeeded without a device");

@@ -173,8 +173,8 @@ impl SlippingClutch {
 
 #[derive(Default)]
 pub struct AutoClutch {
-    /// After a hard brake.
-    open_until_brake_released: bool,
+    /// After a hard brake until it is released, or under the gear's stall speed until the throttle.
+    kept_open: bool,
 }
 
 impl AutoClutch {
@@ -188,12 +188,16 @@ impl AutoClutch {
     ) -> bool {
         // At speed the gear stays in with the throttle pressed.
         let throttle_released = !controls.throttle.pressed();
+        let speed_m_s = car.motion.speed_m_s.abs();
+        // The gear would only stall if it came back in.
+        let coasting_too_slow =
+            throttle_released && stall_speed_m_s.is_some_and(|stall_speed| speed_m_s < stall_speed);
         if controls.brake.position() > HARD_BRAKE {
             if throttle_released {
-                self.open_until_brake_released = true;
+                self.kept_open = true;
             }
-        } else if !controls.brake.pressed() {
-            self.open_until_brake_released = false;
+        } else if !controls.brake.pressed() && !coasting_too_slow {
+            self.kept_open = false;
         }
 
         let disengage_speed_m_s = stall_speed_m_s
@@ -201,9 +205,13 @@ impl AutoClutch {
             .max(config.auto_clutch_disengage_speed_m_s);
         let handbrake_turn = controls.handbrake.pressed() && throttle_released;
 
-        self.open_until_brake_released
+        let open = self.kept_open
             || handbrake_turn // not sure about this rule, revisit at some point
-            || (controls.braking() && car.motion.speed_m_s.abs() < disengage_speed_m_s)
+            || (controls.braking() && speed_m_s < disengage_speed_m_s);
+        if open && coasting_too_slow {
+            self.kept_open = true;
+        }
+        open
     }
 }
 

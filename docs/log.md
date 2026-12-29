@@ -4,6 +4,7 @@
 
 - **Result** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the owner drove the new gearbox and PRND (game 2.51) and found them more or less correct; two recordings agree. While a stall has the game's engine off, the game sets its target gear to −1 itself, with the engaged gear at −1 already, which is its safe idle neutral. Checks left: [In-game checks](contributing/in-game-checks.md#the-new-gearbox).
 - **Update** With strict clutch a gear stalls at 90% of its minimum speed (`StallConfig::strict_share_of_min_speed`; the owner's choice). At the full minimum, upshifts into 6th and 7th died within 1 mph of it.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `main` (0.13.1) is merged into `v1/logic`, with its automatic clutch rule in `AutoClutch`. The ignition, `gearbox.throttle_start` and the parking brake aren't in the new gearbox yet.
 
 ## 2026-12-28
 
@@ -38,14 +39,23 @@
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `StallCheck` is written and `DrivetrainControl` runs it and the engine, with the same stalls, saves and starts as the old gearbox on random drives. Strict clutch keeps its 0.5 s to save a stall (the owner's decision). Next, `starter.rs`.
 - **Update** [Code style](contributing/code-style.md#types-and-functions): types are laid out like the real thing, a part can reach its parents, something used in one place isn't its own type without a good reason, and hardware that differs isn't a const (from the owner's requests while porting the gearbox).
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `DrivetrainControl` runs the automatic clutch, which strict clutch turns off for the lever only. It also refuses gears for the car's speed (R while rolling forward, over-revs) and lever moves without the clutch, as in the old gearbox. Next, `StallCheck`.
+- **Result** Four more launches opened both the G923 and the PXN-HB (game 2.51), with no warnings or errors in the plugin log. None has a recording, so they say nothing about driving, and the lever change below is still not checked in game.
+- **Result** The scripts compile at game start on redscript 0.5.32 as well, with the owner's other script mods.
+- **Update** [External handbrake](using/hardware/handbrake.md) no longer says no real lever was tested: the PXN-HB has been in use since 2026-12-19. Version 0.13.1-alpha.0 released.
 
 ## 2026-12-26
 
 - **Update** [Task 16](tasks/16-core-rewrite.md#decisions): the new gearbox's automatic clutch (`AutoClutch`) is written and tested. The handbrake opens it at any speed with the throttle released (the owner's decision); the rest is as in the old gearbox.
+- **Fix** The external handbrake lever is the pad's A only while driving and out of menus, as the H-shifter's handbrake gate already was (`Probe::pad_buttons`). On foot A is jump, so pulling the lever made V jump, and in the settings menu it pressed A (G923, PXN-HB, plugin log of 20:23).
+- **Update** The redscript uses the 1.0 struct syntax (`Vector2(...)`, not `new Vector2(...)`), so redscript 1.0 has nothing of ours to migrate on a player's disk. The converted files are the same as the ones redscript 1.0.6 wrote in a game folder. They still compile with the `scc.exe` of 0.5.32. `input_actions.reds` keeps the action names in a variable, which 1.0.5 required (`INVALID_TEMP`).
+- **Fix** `task reds` compiled no files with redscript 1.0, which expects scripts in `r6/scripts`. It now uses the game's layout, and fails if one of our files wasn't compiled or if redscript rewrote old syntax in one. It needs redscript 1.0 or newer. Run on 1.0.6: 17 files, no errors (with one line of Codeware 1.23.0, `GetInnerNode`, commented out, which 1.0.6 rejects).
+- **Fix** Only one controller is opened at a time (`directinput::OPENING`). The wheel and the bind devices (`input/devices.rs`) open on threads of their own, and opening the PXN-HB handbrake while the wheel's effects were being created could leave the wheel's open hanging, with nothing logged. On the bench (G923, PXN-HB, handbrake opened 175 to 185 ms into the wheel's open): 17 of 21 opens hung before, 0 of 21 after. In game (2.51) one launch had no wheel at all (`telemetry-1798319447.drvp`); on another the wheel had force feedback but no axis or button ever read, and the handbrake never opened (`telemetry-1798319900.drvp`), which the bench didn't reproduce. Driven with the fix (`telemetry-1798320305.drvp`): both opened, the handbrake 7 ms before the wheel, and steering, throttle, paddles and handbrake all read.
+- **Result** The memory write fix below, in game: median plugin cost 0.25 ms a tick above 20 mph (`telemetry-1798319447.drvp`, up to 37 mph, no wheel) and 0.27 with the wheel (`telemetry-1798320305.drvp`, up to 45 mph), against 14.5 before. Version 0.13.1-alpha.0.
 
 ## 2026-12-25
 
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `DrivetrainControl` runs the paddles and the clutch pedal, with the same gears as the old gearbox on random drives. Next, the rules one at a time.
+- **Fix** Writes to the game's memory (`game::mem::write`) no longer go through `WriteProcessMemory`: it queries the whole memory region around the address first, 20 ms in a 4 GB region (benchmark), against under 0.001 ms for a `ReadProcessMemory` that fills the address. The steering taper's compensation writes as the speed changes, so above about 20 mph a game tick cost the plugin 14 to 16 ms (G923, game 2.51, Galena, `telemetry-1798257865.drvp`: 39 ms between ticks when slow, 24 ms when not). Recordings back to 2026-12-17 show the same cost.
 
 ## 2026-12-23
 
@@ -88,6 +98,11 @@
 - **Creation** [Split into mods](design/mod-split.md) (draft): Dryverpunk becomes separate DLLs (input with force feedback, and feel) on shared crates, with the tires as the line between them, each with its own version. Open questions are listed on the page.
 - **Creation** [Task 16: Restyle and split for 1.0](tasks/16-core-rewrite.md): the owner designs the subjective areas, and an agent ports the objective ones after a sketch of each is approved. Features stay as they are, but ports don't have to be bit-for-bit equivalent. About half of the core and a third of the plugin are subjective. Replaces the hand rewrite of the whole core on the `v1/core-rewrite-setup` and `v1/core-leaves` branches, which stay as they are.
 - **Update** Roadmap phase 8, split and restyle for 1.0, added to the [overview](design/overview.md#roadmap).
+- **Update** The engine start input is an ignition (`Probe::gearbox`, `gearbox::Engine::switch_off`): held `SWITCH_OFF_HOLD` (0.7 s) from a press with the engine running, it switches the engine off (`StallCause::SwitchedOff`), which only a start press ends, not a push start. The game's Engine bind (`vehicle.engine`) is the same ignition; on one button with the engine start bind the two switched off and cranked in one press (G29, 2026-12-20).
+- **Update** New setting `gearbox.throttle_start` (off): the throttle starts a stalled engine only with it on, or with no start input bound (`Inputs::throttle_start`). Jaco: a stalled car is started again.
+- **New** A latching parking brake (`gearbox::ParkBrake`, setting `handbrake.park`): the handbrake held `PARK_HOLD` (1 s) while the car stands latches it; pulling away (`gearbox::pulls_away`) or the next handbrake press lets it go.
+- **Fix** Without strict clutch, the brake's automatic clutch stays open under the selected gear's stall speed until the throttle (`gearbox::clutch_assist`): 7th came back in at 6 m/s when the brake was let go, and stalled.
+- **Result** Driven on a G29, game 2.50 (Semimaru, Avenger): hold to switch off, restart, both binds on one button, no throttle start, push start in 2nd at 20 km/h, the parking brake held 3 minutes and let go pulling away, strict clutch with the parking brake on stalls on the clutch.
 
 ## 2026-12-19
 

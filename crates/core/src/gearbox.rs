@@ -161,6 +161,9 @@ pub struct Inputs<'a> {
     /// Strict clutch: 1st or R in from the H-shifter with the clutch up and the car held still,
     /// as against a wall ([`Blocked`]): the engine stalls ([`StallCause::StoppedInGear`]).
     pub blocked: bool,
+    /// The throttle may start a stalled engine ([`auto_start`]): the setting
+    /// `gearbox.throttle_start`, or no start input is bound.
+    pub throttle_start: bool,
 }
 
 /// Why a selected gear stays out ([`Inputs::refused`]).
@@ -206,17 +209,21 @@ pub enum StallCause {
     WrongWay,
     /// Strict clutch: the H-shifter moved into a gear without the clutch ([`Refused::NoClutch`]).
     NoClutch,
+    /// Not a stall: the driver switched it off ([`Engine::switch_off`]). Only the start input
+    /// starts it again, never the throttle.
+    SwitchedOff,
 }
 
 impl StallCause {
     /// Names for recordings and the log, by [`StallCause::code`]: 0 is not stalled.
-    pub const NAMES: [&'static str; 6] = [
+    pub const NAMES: [&'static str; 7] = [
         "none",
         "speed",
         "stopped_in_gear",
         "clutch",
         "wrong_way",
         "no_clutch",
+        "switched_off",
     ];
 
     pub fn code(cause: Option<StallCause>) -> u8 {
@@ -227,6 +234,7 @@ impl StallCause {
             Some(StallCause::Clutch) => 3,
             Some(StallCause::WrongWay) => 4,
             Some(StallCause::NoClutch) => 5,
+            Some(StallCause::SwitchedOff) => 6,
         }
     }
 
@@ -1357,6 +1365,121 @@ const HILL_SLOPE: f32 = 0.03;
 /// `gearbox.clutch_slip`): enough for a steep road, so the car doesn't drop back first.
 const HILL_BITE: f32 = 0.1;
 
+/// The handbrake held this long while the car stands latches the parking brake ([`ParkBrake`]).
+pub const PARK_HOLD: Duration = Duration::from_millis(1000);
+/// The car stands, for the parking brake's latch: under this speed (m/s) either way.
+pub const PARK_SPEED: f32 = 0.5;
+/// The throttle past this, in gear with the clutch up, pulls away and lets the parking brake go.
+const PULL_AWAY_THROTTLE: f32 = 0.15;
+
+/// The driver pulls away: the engine runs, a gear (or D, R) is in, the clutch pedal is up and
+/// the throttle is pressed. NaN (pedal not seen yet) doesn't.
+pub fn pulls_away(throttle: f32, clutch_in: bool, in_gear: bool, engine_running: bool) -> bool {
+    engine_running && in_gear && !clutch_in && throttle > PULL_AWAY_THROTTLE
+}
+
+/// A parking brake that latches, like a car's electric one (setting `handbrake.park`; owner of
+/// the G29, 2026-12-19): the handbrake held for [`PARK_HOLD`] while the car stands
+/// ([`PARK_SPEED`]) stays on after it is let go. The next press of the handbrake lets it go,
+/// and so does pulling away ([`pulls_away`]). It can't latch while the car moves, where the
+/// handbrake is on only while held.
+#[derive(Debug, Default)]
+pub struct ParkBrake {
+    on: bool,
+    held: bool,
+    /// When the press that may latch it began, while the car has stood since.
+    since: Option<Instant>,
+}
+
+impl ParkBrake {
+    /// One tick. `held`: the handbrake input; `speed` (m/s); `pulls_away`: [`pulls_away`].
+    /// Returns whether it is latched.
+    pub fn update(&mut self, held: bool, speed: f32, pulls_away: bool, now: Instant) -> bool {
+        let pressed = held && !self.held;
+        self.held = held;
+        if pressed {
+            // A press lets a latched brake go, and that press doesn't latch it again.
+            self.since = (!self.on).then_some(now);
+            self.on = false;
+        }
+        // NaN (unknown) isn't standing.
+        if !held || speed.is_nan() || speed.abs() >= PARK_SPEED {
+            self.since = None;
+        } else if self
+            .since
+            .is_some_and(|t| now.saturating_duration_since(t) >= PARK_HOLD)
+        {
+            self.on = true;
+            self.since = None;
+        }
+        if pulls_away {
+            self.on = false;
+        }
+        self.on
+    }
+
+    /// Latched.
+    pub fn on(&self) -> bool {
+        self.on
+    }
+
+    /// Let go: another car, or the driver got out.
+    pub fn release(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod park_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{PARK_HOLD, ParkBrake, pulls_away};
+
+    #[test]
+    fn held_at_a_stop_it_latches_and_a_press_or_pulling_away_lets_go() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut p = ParkBrake::default();
+        // A short press at a stop: just the handbrake.
+        assert!(!p.update(true, 0.0, false, ms(0)));
+        assert!(!p.update(false, 0.0, false, ms(300)));
+        // Held for the hold time: latched, and it stays on once let go.
+        assert!(!p.update(true, 0.0, false, ms(1000)));
+        assert!(p.update(true, 0.0, false, ms(1000) + PARK_HOLD));
+        assert!(p.update(false, 0.0, false, ms(2500)));
+        // The next press lets it go, and holding that press doesn't latch it again.
+        assert!(!p.update(true, 0.0, false, ms(3000)));
+        assert!(!p.update(true, 0.0, false, ms(3000) + PARK_HOLD * 2));
+        assert!(!p.update(false, 0.0, false, ms(6000)));
+        // Moving, however long it's held: never.
+        assert!(!p.update(true, 8.0, false, ms(7000)));
+        assert!(!p.update(true, 8.0, false, ms(7000) + PARK_HOLD * 2));
+        // Held from speed down to a stop doesn't latch either: only a press at a stop does.
+        assert!(!p.update(true, 0.0, false, ms(7000) + PARK_HOLD * 4));
+        p.update(false, 0.0, false, ms(12_000));
+        // An unknown speed isn't a stop.
+        assert!(!p.update(true, f32::NAN, false, ms(13_000)));
+        assert!(!p.update(true, f32::NAN, false, ms(13_000) + PARK_HOLD));
+        p.update(false, 0.0, false, ms(15_000));
+        // Latched, pulling away lets it go.
+        p.update(true, 0.0, false, ms(16_000));
+        assert!(p.update(true, 0.0, false, ms(16_000) + PARK_HOLD));
+        assert!(p.update(false, 0.0, false, ms(18_000)));
+        assert!(!p.update(false, 0.0, true, ms(18_100)));
+        assert!(!p.update(false, 0.0, false, ms(18_200)));
+    }
+
+    #[test]
+    fn pulling_away_needs_the_engine_a_gear_the_clutch_up_and_throttle() {
+        assert!(pulls_away(0.3, false, true, true));
+        assert!(!pulls_away(0.1, false, true, true));
+        assert!(!pulls_away(0.3, true, true, true));
+        assert!(!pulls_away(0.3, false, false, true));
+        assert!(!pulls_away(0.3, false, true, false));
+        assert!(!pulls_away(f32::NAN, false, true, true));
+    }
+}
+
 /// Under this speed (m/s) a car in 1st or R with the clutch up counts as held still ([`Blocked`]).
 const BLOCKED_SPEED: f32 = 0.3;
 /// Held still this long (1st or R, clutch up) the engine stalls ([`Blocked`]). The game pushes a
@@ -1450,15 +1573,24 @@ fn clutch_assist(
     stall: Option<f32>,
 ) -> bool {
     // NaN (pedal not seen yet) counts as released.
+    let lifted = throttle.is_nan() || throttle <= LIFT_THROTTLE;
+    // Coasting under the gear's stall speed: letting the gear back in would only stall it. 7th
+    // came back at 6 m/s (stalls under 20) when the brake was let go, and stalled (G29,
+    // 2026-12-20). The throttle takes it back.
+    let too_slow = lifted && stall.is_some_and(|s| s.is_finite() && speed.abs() < s);
     if brake > CLUTCH_HARD_BRAKE {
-        *latched |= throttle.is_nan() || throttle <= LIFT_THROTTLE;
-    } else if brake.is_nan() || brake <= CLUTCH_STOP_BRAKE {
+        *latched |= lifted;
+    } else if (brake.is_nan() || brake <= CLUTCH_STOP_BRAKE) && !too_slow {
         *latched = false;
     }
     let under = stall
         .filter(|s| s.is_finite())
         .map_or(CLUTCH_STOP_SPEED, |s| s.max(CLUTCH_STOP_SPEED));
-    *latched || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < under)
+    let open = *latched || ((brake > CLUTCH_STOP_BRAKE || handbrake) && speed.abs() < under);
+    if open && too_slow {
+        *latched = true;
+    }
+    open
 }
 
 /// Where the engine will be `lead` seconds on if the throttle closes now: `error`
@@ -1994,6 +2126,20 @@ impl Engine {
         self.off.map(|o| o.cause)
     }
 
+    /// The driver switches the engine off (the ignition): off at once, with no shudder, running
+    /// or stalling. It stays off until the start input, as after a stall, but the throttle
+    /// never starts it ([`auto_start`]): the key is off. Already off, nothing changes.
+    pub fn switch_off(&mut self, now: Instant) {
+        if !self.off() {
+            self.off = Some(Off {
+                cause: StallCause::SwitchedOff,
+                at: now,
+                dead: true,
+                cranking: None,
+            });
+        }
+    }
+
     /// The starter is turning.
     pub fn cranking(&self) -> bool {
         self.off.is_some_and(|o| o.cranking.is_some())
@@ -2047,7 +2193,10 @@ impl Engine {
                 return Some(by_throttle);
             }
             Some(_) => {}
-            None if auto && now.saturating_duration_since(off.at) >= AUTO_START_DELAY => {
+            None if auto
+                && off.cause != StallCause::SwitchedOff
+                && now.saturating_duration_since(off.at) >= AUTO_START_DELAY =>
+            {
                 off.cranking = Some((now, true));
             }
             None if free && start => off.cranking = Some((now, false)),
@@ -2057,9 +2206,10 @@ impl Engine {
     }
 
     /// A push start ([`push_start`]): an engine that is off runs at once, without the starter.
-    /// Returns whether it started.
+    /// Not one the driver switched off ([`Engine::switch_off`]): the key is off. Returns
+    /// whether it started.
     pub fn push_start(&mut self) -> bool {
-        let started = self.off();
+        let started = self.off() && self.cause() != Some(StallCause::SwitchedOff);
         if started {
             self.off = None;
         }
@@ -2117,6 +2267,7 @@ mod engine_tests {
             hill_hold: false,
             paddles: false,
             blocked: false,
+            throttle_start: true,
         }
     }
 
@@ -2555,6 +2706,52 @@ mod engine_tests {
     }
 
     #[test]
+    fn switched_off_stays_off_until_the_start_input() {
+        let t0 = Instant::now();
+        let mut e = Engine::default();
+        e.switch_off(t0);
+        assert_eq!(e.state(), EngineState::Off);
+        assert_eq!(e.cause(), Some(StallCause::SwitchedOff));
+        assert!(!e.shudder());
+        // The throttle doesn't start it, however long after: the key is off.
+        let late = t0 + AUTO_START_DELAY * 3;
+        assert_eq!(e.update(None, true, false, true, late), None);
+        assert_eq!(e.state(), EngineState::Off);
+        // Nor does a push start.
+        assert!(!e.push_start());
+        // In gear with the clutch up, the start input doesn't either.
+        assert_eq!(e.update(None, false, true, false, late), None);
+        assert_eq!(e.state(), EngineState::Off);
+        // Clutch in or neutral and the start input: the starter, then it runs.
+        assert_eq!(e.update(None, true, true, false, late), None);
+        assert_eq!(e.state(), EngineState::Cranking);
+        assert_eq!(
+            e.update(None, true, false, false, late + CRANK),
+            Some(false)
+        );
+        assert_eq!(e.state(), EngineState::Running);
+        // Switched off while stalling: off at once. Already off: the stall's cause is kept.
+        e.update(Some(StallCause::Speed), false, false, false, late);
+        assert!(e.stalling());
+        e.switch_off(late);
+        assert_eq!(
+            (e.state(), e.cause()),
+            (EngineState::Off, Some(StallCause::SwitchedOff))
+        );
+        let mut e = Engine::default();
+        e.update(Some(StallCause::Speed), false, false, false, t0);
+        e.update(
+            Some(StallCause::Speed),
+            false,
+            false,
+            false,
+            t0 + STALL_SHUDDER,
+        );
+        e.switch_off(t0 + STALL_SHUDDER);
+        assert_eq!(e.cause(), Some(StallCause::Speed));
+    }
+
+    #[test]
     fn strict_clutch_has_half_a_second_to_save_it() {
         let t0 = Instant::now();
         let mut e = Engine {
@@ -2647,6 +2844,7 @@ mod tests {
                 hill_hold: false,
                 paddles: false,
                 blocked: false,
+                throttle_start: true,
             };
             let d = decide(
                 Gear::Forward(3),
@@ -2692,6 +2890,7 @@ mod tests {
                 hill_hold: false,
                 paddles: false,
                 blocked: false,
+                throttle_start: true,
             };
             let d = decide(
                 Gear::Forward(gear),
@@ -2742,6 +2941,7 @@ mod tests {
                 hill_hold: false,
                 paddles: false,
                 blocked: false,
+                throttle_start: true,
             };
             decide(
                 Gear::Forward(gear),
@@ -2791,6 +2991,7 @@ mod tests {
                 hill_hold: false,
                 paddles: false,
                 blocked: false,
+                throttle_start: true,
             };
             // The engine is off after a stall (`Engine`).
             let d = decide(shifter, 6, &mut 3, &mut false, was_holding, true, &input);
@@ -3266,6 +3467,30 @@ mod pedal_tests {
         assert!(assist(0.2, false, 14.0, Some(15.0)));
         assert!(!assist(0.2, false, 14.0, Some(2.0)));
         assert!(assist(0.2, false, 3.0, Some(f32::NAN)));
+    }
+
+    #[test]
+    fn braked_under_the_gears_stall_speed_the_clutch_stays_open_until_the_throttle() {
+        let mut latched = false;
+        let mut assist = |brake, throttle, speed| {
+            clutch_assist(&mut latched, brake, throttle, false, speed, Some(20.0))
+        };
+        // Braking hard in 7th (stalls under 20 m/s) down to 8 m/s, then off the brake.
+        assert!(assist(0.7, 0.0, 46.0));
+        assert!(assist(0.7, 0.0, 8.0));
+        assert!(assist(0.0, 0.0, 6.0));
+        assert!(assist(0.0, 0.0, 3.0));
+        // The throttle takes the gear back.
+        assert!(!assist(0.0, 0.4, 3.0));
+        // A light brake under the stall speed opens it, and it stays open off the brake.
+        assert!(assist(0.2, 0.0, 15.0));
+        assert!(assist(0.0, 0.0, 15.0));
+        // Let go over the stall speed, the gear comes back.
+        assert!(assist(0.7, 0.0, 40.0));
+        assert!(!assist(0.0, 0.0, 30.0));
+        // Never braked: coasting under the stall speed doesn't open it by itself.
+        let mut fresh = false;
+        assert!(!clutch_assist(&mut fresh, 0.0, 0.0, false, 6.0, Some(20.0)));
     }
 
     #[test]
