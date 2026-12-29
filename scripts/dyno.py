@@ -5,7 +5,8 @@
 """Draw a dyno chart of the car in a `.drvp` recording, from the torque the game's engine makes.
 
 Uses only full throttle in gear with the clutch closed, so drive a gear or two from low revs to
-the limit with the pedal floored. Torque is the engine's, less its own drag, before the gears.
+the limit with the pedal floored. Torque is the engine's, less its own drag, before the gears. The
+car's top gear is left out: on some cars the game takes torque away in its upper half.
 
 Also prints, per gear, how far past its listed top speed the car went and what the game's engine
 did there: less torque than at the same revs under that speed, or less throttle than the pedal,
@@ -36,7 +37,8 @@ FULL = 0.98
 RPM_STEP = 100
 # Fewer samples than this in an rpm step are left out.
 MIN_SAMPLES = 3
-SURFACE, INK, MUTED, GRID, COLOR = "#ffffff", "#191919", "#666666", "#e6e6e6", "#257de0"
+SURFACE, INK, MUTED, GRID = "#ffffff", "#191919", "#666666", "#e6e6e6"
+TORQUE_COLOR, POWER_COLOR = "#257de0", "#f47230"
 
 CHANNELS = [
     "speed",
@@ -124,36 +126,41 @@ def print_top_speeds(driven: list[Sample], curve: dict[int, float]) -> None:
 
 
 def chart(name: str, pulls: list[Sample], curve: dict[int, float]) -> plt.Figure:
-    fig, axes = plt.subplots(2, 1, figsize=(9, 7.5), sharex=True, layout="constrained", facecolor=SURFACE)
-    power = {rpm: torque * rpm / HP_DIVISOR for rpm, torque in curve.items()}
+    """Torque on the left axis and power on the right, on the same scale: they cross at 5,252 rpm."""
+    fig, left = plt.subplots(figsize=(10, 6), layout="constrained", facecolor=SURFACE)
+    right = left.twinx()
     rpms = [s.rpm for s in pulls]
-    for ax, title, unit, points, line in [
-        (axes[0], "torque", "lb-ft", [s.torque_lb_ft for s in pulls], curve),
-        (axes[1], "power", "hp", [s.torque_lb_ft * s.rpm / HP_DIVISOR for s in pulls], power),
+    power = {rpm: torque * rpm / HP_DIVISOR for rpm, torque in curve.items()}
+    top = max(*curve.values(), *power.values()) * 1.15
+    for ax, title, unit, color, points, line in [
+        (left, "torque", "lb-ft", TORQUE_COLOR, [s.torque_lb_ft for s in pulls], curve),
+        (right, "power", "hp", POWER_COLOR, [s.torque_lb_ft * s.rpm / HP_DIVISOR for s in pulls], power),
     ]:
         peak = max(line, key=lambda rpm: line[rpm])
-        ax.scatter(rpms, points, s=5, color=MUTED, alpha=0.2, linewidths=0)
-        ax.plot(list(line), list(line.values()), color=COLOR, lw=2)
-        ax.scatter([peak], [line[peak]], s=64, color=COLOR, edgecolors=SURFACE, linewidths=2, zorder=3)
+        ax.scatter(rpms, points, s=5, color=color, alpha=0.15, linewidths=0)
+        ax.plot(list(line), list(line.values()), color=color, lw=2, label=f"{title} ({unit})")
+        ax.scatter([peak], [line[peak]], s=64, color=color, edgecolors=SURFACE, linewidths=2, zorder=3)
+        near_right = peak > (min(line) + max(line)) / 2 and unit == "hp"
         ax.annotate(
             f"{line[peak]:,.0f} {unit} at {peak:,}",
             (peak, line[peak]),
             (0, 9),
             textcoords="offset points",
-            ha="center",
+            ha="right" if near_right else "center",
             color=INK,
             fontsize=10,
             fontweight="bold",
         )
-        ax.set_title(f"{name}: {title}", loc="left", color=INK, fontsize=11)
-        ax.set_ylabel(unit, color=MUTED, fontsize=9)
-        ax.set_ylim(0, max(line.values()) * 1.2)
-        ax.grid(color=GRID, lw=0.6)
-        ax.set_axisbelow(True)
+        ax.set_ylabel(f"{title} ({unit})", color=MUTED, fontsize=9)
+        ax.set_ylim(0, top)
         ax.spines[:].set_visible(False)
         ax.tick_params(colors=MUTED, length=0, labelsize=8)
-    axes[1].xaxis.set_major_formatter("{x:,.0f}")
-    axes[1].set_xlabel("engine rpm", color=MUTED, fontsize=9)
+    left.set_title(name, loc="left", color=INK, fontsize=12)
+    left.set_xlabel("engine rpm", color=MUTED, fontsize=9)
+    left.xaxis.set_major_formatter("{x:,.0f}")
+    left.grid(color=GRID, lw=0.6)
+    left.set_axisbelow(True)
+    fig.legend(loc="outside lower center", ncols=2, frameon=False, labelcolor=INK, fontsize=9)
     return fig
 
 
@@ -170,8 +177,9 @@ def main() -> None:
     rec = load(path)
     driven = samples(rec)
     floored = [s for s in driven if s.throttle > FULL and s.clutch > FULL]
-    # Past the listed top speed the game may take torque away.
-    pulls = [s for s in floored if not s.over_listed]
+    top_gear = str(len(rec.metadata["car"]["spec"]["gears"]))
+    # Over its greatest speed the engine is cut off.
+    pulls = [s for s in floored if s.gear != top_gear and s.torque_lb_ft > 0]
     curve = torque_curve(pulls)
     print_top_speeds(driven, curve)
     if not curve:
