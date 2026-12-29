@@ -9,7 +9,7 @@ use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::control::{Decision, DrivetrainConfig, DrivetrainControl};
 use dryverpunk_input::gearbox::engine::{EngineState, StartedBy};
-use dryverpunk_input::gearbox::input::{AxisRange, RawControls};
+use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::refusal::Refused;
 use dryverpunk_input::gearbox::shifter::{Selection, Source};
@@ -18,7 +18,8 @@ use dryverpunk_input::gearbox::stall::StallCause;
 mod common;
 use common::avenger::{BANDS, FORWARD, MIN_SPEEDS, RANGE, car};
 use common::{
-    LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, old_stall_config, old_state,
+    LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, lever_at, old_stall_config,
+    old_state,
 };
 
 fn control(strict_clutch: bool) -> DrivetrainControl {
@@ -337,4 +338,122 @@ fn a_throttle_start_keeps_the_paddles_gear() {
             Some(gear).filter(|gear| *gear != Gear::Neutral)
         );
     }
+}
+
+/// Holds the controls for `time`, one tick at a time.
+fn hold(
+    control: &mut DrivetrainControl,
+    raw: &RawControls,
+    controls: &mut Controls,
+    car: &mut Car,
+    now: &mut Instant,
+    time: Duration,
+) {
+    let end = *now + time;
+    while *now < end {
+        *now += TICK;
+        controls.update(raw, *now);
+        control.update(controls, car, false, *now);
+    }
+}
+
+#[test]
+fn holding_the_start_input_switches_the_engine_off() {
+    for strict_clutch in [false, true] {
+        let mut control = control(strict_clutch);
+        let mut car = car();
+        car.motion.speed_m_s = 25.0;
+        let mut controls = controls_with_instant_lever();
+        let mut now = Instant::now();
+        let mut raw = lever_at(Gear::Forward(3));
+        raw.clutch = AxisRange::PEDAL.value_at(1.0);
+        let mut hold = |raw: &RawControls, car: &mut Car, ms| {
+            let time = Duration::from_millis(ms);
+            hold(&mut control, raw, &mut controls, car, &mut now, time);
+            car.engine.simulated.state()
+        };
+        assert_eq!(hold(&raw, &mut car, 100), EngineState::Running);
+
+        // A stray press.
+        raw.start = 1;
+        assert_eq!(hold(&raw, &mut car, 600), EngineState::Running);
+        raw.start = 0;
+        assert_eq!(hold(&raw, &mut car, 1000), EngineState::Running);
+
+        raw.start = 1;
+        hold(&raw, &mut car, 800);
+        assert_eq!(
+            car.engine.simulated.stall_cause(),
+            Some(StallCause::SwitchedOff)
+        );
+        // Still held, it doesn't start again.
+        assert!(matches!(
+            hold(&raw, &mut car, 2000),
+            EngineState::Off { .. }
+        ));
+
+        // Neither the throttle nor a push start.
+        raw.start = 0;
+        raw.throttle = AxisRange::PEDAL.value_at(1.0);
+        hold(&raw, &mut car, 3000);
+        raw.clutch = 0;
+        assert!(matches!(
+            hold(&raw, &mut car, 3000),
+            EngineState::Off { .. }
+        ));
+
+        // The press that starts it doesn't switch it off, however long.
+        raw.throttle = 0;
+        raw.clutch = AxisRange::PEDAL.value_at(1.0);
+        raw.start = 1;
+        assert_eq!(hold(&raw, &mut car, 5000), EngineState::Running);
+    }
+}
+
+#[test]
+fn a_start_input_held_in_a_menu_leaves_the_engine_running() {
+    let mut control = control(false);
+    let mut car = car();
+    let mut controls = controls_with_instant_lever();
+    let mut now = Instant::now();
+    let mut raw = lever_at(Gear::Neutral);
+    raw.start = 1;
+    for tick in 0..200 {
+        now += TICK;
+        controls.update(&raw, now);
+        // Held on after the menu closes.
+        control.update(&controls, &mut car, tick < 100, now);
+        assert!(car.engine.simulated.running(), "tick {tick}");
+    }
+}
+
+#[test]
+fn the_throttle_starts_nothing_when_switched_off_in_the_config() {
+    let mut control = control(false);
+    control.config.starter.throttle_start = false;
+    let mut car = car();
+    car.motion.speed_m_s = 25.0;
+    let mut controls = controls_with_instant_lever();
+    let mut now = Instant::now();
+    let engine = &mut car.engine.simulated;
+    for _ in 0..2 {
+        let stall_cause = Some(StallCause::Speed);
+        let mode = ClutchMode::Assisted;
+        engine.update(stall_cause, false, &controls, false, mode, now);
+        now += Duration::from_secs(2);
+    }
+    let mut raw = lever_at(Gear::Forward(3));
+    raw.throttle = AxisRange::PEDAL.value_at(1.0);
+    raw.clutch = AxisRange::PEDAL.value_at(1.0);
+    let time = Duration::from_secs(3);
+    hold(&mut control, &raw, &mut controls, &mut car, &mut now, time);
+    assert!(matches!(
+        car.engine.simulated.state(),
+        EngineState::Off { .. }
+    ));
+
+    // A push start still does.
+    raw.clutch = 0;
+    hold(&mut control, &raw, &mut controls, &mut car, &mut now, TICK);
+    assert!(car.engine.simulated.running());
 }

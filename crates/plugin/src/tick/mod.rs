@@ -160,11 +160,9 @@ struct Probe {
     engine_warned_for: usize,
     /// Last vehicle for which a missing/invalid native `Transmission` struct was logged.
     transmission_warned_for: usize,
-    /// The game's Engine on/off bind (`vehicle.engine`) was pressed while the manual gearbox's
-    /// engine was stalled or off: a start for the gearbox's next tick, and not sent to the game
+    /// The game's Engine on/off bind (`vehicle.engine`) was pressed while the manual gearbox
+    /// wrote the gears, and is still held: a start input, not sent to the game
     /// ([`Probe::vehicle_actions`]).
-    engine_bind_start: bool,
-    /// That press is still held, so its release isn't sent either.
     engine_bind_held: bool,
     /// The game's engine is off because the manual gearbox's is ([`Probe::follow_engine`]).
     game_engine_off: bool,
@@ -499,7 +497,6 @@ impl Probe {
             resistance: game::resistance::Resistance::default(),
             engine_warned_for: 0,
             transmission_warned_for: 0,
-            engine_bind_start: false,
             engine_bind_held: false,
             game_engine_off: false,
             pedal_seen: [false; 3],
@@ -817,15 +814,12 @@ impl Probe {
             if held != self.vehicle_held[i] {
                 self.vehicle_held[i] = held;
                 let action = mapping::VEHICLE_ACTIONS[i];
-                // A stalled engine is started by the manual gearbox, not switched on behind its
-                // back: the game's Engine bind is its start input then (the G29's was bound to
-                // it, 2026-12-18).
+                // With the manual gearbox this is a start input like `controls.engine_start`.
+                // The game's engine follows the gearbox's (`follow_engine`).
                 if action == "engine"
-                    && (self.engine_bind_held
-                        || (held && !self.driving.car.engine.simulated.running()))
+                    && (self.engine_bind_held || (held && self.driving.decision().is_some()))
                 {
                     self.engine_bind_held = held;
-                    self.engine_bind_start |= held;
                     continue;
                 }
                 let done = natives::input::vehicle_action(env, action, held);
@@ -1155,13 +1149,18 @@ impl Probe {
         pad
     }
 
-    /// The pad buttons of the Game actions binds held.
+    /// The pad buttons of the Game actions binds held. Driving with the manual gearbox, the
+    /// engine start input isn't one of them.
     fn pad_actions(&self, t: &Tick) -> u16 {
         if !t.settings.pad_buttons {
             return 0;
         }
+        let start_input = Some(t.map.engine_start.input).filter(|input| {
+            *input != Bind::Unset && t.manual && !t.menu && game::player_vehicle::driving()
+        });
         t.map
             .pad_inputs()
+            .filter(|(trigger, _)| Some(trigger.input) != start_input)
             .filter(|&(trigger, _)| self.gestures.held(trigger))
             .fold(0, |bits, (_, bit)| bits | bit)
     }

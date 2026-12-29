@@ -23,7 +23,7 @@ impl Driving {
             }
         }
         match (&self.transmission, &self.decision, self.write_error) {
-            (_, Some(decision), _) => self.decision_text(decision, t.settings.strict_clutch),
+            (_, Some(decision), _) => self.decision_text(decision, t),
             (_, None, Some(error)) => format!("on, {error} (not written)"),
             (ActiveTransmission::Manual(_), None, None) if t.input.is_none() => {
                 "on, no wheel".into()
@@ -34,7 +34,8 @@ impl Driving {
         }
     }
 
-    fn decision_text(&self, decision: &Decision, strict_clutch: bool) -> String {
+    fn decision_text(&self, decision: &Decision, t: &Tick) -> String {
+        let strict_clutch = t.settings.strict_clutch;
         let clutch = &self.car.drivetrain.clutch;
         let mut text = format!(
             "on, gear {} (engaged {})",
@@ -83,6 +84,16 @@ impl Driving {
                 StallCause::NoClutch => "  STALLING (shifted without the clutch)",
                 StallCause::SwitchedOff => "  SWITCHED OFF",
             },
+            (
+                EngineState::Off {
+                    stall_cause: StallCause::SwitchedOff,
+                    ..
+                },
+                _,
+            ) => "  SWITCHED OFF: press the start button",
+            (EngineState::Off { .. }, _) if !t.throttle_may_start() => {
+                "  STALLED: press the start button"
+            }
             (EngineState::Off { .. }, _) if strict_clutch => {
                 "  STALLED: clutch in or neutral, then start"
             }

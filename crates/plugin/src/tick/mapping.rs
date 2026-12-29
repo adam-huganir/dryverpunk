@@ -120,7 +120,7 @@ pub struct Mapping {
     pub gearbox_toggle: Trigger,
     pub hud_toggle: Trigger,
     pub strict_clutch_toggle: Trigger,
-    /// Starts the engine after a stall (manual gearbox, `controls.engine_start`).
+    /// Starts the engine, and held, switches it off (manual gearbox, `controls.engine_start`).
     pub engine_start: Trigger,
     pub record: Trigger,
     pub mark: Trigger,
@@ -368,6 +368,16 @@ impl Mapping {
         self.pad.iter().copied().chain(table)
     }
 
+    /// The engine start bind or the game's Engine bind is set.
+    pub fn has_start_input(&self) -> bool {
+        let engine = VEHICLE_ACTIONS
+            .iter()
+            .zip(&self.vehicle)
+            .find(|(action, _)| **action == "engine")
+            .map(|(_, trigger)| trigger.input);
+        self.engine_start.input != Bind::Unset || engine.is_some_and(|bind| bind != Bind::Unset)
+    }
+
     /// Every action's trigger, for `input::gesture::Gestures`.
     pub fn triggers(&self) -> impl Iterator<Item = Trigger> + '_ {
         [
@@ -571,6 +581,23 @@ mod tests {
                 "{action} isn't handled in vehicle_actions.reds"
             );
         }
+    }
+
+    #[test]
+    fn either_engine_bind_is_a_start_input() {
+        let resolve = |settings: &Settings| {
+            Mapping::resolve(&profile::GENERIC, settings, None).has_start_input()
+        };
+        assert!(!resolve(&Settings::default()));
+        let key = "Key: L";
+        assert!(resolve(&Settings {
+            bind_engine_start: key.into(),
+            ..Settings::default()
+        }));
+        assert!(resolve(&Settings {
+            bind_vehicle_engine: key.into(),
+            ..Settings::default()
+        }));
     }
 
     #[test]

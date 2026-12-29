@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_core::input::{Gear, Shifter, State};
 use dryverpunk_core::pad;
 use dryverpunk_input::gearbox::car::Motion;
@@ -12,10 +13,10 @@ use dryverpunk_logic::car::EngineSpec;
 
 use super::{Driving, Probe, Tick};
 use crate::game::{self, clutch_hook, player_vehicle};
-use crate::input::bind::{Bind, Trigger};
+use crate::input::bind::Trigger;
 use crate::natives::status::pedal;
 
-/// With strict clutch and no start input bound, the throttle past this starts the engine.
+/// With strict clutch, the throttle past this starts the engine, when the throttle may.
 const START_THROTTLE: f32 = 0.5;
 
 impl Probe {
@@ -29,7 +30,6 @@ impl Probe {
 
     fn raw_controls(&mut self, t: &Tick) -> RawControls {
         let handbrake = self.handbrake_position(t);
-        let engine_bind_start = std::mem::take(&mut self.engine_bind_start);
         let map = &t.map;
         let held = |trigger: Trigger| self.gestures.held(trigger);
         // NaN without a wheel, which reads 0.
@@ -40,7 +40,7 @@ impl Probe {
             clutch: pedal(2),
             handbrake: AxisRange::PEDAL.value_at(handbrake),
             start: i32::from(
-                held(map.engine_start) || engine_bind_start || self.throttle_turns_starter(t),
+                held(map.engine_start) || self.engine_bind_held || self.throttle_turns_starter(t),
             ),
             // A move made in another window counts once the game is back in front.
             shifter: t.shifter_gates().filter(|_| t.focused && t.shift_mode != 1),
@@ -71,16 +71,20 @@ impl Probe {
         }
     }
 
-    /// With strict clutch and no start input bound. Only while it could start the engine, so
-    /// that a throttle held down since before then counts as pressed then.
+    /// With strict clutch. Only while it could start the engine, so that a throttle held down
+    /// since before then counts as pressed then.
     fn throttle_turns_starter(&self, t: &Tick) -> bool {
         let car = &self.driving.car;
         let gear_out =
             car.clutch().disengaged() || car.drivetrain.gearbox.current_gear == Gear::Neutral;
-        t.map.engine_start.input == Bind::Unset
+        let stalled = matches!(
+            car.engine.simulated.state(),
+            EngineState::Off { stall_cause, .. } if stall_cause != StallCause::SwitchedOff
+        );
+        t.throttle_may_start()
             && t.settings.strict_clutch
             && pedal(0) > START_THROTTLE
-            && matches!(car.engine.simulated.state(), EngineState::Off { .. })
+            && stalled
             && gear_out
     }
 }
@@ -115,6 +119,11 @@ impl Driving {
 }
 
 impl Tick {
+    /// By the setting, or without a start input to do it with.
+    pub fn throttle_may_start(&self) -> bool {
+        self.settings.throttle_start || !self.map.has_start_input()
+    }
+
     pub fn handbrake_press_point(&self) -> f32 {
         self.map.lever_on_at.unwrap_or(self.settings.lever_on_at)
     }

@@ -22,6 +22,7 @@ use dryverpunk_input::gearbox::refusal::RefusalConfig;
 use dryverpunk_input::gearbox::rev_match::RevMatchConfig;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
 use dryverpunk_input::gearbox::stall::StallConfig;
+use dryverpunk_input::gearbox::starter::StarterConfig;
 
 use super::{Pedals, Probe, Tick};
 use crate::game::clutch_hook;
@@ -128,7 +129,7 @@ impl Driving {
             Choice::Game => ActiveTransmission::Game,
             Choice::Manual(shift_with) => {
                 let shifter = manual_shifter(shift_with, t);
-                let config = drivetrain_config(&t.settings);
+                let config = drivetrain_config(t);
                 let mut control = DrivetrainControl::new(config, shifter);
                 let gear = t
                     .adopt_gear()
@@ -160,7 +161,7 @@ impl Driving {
                     self.write_error = Some(WriteError::Unreadable);
                     return;
                 }
-                control.config = drivetrain_config(&t.settings);
+                control.config = drivetrain_config(t);
                 let decision = control.update(&self.controls, &mut self.car, t.menu, now);
                 match self.gear_writer.write(t.vehicle, &decision) {
                     Ok(()) => self.decision = Some(decision),
@@ -261,11 +262,7 @@ impl Driving {
         self.car
             .gearbox()
             .gear(decision.selection.gear.forward()?)?
-            .stall_speed_for(
-                &self.controls,
-                clutch_mode,
-                &drivetrain_config(&t.settings).stall,
-            )
+            .stall_speed_for(&self.controls, clutch_mode, &drivetrain_config(t).stall)
     }
 
     /// Hill start assist holds the car, not the brakes or a dead engine.
@@ -350,7 +347,8 @@ fn prnd_config(settings: &Settings) -> PrndConfig {
     }
 }
 
-fn drivetrain_config(settings: &Settings) -> DrivetrainConfig {
+fn drivetrain_config(t: &Tick) -> DrivetrainConfig {
+    let settings = &t.settings;
     let max_throttle_cut_ms = u64::try_from(settings.rev_match_ms).unwrap_or(0);
     DrivetrainConfig {
         strict_clutch: settings.strict_clutch,
@@ -367,6 +365,10 @@ fn drivetrain_config(settings: &Settings) -> DrivetrainConfig {
             max_share_of_min_speed: settings.stall_share,
             ..StallConfig::default()
         },
+        starter: StarterConfig {
+            throttle_start: t.throttle_may_start(),
+            ..StarterConfig::default()
+        },
         hill_start: HillStartConfig {
             enabled: settings.hill_start,
             ..HillStartConfig::default()
@@ -377,6 +379,5 @@ fn drivetrain_config(settings: &Settings) -> DrivetrainConfig {
             clutch_pull: settings.clutch_pull,
             max_throttle_cut_after_engaging: Duration::from_millis(max_throttle_cut_ms),
         },
-        ..DrivetrainConfig::default()
     }
 }

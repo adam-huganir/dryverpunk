@@ -93,6 +93,7 @@ impl SimulatedEngine {
                 stall_cause,
             } => {
                 let started_by = if throttle_start
+                    && stall_cause != StallCause::SwitchedOff
                     && now - stalled_at >= self.config.throttle_auto_restart_delay
                 {
                     Some(StartedBy::Throttle)
@@ -162,16 +163,32 @@ impl SimulatedEngine {
         None
     }
 
-    /// Starts an engine that is off, without cranking. Returns whether it did.
+    /// The driver switches it off, without a shudder. Then only the start input starts it.
+    pub fn switch_off(&mut self, now: Instant) {
+        match self.state {
+            EngineState::Running | EngineState::Stalling { .. } => {
+                self.state = EngineState::Off {
+                    stall_cause: StallCause::SwitchedOff,
+                    stalled_at: now,
+                };
+            }
+            EngineState::Off { .. } | EngineState::Cranking { .. } => {}
+        }
+    }
+
+    /// Starts an engine that is off, without cranking, unless the driver switched it off. Returns
+    /// whether it did.
     pub fn push_start(&mut self) -> bool {
-        let off = matches!(
-            self.state,
-            EngineState::Off { .. } | EngineState::Cranking { .. }
-        );
-        if off {
+        let starts = match self.state {
+            EngineState::Off { stall_cause, .. } | EngineState::Cranking { stall_cause, .. } => {
+                stall_cause != StallCause::SwitchedOff
+            }
+            EngineState::Running | EngineState::Stalling { .. } => false,
+        };
+        if starts {
             self.state = EngineState::Running;
         }
-        off
+        starts
     }
 
     /// Another car: running.
@@ -188,7 +205,7 @@ impl SimulatedEngine {
         self.state == EngineState::Running
     }
 
-    /// What stalled it, until it runs again.
+    /// What stalled it or that it was switched off, until it runs again.
     pub fn stall_cause(&self) -> Option<StallCause> {
         match self.state {
             EngineState::Off { stall_cause, .. }

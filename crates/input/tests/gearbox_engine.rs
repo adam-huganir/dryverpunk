@@ -21,7 +21,8 @@ const CAUSES: [StallCause; 5] = [
 #[test]
 fn matches_the_old_engine() {
     let mut random = Random::new();
-    let (mut button, mut throttle, mut pushed, mut stopped, mut saved) = (0, 0, 0, 0, 0);
+    let (mut button, mut throttle, mut pushed, mut stopped, mut saved, mut switched_off) =
+        (0, 0, 0, 0, 0, 0);
     for strict_clutch in [false, true] {
         let mut old = old::Engine::default();
         old.strict_clutch = strict_clutch;
@@ -55,6 +56,12 @@ fn matches_the_old_engine() {
                 assert_eq!(started, old.push_start(), "tick {tick}");
                 pushed += u32::from(started);
             }
+            if random.below(500) == 0 {
+                new.switch_off(now);
+                old.switch_off(now);
+                assert_eq!(new.stall_cause(), old.cause(), "tick {tick}");
+                switched_off += u32::from(new.stall_cause() == Some(StallCause::SwitchedOff));
+            }
             let started = new.update(
                 stall,
                 gear_not_engaged,
@@ -86,7 +93,8 @@ fn matches_the_old_engine() {
         }
     }
     println!(
-        "button {button}, throttle {throttle}, push {pushed}, stopped {stopped}, saved {saved}"
+        "button {button}, throttle {throttle}, push {pushed}, stopped {stopped}, saved {saved}, \
+         switched off {switched_off}"
     );
     assert!(
         [button, throttle, pushed, stopped, saved]

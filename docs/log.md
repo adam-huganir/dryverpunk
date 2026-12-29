@@ -5,6 +5,7 @@
 - **Result** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the owner drove the new gearbox and PRND (game 2.51) and found them more or less correct; two recordings agree. While a stall has the game's engine off, the game sets its target gear to −1 itself, with the engaged gear at −1 already, which is its safe idle neutral. Checks left: [In-game checks](contributing/in-game-checks.md#the-new-gearbox).
 - **Update** With strict clutch a gear stalls at 90% of its minimum speed (`StallConfig::strict_share_of_min_speed`; the owner's choice). At the full minimum, upshifts into 6th and 7th died within 1 mph of it.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `main` (0.13.1) is merged into `v1/logic`, with its automatic clutch rule in `AutoClutch`. The ignition, `gearbox.throttle_start` and the parking brake aren't in the new gearbox yet.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the ignition and `gearbox.throttle_start` are in the new gearbox (`starter.rs`), as in 0.13. An engine the driver switched off only starts from the start input, not from a push start (the owner's decision) or the throttle. Not driven yet: [In-game checks](contributing/in-game-checks.md#the-new-gearbox).
 
 ## 2026-12-28
 

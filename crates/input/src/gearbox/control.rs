@@ -15,7 +15,7 @@ use super::rev_match::{RevMatch, RevMatchConfig, RevMatchInput};
 use super::shift_sound::{ShiftCue, ShiftCues};
 use super::shifter::{Selection, Shifter, ShifterInput, Source};
 use super::stall::{StallCheck, StallConfig, StallInput};
-use super::starter::{StarterConfig, push_starts, throttle_starts};
+use super::starter::{StarterConfig, SwitchOffHold, push_starts, throttle_starts};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrivetrainConfig {
@@ -35,6 +35,7 @@ pub struct DrivetrainControl {
     slipping_clutch: SlippingClutch,
     refusals: Refusals,
     stall_check: StallCheck,
+    switch_off_hold: SwitchOffHold,
     standstill_hold: StandstillHold,
     rev_match: RevMatch,
     shift_cues: ShiftCues,
@@ -126,6 +127,7 @@ impl DrivetrainControl {
             slipping_clutch: Default::default(),
             refusals: Default::default(),
             stall_check: Default::default(),
+            switch_off_hold: Default::default(),
             standstill_hold: Default::default(),
             rev_match: Default::default(),
             shift_cues: ShiftCues::new(Gear::Neutral),
@@ -227,6 +229,12 @@ impl DrivetrainControl {
         ) {
             car.engine.simulated.push_start();
         }
+        if self
+            .switch_off_hold
+            .update(controls, car, menu_open, &self.config.starter, now)
+        {
+            car.engine.simulated.switch_off(now);
+        }
         let throttle_start = throttle_starts(
             controls,
             lever_gear,
@@ -320,6 +328,7 @@ impl DrivetrainControl {
         self.slipping_clutch = SlippingClutch::default();
         self.refusals = Refusals::default();
         self.stall_check = StallCheck::default();
+        self.switch_off_hold = SwitchOffHold::default();
         self.standstill_hold = StandstillHold::default();
         self.rev_match = RevMatch::default();
         self.shift_cues = ShiftCues::new(selection.gear);
