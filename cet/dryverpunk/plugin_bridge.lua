@@ -14,7 +14,7 @@ Plugin.HUD = {
     driving = 0,
     gear = 1,
     manual = 2,
-    stalled = 3,
+    engine = 3,
     rpm_fraction = 4,
     rim_deg = 5,
     rotation_deg = 6,
@@ -43,6 +43,8 @@ Plugin.HUD = {
     vr_dash_up = 29,
     vr_dash_forward = 30,
     prnd = 31,
+    refused = 32,
+    strict_clutch = 33,
 }
 
 -- Dryverpunk_Ffb indices (the plugin's `FfbValue`, crates/plugin/src/natives/telemetry.rs). A plugin

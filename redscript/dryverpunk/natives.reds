@@ -33,7 +33,7 @@ enum DryverpunkHudValue {
     Driving = 0,
     Gear = 1,
     Manual = 2,
-    Stalled = 3,
+    Engine = 3,
     RpmFraction = 4,
     RimDeg = 5,
     RotationDeg = 6,
@@ -63,6 +63,8 @@ enum DryverpunkHudValue {
     VrDashUp = 29,
     VrDashForward = 30,
     Prnd = 31,
+    Refused = 32,
+    StrictClutch = 33,
 }
 
 public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {

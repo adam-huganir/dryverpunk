@@ -268,7 +268,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     }
 
     // The gear's frame, right of the wheel: the indicators' frame mirrored, with the gear
-    // centered in it, and under it AUTO or MANUAL (the manual gearbox on or off). MANUAL is a
+    // centered in it, and under it a word (`DryverpunkGearLabel`), mostly AUTO or MANUAL. MANUAL is a
     // little wider than the 68-unit frame; it centers on the frame and spills into the box's
     // side padding and the wheel's empty margin, so the box stays the size it is.
     private func BuildGear(head: ref<inkCanvas>) {
@@ -472,13 +472,28 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         }
         this.gearText.SetText(gearName);
         let manual = Dryverpunk_Hud_Get(DryverpunkHudValue.Manual);
-        this.modeText.SetText(Dryverpunk_Known(manual) ? (manual > 0.5 ? "MANUAL" : "AUTO") : "");
+        let engine = RoundF(Dryverpunk_Hud_Get(DryverpunkHudValue.Engine));
+        let refused = RoundF(Dryverpunk_Hud_Get(DryverpunkHudValue.Refused));
+        let strict = Dryverpunk_Hud_Get(DryverpunkHudValue.StrictClutch) > 0.5;
+        let label = Dryverpunk_Known(manual) ? DryverpunkGearLabel(engine, refused, manual > 0.5, strict) : "";
+        this.modeText.SetText(label);
+        this.modeText.SetFontSize(DryverpunkGearLabelSize(label));
         if (bits & 8) != 0 {
             let cueValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Cue);
-            this.cueText.SetText(DryverpunkCueName(Dryverpunk_Known(cueValue) ? Cast<Int32>(cueValue) : 0));
+            let cue = Dryverpunk_Known(cueValue) ? Cast<Int32>(cueValue) : 0;
+            // A refused gear buzzes with the stall's vibration.
+            let refusalBuzz = cue == 5 && engine == 0 && refused > 0;
+            this.cueText.SetText(refusalBuzz ? "Gear refused" : DryverpunkCueName(cue));
         }
-        let stalled = Dryverpunk_Hud_Get(DryverpunkHudValue.Stalled) > 0.5;
-        this.gearText.SetTintColor(stalled ? DryverpunkRed() : DryverpunkWhite());
+        // Red without a running engine, flashing while the stall can still be saved; amber for a
+        // refused gear.
+        let gearColor = DryverpunkWhite();
+        if engine > 1 || (engine == 1 && flashOn) {
+            gearColor = DryverpunkRed();
+        } else if engine == 0 && refused > 0 {
+            gearColor = DryverpunkAmber();
+        }
+        this.gearText.SetTintColor(gearColor);
         if (bits & 2) != 0 {
             let rpm = Dryverpunk_Hud_Get(DryverpunkHudValue.RpmFraction);
             // All bars are lit at the red line.

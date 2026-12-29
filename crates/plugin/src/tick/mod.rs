@@ -1250,14 +1250,23 @@ impl Probe {
         let flag = |b: bool| if b { 1.0 } else { 0.0 };
         let opt = |v: Option<f32>| v.unwrap_or(f32::NAN);
         Hud::Driving.set(flag(conditions.driving));
-        Hud::Gear.set(opt(self.shown_gear(conditions).map(|g| g as f32)));
+        let selected_gear = self
+            .driving
+            .decision()
+            .map(|decision| decision.selection.gear.into_game_int());
+        Hud::Gear.set(opt(selected_gear.or(conditions.gear).map(|g| g as f32)));
         Hud::Manual.set(flag(t.manual));
         Hud::Prnd.set(
             self.driving
                 .prnd()
                 .map_or(-1.0, |position| f32::from(position as u8)),
         );
-        Hud::Stalled.set(flag(self.driving.stalled()));
+        Hud::Engine.set(self.driving.engine_shown() as u8 as f32);
+        Hud::Refused.set(self.driving.refusal_shown() as u8 as f32);
+        // It doesn't change the paddles.
+        Hud::StrictClutch.set(flag(
+            t.manual && settings.strict_clutch && t.shift_mode != 1,
+        ));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.rpm()));
         let position = t.input.as_ref().map(|s| map.steer(s));

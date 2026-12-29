@@ -28,6 +28,7 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands),
 - [ ] **Paddles.** A downshift that would over-rev is refused until pulled again.
 - [ ] **Starting.** With strict clutch and no start button bound, the throttle starts it. The Vehicle Engine bind starts it too.
 - [ ] **Ignition.** The start input held for 0.7 s with the engine running switches it off, sound and lights included. Then neither the throttle nor a push start starts it, only the start input, and holding that press doesn't switch it off again. The Vehicle Engine bind does the same, also on one button with the start input. While driving, the start input isn't its pad button as well.
+- [ ] **HUD states.** Under the gear: STALLED (the gear flashes red until it can't be saved), STARTING, OFF after switching off, STRICT with strict clutch, and CLUTCH, SPEED or ROLLING under an amber gear when it is refused. The words fit their frame, also STARTING. The force feedback cue says "Gear refused" for the buzz, not "Stalled".
 - [ ] **Throttle starts** (`gearbox.throttle_start`). Off, with a start input bound, the throttle doesn't start a stalled engine; on, it does.
 - [ ] **Hill start assist** (`gearbox.hill_start` on).
 - [ ] **Clutch slip** (`gearbox.clutch_slip` on): pull away on the pedal, hold it part-way, and drop it at idle.

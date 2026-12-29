@@ -18,12 +18,12 @@ pub enum Hud {
     /// The player is driving (0/1).
     Driving,
     /// The gear: the one the manual gearbox's shifter selects (not what's engaged: the clutch in
-    /// or a stall engage neutral), else the game's (−1 neutral, 0 reverse, 1.. forward).
+    /// or a stall engage neutral), also when it is refused, else the game's (−1 neutral, 0 reverse, 1.. forward).
     Gear,
     /// The manual gearbox is on (0/1).
     Manual,
-    /// The engine is stalled (0/1).
-    Stalled,
+    /// The manual gearbox's engine ([`EngineShown`]).
+    Engine,
     /// RPM, 0..1 of idle to max.
     RpmFraction,
     /// The rim's angle, degrees, right positive.
@@ -79,10 +79,34 @@ pub enum Hud {
     /// isn't on. Not NaN: the HUD script's NaN test (`Dryverpunk_Known`) let NaN through, and the
     /// gear showed empty.
     Prnd,
+    /// Why the selected gear doesn't go in ([`RefusalShown`]).
+    Refused,
+    /// Strict clutch applies: the manual gearbox with an H-shifter (0/1).
+    StrictClutch,
+}
+
+/// `Hud::Engine`'s values. The HUD script goes by the numbers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EngineShown {
+    Running = 0,
+    /// The driver can still save it.
+    Stalling = 1,
+    Stalled = 2,
+    Starting = 3,
+    SwitchedOff = 4,
+}
+
+/// `Hud::Refused`'s values. The HUD script goes by the numbers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RefusalShown {
+    None = 0,
+    NoClutch = 1,
+    OverRev = 2,
+    RollingForward = 3,
 }
 
 impl Hud {
-    const COUNT: usize = Hud::Prnd as usize + 1;
+    const COUNT: usize = Hud::StrictClutch as usize + 1;
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value, Ordering::Relaxed);

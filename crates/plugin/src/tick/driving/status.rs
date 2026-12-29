@@ -7,9 +7,35 @@ use dryverpunk_input::gearbox::engine::EngineState;
 
 use super::{ActiveTransmission, Driving, Tick};
 use crate::game::{clutch_hook, gear_hook};
-use crate::natives::hud;
+use crate::natives::hud::{self, EngineShown, RefusalShown};
 
 impl Driving {
+    /// Running when the gears weren't written this tick.
+    pub fn engine_shown(&self) -> EngineShown {
+        if self.decision.is_none() {
+            return EngineShown::Running;
+        }
+        match self.car.engine.simulated.state() {
+            EngineState::Running => EngineShown::Running,
+            EngineState::Stalling { .. } => EngineShown::Stalling,
+            EngineState::Cranking { .. } => EngineShown::Starting,
+            EngineState::Off {
+                stall_cause: StallCause::SwitchedOff,
+                ..
+            } => EngineShown::SwitchedOff,
+            EngineState::Off { .. } => EngineShown::Stalled,
+        }
+    }
+
+    pub fn refusal_shown(&self) -> RefusalShown {
+        match self.decision.and_then(|decision| decision.refused) {
+            None => RefusalShown::None,
+            Some(Refused::NoClutch) => RefusalShown::NoClutch,
+            Some(Refused::OverRev) => RefusalShown::OverRev,
+            Some(Refused::RollingForward) => RefusalShown::RollingForward,
+        }
+    }
+
     pub fn status(&self, t: &Tick) -> String {
         if let Some(position) = self.prnd() {
             return format!("prnd {}", position.letter());

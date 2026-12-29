@@ -71,6 +71,27 @@ public func DryverpunkCueName(cue: Int32) -> String {
     return "-";
 }
 
+// The word under the gear. `engine`: 0 running, 1 stalling, 2 stalled, 3 starting, 4 switched off.
+// `refused`: 0 no, 1 needs the clutch, 2 too fast for the gear, 3 rolling forward into R.
+public func DryverpunkGearLabel(engine: Int32, refused: Int32, manual: Bool, strict: Bool) -> String {
+    switch engine {
+        case 1: return "STALLED";
+        case 2: return "STALLED";
+        case 3: return "STARTING";
+        case 4: return "OFF";
+    }
+    switch refused {
+        case 1: return "CLUTCH";
+        case 2: return "SPEED";
+        case 3: return "ROLLING";
+    }
+    if strict { return "STRICT"; }
+    return manual ? "MANUAL" : "AUTO";
+}
+
+// Smaller for the words longer than MANUAL, so they stay in the box.
+public func DryverpunkGearLabelSize(label: String) -> Int32 { return StrLen(label) > 6 ? 16 : 20; }
+
 public func DryverpunkGaugeWidth() -> Float { return 224.0; }
 // The tach: the container (bars_10_l_cont, 557 x 134 in the atlas) at the gauge width, with the
 // bars' mask (bars_10_l_mask, 523 x 123) at the same scale centered in it.
