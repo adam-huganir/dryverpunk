@@ -21,18 +21,16 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): ste
 
 # The new gearbox
 
-From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands), 2026-12-28): the manual gearbox and PRND run on `crates/input/src/gearbox/`. Every rule matches the old gearbox in unit tests except the differences listed there, but none of it has been driven. Do the first one before the rest.
+From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands), 2026-12-28): the manual gearbox and PRND run on `crates/input/src/gearbox/`. Driven by the owner on 2026-12-29 (game 2.51), who found it more or less correct. The recordings (`telemetry-1798558381.drvp` PRND, `telemetry-1798558820.drvp` manual) show H-shifter and paddle shifts through seven gears, with and without strict clutch, stalls, starter and push starts, rolling back, and PRND working as designed. Not covered by them:
 
-- [ ] **Getting in and out.** Manual on: get in, 1st, drive off, stop, neutral, get out, and into another car. No crash, no gear left over, and with manual off the game's automatic shifts again, also when switched off in neutral and on the move.
-- [ ] **H-shifter with the clutch.** Up and down through the gears, R at a stop, and the throttle cut and engine speed at each shift. In a car with 5 gears, 6th is 5th.
-- [ ] **Paddles.** Up and down, braking to a stop, and a downshift that would over-rev is refused until pulled again.
-- [ ] **Strict clutch.** A shift without the clutch stalls; the start button, a push start and, with no start button bound, the throttle start it. The paddles act the same as without it.
-- [ ] **Stalls.** Shudder, starter, HUD and rev lights, and the game's engine goes off and on. The Vehicle Engine bind starts it too.
-- [ ] **Handbrake and hills.** A handbrake turn in gear, hill start assist, and rolling back in 1st with the clutch in: the throttle revs the engine and doesn't brake.
-- [ ] **Clutch slip.** With `gearbox.clutch_slip` on: pull away on the pedal, hold it part-way, and drop it at idle.
-- [ ] **PRND.** Paddles and H-shifter, creep in D and R, P holds the car, and the handbrake stops the creep.
+- [ ] **Getting in and out.** Into another car with manual on, and manual switched off in neutral and on the move: the game's automatic shifts again.
+- [ ] **A car with 5 gears.** The H-shifter's 6th is 5th.
+- [ ] **Paddles.** A downshift that would over-rev is refused until pulled again.
+- [ ] **Starting.** With strict clutch and no start button bound, the throttle starts it. The Vehicle Engine bind starts it too.
+- [ ] **Hill start assist** (`gearbox.hill_start` on).
+- [ ] **Clutch slip** (`gearbox.clutch_slip` on): pull away on the pedal, hold it part-way, and drop it at idle.
+- [ ] **PRND.** The handbrake stops the creep.
 - [ ] **Alt-tab, menus, autodrive.** Move the lever while another window is in front: the gear follows once back. The paddles don't shift in menus. Autodrive takes over and hands back in gear.
-- [ ] **Recording.** A `.drvp` has `gearbox_shift_rpm`, `gearbox_engine_rpm` and `gearbox_throttle`, and the overlay's gearbox line reads right.
 
 # Redscript 1.0 syntax
 

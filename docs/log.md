@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-29
+
+- **Result** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the owner drove the new gearbox and PRND (game 2.51) and found them more or less correct; two recordings agree. While a stall has the game's engine off, the game sets its target gear to −1 itself, with the engaged gear at −1 already, which is its safe idle neutral. Checks left: [In-game checks](contributing/in-game-checks.md#the-new-gearbox).
+
 ## 2026-12-28
 
 - **Update** `v1/logic` has the redscript part of 0.13.1 ([#105](https://github.com/adam-huganir/dryverpunk/pull/105)) ahead of merging `main`: the 1.0 struct syntax, `input_actions.reds` and `task reds`, which now needs redscript 1.0 or newer.
