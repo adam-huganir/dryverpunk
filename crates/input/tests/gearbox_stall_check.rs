@@ -9,11 +9,11 @@ use dryverpunk_input::gearbox::engine::EngineState;
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::refusal::Refused;
 use dryverpunk_input::gearbox::shifter::Source;
-use dryverpunk_input::gearbox::stall::{StallCause, StallCheck, StallInput};
+use dryverpunk_input::gearbox::stall::{StallCause, StallCheck, StallConfig, StallInput};
 
 mod common;
-use common::avenger::{BANDS, FORWARD, MIN_SPEEDS, RANGE, car};
-use common::{Random, TICK, old_stall_config};
+use common::avenger::{BANDS, FORWARD, RANGE, car};
+use common::{Random, TICK, stall_speeds};
 
 fn as_number(gear: Gear) -> Option<i32> {
     match gear {
@@ -76,8 +76,7 @@ fn the_paddles_never_stall() {
 
 fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
     let clutch_mode = ClutchMode::new(strict_clutch, source);
-    let strict = clutch_mode == ClutchMode::Strict;
-    let config = old_stall_config();
+    let config = StallConfig::default();
     let mut stall_check = StallCheck::default();
     let mut car = car();
     let mut raw = RawControls::default();
@@ -159,14 +158,7 @@ fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
             .unwrap_or(RANGE.0)
             + wheelspin_rpm;
 
-        let stall_speeds = old::stall_speeds(
-            FORWARD,
-            &BANDS,
-            RANGE,
-            config.max_share_of_min_speed,
-            strict,
-            controls.throttle.position(),
-        );
+        let stall_speeds = stall_speeds(&car, &controls);
         let wheels_spin = old::spins_past_stall(last_engaged, rpm, &stall_speeds, &BANDS, RANGE);
         let slipping = (own_clutch && slip.slipping && !near_stall) || wheels_spin;
         let paddles = source == Source::Paddles;
@@ -199,7 +191,7 @@ fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
                     handbrake: raw.handbrake == 1,
                     speed: speed_m_s,
                     forward_gears: Some(FORWARD),
-                    min_speeds: &MIN_SPEEDS,
+                    min_speeds: &stall_speeds,
                     strict_clutch,
                     stall_speeds: &stall_speeds,
                     refused,

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
-use dryverpunk_input::gearbox::clutch::{ClutchConfig, ClutchMode};
+use dryverpunk_input::gearbox::clutch::ClutchConfig;
 use dryverpunk_input::gearbox::control::{Decision, DrivetrainConfig, DrivetrainControl};
 use dryverpunk_input::gearbox::engine::EngineState;
 use dryverpunk_input::gearbox::hold::HillStartConfig;
@@ -270,11 +270,10 @@ impl Driving {
     /// The selected gear's.
     pub fn stall_speed(&self, t: &Tick) -> Option<f32> {
         let decision = self.decision.as_ref()?;
-        let clutch_mode = ClutchMode::new(t.settings.strict_clutch, decision.selection.source);
         self.car
             .gearbox()
             .gear(decision.selection.gear.forward()?)?
-            .stall_speed_for(&self.controls, clutch_mode, &drivetrain_config(t).stall)
+            .stall_speed_for(&self.controls, &drivetrain_config(t).stall)
     }
 
     /// Hill start assist holds the car, not the brakes or a dead engine.
@@ -373,10 +372,7 @@ fn drivetrain_config(t: &Tick) -> DrivetrainConfig {
             lever_needs_clutch: settings.clutch_to_shift,
             ..RefusalConfig::default()
         },
-        stall: StallConfig {
-            max_share_of_min_speed: settings.stall_share,
-            ..StallConfig::default()
-        },
+        stall: StallConfig::default(),
         starter: StarterConfig {
             throttle_start: t.throttle_may_start(),
             ..StarterConfig::default()

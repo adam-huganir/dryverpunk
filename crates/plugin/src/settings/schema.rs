@@ -432,9 +432,6 @@ settings! {
     Advanced clutch_bite: Float { 0.05, 0.95 } = 0.5,
         "gearbox.clutch_bite", "Steering & gearbox tuning", "Clutch pedal counts as in past",
         "Clutch pedal travel (0..1) past which the gear is disengaged.";
-    Advanced stall_share: Float { 0.0, 1.0 } = 0.5,
-        "gearbox.stall_share", "Steering & gearbox tuning", "Stall: highest share of the gear's minimum speed",
-        "Without strict clutch, a gear stalls where it turns the engine near idle (3rd at about 25 km/h), never above this share of its minimum speed. With the throttle pressed you can pull away in 2nd. 0: only at a standstill.";
     Advanced prnd_creep: Float { 0.0, 1.0 } = 0.25,
         "gearbox.prnd_creep", "Steering & gearbox tuning", "PRND creep",
         "PRND automatic: the throttle D and R give at a standstill with neither pedal pressed, fading to none at 1.5 m/s (5 km/h), like an automatic creeping. 0: no creep.";

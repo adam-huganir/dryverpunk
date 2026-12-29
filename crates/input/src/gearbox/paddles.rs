@@ -4,7 +4,6 @@ use std::time::Instant;
 
 use super::lever::HShifter;
 use super::shifter::{Selection, Shifter, ShifterInput, Source, Step};
-use crate::gearbox::clutch::ClutchMode;
 use dryverpunk_core::input::Gear;
 
 const DEFAULT_PADDLES_FIRST_TO_NEUTRAL_MAX_SPEED_M_S: f32 = 4.0;
@@ -99,11 +98,8 @@ impl Paddles {
         while let Gear::Forward(n) = gear
             && n > 1
             && let Some(forward_gear) = input.car.gearbox().gear(n)
-            && let Some(stall_speed_m_s) = forward_gear.stall_speed_for(
-                input.controls,
-                ClutchMode::DualClutch,
-                &input.config.stall,
-            )
+            && let Some(stall_speed_m_s) =
+                forward_gear.stall_speed_for(input.controls, &input.config.stall)
             && input.car.motion.speed_m_s < stall_speed_m_s
         {
             gear = Gear::Forward(n - 1);

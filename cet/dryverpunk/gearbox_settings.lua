@@ -33,7 +33,6 @@ local UNSET = "Unset (Click to bind)"
 -- Values from 0 to 1, by setting key.
 local SLIDERS = {
     { "gearbox.clutch_bite", "Clutch pedal counts as in past" },
-    { "gearbox.stall_share", "Stall: highest share of the minimum speed" },
 }
 
 local lastError = nil

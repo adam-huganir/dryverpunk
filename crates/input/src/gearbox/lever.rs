@@ -71,11 +71,6 @@ impl HShifter {
     /// The gear a lever move into `position` means: past the shifter's top gear, 1 can stand
     /// for the next one.
     fn gear_for(&self, position: Gear, input: &ShifterInput) -> Gear {
-        let min_speed_factor = if input.config.strict_clutch {
-            input.config.stall.strict_share_of_min_speed
-        } else {
-            input.config.stall.max_share_of_min_speed
-        };
         let gearbox = input.car.gearbox();
         match position {
             Gear::Reverse | Gear::Neutral => position,
@@ -87,10 +82,10 @@ impl HShifter {
                 if next_to_last_gear
                     && gearbox
                         .gear(high_gear)
-                        .is_some_and(|gear| gear.fits_speed(min_speed_factor))
+                        .is_some_and(|gear| gear.fits_speed(input))
                     && gearbox
                         .gear(gear)
-                        .is_some_and(|gear| !gear.fits_speed(min_speed_factor))
+                        .is_some_and(|gear| !gear.fits_speed(input))
                 {
                     Gear::Forward(high_gear)
                 } else {
@@ -134,13 +129,13 @@ impl Shifter for HShifter {
 }
 
 impl ForwardGear<'_> {
-    /// Whether the car's speed is between its minimum speed, times `min_speed_factor`, and its
-    /// top speed. An unknown one is no limit.
-    pub fn fits_speed(&self, min_speed_factor: f32) -> bool {
+    /// Whether the car's speed is between its stall speed and its top speed. An unknown one is
+    /// no limit.
+    pub fn fits_speed(&self, input: &ShifterInput) -> bool {
         let speed_m_s = self.car.motion.speed_m_s.abs();
-        let min_speed_m_s = Some(self.spec.min_speed_m_s).filter(|speed| speed.is_finite());
+        let stall_speed_m_s = self.stall_speed_for(input.controls, &input.config.stall);
 
-        min_speed_m_s.is_none_or(|min| speed_m_s >= min * min_speed_factor)
+        stall_speed_m_s.is_none_or(|stall_speed| speed_m_s >= stall_speed)
             && self.top_speed().is_none_or(|top| speed_m_s <= top)
     }
 }

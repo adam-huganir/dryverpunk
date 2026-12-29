@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::gearbox::{self as old, Blocked, Inputs};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
-use dryverpunk_input::gearbox::clutch::ClutchMode;
+use dryverpunk_input::gearbox::clutch::{ClutchMode, SlipState};
 use dryverpunk_input::gearbox::control::{Decision, DrivetrainConfig, DrivetrainControl};
 use dryverpunk_input::gearbox::engine::{EngineState, StartedBy};
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
@@ -16,16 +16,15 @@ use dryverpunk_input::gearbox::shifter::{Selection, Source};
 use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
-use common::avenger::{BANDS, FORWARD, MIN_SPEEDS, RANGE, car};
+use common::avenger::{FORWARD, car};
 use common::{
-    LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, lever_at, old_stall_config,
-    old_state,
+    LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, lever_at, old_state,
+    stall_speeds,
 };
 
 fn control(strict_clutch: bool) -> DrivetrainControl {
     let mut config = DrivetrainConfig {
         strict_clutch,
-        stall: old_stall_config(),
         ..DrivetrainConfig::default()
     };
     // A gear would wait for the engine.
@@ -42,7 +41,6 @@ fn stalls_and_starts_as_before() {
 
 fn drive(strict_clutch: bool) {
     let mut control = control(strict_clutch);
-    let stall_config = control.config.stall;
     let mut car = car();
     let mut lever = Gear::Neutral;
     let mut raw = RawControls {
@@ -96,14 +94,7 @@ fn drive(strict_clutch: bool) {
             Gear::Forward(n) => Some(i32::from(n)),
         };
         let pedal_down = car.drivetrain.clutch.disengaged_by_pedal;
-        let stall_speeds = old::stall_speeds(
-            FORWARD,
-            &BANDS,
-            RANGE,
-            stall_config.max_share_of_min_speed,
-            strict_clutch,
-            controls.throttle.position(),
-        );
+        let stall_speeds = stall_speeds(&car, &controls);
         let engine_off = old_engine.state() != old::EngineState::Running;
         let old_decision = old::decide(
             lever,
@@ -126,7 +117,7 @@ fn drive(strict_clutch: bool) {
                 handbrake: false,
                 speed: speed_m_s,
                 forward_gears: Some(FORWARD),
-                min_speeds: &MIN_SPEEDS,
+                min_speeds: &stall_speeds,
                 strict_clutch,
                 stall_speeds: &stall_speeds,
                 refused: decision.refused, // tested on their own
@@ -456,4 +447,47 @@ fn the_throttle_starts_nothing_when_switched_off_in_the_config() {
     raw.clutch = 0;
     hold(&mut control, &raw, &mut controls, &mut car, &mut now, TICK);
     assert!(car.engine.simulated.running());
+}
+
+#[test]
+fn only_an_open_clutch_saves_an_engine_the_slipping_clutch_choked() {
+    // Past the press point, where the clutch still slips, and all the way down.
+    for (pedal, saved) in [(0.55, false), (1.0, true)] {
+        let mut control = control(true);
+        control.config.clutch.slips = true;
+        let mut car = car();
+        car.motion.speed_m_s = 0.5;
+        let mut controls = controls_with_instant_lever();
+        let mut now = Instant::now();
+        let mut raw = lever_at(Gear::Forward(3));
+        raw.clutch = AxisRange::PEDAL.value_at(0.55);
+        hold(
+            &mut control,
+            &raw,
+            &mut controls,
+            &mut car,
+            &mut now,
+            TICK * 5,
+        );
+        assert!(car.drivetrain.clutch.disengaged_by_pedal);
+        assert!(car.engine.simulated.running());
+
+        // The game tells of it for one tick.
+        car.drivetrain.clutch.slip_state = Some(SlipState {
+            slipping: true,
+            engine_near_stall: true,
+            stalled_engine: false,
+        });
+        hold(&mut control, &raw, &mut controls, &mut car, &mut now, TICK);
+        assert!(!car.engine.simulated.running());
+        car.drivetrain.clutch.slip_state = Some(SlipState {
+            slipping: true,
+            ..SlipState::default()
+        });
+
+        raw.clutch = AxisRange::PEDAL.value_at(pedal);
+        let time = Duration::from_secs(1);
+        hold(&mut control, &raw, &mut controls, &mut car, &mut now, time);
+        assert_eq!(car.engine.simulated.running(), saved, "pedal {pedal}");
+    }
 }

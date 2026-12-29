@@ -13,7 +13,7 @@ use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Sourc
 
 mod common;
 use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, RANGE, car};
-use common::{Random, limiter_speeds};
+use common::{Random, limiter_speeds, stall_speeds};
 
 fn number(gear: Gear) -> i32 {
     match gear {
@@ -89,14 +89,7 @@ fn matches_the_old_paddles() {
                 old_paddles.clutch(clutch_disengaged);
                 old_paddles.update(paddle_up, paddle_down, None, FORWARD, speed_m_s);
             }
-            let stall_speeds = old::stall_speeds(
-                FORWARD,
-                &BANDS,
-                RANGE,
-                config.stall.max_share_of_min_speed,
-                false,
-                controls.throttle.position(),
-            );
+            let stall_speeds = stall_speeds(&car, &controls);
             let expected = old_paddles.fit(&stall_speeds, speed_m_s);
 
             car.motion.speed_m_s = speed_m_s;

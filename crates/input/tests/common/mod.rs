@@ -18,14 +18,6 @@ use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
 pub const TICK: Duration = Duration::from_millis(16);
 
-/// The old gearbox stalled at the full minimum speed with strict clutch.
-pub fn old_stall_config() -> StallConfig {
-    StallConfig {
-        strict_share_of_min_speed: 1.0,
-        ..StallConfig::default()
-    }
-}
-
 const RANDOM_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// xorshift64, the same numbers on every run.
@@ -76,6 +68,17 @@ pub fn car_with(gears: &GearBands, rpm_range: (f32, f32)) -> Car {
         })
         .collect();
     car
+}
+
+/// Each forward gear's, NaN for one that never stalls: the old rules take them as an input.
+pub fn stall_speeds(car: &Car, controls: &Controls) -> Vec<f32> {
+    (1..)
+        .map_while(|gear| car.gearbox().gear(gear))
+        .map(|gear| {
+            gear.stall_speed_for(controls, &StallConfig::default())
+                .unwrap_or(f32::NAN)
+        })
+        .collect()
 }
 
 /// No gears.

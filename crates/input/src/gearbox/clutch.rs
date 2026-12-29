@@ -77,6 +77,16 @@ impl Clutch {
         self.disengaged_by_pedal || self.disengaged_automatically
     }
 
+    /// Open all the way: the pedal can count as pressed while the mod's own clutch still slips.
+    pub fn fully_disengaged(&self) -> bool {
+        self.disengaged_automatically
+            || self
+                .engagement
+                .map_or(self.disengaged_by_pedal, |engagement| {
+                    engagement <= MIN_ENGAGEMENT
+                })
+    }
+
     // Never without the mod's own clutch.
 
     pub fn slipping(&self) -> bool {

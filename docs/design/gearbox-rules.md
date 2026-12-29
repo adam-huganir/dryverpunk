@@ -77,12 +77,12 @@ The last three are the automatic clutch. Strict clutch turns it off for the leve
 | --- | --- | --- | --- | --- |
 | 1 | `NoClutch` | The gear was refused for `NoClutch` | Yes | |
 | 2 | `WrongWay` | Clutch closed and rolling against the gear over 1 m/s | | Yes |
-| 3 | `StoppedInGear` | Braking without throttle under the gear's minimum speed (at least 1 m/s), or held still in 1st or R for 1 s (`Blocked`) | Yes | Yes |
+| 3 | `StoppedInGear` | Braking without throttle under the gear's stall speed (at least 1 m/s), or held still in 1st or R for 1 s (`Blocked`) | Yes | Yes |
 | 4 | `Clutch` | The slipping clutch held the engine down until it died | | |
 | 5 | `Speed` | 2nd or higher, clutch closed, under the gear's stall speed | | Yes |
 
-- **Stall speed per gear** (`stall_speeds`): with strict clutch, the gear's full minimum speed. Otherwise where the gear turns the engine near idle, capped at `gearbox.stall_share` of the minimum speed.
-- **On the plugin's own clutch** the engine's torque decides instead of the road speed, so cause 5 is skipped unless the clutch has choked the engine or it was already stalled.
+- **Stall speed per gear** (`ForwardGear::stall_speed_for`): where the gear turns the engine at idle, with strict clutch or without. Without throttle, 5% of the engine's range over idle, since the game holds the engine at idle and drives the car along. A gear whose line in the game never reaches idle doesn't stall with the throttle pressed; without it, it stalls where a real ratio to its top speed would be at idle.
+- **On the plugin's own clutch** the engine's torque decides instead of the road speed, so cause 5 is skipped unless the clutch has choked the engine or it was already stalled. Only a clutch that is open all the way saves such a stall: the pedal can count as pressed while the clutch still slips.
 
 # The engine after a stall
 

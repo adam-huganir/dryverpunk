@@ -195,7 +195,7 @@ impl DrivetrainControl {
             stall_speed_m_s = car
                 .gearbox()
                 .gear(n)
-                .and_then(|gear| gear.stall_speed_for(controls, clutch_mode, &self.config.stall));
+                .and_then(|gear| gear.stall_speed_for(controls, &self.config.stall));
         }
         let should_open =
             self.auto_clutch
@@ -214,7 +214,7 @@ impl DrivetrainControl {
             now,
         );
         // Not `current_gear`: neutral after a refused gear, which would save the stall.
-        let gear_not_engaged = car.clutch().disengaged() || selection.gear == Gear::Neutral;
+        let gear_not_engaged = car.clutch().fully_disengaged() || selection.gear == Gear::Neutral;
         // Neutral after a refused gear, which can't push start.
         let lever_gear = match selection.source {
             Source::Lever => Some(car.drivetrain.gearbox.current_gear),

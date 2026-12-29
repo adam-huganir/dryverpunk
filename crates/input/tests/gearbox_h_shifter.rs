@@ -14,9 +14,7 @@ use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
 
 mod common;
-use common::{
-    Driver, Random, TICK, car_with, gates_in, lever_at, limiter_speeds, old_stall_config,
-};
+use common::{Driver, Random, TICK, car_with, gates_in, lever_at, limiter_speeds, stall_speeds};
 
 // The Type-66 Avenger, and an 8th gear.
 const MIN_SPEEDS: [f32; 8] = [0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0, 43.0];
@@ -52,15 +50,15 @@ struct OldLever {
 
 impl OldLever {
     /// `None` until the lever moves.
-    fn update(&mut self, raw: Gear, car: &Car, strict: bool, now: Instant) -> Option<Gear> {
+    fn update(&mut self, raw: Gear, car: &Car, stall_speeds: &[f32], now: Instant) -> Option<Gear> {
         let last_forward = car.drivetrain.gearbox.last_forward_gear;
         let last = self
             .settled_gear
             .update(last_forward.map_or(0, i32::from), now);
         let speeds = GearSpeeds {
-            min: &MIN_SPEEDS,
+            min: stall_speeds,
             max: &MAX_SPEEDS,
-            stall_share: if strict { 1.0 } else { 0.5 },
+            stall_share: 1.0,
         };
         let position = self.start.update(self.lever.update(raw, now))?;
         let speed_m_s = car.motion.speed_m_s;
@@ -88,7 +86,6 @@ fn the_lever_picks_the_same_gears() {
     for strict_clutch in [false, true] {
         let config = DrivetrainConfig {
             strict_clutch,
-            stall: old_stall_config(),
             ..DrivetrainConfig::default()
         };
         let mut h_shifter = HShifter::new(LeverConfig::default(), LEVER_GEARS);
@@ -122,7 +119,7 @@ fn the_lever_picks_the_same_gears() {
                 now,
             );
             let old_gear = old_lever
-                .update(raw_position, &car, strict_clutch, now)
+                .update(raw_position, &car, &stall_speeds(&car, &controls), now)
                 .unwrap_or(Gear::Neutral);
             assert_eq!(
                 selection.gear, old_gear,
@@ -164,7 +161,6 @@ fn the_lever_and_the_paddles_work_together_as_before() {
         forward: FORWARD,
         guard: false,
     };
-    let stall_speeds = old::stall_speeds(FORWARD, &BANDS, RANGE, 0.5, false, 0.0);
 
     let mut paddles = both();
     let mut old_lever = OldLever::default();
@@ -211,7 +207,8 @@ fn the_lever_and_the_paddles_work_together_as_before() {
             now,
         );
 
-        let lever = old_lever.update(raw_position, &car, false, now);
+        let stall_speeds = stall_speeds(&car, &controls);
+        let lever = old_lever.update(raw_position, &car, &stall_speeds, now);
         old_paddles.clutch(clutch_in);
         // The lever first, then a press if it shifts: a refused one changes nothing now.
         old_paddles.update(up_held, down_held, lever, FORWARD, speed_m_s);

@@ -14,7 +14,9 @@ use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
 use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, MIN_SPEEDS, RANGE, car};
-use common::{LeverOrPaddle, Random, controls_with_instant_lever, lever_at, limiter_speeds};
+use common::{
+    LeverOrPaddle, Random, controls_with_instant_lever, lever_at, limiter_speeds, stall_speeds,
+};
 
 #[test]
 fn the_paddles_drive_the_gearbox_as_before() {
@@ -95,14 +97,7 @@ fn the_paddles_drive_the_gearbox_as_before() {
             old_paddles.clutch(pedal_down);
             old_paddles.update(paddle_up, paddle_down, None, FORWARD, speed_m_s);
         }
-        let stall_speeds = old::stall_speeds(
-            FORWARD,
-            &BANDS,
-            RANGE,
-            config.stall.max_share_of_min_speed,
-            false,
-            controls.throttle.position(),
-        );
+        let stall_speeds = stall_speeds(&car, &controls);
         let selected = old_paddles.fit(&stall_speeds, speed_m_s);
         let written = Some(gear_in.into_game_int());
         let refused = old::refuses_over_rev(

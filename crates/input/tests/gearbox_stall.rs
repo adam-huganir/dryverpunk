@@ -1,14 +1,12 @@
-//! Stall speeds against the old gearbox's.
+//! Stall speeds against the old gearbox's, without its limits from the minimum speed.
 
 use std::time::Instant;
 
 use dryverpunk_core::gearbox::{self as old, GearBands};
-use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
-use dryverpunk_input::gearbox::stall::StallConfig;
 
 mod common;
-use common::{car_with, old_stall_config};
+use common::{car_with, stall_speeds};
 
 const NAN: f32 = f32::NAN;
 
@@ -32,74 +30,73 @@ const BANDS: GearBands = GearBands {
     max_rpms: &MAX_RPMS,
 };
 
-fn same(new: Option<f32>, old: f32) -> bool {
-    new.map_or(old.is_nan(), |new| {
-        (new - old).abs() <= 1e-3 * old.abs().max(1.0)
-    })
+const MAX_RPM: f32 = 8100.0;
+/// High enough that the old gearbox's limit does nothing.
+const NO_LIMIT: f32 = 1e6;
+
+fn controls_with_throttle(throttle: f32) -> Controls {
+    let raw = RawControls {
+        throttle: AxisRange::PEDAL.value_at(throttle),
+        ..RawControls::default()
+    };
+    let mut controls = Controls::default();
+    controls.update(&raw, Instant::now());
+    controls
 }
 
 #[test]
-fn matches_the_old_stall_speeds() {
-    let forward = MIN_SPEEDS.len() as i32;
-    for idle_rpm in [0.0, 800.0, 1500.0] {
-        let car = car_with(&BANDS, (idle_rpm, 8100.0));
-        for (clutch_mode, strict) in [
-            (ClutchMode::Assisted, false),
-            (ClutchMode::DualClutch, false),
-            (ClutchMode::Strict, true),
-        ] {
-            for max_share_of_min_speed in [0.25, 0.5, 1.0] {
-                let config = StallConfig {
-                    max_share_of_min_speed,
-                    ..old_stall_config()
-                };
-                for throttle in [0.0, 0.04, 0.06, 1.0] {
-                    let raw = RawControls {
-                        throttle: AxisRange::PEDAL.value_at(throttle),
-                        ..RawControls::default()
-                    };
-                    let mut controls = Controls::default();
-                    controls.update(&raw, Instant::now());
-                    let old = old::stall_speeds(
-                        forward,
-                        &BANDS,
-                        (idle_rpm, 8100.0),
-                        max_share_of_min_speed,
-                        strict,
-                        controls.throttle.position(),
-                    );
-                    for (gear, old) in (1..).zip(old) {
-                        let new = car
-                            .gearbox()
-                            .gear(gear)
-                            .and_then(|gear| gear.stall_speed_for(&controls, clutch_mode, &config));
-                        assert!(
-                            same(new, old),
-                            "gear {gear}, {clutch_mode:?}, idle {idle_rpm}, throttle {throttle}, \
-                             share {max_share_of_min_speed}: {new:?}, was {old}"
-                        );
-                    }
-                }
+fn a_gear_stalls_where_it_turns_the_engine_at_idle() {
+    for idle_rpm in [800.0, 1500.0] {
+        let car = car_with(&BANDS, (idle_rpm, MAX_RPM));
+        for throttle in [0.0, 0.04, 0.06, 1.0] {
+            let controls = controls_with_throttle(throttle);
+            let old = old::stall_speeds(
+                MIN_SPEEDS.len() as i32,
+                &BANDS,
+                (idle_rpm, MAX_RPM),
+                NO_LIMIT,
+                false,
+                controls.throttle.position(),
+            );
+            let new = stall_speeds(&car, &controls);
+            // The old limit is 0 in 1st.
+            for gear in 1..7 {
+                let (new, old) = (new[gear], old[gear]);
+                let same = (new - old).abs() <= 1e-3 * old.abs().max(1.0);
+                assert!(
+                    same || (new.is_nan() && old.is_nan()),
+                    "gear {}, idle {idle_rpm}, throttle {throttle}: {new}, was {old}",
+                    gear + 1
+                );
             }
         }
     }
 }
 
 #[test]
-fn an_upshift_just_under_the_minimum_speed_holds_with_strict_clutch() {
-    let car = car_with(&BANDS, (800.0, 8100.0));
-    let stall_speed_m_s = car
-        .gearbox()
-        .gear(7)
-        .and_then(|gear| {
-            gear.stall_speed_for(
-                &Controls::default(),
-                ClutchMode::Strict,
-                &StallConfig::default(),
-            )
-        })
-        .unwrap();
-    let min_speed_m_s = MIN_SPEEDS[6];
-    assert!(stall_speed_m_s < min_speed_m_s * 0.95);
-    assert!(stall_speed_m_s > min_speed_m_s * 0.85);
+fn a_real_ratio_stalls_at_its_idle_speed_in_every_gear() {
+    const TOP_SPEEDS: [f32; 6] = [12.0, 20.0, 28.0, 36.0, 44.0, 52.0];
+    const IDLE_RPM: f32 = 800.0;
+    const TOP_RPM: f32 = 8000.0;
+    let car = car_with(
+        &GearBands {
+            min_speeds: &TOP_SPEEDS.map(|top_speed| top_speed / 2.0),
+            max_speeds: &TOP_SPEEDS,
+            min_rpms: &[TOP_RPM / 2.0; 6],
+            max_rpms: &[TOP_RPM; 6],
+        },
+        (IDLE_RPM, TOP_RPM),
+    );
+    let stall_speeds = stall_speeds(&car, &controls_with_throttle(1.0));
+    for (stall_speed_m_s, top_speed_m_s) in stall_speeds.into_iter().zip(TOP_SPEEDS) {
+        let idle_speed_m_s = top_speed_m_s * IDLE_RPM / TOP_RPM;
+        assert!((stall_speed_m_s - idle_speed_m_s).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn an_unknown_idle_never_stalls() {
+    let car = car_with(&BANDS, (0.0, MAX_RPM));
+    let stall_speeds = stall_speeds(&car, &Controls::default());
+    assert!(stall_speeds.iter().all(|speed| speed.is_nan()));
 }
