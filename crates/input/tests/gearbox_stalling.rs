@@ -20,13 +20,13 @@ use common::avenger::{BANDS, FORWARD, MIN_SPEEDS, RANGE, car};
 use common::{LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, old_state};
 
 fn control(strict_clutch: bool) -> DrivetrainControl {
-    DrivetrainControl::new(
-        DrivetrainConfig {
-            strict_clutch,
-            ..DrivetrainConfig::default()
-        },
-        Box::new(LeverOrPaddle),
-    )
+    let mut config = DrivetrainConfig {
+        strict_clutch,
+        ..DrivetrainConfig::default()
+    };
+    // A gear would wait for the engine.
+    config.rev_match.enabled = false;
+    DrivetrainControl::new(config, Box::new(LeverOrPaddle))
 }
 
 #[test]

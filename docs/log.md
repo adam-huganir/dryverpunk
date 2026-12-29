@@ -2,7 +2,8 @@
 
 ## 2026-12-28
 
-- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `ClutchPull` is written, the same as the old gearbox's for a gear going in, and strict clutch keeps it. The old one's slipping clutch, for when the mod's own can't be hooked in, isn't ported (the owner's decisions). Next, `RevMatch`.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `RevMatch` is written and `DrivetrainControl` runs it, the same as the old gearbox on random drives, except that strict clutch doesn't cut the throttle after a gear goes in and a revving engine doesn't skip the wait after the automatic clutch (the owner's decisions).
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `ClutchPull` is written, the same as the old gearbox's for a gear going in, and strict clutch keeps it. The old one's slipping clutch, for when the mod's own can't be hooked in, isn't ported (the owner's decisions).
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `FreeRev` is written, the same as in the old gearbox.
 - **Update** [Code style](contributing/code-style.md#naming): a `bool` is named for every case where it's true, and names use literal words (from the owner's review of rev matching).
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): revving the engine up (the blip) for a gear coming in and how long the gear waits for it are written, the same as in the old gearbox. The new code says `rev_up`, not blip (the owner's choice).

@@ -18,7 +18,9 @@ use common::{Random, limiter_speeds};
 
 #[test]
 fn the_paddles_drive_the_gearbox_as_before() {
-    let config = DrivetrainConfig::default();
+    let mut config = DrivetrainConfig::default();
+    // A gear would wait for the engine.
+    config.rev_match.enabled = false;
     let mut control = DrivetrainControl::new(
         config,
         Box::new(Paddles::new(PaddlesConfig::default(), None)),

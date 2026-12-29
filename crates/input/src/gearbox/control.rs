@@ -10,6 +10,7 @@ use super::engine::StartedBy;
 use super::hold::{HillStartConfig, StandstillHold};
 use super::input::Controls;
 use super::refusal::{RefusalConfig, RefusalInput, Refusals, Refused};
+use super::rev_match::{RevMatch, RevMatchConfig, RevMatchInput};
 use super::shift_sound::{ShiftCue, ShiftCues};
 use super::shifter::{Selection, Shifter, ShifterInput, Source};
 use super::stall::{StallCheck, StallConfig, StallInput};
@@ -23,6 +24,7 @@ pub struct DrivetrainConfig {
     pub stall: StallConfig,
     pub starter: StarterConfig,
     pub hill_start: HillStartConfig,
+    pub rev_match: RevMatchConfig,
 }
 
 pub struct DrivetrainControl {
@@ -32,6 +34,7 @@ pub struct DrivetrainControl {
     refusals: Refusals,
     stall_check: StallCheck,
     standstill_hold: StandstillHold,
+    rev_match: RevMatch,
     shift_cues: ShiftCues,
     /// Kept through neutral.
     last_non_neutral_gear: Gear,
@@ -41,8 +44,15 @@ pub struct DrivetrainControl {
 #[derive(Clone, Copy, Debug)]
 pub struct Decision {
     pub selection: Selection,
-    /// The gear to write: `None` in neutral, with the clutch disengaged or stalled.
+    /// The gear to write: `None` in neutral, with the clutch disengaged, stalled or waiting for
+    /// the engine.
     pub game_gear: Option<Gear>,
+    /// The engine speed to write into the game's gear change.
+    pub shift_rpm: Option<f32>,
+    /// The speed to write to the engine itself.
+    pub engine_rpm: Option<f32>,
+    /// The driver's, changed to match the revs. 0 when stalled.
+    pub throttle: f32,
     pub last_non_neutral_gear: Gear,
     pub refused: Option<Refused>,
     /// Keep the stopped car still: the target gear to write is neutral.
@@ -61,6 +71,7 @@ impl DrivetrainControl {
             refusals: Default::default(),
             stall_check: Default::default(),
             standstill_hold: Default::default(),
+            rev_match: Default::default(),
             shift_cues: ShiftCues::new(Gear::Neutral),
             last_non_neutral_gear: Gear::Forward(1),
         }
@@ -173,6 +184,24 @@ impl DrivetrainControl {
             Some(car.drivetrain.gearbox.current_gear)
         };
 
+        let rev_matched = self.rev_match.update(
+            &RevMatchInput {
+                selection,
+                game_gear,
+                clutch_mode,
+                controls,
+                car,
+            },
+            &self.config.rev_match,
+            now,
+        );
+        let game_gear = game_gear.filter(|_| !rev_matched.gear_waits);
+        let throttle = if car.engine.simulated.running() {
+            rev_matched.throttle
+        } else {
+            0.0
+        };
+
         let holding =
             self.standstill_hold
                 .update(game_gear, controls, car, &self.config.hill_start, now);
@@ -182,6 +211,9 @@ impl DrivetrainControl {
         Decision {
             selection,
             game_gear,
+            shift_rpm: rev_matched.shift_rpm,
+            engine_rpm: rev_matched.engine_rpm,
+            throttle,
             last_non_neutral_gear: self.last_non_neutral_gear,
             refused,
             holding,
@@ -205,6 +237,7 @@ impl DrivetrainControl {
         self.refusals = Refusals::default();
         self.stall_check = StallCheck::default();
         self.standstill_hold = StandstillHold::default();
+        self.rev_match = RevMatch::default();
         self.shift_cues = ShiftCues::new(selection.gear);
     }
 }
