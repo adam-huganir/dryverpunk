@@ -8,7 +8,7 @@ use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::stall::StallConfig;
 
 mod common;
-use common::car_with;
+use common::{car_with, old_stall_config};
 
 const NAN: f32 = f32::NAN;
 
@@ -51,7 +51,7 @@ fn matches_the_old_stall_speeds() {
             for max_share_of_min_speed in [0.25, 0.5, 1.0] {
                 let config = StallConfig {
                     max_share_of_min_speed,
-                    ..StallConfig::default()
+                    ..old_stall_config()
                 };
                 for throttle in [0.0, 0.04, 0.06, 1.0] {
                     let raw = RawControls {
@@ -83,4 +83,23 @@ fn matches_the_old_stall_speeds() {
             }
         }
     }
+}
+
+#[test]
+fn an_upshift_just_under_the_minimum_speed_holds_with_strict_clutch() {
+    let car = car_with(&BANDS, (800.0, 8100.0));
+    let stall_speed_m_s = car
+        .gearbox()
+        .gear(7)
+        .and_then(|gear| {
+            gear.stall_speed_for(
+                &Controls::default(),
+                ClutchMode::Strict,
+                &StallConfig::default(),
+            )
+        })
+        .unwrap();
+    let min_speed_m_s = MIN_SPEEDS[6];
+    assert!(stall_speed_m_s < min_speed_m_s * 0.95);
+    assert!(stall_speed_m_s > min_speed_m_s * 0.85);
 }

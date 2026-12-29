@@ -13,9 +13,18 @@ use dryverpunk_input::gearbox::engine::EngineState;
 use dryverpunk_input::gearbox::input::{Controls, MAX_SHIFTER_GATES, RawControls};
 use dryverpunk_input::gearbox::lever::gear_in;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
+use dryverpunk_input::gearbox::stall::StallConfig;
 use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
 pub const TICK: Duration = Duration::from_millis(16);
+
+/// The old gearbox stalled at the full minimum speed with strict clutch.
+pub fn old_stall_config() -> StallConfig {
+    StallConfig {
+        strict_share_of_min_speed: 1.0,
+        ..StallConfig::default()
+    }
+}
 
 const RANDOM_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 

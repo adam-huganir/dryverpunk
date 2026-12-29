@@ -11,21 +11,24 @@ use super::gear_table::ForwardGear;
 use super::input::Controls;
 use super::refusal::Refused;
 
-/// Braking in gear stalls under this speed, or the gear's minimum if that is higher.
+/// Braking in gear stalls under this speed, or the strict clutch's stall speed if that is higher.
 const LOWEST_BRAKING_STALL_SPEED_M_S: f32 = 1.0;
 /// The driven wheels spin when the engine is this far over the gear's stall RPM, as a share of
 /// its range.
 const WHEELSPIN_MARGIN_OVER_STALL_RPM: f32 = 0.05;
 
 const DEFAULT_STALL_MAX_SHARE_OF_MIN_SPEED: f32 = 0.5;
+const DEFAULT_STALL_STRICT_SHARE_OF_MIN_SPEED: f32 = 0.9;
 const DEFAULT_STALL_MIN_THROTTLE: f32 = 0.05;
 const DEFAULT_STALL_MARGIN_OVER_IDLE: f32 = 0.05;
 const DEFAULT_STALL_HELD_STILL_TIME: Duration = Duration::from_millis(1000);
 
 #[derive(Clone, Copy, Debug)]
 pub struct StallConfig {
-    /// The highest stall speed.
+    /// The highest stall speed without strict clutch.
     pub max_share_of_min_speed: f32,
+    /// The stall speed with strict clutch. Under 1, so an upshift that loses a little speed holds.
+    pub strict_share_of_min_speed: f32,
     /// The driver wants the push at idle: the gear stalls later over this.
     pub min_throttle: f32,
     /// Without it, the gear stalls this far over idle, as a share of the engine's range.
@@ -38,6 +41,7 @@ impl Default for StallConfig {
     fn default() -> Self {
         Self {
             max_share_of_min_speed: DEFAULT_STALL_MAX_SHARE_OF_MIN_SPEED,
+            strict_share_of_min_speed: DEFAULT_STALL_STRICT_SHARE_OF_MIN_SPEED,
             min_throttle: DEFAULT_STALL_MIN_THROTTLE,
             margin_over_idle: DEFAULT_STALL_MARGIN_OVER_IDLE,
             held_still_time: DEFAULT_STALL_HELD_STILL_TIME,
@@ -56,7 +60,7 @@ impl ForwardGear<'_> {
         let spec = self.spec;
         let min_speed_m_s = Some(spec.min_speed_m_s).filter(|speed| speed.is_finite())?;
         if clutch_mode == ClutchMode::Strict {
-            return Some(min_speed_m_s);
+            return Some(min_speed_m_s * config.strict_share_of_min_speed);
         }
         let max_stall_speed_m_s = min_speed_m_s * config.max_share_of_min_speed;
 
@@ -192,7 +196,8 @@ impl StallCheck {
             Gear::Reverse => 0.0,
             Gear::Neutral => return false,
         };
-        let stall_speed_m_s = gear_min_speed_m_s.max(LOWEST_BRAKING_STALL_SPEED_M_S);
+        let stall_speed_m_s = (gear_min_speed_m_s * config.strict_share_of_min_speed)
+            .max(LOWEST_BRAKING_STALL_SPEED_M_S);
 
         controls.braking()
             && controls.throttle.position() <= config.min_throttle

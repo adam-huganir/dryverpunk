@@ -14,7 +14,9 @@ use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
 
 mod common;
-use common::{Driver, Random, TICK, car_with, gates_in, lever_at, limiter_speeds};
+use common::{
+    Driver, Random, TICK, car_with, gates_in, lever_at, limiter_speeds, old_stall_config,
+};
 
 // The Type-66 Avenger, and an 8th gear.
 const MIN_SPEEDS: [f32; 8] = [0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0, 43.0];
@@ -86,6 +88,7 @@ fn the_lever_picks_the_same_gears() {
     for strict_clutch in [false, true] {
         let config = DrivetrainConfig {
             strict_clutch,
+            stall: old_stall_config(),
             ..DrivetrainConfig::default()
         };
         let mut h_shifter = HShifter::new(LeverConfig::default(), LEVER_GEARS);

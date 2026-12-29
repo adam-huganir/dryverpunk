@@ -17,11 +17,14 @@ use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
 use common::avenger::{BANDS, FORWARD, MIN_SPEEDS, RANGE, car};
-use common::{LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, old_state};
+use common::{
+    LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, old_stall_config, old_state,
+};
 
 fn control(strict_clutch: bool) -> DrivetrainControl {
     let mut config = DrivetrainConfig {
         strict_clutch,
+        stall: old_stall_config(),
         ..DrivetrainConfig::default()
     };
     // A gear would wait for the engine.

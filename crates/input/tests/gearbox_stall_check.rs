@@ -9,11 +9,11 @@ use dryverpunk_input::gearbox::engine::EngineState;
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::refusal::Refused;
 use dryverpunk_input::gearbox::shifter::Source;
-use dryverpunk_input::gearbox::stall::{StallCause, StallCheck, StallConfig, StallInput};
+use dryverpunk_input::gearbox::stall::{StallCause, StallCheck, StallInput};
 
 mod common;
 use common::avenger::{BANDS, FORWARD, MIN_SPEEDS, RANGE, car};
-use common::{Random, TICK};
+use common::{Random, TICK, old_stall_config};
 
 fn as_number(gear: Gear) -> Option<i32> {
     match gear {
@@ -77,7 +77,7 @@ fn the_paddles_never_stall() {
 fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
     let clutch_mode = ClutchMode::new(strict_clutch, source);
     let strict = clutch_mode == ClutchMode::Strict;
-    let config = StallConfig::default();
+    let config = old_stall_config();
     let mut stall_check = StallCheck::default();
     let mut car = car();
     let mut raw = RawControls::default();

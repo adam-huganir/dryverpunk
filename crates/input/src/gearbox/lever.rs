@@ -72,7 +72,7 @@ impl HShifter {
     /// for the next one.
     fn gear_for(&self, position: Gear, input: &ShifterInput) -> Gear {
         let min_speed_factor = if input.config.strict_clutch {
-            1.0
+            input.config.stall.strict_share_of_min_speed
         } else {
             input.config.stall.max_share_of_min_speed
         };
