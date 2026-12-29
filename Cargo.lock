@@ -417,6 +417,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "thiserror",
  "windows",
  "winresource",
 ]

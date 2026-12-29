@@ -1,5 +1,6 @@
 //! Road speed and engine speed in each forward gear, from the car's spec.
 
+use dryverpunk_core::input::Gear;
 use dryverpunk_logic::car::GearSpec;
 
 use super::car::{Car, Gearbox, InCar};
@@ -20,6 +21,17 @@ pub struct ForwardGear<'a> {
 impl<'a> InCar<'a, Gearbox> {
     pub fn top_gear(&self) -> u8 {
         self.gears.len() as u8
+    }
+
+    /// The top gear for one the car doesn't have, as from a lever with more. Any gear until the
+    /// car's gears are read.
+    pub fn limit_to_top_gear(&self, gear: Gear) -> Gear {
+        match gear {
+            Gear::Forward(number) if !self.gears.is_empty() => {
+                Gear::Forward(number.min(self.top_gear()))
+            }
+            Gear::Forward(_) | Gear::Reverse | Gear::Neutral => gear,
+        }
     }
 
     /// `None` if the car doesn't have it. Gears count from 1.

@@ -104,6 +104,10 @@ impl DrivetrainControl {
             },
             now,
         );
+        let selection = Selection {
+            gear: car.gearbox().limit_to_top_gear(selection.gear),
+            ..selection
+        };
 
         car.drivetrain.clutch.slip_state =
             self.slipping_clutch

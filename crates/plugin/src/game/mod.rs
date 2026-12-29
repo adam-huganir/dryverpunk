@@ -6,6 +6,7 @@
 pub mod clutch_hook;
 pub mod engine;
 pub mod gear_hook;
+pub mod gear_writer;
 pub mod input_hook;
 pub mod mem;
 pub mod memscan;

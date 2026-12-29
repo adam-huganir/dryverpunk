@@ -1377,7 +1377,12 @@ impl Gearbox {
 /// `targetGear` to `-1` lets the automatic shift into 1st (or the speed-matched gear) at once.
 /// Outside idle neutral, never leave `targetGear == -1` where `Engine::Update` could index
 /// `gears[-1]`.
-fn release_target_gear(target: i32, engaged: i32, shift_timer: f32, last_gear: i32) -> Option<i32> {
+pub fn release_target_gear(
+    target: i32,
+    engaged: i32,
+    shift_timer: f32,
+    last_gear: i32,
+) -> Option<i32> {
     let neutral_idle = engaged == -1 && shift_timer.is_finite() && shift_timer <= 0.0;
     if neutral_idle {
         (target != -1).then_some(-1)

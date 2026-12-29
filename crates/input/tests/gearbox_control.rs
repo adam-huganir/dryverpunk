@@ -14,7 +14,7 @@ use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
 use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, MIN_SPEEDS, RANGE, car};
-use common::{Random, limiter_speeds};
+use common::{LeverOrPaddle, Random, controls_with_instant_lever, lever_at, limiter_speeds};
 
 #[test]
 fn the_paddles_drive_the_gearbox_as_before() {
@@ -371,6 +371,23 @@ fn a_hard_brake_is_remembered_from_the_strict_lever_to_the_paddles() {
     controls.update(&raw, now);
     control.update(&controls, &mut car, false, now);
     assert!(car.drivetrain.clutch.disengaged_automatically);
+}
+
+#[test]
+fn a_lever_past_the_top_gear_is_in_the_top_gear() {
+    let mut control = DrivetrainControl::new(DrivetrainConfig::default(), Box::new(LeverOrPaddle));
+    let mut car = car();
+    car.motion.speed_m_s = 34.0;
+    car.engine.rpm = Some(RANGE.1);
+    car.drivetrain.gearbox.gears.truncate(5);
+    let mut controls = controls_with_instant_lever();
+    let now = Instant::now();
+
+    controls.update(&lever_at(Gear::Forward(6)), now);
+    let decision = control.update(&controls, &mut car, false, now);
+    assert_eq!(decision.selection.gear, Gear::Forward(5));
+    assert_eq!(decision.last_non_neutral_gear, Gear::Forward(5));
+    assert_eq!(decision.game_gear, Some(Gear::Forward(5)));
 }
 
 /// `after` while the up paddle is held.
