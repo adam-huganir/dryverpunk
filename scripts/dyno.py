@@ -10,7 +10,7 @@ car's top gear is left out: on some cars the game takes torque away in its upper
 
 The second chart is the power that reaches the road, per gear, against the engine's at the same
 moment: what the car gained in speed and height plus what the air took, from its mass. The game's
-air drag is about 1.05 N per unit of the car's factor and (m/s)^2 (`crates/core/src/drag.rs`).
+air drag is about 1.15 N per unit of the car's factor and (m/s)^2 (docs/internals/memory-layout.md).
 Climbs are left out: the game helps some cars up them (TweakDB `UphillDriveHelper`).
 
 Also prints, per gear, how far past its listed top speed the car went and what the game's engine
@@ -23,6 +23,7 @@ Without FILE, the newest recording in `--dir`.
 """
 
 import argparse
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,10 +41,15 @@ LB_FT_PER_NM = 0.737562
 # Horsepower from lb-ft and rpm.
 HP_DIVISOR = 5252.0
 FULL = 0.98
+# `name : parent { ... }` in a .tweak file, and in a car's: its own power, or its `VehicleUIData`,
+# by name or as the parent of one written in place.
+RECORD = re.compile(r"^(\w+)[ \t]*:[ \t]*(\w+)\s*\n\{(.*?)^\}", re.MULTILINE | re.DOTALL)
+HORSEPOWER = re.compile(r"\bhorsepower\s*=\s*([\d.]+)")
+UI_DATA = re.compile(r'\bvehicleUIData\s*=\s*(?:"Vehicle\.(\w+)"|\{[^{}]*\}\s*:\s*(\w+))')
 WATTS_PER_HP = 745.7
 GRAVITY = 9.81
-# The game's air drag, N per unit of the car's factor and (m/s)^2.
-DRAG_FORCE = 1.05
+# The game's air drag, N per unit of the car's factor and (m/s)^2, from two cars coasting.
+DRAG_FORCE = 1.15
 # The road power at a moment is from the speed and height this long before and after (s).
 HALF_WINDOW = 0.2
 MPH_STEP = 2
@@ -192,6 +198,18 @@ def road_curve(points: list[RoadSample], value: str) -> dict[int, float]:
     return {mph: median(steps[mph]) for mph in sorted(steps) if len(steps[mph]) >= MIN_SAMPLES}
 
 
+def with_gaps(curve: dict[int, float]) -> tuple[list[float], list[float]]:
+    """The curve to plot, broken where speeds weren't driven."""
+    speeds, powers = [], []
+    for mph, power in curve.items():
+        if speeds and mph - speeds[-1] > 2 * MPH_STEP:
+            speeds.append(float("nan"))
+            powers.append(float("nan"))
+        speeds.append(mph)
+        powers.append(power)
+    return speeds, powers
+
+
 def print_top_speeds(driven: list[Sample], curve: dict[int, float]) -> None:
     print("gear  listed top  fastest  over it, pedal floored")
     for gear in sorted({s.gear for s in driven}, key=int):
@@ -264,8 +282,8 @@ def road_chart(name: str, points: list[RoadSample]) -> plt.Figure:
             continue
         color = shades(i / max(len(gears) - 1, 1))
         ax.scatter([s.mph for s in own], [s.road_hp for s in own], s=5, color=color, alpha=0.12, linewidths=0)
-        ax.plot(list(engine), list(engine.values()), color=POWER_COLOR, lw=2)
-        ax.plot(list(road), list(road.values()), color=color, lw=2, marker="o" if len(road) == 1 else None)
+        ax.plot(*with_gaps(engine), color=POWER_COLOR, lw=2)
+        ax.plot(*with_gaps(road), color=color, lw=2, marker="o" if len(road) == 1 else None)
         peak = max(road, key=lambda mph: road[mph])
         ax.annotate(
             gear,
@@ -280,7 +298,7 @@ def road_chart(name: str, points: list[RoadSample]) -> plt.Figure:
         top = max(top, *road.values(), *engine.values())
     ax.plot([], [], color=POWER_COLOR, lw=2, label="engine")
     ax.plot([], [], color=shades(0.5), lw=2, label="at the road, by gear")
-    ax.set_title(f"{name}: power at the road", loc="left", color=INK, fontsize=12)
+    ax.set_title(f"Power at the road: {name}", loc="left", color=INK, fontsize=12)
     ax.set_xlabel("speed (mph)", color=MUTED, fontsize=9)
     ax.set_ylabel("power (hp)", color=MUTED, fontsize=9)
     ax.set_ylim(0, top * 1.15)
@@ -290,6 +308,39 @@ def road_chart(name: str, points: list[RoadSample]) -> plt.Figure:
     ax.set_axisbelow(True)
     fig.legend(loc="outside lower center", ncols=2, frameon=False, labelcolor=INK, fontsize=9)
     return fig
+
+
+def advertised_hp(record: str, recording: Path) -> float | None:
+    """What the scanner shows, from the game's REDmod sources. None without them, or for a modded car."""
+    tweaks = next(
+        (folder for up in recording.resolve().parents if (folder := up / "tools/redmod/tweaks").is_dir()), None
+    )
+    if tweaks is None:
+        return None
+    records = {}
+    for file in tweaks.glob("*/gameplay/static_data/database/vehicles/**/*.tweak"):
+        for name, parent, body in RECORD.findall(file.read_text(encoding="utf-8", errors="replace")):
+            records.setdefault(name, (parent, body))
+
+    # A car has its own, names a shared one, or takes its parent's; so does the shared one.
+    name = record.removeprefix("Vehicle.")
+    while name in records:
+        parent, body = records.pop(name)
+        if found := HORSEPOWER.search(body):
+            return float(found[1])
+        shared = UI_DATA.search(body)
+        name = (shared[1] or shared[2]) if shared else parent
+    return None
+
+
+def title(rec: Recording) -> str:
+    """The car, and the power and torque the game lists for it."""
+    car = rec.metadata["car"]
+    torque_nm = car["spec"]["engine"]["max_torque_nm"]
+    hp = advertised_hp(car["record"], rec.path)
+    listed = [f"{hp:,.0f} hp"] if hp else []
+    listed.append(f"{torque_nm * LB_FT_PER_NM:,.0f} lb-ft")
+    return f"{car.get('name') or rec.path.stem} (game lists {', '.join(listed)})"
 
 
 def print_road(points: list[RoadSample]) -> None:
@@ -321,7 +372,7 @@ def main() -> None:
     if not curve:
         raise SystemExit(f"{path}: no full throttle in gear to draw")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    name = rec.metadata["car"].get("name") or path.stem
+    name = title(rec)
     chart(name, pulls, curve).savefig(args.output, dpi=110)
     print(f"{args.output}: {path.name}, {len(pulls)} samples")
     road = road_samples(rec)
