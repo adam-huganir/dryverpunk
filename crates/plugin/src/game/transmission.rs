@@ -16,6 +16,7 @@ use dryverpunk_core::gearbox::{
     spins_past_stall, throttle_brakes,
 };
 use dryverpunk_core::input::Gear;
+use dryverpunk_logic::car::GearSpec;
 use dryverpunk_logic::time::Rate;
 use red4ext_rs::PluginOps;
 
@@ -88,9 +89,17 @@ impl TransmissionState {
         &self.max_rpms[..self.forward_count]
     }
 
-    /// Forward gears' `torqueMultiplier`, 1st first.
-    pub fn torque_muls(&self) -> &[f32] {
-        &self.torque_muls[..self.forward_count]
+    /// The forward gears, 1st first.
+    pub fn gears(&self) -> Vec<GearSpec> {
+        (0..self.forward_count)
+            .map(|i| GearSpec {
+                min_speed_m_s: self.min_speeds[i],
+                max_speed_m_s: self.max_speeds[i],
+                min_rpm: self.min_rpms[i],
+                max_rpm: self.max_rpms[i],
+                torque_multiplier: self.torque_muls[i],
+            })
+            .collect()
     }
 
     /// Forward gear `gear`'s `maxEngineRPM` (1st is `1`), if in range.
@@ -1436,7 +1445,12 @@ mod tests {
         assert_eq!(state.max_speeds(), &[12.0, 22.0, 34.0, 46.0, 60.0]);
         assert_eq!(state.min_rpms(), &[800.0, 2200.0, 2800.0, 3200.0, 3600.0]);
         assert_eq!(state.max_rpms(), &[6500.0, 6800.0, 7000.0, 7200.0, 7500.0]);
-        assert_eq!(state.torque_muls(), &[1.0, 0.85, 0.72, 0.62, 0.54]);
+        let torque_multipliers: Vec<f32> = state
+            .gears()
+            .iter()
+            .map(|gear| gear.torque_multiplier)
+            .collect();
+        assert_eq!(torque_multipliers, [1.0, 0.85, 0.72, 0.62, 0.54]);
         assert_eq!(state.gear_max_rpm(0), None);
         assert_eq!(state.gear_max_rpm(1), Some(6500.0));
         assert_eq!(state.gear_max_rpm(5), Some(7500.0));

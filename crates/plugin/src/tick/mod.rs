@@ -4,6 +4,7 @@
 //! the values of one [`Tick`].
 
 mod blinker;
+mod driving;
 mod mapping;
 mod prnd;
 mod recording;
@@ -141,6 +142,8 @@ struct Probe {
     /// The game's handbrake is held through the pad (its bind, the lever or the H-shifter's
     /// handbrake gate), while focused and driving.
     handbrake: bool,
+    /// What the new gearbox reads (`driving.rs`).
+    driving: driving::Driving,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
     /// A Mod Settings bind row listening for its input (`input/bind.rs`).
@@ -418,6 +421,11 @@ impl Tick {
         bind.held(&self.inputs(&key))
     }
 
+    /// The H-shifter is in its handbrake gate, while driving and out of menus.
+    fn handbrake_gate(&self) -> bool {
+        self.held(self.map.gate) && !self.menu && game::player_vehicle::driving()
+    }
+
     /// The settings' times for holds and double taps.
     fn timing(&self) -> input::gesture::Timing {
         let ms = |v: i32| Duration::from_millis(u64::try_from(v).unwrap_or(0));
@@ -529,6 +537,7 @@ impl Probe {
             blinker: blinker::BlinkerCancel::default(),
             ffb: ffb::Ffb::new(),
             handbrake: false,
+            driving: driving::Driving::default(),
             lever: input::handbrake::Handbrake::default(),
             listener: input::bind::Listener::default(),
             middle_held: false,
@@ -789,6 +798,7 @@ impl Probe {
         if t.input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
+        self.read_driving(&t);
         self.prnd(&t);
         let pad = self.pad_buttons(&t);
         self.gearbox(&t);
@@ -1185,26 +1195,13 @@ impl Probe {
     /// only the handbrake still goes through. Returns the pad buttons.
     fn pad_buttons(&mut self, t: &Tick) -> u16 {
         let (settings, map) = (&t.settings, &t.map);
-        let none = |_: u16| false;
-        let lever = self.lever.update(
-            map.lever,
-            &t.inputs(&none),
-            map.lever_on_at.unwrap_or(settings.lever_on_at),
-        );
-        let gate = t.held(map.gate) && !t.menu && game::player_vehicle::driving();
-        let actions = if settings.pad_buttons {
-            map.pad_inputs()
-                .filter(|&(trigger, _)| self.gestures.held(trigger))
-                .fold(0, |bits, (_, bit)| bits | bit)
-        } else {
-            0
-        };
+        let actions = self.pad_actions(t);
         let pad = if t.focused && settings.enabled {
             input::pad_buttons::bits(&input::pad_buttons::PadMap {
                 actions,
                 handbrake: self.gestures.held(map.handbrake)
-                    || lever
-                    || gate
+                    || self.lever.is_on()
+                    || t.handbrake_gate()
                     || (self.prnd.hold() && !t.menu),
                 bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {
                     (
@@ -1226,6 +1223,17 @@ impl Probe {
         self.handbrake = game::player_vehicle::driving() && pad & pad::HANDBRAKE != 0;
         self.log_pads(t, pad);
         pad
+    }
+
+    /// The pad buttons of the Game actions binds held.
+    fn pad_actions(&self, t: &Tick) -> u16 {
+        if !t.settings.pad_buttons {
+            return 0;
+        }
+        t.map
+            .pad_inputs()
+            .filter(|&(trigger, _)| self.gestures.held(trigger))
+            .fold(0, |bits, (_, bit)| bits | bit)
     }
 
     /// With the debug tools on, log each change of what the game reads from the XInput

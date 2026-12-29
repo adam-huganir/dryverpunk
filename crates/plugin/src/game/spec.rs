@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use dryverpunk_logic::car::{EngineSpec, GearSpec, Layout, PerWheel, Spec, WheelSpec};
+use dryverpunk_logic::car::{EngineSpec, Layout, PerWheel, Spec, WheelSpec};
 use red4ext_rs::PluginOps;
 use serde::Serialize;
 
@@ -71,16 +71,7 @@ fn read(
     wheels: usize,
     max_wheel_turn: f32,
 ) -> Option<Spec> {
-    let gearbox = transmission::read_state(vehicle)?;
-    let gears = (0..gearbox.min_speeds().len())
-        .map(|i| GearSpec {
-            min_speed_m_s: gearbox.min_speeds()[i],
-            max_speed_m_s: gearbox.max_speeds()[i],
-            min_rpm: gearbox.min_rpms()[i],
-            max_rpm: gearbox.max_rpms()[i],
-            torque_multiplier: gearbox.torque_muls()[i],
-        })
-        .collect();
+    let gears = transmission::read_state(vehicle)?.gears();
 
     Some(Spec {
         mass_kg: positive(f32_at(data + DATA_TOTAL_MASS)),
