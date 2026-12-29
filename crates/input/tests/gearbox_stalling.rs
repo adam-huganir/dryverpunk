@@ -492,9 +492,9 @@ fn only_an_open_clutch_saves_an_engine_the_slipping_clutch_choked() {
     }
 }
 
-/// Lets the clutch up at 1 m/s with a car whose gears are real ratios. Returns whether the engine
-/// keeps running with the revs falling to `later_rpm`.
-fn pulls_away(gear: u8, throttle: f32, rpm: f32, later_rpm: f32) -> bool {
+/// Lets the clutch up with a car whose gears are real ratios: 2nd stalls under 2 m/s. Returns
+/// whether the engine keeps running with the revs falling to `later_rpm`.
+fn pulls_away(gear: u8, speed_m_s: f32, throttle: f32, rpm: f32, later_rpm: f32) -> bool {
     const TOP_SPEEDS: [f32; 4] = [12.0, 20.0, 28.0, 36.0];
     let bands = old::GearBands {
         min_speeds: &TOP_SPEEDS.map(|top_speed| top_speed / 2.0),
@@ -503,7 +503,7 @@ fn pulls_away(gear: u8, throttle: f32, rpm: f32, later_rpm: f32) -> bool {
         max_rpms: &[8000.0; 4],
     };
     let mut car = car_with(&bands, (800.0, 8000.0));
-    car.motion.speed_m_s = 1.0;
+    car.motion.speed_m_s = speed_m_s;
     let mut control = control(true);
     let mut controls = controls_with_instant_lever();
     let mut raw = RawControls {
@@ -528,9 +528,21 @@ fn pulls_away(gear: u8, throttle: f32, rpm: f32, later_rpm: f32) -> bool {
 
 #[test]
 fn a_revved_engine_pulls_away_in_second() {
-    assert!(pulls_away(2, 0.7, 4000.0, 3000.0));
-    assert!(!pulls_away(2, 0.7, 1200.0, 1200.0), "too few revs");
-    assert!(!pulls_away(2, 0.0, 4000.0, 3000.0), "no throttle");
-    assert!(!pulls_away(2, 0.7, 4000.0, 800.0), "the revs fell to idle");
-    assert!(!pulls_away(3, 0.7, 4000.0, 3000.0), "3rd is too tall");
+    assert!(pulls_away(2, 1.0, 0.7, 4000.0, 3000.0));
+    assert!(!pulls_away(2, 1.0, 0.0, 4000.0, 3000.0), "no throttle");
+    assert!(
+        !pulls_away(2, 1.0, 0.7, 4000.0, 800.0),
+        "the revs fell to idle"
+    );
+    assert!(!pulls_away(3, 1.0, 0.7, 4000.0, 3000.0), "3rd is too tall");
+}
+
+#[test]
+fn a_rolling_car_needs_fewer_revs_to_pull_away_in_second() {
+    // 0.2 of 7,200 rpm over an idle of 800 at a standstill.
+    for (speed_m_s, min_rpm) in [(0.0, 2240.0), (1.0, 1520.0), (1.5, 1160.0)] {
+        assert!(pulls_away(2, speed_m_s, 1.0, min_rpm + 20.0, 3000.0));
+        let too_few_rpm = min_rpm - 20.0;
+        assert!(!pulls_away(2, speed_m_s, 1.0, too_few_rpm, too_few_rpm));
+    }
 }

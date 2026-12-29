@@ -451,8 +451,8 @@ settings! {
         "gearbox.shift_sound", "Steering & gearbox tuning", "Gear-change sound",
         "Manual gearbox: the car's own gear-change sound plays as a gear goes in, the one the game's automatic plays. Off, manual shifts are silent.";
     Advanced clutch_slip: Bool = false,
-        "gearbox.clutch_slip", "Steering & gearbox tuning", "Clutch slip (experimental)",
-        "Manual gearbox: the clutch pedal slips. Around the bite point (0.2 of the travel either side) the clutch passes only as much of the engine's torque as the pedal lets it, and the engine revs freely above that, so you can hold the revs and slip it to pull away, and a dropped clutch at idle chokes the engine. Forward gears only. Experimental.";
+        "gearbox.clutch_slip", "Steering & gearbox tuning", "Clutch slip",
+        "Manual gearbox: the clutch pedal slips. Around the bite point (0.2 of the travel either side) the clutch passes only as much of the engine's torque as the pedal lets it, and the engine revs freely above that, so you can hold the revs and slip it to pull away, and a dropped clutch at idle chokes the engine. Forward gears only.";
     Advanced clutch_pull: Bool = true,
         "gearbox.clutch_pull", "Steering & gearbox tuning", "Clutch pulls the engine up",
         "Manual gearbox, with rev matching on: a gear going in with the engine under its speed pulls the engine up quickly, as a clutch does, so the car gets a short tug. Off, the game slows the car down to the engine for up to two seconds. Clutch slip always pulls the engine up while the clutch slips.";

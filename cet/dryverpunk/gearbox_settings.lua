@@ -10,7 +10,7 @@ local GearboxSettings = {}
 -- Switches, by setting key (crates/plugin/src/settings/schema.rs), in the order shown.
 local SWITCHES = {
     { "gearbox.manual", "Manual gearbox" },
-    { "gearbox.clutch_slip", "Clutch slip (experimental)" },
+    { "gearbox.clutch_slip", "Clutch slip" },
     { "gearbox.hill_start", "Hill start assist" },
     { "gearbox.free_roll", "Roll freely out of gear" },
     { "gearbox.shift_sound", "Gear-change sound" },

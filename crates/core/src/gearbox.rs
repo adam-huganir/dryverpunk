@@ -1217,7 +1217,7 @@ impl FreeRev {
     }
 }
 
-/// Clutch slip (setting `gearbox.clutch_slip`, experimental): how far the clutch is engaged,
+/// Clutch slip (setting `gearbox.clutch_slip`): how far the clutch is engaged,
 /// 0 (open) to 1 (closed), from the pedal's travel (0 up, 1 down). The slip range is
 /// `CLUTCH_SLIP_RANGE` of the travel either side of the bite point `bite`. NaN reads as up.
 pub fn clutch_share(pedal: f32, bite: f32) -> f32 {

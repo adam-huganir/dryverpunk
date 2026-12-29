@@ -28,8 +28,8 @@ pub struct StallConfig {
     pub min_throttle: f32,
     /// Without it, the gear stalls this far over idle, as a share of the engine's range.
     pub margin_over_idle: f32,
-    /// 2nd pulls away with the throttle on and the engine this far over idle, as a share of its
-    /// range.
+    /// 2nd pulls away from a standstill with the throttle on and the engine this far over idle, as
+    /// a share of its range. Less the closer the car is to the gear's stall speed.
     pub pull_away_margin_over_idle: f32,
     /// How long the car can be held still in gear with strict clutch.
     pub held_still_time: Duration,
@@ -206,9 +206,11 @@ impl StallCheck {
 
     /// The clutch comes up on an engine with enough revs to get the car moving. From the next tick
     /// on the spinning wheels keep it alive.
-    fn revved_to_pull_away(input: &StallInput, config: &StallConfig) -> bool {
+    fn revved_to_pull_away(input: &StallInput, stall_speed_m_s: f32, config: &StallConfig) -> bool {
         let engine = &input.car.engine.spec;
-        let min_rpm = engine.idle_rpm + config.pull_away_margin_over_idle * engine.rpm_range();
+        let share_of_stall_speed = (input.car.motion.speed_m_s / stall_speed_m_s).clamp(0.0, 1.0);
+        let margin = config.pull_away_margin_over_idle * (1.0 - share_of_stall_speed);
+        let min_rpm = engine.idle_rpm + margin * engine.rpm_range();
         input.controls.throttle.position() > config.min_throttle
             && input.car.engine.rpm.is_some_and(|rpm| rpm >= min_rpm)
     }
@@ -227,12 +229,14 @@ impl StallCheck {
             && !clutch.engine_near_stall();
 
         !held_up_by_torque
-            && !(gear == 2 && Self::revved_to_pull_away(input, config))
             && Self::engine_on_the_wheels(input, slipping)
             && car
                 .gearbox()
                 .gear(gear)
                 .and_then(|gear| gear.stall_speed_for(controls, config))
-                .is_some_and(|stall_speed_m_s| car.motion.speed_m_s < stall_speed_m_s)
+                .is_some_and(|stall_speed_m_s| {
+                    car.motion.speed_m_s < stall_speed_m_s
+                        && !(gear == 2 && Self::revved_to_pull_away(input, stall_speed_m_s, config))
+                })
     }
 }

@@ -1148,8 +1148,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "9")
-    @runtimeProperty("ModSettings.displayName", "Clutch slip (experimental)")
-    @runtimeProperty("ModSettings.description", "Manual gearbox: the clutch pedal slips. Around the bite point (0.2 of the travel either side) the clutch passes only as much of the engine's torque as the pedal lets it, and the engine revs freely above that, so you can hold the revs and slip it to pull away, and a dropped clutch at idle chokes the engine. Forward gears only. Experimental.")
+    @runtimeProperty("ModSettings.displayName", "Clutch slip")
+    @runtimeProperty("ModSettings.description", "Manual gearbox: the clutch pedal slips. Around the bite point (0.2 of the travel either side) the clutch passes only as much of the engine's torque as the pedal lets it, and the engine revs freely above that, so you can hold the revs and slip it to pull away, and a dropped clutch at idle chokes the engine. Forward gears only.")
     public let clutch_slip: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

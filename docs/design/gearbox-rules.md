@@ -82,7 +82,7 @@ The last three are the automatic clutch. Strict clutch turns it off for the leve
 | 5 | `Speed` | 2nd or higher, clutch closed, under the gear's stall speed | | Yes |
 
 - **Stall speed per gear** (`ForwardGear::stall_speed_for`): where the gear turns the engine at idle, with strict clutch or without. Without throttle, 5% of the engine's range over idle, since the game holds the engine at idle and drives the car along. A gear whose line in the game never reaches idle doesn't stall with the throttle pressed; without it, it stalls where a real ratio to its top speed would be at idle.
-- **Pulling away in 2nd:** cause 5 is skipped in 2nd with the throttle on and the engine at least a fifth of its range over idle (`StallConfig::pull_away_margin_over_idle`, feel). After that the spinning wheels keep the engine alive until its revs fall. 3rd and up stall.
+- **Pulling away in 2nd:** cause 5 is skipped in 2nd with the throttle on and enough revs: a fifth of the engine's range over idle at a standstill (`StallConfig::pull_away_margin_over_idle`, feel), down to idle at the gear's stall speed. After that the spinning wheels keep the engine alive until its revs fall. 3rd and up stall.
 - **On the plugin's own clutch** the engine's torque decides instead of the road speed, so cause 5 is skipped unless the clutch has choked the engine or it was already stalled. Only a clutch that is open all the way saves such a stall: the pedal can count as pressed while the clutch still slips.
 
 # The engine after a stall
