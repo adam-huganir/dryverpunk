@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+- **Update** `v1/logic` has the redscript part of 0.13.1 ([#105](https://github.com/adam-huganir/dryverpunk/pull/105)) ahead of merging `main`: the 1.0 struct syntax, `input_actions.reds` and `task reds`, which now needs redscript 1.0 or newer.
 - **Breaking**, [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the plugin runs the new gearbox and PRND selector, also for the HUD, the force feedback, the recordings and the status text. The setting `gearbox.game_shift` is gone, and recordings have the engine speeds and the throttle the gearbox writes instead of rev matching's inner steps. Not driven yet: [In-game checks](contributing/in-game-checks.md#the-new-gearbox).
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `DrivetrainControl` decides when the mod's own slipping clutch works the gear, as the old plugin code did, and the steps for connecting the plugin are approved. The plugin reads the new gearbox's `Controls` and `Car` each tick (`crates/plugin/src/tick/driving/read.rs`); the old gearbox still drives. `game::gear_writer` writes a `Decision` into the car, not called yet. A lever past the car's top gear is in the top gear again, as in the old gearbox.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `RevMatch` is written and `DrivetrainControl` runs it, the same as the old gearbox on random drives, except that strict clutch doesn't cut the throttle after a gear goes in and a revving engine doesn't skip the wait after the automatic clutch (the owner's decisions).

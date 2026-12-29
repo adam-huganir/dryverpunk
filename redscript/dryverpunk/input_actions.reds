@@ -25,7 +25,8 @@ public func DryverpunkGameActionNames() -> array<CName> {
 public class DryverpunkInputListener extends IScriptable {
     // Reports presses and releases; never consumes the action.
     protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
-        let index = ArrayFindFirst(DryverpunkGameActionNames(), ListenerAction.GetName(action));
+        let names = DryverpunkGameActionNames();
+        let index = ArrayFindFirst(names, ListenerAction.GetName(action));
         if index < 0 {
             return false;
         }

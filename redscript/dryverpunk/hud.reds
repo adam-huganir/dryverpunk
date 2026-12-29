@@ -140,19 +140,19 @@ public class DryverpunkHudSystem extends ScriptableSystem {
 
         let box = new inkCanvas();
         box.SetName(n"dryverpunk_hud");
-        box.SetSize(new Vector2(DryverpunkBoxWidth(), DryverpunkBoxHeight(15)));
+        box.SetSize(Vector2(DryverpunkBoxWidth(), DryverpunkBoxHeight(15)));
         if inWorld {
             box.SetAnchor(inkEAnchor.TopLeft);
-            box.SetAnchorPoint(new Vector2(0.5, 0.5));
-            box.SetRenderTransformPivot(new Vector2(0.5, 0.5));
-            box.SetMargin(new inkMargin(1600.0, 800.0, 0.0, 0.0));
+            box.SetAnchorPoint(Vector2(0.5, 0.5));
+            box.SetRenderTransformPivot(Vector2(0.5, 0.5));
+            box.SetMargin(inkMargin(1600.0, 800.0, 0.0, 0.0));
         } else {
             // Bottom right, left of the weapon panel and below the driving key hints; scaled
             // from that corner (hud.scale), so a larger HUD grows up and to the left.
             box.SetAnchor(inkEAnchor.BottomRight);
-            box.SetAnchorPoint(new Vector2(1.0, 1.0));
-            box.SetRenderTransformPivot(new Vector2(1.0, 1.0));
-            box.SetMargin(new inkMargin(0.0, 0.0, DryverpunkFlatRightMargin(), DryverpunkFlatBottomMargin()));
+            box.SetAnchorPoint(Vector2(1.0, 1.0));
+            box.SetRenderTransformPivot(Vector2(1.0, 1.0));
+            box.SetMargin(inkMargin(0.0, 0.0, DryverpunkFlatRightMargin(), DryverpunkFlatBottomMargin()));
         }
         box.SetVisible(false);
         box.Reparent(parent);
@@ -161,14 +161,14 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let back = DryverpunkFrame(n"dryverpunk_box", n"cont_neo_01");
         back.SetAnchor(inkEAnchor.Fill);
         back.SetNineSliceScale(true);
-        back.SetNineSliceGrid(new inkMargin(32.0, 16.0, 16.0, 16.0));
+        back.SetNineSliceGrid(inkMargin(32.0, 16.0, 16.0, 16.0));
         back.Reparent(box);
 
         // The stack: the widgets go below the wheel as more children of this panel.
         let stack = new inkVerticalPanel();
         stack.SetName(n"dryverpunk_stack");
         stack.SetAnchor(inkEAnchor.TopLeft);
-        stack.SetMargin(new inkMargin(DryverpunkBoxSidePad(), DryverpunkBoxPad(), 0.0, 0.0));
+        stack.SetMargin(inkMargin(DryverpunkBoxSidePad(), DryverpunkBoxPad(), 0.0, 0.0));
         stack.Reparent(box);
 
         let head = this.BuildHead(stack);
@@ -186,15 +186,15 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let head = new inkCanvas();
         head.SetName(n"dryverpunk_head");
         // Extra 20 below the wheel.
-        head.SetSize(new Vector2(DryverpunkHeadWidth(), DryverpunkRowHeight()));
+        head.SetSize(Vector2(DryverpunkHeadWidth(), DryverpunkRowHeight()));
         head.SetHAlign(inkEHorizontalAlign.Center);
         head.Reparent(stack);
 
         let image = DryverpunkImage(n"dryverpunk_wheel", r"base\\gameplay\\gui\\widgets\\autodrive\\autodrive.inkatlas", n"wheel");
         // The icon is 62 wide x 42 tall, scaled to DryverpunkWheelWidth.
-        image.SetSize(new Vector2(DryverpunkWheelWidth(), DryverpunkWheelHeight()));
-        image.SetRenderTransformPivot(new Vector2(0.5, 0.5));
-        image.SetMargin(new inkMargin(DryverpunkIndicatorsWidth() + 3.0, 0.0, 0.0, 0.0));
+        image.SetSize(Vector2(DryverpunkWheelWidth(), DryverpunkWheelHeight()));
+        image.SetRenderTransformPivot(Vector2(0.5, 0.5));
+        image.SetMargin(inkMargin(DryverpunkIndicatorsWidth() + 3.0, 0.0, 0.0, 0.0));
         image.Reparent(head);
         this.wheel = image;
         return head;
@@ -207,12 +207,12 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     private func BuildTach(stack: ref<inkVerticalPanel>) {
         this.tach = new inkCanvas();
         this.tach.SetName(n"dryverpunk_tach");
-        this.tach.SetSize(new Vector2(DryverpunkGaugeWidth(), DryverpunkTachHeight()));
-        this.tach.SetMargin(new inkMargin(0.0, 10.0, 0.0, 0.0));
+        this.tach.SetSize(Vector2(DryverpunkGaugeWidth(), DryverpunkTachHeight()));
+        this.tach.SetMargin(inkMargin(0.0, 10.0, 0.0, 0.0));
         this.tach.SetHAlign(inkEHorizontalAlign.Center);
         this.tach.Reparent(stack);
         let cont = DryverpunkFrame(n"dryverpunk_tach_container", n"bars_10_l_cont");
-        cont.SetSize(new Vector2(DryverpunkGaugeWidth(), DryverpunkTachHeight()));
+        cont.SetSize(Vector2(DryverpunkGaugeWidth(), DryverpunkTachHeight()));
         cont.SetBrushMirrorType(inkBrushMirrorType.Horizontal);
         cont.Reparent(this.tach);
         let offY = (DryverpunkTachHeight() - DryverpunkTachBarsHeight()) / 2.0;
@@ -221,8 +221,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             let bar = new inkRectangle();
             bar.SetAnchor(inkEAnchor.TopLeft);
             let h = DryverpunkTachBarH(i);
-            bar.SetMargin(new inkMargin(DryverpunkTachBarX(i), offY + DryverpunkTachBarsHeight() - h, 0.0, 0.0));
-            bar.SetSize(new Vector2(DryverpunkTachBarW(), h));
+            bar.SetMargin(inkMargin(DryverpunkTachBarX(i), offY + DryverpunkTachBarsHeight() - h, 0.0, 0.0));
+            bar.SetSize(Vector2(DryverpunkTachBarW(), h));
             bar.SetOpacity(0.25);
             bar.Reparent(this.tach);
             ArrayPush(this.tachBars, bar);
@@ -233,7 +233,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         // bars are short.
         let rpmLabel = DryverpunkReadout(n"dryverpunk_tach_label", 28);
         rpmLabel.SetAnchor(inkEAnchor.TopLeft);
-        rpmLabel.SetMargin(new inkMargin(8.0, 2.0, 0.0, 0.0));
+        rpmLabel.SetMargin(inkMargin(8.0, 2.0, 0.0, 0.0));
         rpmLabel.SetText("RPM");
         rpmLabel.Reparent(this.tach);
     }
@@ -244,8 +244,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     // and FLAT across the third row.
     private func BuildIndicators(head: ref<inkCanvas>) {
         let frame = DryverpunkFrame(n"dryverpunk_indicators", n"cont_px_01");
-        frame.SetMargin(new inkMargin(0.0, 4.0, 0.0, 0.0));
-        frame.SetSize(new Vector2(DryverpunkFrameSize(), DryverpunkFrameHeight()));
+        frame.SetMargin(inkMargin(0.0, 4.0, 0.0, 0.0));
+        frame.SetSize(Vector2(DryverpunkFrameSize(), DryverpunkFrameHeight()));
         frame.Reparent(head);
         this.checkEngine = DryverpunkLight(n"dryverpunk_check_engine", n"px_ic_l_23", 0, 75.0 / 115.0);
         this.checkEngine.SetTintColor(DryverpunkAmber());
@@ -273,8 +273,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     // side padding and the wheel's empty margin, so the box stays the size it is.
     private func BuildGear(head: ref<inkCanvas>) {
         let gearFrame = DryverpunkFrame(n"dryverpunk_gear_frame", n"cont_px_01");
-        gearFrame.SetMargin(new inkMargin(DryverpunkHeadWidth() - DryverpunkFrameSize(), 4.0, 0.0, 0.0));
-        gearFrame.SetSize(new Vector2(DryverpunkFrameSize(), DryverpunkFrameHeight()));
+        gearFrame.SetMargin(inkMargin(DryverpunkHeadWidth() - DryverpunkFrameSize(), 4.0, 0.0, 0.0));
+        gearFrame.SetSize(Vector2(DryverpunkFrameSize(), DryverpunkFrameHeight()));
         gearFrame.SetBrushMirrorType(inkBrushMirrorType.Horizontal);
         gearFrame.Reparent(head);
         let centerX = DryverpunkHeadWidth() - DryverpunkFrameSize() / 2.0;
@@ -293,8 +293,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     private func BuildPedals(stack: ref<inkVerticalPanel>) {
         let pedals = new inkCanvas();
         pedals.SetName(n"dryverpunk_pedals");
-        pedals.SetSize(new Vector2(DryverpunkPedalsWidth(), DryverpunkPedalHeight()));
-        pedals.SetMargin(new inkMargin(0.0, 16.0, 0.0, 0.0));
+        pedals.SetSize(Vector2(DryverpunkPedalsWidth(), DryverpunkPedalHeight()));
+        pedals.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
         pedals.SetHAlign(inkEHorizontalAlign.Center);
         pedals.Reparent(stack);
         this.pedals = pedals;
@@ -305,9 +305,9 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             // The strip's own box is PedalHeight wide and PedalWidth tall; turned a quarter
             // turn counterclockwise about its center it fills the PedalWidth x PedalHeight slot
             // with its first bar at the bottom.
-            strip.SetSize(new Vector2(DryverpunkPedalHeight(), DryverpunkPedalWidth()));
-            strip.SetMargin(new inkMargin(x + (DryverpunkPedalWidth() - DryverpunkPedalHeight()) / 2.0, (DryverpunkPedalHeight() - DryverpunkPedalWidth()) / 2.0, 0.0, 0.0));
-            strip.SetRenderTransformPivot(new Vector2(0.5, 0.5));
+            strip.SetSize(Vector2(DryverpunkPedalHeight(), DryverpunkPedalWidth()));
+            strip.SetMargin(inkMargin(x + (DryverpunkPedalWidth() - DryverpunkPedalHeight()) / 2.0, (DryverpunkPedalHeight() - DryverpunkPedalWidth()) / 2.0, 0.0, 0.0));
+            strip.SetRenderTransformPivot(Vector2(0.5, 0.5));
             strip.SetRotation(-90.0);
             strip.SetOpacity(0.25);
             strip.Reparent(pedals);
@@ -315,8 +315,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             while k < DryverpunkPedalSegments() {
                 let seg = new inkRectangle();
                 seg.SetAnchor(inkEAnchor.TopLeft);
-                seg.SetMargin(new inkMargin(x, DryverpunkPedalSegmentTop(k), 0.0, 0.0));
-                seg.SetSize(new Vector2(DryverpunkPedalWidth(), DryverpunkPedalSegment()));
+                seg.SetMargin(inkMargin(x, DryverpunkPedalSegmentTop(k), 0.0, 0.0));
+                seg.SetSize(Vector2(DryverpunkPedalWidth(), DryverpunkPedalSegment()));
                 seg.SetTintColor(j == 0 ? DryverpunkCyan() : (j == 1 ? DryverpunkRed() : DryverpunkGreen()));
                 seg.SetVisible(false);
                 seg.Reparent(pedals);
@@ -331,8 +331,8 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     private func BuildCue(stack: ref<inkVerticalPanel>) {
         let cueBox = new inkCanvas();
         cueBox.SetName(n"dryverpunk_cue");
-        cueBox.SetSize(new Vector2(DryverpunkGaugeWidth(), DryverpunkCueHeight()));
-        cueBox.SetMargin(new inkMargin(0.0, 16.0, 0.0, 0.0));
+        cueBox.SetSize(Vector2(DryverpunkGaugeWidth(), DryverpunkCueHeight()));
+        cueBox.SetMargin(inkMargin(0.0, 16.0, 0.0, 0.0));
         cueBox.SetHAlign(inkEHorizontalAlign.Center);
         cueBox.Reparent(stack);
         this.cueBox = cueBox;
@@ -342,7 +342,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         cueFrame.Reparent(cueBox);
         let cue = DryverpunkReadout(n"dryverpunk_cue_text", 24);
         cue.SetAnchor(inkEAnchor.Centered);
-        cue.SetAnchorPoint(new Vector2(0.5, 0.5));
+        cue.SetAnchorPoint(Vector2(0.5, 0.5));
         cue.Reparent(cueBox);
         this.cueText = cue;
     }
@@ -351,16 +351,16 @@ public class DryverpunkHudSystem extends ScriptableSystem {
     // and squeezed to no height and margin (the panel stacks what is left), and the box shrinks.
     private func Layout(bits: Int32) {
         this.parts = bits + 1;
-        this.stack.SetSize(new Vector2(DryverpunkBoxWidth(), DryverpunkBoxHeight(bits)));
+        this.stack.SetSize(Vector2(DryverpunkBoxWidth(), DryverpunkBoxHeight(bits)));
         this.tach.SetVisible((bits & 2) != 0);
-        this.tach.SetSize(new Vector2(DryverpunkGaugeWidth(), (bits & 2) != 0 ? DryverpunkTachHeight() : 0.0));
-        this.tach.SetMargin(new inkMargin(0.0, (bits & 2) != 0 ? 10.0 : 0.0, 0.0, 0.0));
+        this.tach.SetSize(Vector2(DryverpunkGaugeWidth(), (bits & 2) != 0 ? DryverpunkTachHeight() : 0.0));
+        this.tach.SetMargin(inkMargin(0.0, (bits & 2) != 0 ? 10.0 : 0.0, 0.0, 0.0));
         this.pedals.SetVisible((bits & 4) != 0);
-        this.pedals.SetSize(new Vector2(DryverpunkPedalsWidth(), (bits & 4) != 0 ? DryverpunkPedalHeight() : 0.0));
-        this.pedals.SetMargin(new inkMargin(0.0, (bits & 4) != 0 ? 16.0 : 0.0, 0.0, 0.0));
+        this.pedals.SetSize(Vector2(DryverpunkPedalsWidth(), (bits & 4) != 0 ? DryverpunkPedalHeight() : 0.0));
+        this.pedals.SetMargin(inkMargin(0.0, (bits & 4) != 0 ? 16.0 : 0.0, 0.0, 0.0));
         this.cueBox.SetVisible((bits & 8) != 0);
-        this.cueBox.SetSize(new Vector2(DryverpunkGaugeWidth(), (bits & 8) != 0 ? DryverpunkCueHeight() : 0.0));
-        this.cueBox.SetMargin(new inkMargin(0.0, (bits & 8) != 0 ? 16.0 : 0.0, 0.0, 0.0));
+        this.cueBox.SetSize(Vector2(DryverpunkGaugeWidth(), (bits & 8) != 0 ? DryverpunkCueHeight() : 0.0));
+        this.cueBox.SetMargin(inkMargin(0.0, (bits & 8) != 0 ? 16.0 : 0.0, 0.0, 0.0));
     }
 
     private func Update() {
@@ -410,7 +410,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let scale = Dryverpunk_Hud_Get(DryverpunkHudValue.Scale);
         if !Dryverpunk_Known(scale) { scale = 0.75; }
         let renderScale = this.stackInWorld ? scale * DryverpunkVrDashCanvasScale() : scale;
-        this.stack.SetScale(new Vector2(renderScale, renderScale));
+        this.stack.SetScale(Vector2(renderScale, renderScale));
         let rim = Dryverpunk_Hud_Get(DryverpunkHudValue.RimDeg);
         this.wheel.SetRotation(Dryverpunk_Known(rim) ? rim : 0.0);
 
@@ -438,7 +438,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         // Damage level: 0 off, 1 yellow, 2 flashing yellow, 3 solid red.
         let flashOn = FloorF(EngineTime.ToFloat(GameInstance.GetEngineTime(this.GetGameInstance())) * 4.0) % 2 == 0;
         this.checkEngine.SetVisible(level == 1 || level >= 3 || (level == 2 && flashOn));
-        this.checkEngine.SetTintColor(level >= 3 ? new HDRColor(1.0, 0.2, 0.15, 1.0) : DryverpunkAmber());
+        this.checkEngine.SetTintColor(level >= 3 ? HDRColor(1.0, 0.2, 0.15, 1.0) : DryverpunkAmber());
         let beams = vehicleELightMode.Off;
         if IsDefined(vehicle) && IsDefined(vehicle.GetVehiclePS()) && IsDefined(vehicle.GetVehiclePS().GetVehicleControllerPS()) {
             beams = vehicle.GetVehiclePS().GetVehicleControllerPS().lightMode;
@@ -459,7 +459,7 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         }
         this.flatTire.SetText(flat ? "FLAT" : "");
         this.headlights.SetVisible(!Equals(beams, vehicleELightMode.Off));
-        this.headlights.SetTintColor(Equals(beams, vehicleELightMode.HighBeams) ? new HDRColor(0.3, 0.55, 1.0, 1.0) : DryverpunkWhite());
+        this.headlights.SetTintColor(Equals(beams, vehicleELightMode.HighBeams) ? HDRColor(0.3, 0.55, 1.0, 1.0) : DryverpunkWhite());
         let gearValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Gear);
         let prnd = Dryverpunk_Hud_Get(DryverpunkHudValue.Prnd);
         let gearName = "";
