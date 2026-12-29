@@ -1577,6 +1577,8 @@ impl Probe {
 
         let (clutch, clutch_share) = game::clutch_hook::probe();
         let clutch_on = clutch.mode() != dryverpunk_core::clutch::Mode::Off;
+        let drive =
+            game::drive_forces::read(t.vehicle).unwrap_or(game::drive_forces::DriveForces::NONE);
         let decision = self.driving.decision();
         let lever_gear = gear_in(self.driving.controls.shifter.pressed());
         let frame = export::Frame {
@@ -1617,6 +1619,21 @@ impl Probe {
             clutch_line_rpm: clutch.line_rpm,
             clutch_met_rpm: clutch.met_rpm,
             clutch_idle_help: clutch.idle_help,
+            drive_throttle: drive.throttle,
+            drive_clutch: drive.clutch,
+            drive_wheel_rpm: drive.wheel_rpm,
+            drive_torque: drive.torque,
+            drive_reaction: drive.reaction,
+            drive_brake: drive.brake,
+            drive_max_torque: drive.max_torque,
+            drive_torque_factors: drive.torque_factors,
+            drive_max_rpm: drive.engine_max_rpm,
+            drive_air_drag: drive.air_drag,
+            drive_gear_max_speed: drive.gear.max_speed_m_s,
+            drive_gear_max_rpm: drive.gear.max_rpm,
+            drive_gear_torque_multiplier: drive.gear.torque_multiplier,
+            drive_gear_standstill_rpm: drive.gear.standstill_rpm,
+            drive_gear_rpm_per_wheel_rpm: drive.gear.rpm_per_wheel_rpm,
             gearbox_target: gear_code(decision.map(|d| d.target_gear().into_game_int())),
             gearbox_engaged: gear_code(self.driving.written_gear().map(Gear::into_game_int)),
             gearbox_game_target: gear_code(t.transmission.map(|tr| tr.target_gear)),

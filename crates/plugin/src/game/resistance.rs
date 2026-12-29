@@ -56,6 +56,11 @@ fn physics_at(vehicle: usize, offset: usize) -> Option<usize> {
     (ptr_at(physics + PHYS_OWNER_B) == Some(vehicle)).then_some(physics + offset)
 }
 
+/// The car's air drag factor now, the game's or ours.
+pub fn air_drag(vehicle: usize) -> Option<f32> {
+    physics_at(vehicle, AIR_DRAG).map(f32_at)
+}
+
 /// The body's width and height (m) from its bounding box, and whether it is a motorcycle.
 fn body(vehicle: usize) -> Option<(f32, f32, bool)> {
     let data = ptr_at(vehicle + PHYSICS_DATA)?;

@@ -191,6 +191,28 @@ dryverpunk_record::drvp_stream! {
         clutch_line_rpm: f32 = Ty::F32, "rpm";
         clutch_met_rpm: f32 = Ty::F32, "rpm";
         clutch_idle_help: f32 = Ty::F32, "";
+        /// The game's own engine, read from its memory (NaN without one): the throttle and clutch
+        /// it runs on, the speed it sets the driven wheels to, its torque times the gear's ratio,
+        /// and the ground's reaction and the brake torque added up over the driven wheels.
+        drive_throttle: f32 = Ty::F32, "";
+        drive_clutch: f32 = Ty::F32, "";
+        drive_wheel_rpm: f32 = Ty::F32, "rpm";
+        drive_torque: f32 = Ty::F32, "Nm";
+        drive_reaction: f32 = Ty::F32, "Nm";
+        drive_brake: f32 = Ty::F32, "Nm";
+        /// Its greatest torque, the three factors on that, its greatest speed, and the car's air
+        /// drag factor.
+        drive_max_torque: f32 = Ty::F32, "Nm";
+        drive_torque_factors: [f32; 3] = Ty::F32, "", ["a", "b", "car"];
+        drive_max_rpm: f32 = Ty::F32, "rpm";
+        drive_air_drag: f32 = Ty::F32, "";
+        /// The engaged gear in the game's table (NaN with none in): its listed top speed and the
+        /// engine speed there, its torque multiplier, and its line.
+        drive_gear_max_speed: f32 = Ty::F32, "m/s";
+        drive_gear_max_rpm: f32 = Ty::F32, "rpm";
+        drive_gear_torque_multiplier: f32 = Ty::F32, "";
+        drive_gear_standstill_rpm: f32 = Ty::F32, "rpm";
+        drive_gear_rpm_per_wheel_rpm: f32 = Ty::F32, "";
         /// The game's handbrake is held through the pad (the wheel's button or the lever).
         handbrake_held: bool = Ty::Bool, "";
         /// The upshift and downshift paddles are held, whatever they do.
@@ -368,6 +390,21 @@ impl Frame {
             clutch_line_rpm: f32::NAN,
             clutch_met_rpm: f32::NAN,
             clutch_idle_help: f32::NAN,
+            drive_throttle: f32::NAN,
+            drive_clutch: f32::NAN,
+            drive_wheel_rpm: f32::NAN,
+            drive_torque: f32::NAN,
+            drive_reaction: f32::NAN,
+            drive_brake: f32::NAN,
+            drive_max_torque: f32::NAN,
+            drive_torque_factors: [f32::NAN; 3],
+            drive_max_rpm: f32::NAN,
+            drive_air_drag: f32::NAN,
+            drive_gear_max_speed: f32::NAN,
+            drive_gear_max_rpm: f32::NAN,
+            drive_gear_torque_multiplier: f32::NAN,
+            drive_gear_standstill_rpm: f32::NAN,
+            drive_gear_rpm_per_wheel_rpm: f32::NAN,
             speed: s.speed,
             rpm: s.rpm,
             distance_m: s.distance_m,
@@ -457,7 +494,7 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), n, "duplicate channel names");
         // Rows are compressed on disk; this only catches a runaway channel.
-        assert!(s.row_len() <= 512, "{} bytes", s.row_len());
+        assert!(s.row_len() <= 576, "{} bytes", s.row_len());
     }
 
     #[test]
