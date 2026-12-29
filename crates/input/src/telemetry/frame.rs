@@ -213,6 +213,8 @@ dryverpunk_record::drvp_stream! {
         drive_gear_torque_multiplier: f32 = Ty::F32, "";
         drive_gear_standstill_rpm: f32 = Ty::F32, "rpm";
         drive_gear_rpm_per_wheel_rpm: f32 = Ty::F32, "";
+        /// The speed on the game's own dash, 1.06 to 2.06 times the true `speed` (NaN when unknown).
+        dash_speed: f32 = Ty::F32, "mph";
         /// The game's handbrake is held through the pad (the wheel's button or the lever).
         handbrake_held: bool = Ty::Bool, "";
         /// The upshift and downshift paddles are held, whatever they do.
@@ -405,6 +407,7 @@ impl Frame {
             drive_gear_torque_multiplier: f32::NAN,
             drive_gear_standstill_rpm: f32::NAN,
             drive_gear_rpm_per_wheel_rpm: f32::NAN,
+            dash_speed: f32::NAN,
             speed: s.speed,
             rpm: s.rpm,
             distance_m: s.distance_m,

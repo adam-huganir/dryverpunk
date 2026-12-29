@@ -1579,6 +1579,12 @@ impl Probe {
         let clutch_on = clutch.mode() != dryverpunk_core::clutch::Mode::Off;
         let drive =
             game::drive_forces::read(t.vehicle).unwrap_or(game::drive_forces::DriveForces::NONE);
+        let dash_speed = if t.vehicle == 0 {
+            f32::NAN
+        } else {
+            game::dash_speed::log_once();
+            game::dash_speed::shown_mph(t.speed).unwrap_or(f32::NAN)
+        };
         let decision = self.driving.decision();
         let lever_gear = gear_in(self.driving.controls.shifter.pressed());
         let frame = export::Frame {
@@ -1634,6 +1640,7 @@ impl Probe {
             drive_gear_torque_multiplier: drive.gear.torque_multiplier,
             drive_gear_standstill_rpm: drive.gear.standstill_rpm,
             drive_gear_rpm_per_wheel_rpm: drive.gear.rpm_per_wheel_rpm,
+            dash_speed,
             gearbox_target: gear_code(decision.map(|d| d.target_gear().into_game_int())),
             gearbox_engaged: gear_code(self.driving.written_gear().map(Gear::into_game_int)),
             gearbox_game_target: gear_code(t.transmission.map(|tr| tr.target_gear)),

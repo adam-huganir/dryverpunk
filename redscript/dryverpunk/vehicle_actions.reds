@@ -541,3 +541,9 @@ public func DryverpunkVehicle_EvsLoaded() -> Bool {
 public func DryverpunkVehicle_EvsLoaded() -> Bool {
     return false;
 }
+
+// What the game's HUD multiplies the car's speed (m/s) by for its dash, in mph (car_hud.swift,
+// OnSpeedValueChanged).
+public func DryverpunkVehicle_DashMultiplier(speed: Float) -> Float {
+    return GameInstance.GetStatsDataSystem(GetGameInstance()).GetValueFromCurve(n"vehicle_ui", speed, n"speed_to_multiplier");
+}

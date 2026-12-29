@@ -4,6 +4,7 @@
 //! (docs/internals/memory-layout.md).
 
 pub mod clutch_hook;
+pub mod dash_speed;
 pub mod drive_forces;
 pub mod engine;
 pub mod gear_hook;
