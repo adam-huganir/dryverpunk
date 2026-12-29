@@ -1,56 +1,35 @@
-//! What the new gearbox reads each tick: the driver's controls and the car.
+//! What the driver does and how the car moves, read each tick.
 
 use std::time::Instant;
 
 use dryverpunk_core::input::{Gear, Shifter, State};
 use dryverpunk_core::pad;
-use dryverpunk_input::gearbox::car::{Car, Motion};
+use dryverpunk_input::gearbox::car::Motion;
 use dryverpunk_input::gearbox::clutch::SlipState;
 use dryverpunk_input::gearbox::engine::EngineState;
-use dryverpunk_input::gearbox::input::{
-    AxisConfig, AxisRange, Controls, MAX_SHIFTER_GATES, RawControls,
-};
+use dryverpunk_input::gearbox::input::{AxisRange, MAX_SHIFTER_GATES, RawControls};
 use dryverpunk_logic::car::EngineSpec;
 
-use super::{Probe, START_THROTTLE, Tick};
+use super::{Driving, Probe, Tick};
 use crate::game::{self, clutch_hook, player_vehicle};
 use crate::input::bind::{Bind, Trigger};
 use crate::natives::status::pedal;
 
-/// The driver and the car.
-pub struct Driving {
-    pub controls: Controls,
-    pub car: Car,
-}
-
-impl Default for Driving {
-    fn default() -> Self {
-        let mut controls = Controls::default();
-        // A button reads as pulled all the way.
-        controls.handbrake.config = AxisConfig {
-            range: AxisRange::PEDAL,
-            ..controls.handbrake.config
-        };
-        Self {
-            controls,
-            car: Car::default(),
-        }
-    }
-}
+/// With strict clutch and no start input bound, the throttle past this starts the engine.
+const START_THROTTLE: f32 = 0.5;
 
 impl Probe {
-    /// Before the PRND selector and the pad buttons.
-    pub fn read_driving(&mut self, t: &Tick) {
+    pub(super) fn read_controls(&mut self, t: &Tick, now: Instant) {
         let raw = self.raw_controls(t);
         let controls = &mut self.driving.controls;
         controls.clutch.config.press_point = t.settings.clutch_bite;
         controls.handbrake.config.press_point = t.handbrake_press_point();
-        controls.update(&raw, Instant::now());
-        self.read_car(t);
+        controls.update(&raw, now);
     }
 
     fn raw_controls(&mut self, t: &Tick) -> RawControls {
         let handbrake = self.handbrake_position(t);
+        let engine_bind_start = std::mem::take(&mut self.engine_bind_start);
         let map = &t.map;
         let held = |trigger: Trigger| self.gestures.held(trigger);
         // NaN without a wheel, which reads 0.
@@ -61,11 +40,12 @@ impl Probe {
             clutch: pedal(2),
             handbrake: AxisRange::PEDAL.value_at(handbrake),
             start: i32::from(
-                held(map.engine_start) || self.engine_bind_start || self.throttle_turns_starter(t),
+                held(map.engine_start) || engine_bind_start || self.throttle_turns_starter(t),
             ),
-            shifter: t.shifter_gates(),
-            paddle_up: i32::from(held(map.upshift) || held(map.seq_up)),
-            paddle_down: i32::from(held(map.downshift) || held(map.seq_down)),
+            // A move made in another window counts once the game is back in front.
+            shifter: t.shifter_gates().filter(|_| t.focused && t.shift_mode != 1),
+            paddle_up: i32::from(t.paddle_shift && (held(map.upshift) || held(map.seq_up))),
+            paddle_down: i32::from(t.paddle_shift && (held(map.downshift) || held(map.seq_down))),
         }
     }
 
@@ -103,9 +83,11 @@ impl Probe {
             && matches!(car.engine.simulated.state(), EngineState::Off { .. })
             && gear_out
     }
+}
 
-    fn read_car(&mut self, t: &Tick) {
-        let car = &mut self.driving.car;
+impl Driving {
+    pub(super) fn read_car(&mut self, t: &Tick) {
+        let car = &mut self.car;
         car.motion = Motion {
             speed_m_s: t.speed,
             pitch_rad: player_vehicle::motion().map(|motion| motion.pitch_rad),
@@ -126,20 +108,19 @@ impl Probe {
             .unwrap_or_default();
         car.drivetrain.clutch.slip_state = clutch_hook::installed().then(|| SlipState {
             slipping: clutch_hook::slipping(),
-            // Not from the hook, which tells only once.
-            engine_near_stall: self.gearbox.choked(),
+            engine_near_stall: clutch_hook::take_choked(),
             stalled_engine: clutch_hook::dead(),
         });
     }
 }
 
 impl Tick {
-    fn handbrake_press_point(&self) -> f32 {
+    pub fn handbrake_press_point(&self) -> f32 {
         self.map.lever_on_at.unwrap_or(self.settings.lever_on_at)
     }
 
     /// The H-shifter's gates, all open without one. `None` while its device isn't read.
-    fn shifter_gates(&self) -> Option<[i32; MAX_SHIFTER_GATES]> {
+    pub fn shifter_gates(&self) -> Option<[i32; MAX_SHIFTER_GATES]> {
         let none = |_: u16| false;
         let inputs = self.inputs(&none);
         match self.map.shifter {

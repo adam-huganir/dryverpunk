@@ -20,7 +20,6 @@ local SWITCHES = {
     { "gearbox.strict_clutch", "Strict clutch" },
     { "gearbox.clutch_to_shift", "H-shifter needs the clutch" },
     { "gearbox.over_rev_guard", "Refuse gears that would over-rev" },
-    { "gearbox.game_shift", "Game's own gear change (experimental)" },
 }
 
 -- The clutch pedal's bind (`wheel.clutch`), by the bind texts the plugin saves

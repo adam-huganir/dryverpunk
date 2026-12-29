@@ -75,7 +75,7 @@ pub enum Hud {
     VrDashRight,
     VrDashUp,
     VrDashForward,
-    /// The PRND automatic's position (`gearbox::Prnd::code`: 0 P, 1 R, 2 N, 3 D); −1 when it
+    /// The PRND automatic's position (0 P, 1 R, 2 N, 3 D); −1 when it
     /// isn't on. Not NaN: the HUD script's NaN test (`Dryverpunk_Known`) let NaN through, and the
     /// gear showed empty.
     Prnd,

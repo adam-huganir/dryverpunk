@@ -1,9 +1,6 @@
 //! Writes the new gearbox's decisions into the player's car
 //! (docs/internals/memory-layout.md#transmission).
 
-// Until the plugin switches over to the new gearbox.
-#![allow(dead_code)]
-
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::control::Decision;
 
@@ -12,7 +9,7 @@ use super::offsets::{
     ENGAGED_GEAR, ENGINE, ENGINE_RPM, SHIFT_RPM, SHIFT_TIMER, TARGET_GEAR, TRANSMISSION,
     TRANSMISSION_VEHICLE,
 };
-use super::transmission::{read_state, release_target_gear};
+use super::transmission::read_state;
 use super::{clutch_hook, engine};
 
 /// What reads as an engine speed. Anything else means the memory isn't what we think it is.
@@ -127,11 +124,11 @@ impl GearWriter {
 /// The target and the engaged gear, in the order to write them. The game reads its gear table at
 /// the target gear, so that is never neutral with a gear engaged, not even between the two.
 fn gear_writes(decision: &Decision) -> [(usize, i32); 2] {
-    if decision.holding {
-        let neutral = Gear::Neutral.into_game_int();
+    let target = decision.target_gear();
+    if target == Gear::Neutral {
+        let neutral = target.into_game_int();
         return [(ENGAGED_GEAR, neutral), (TARGET_GEAR, neutral)];
     }
-    let target = decision.last_non_neutral_gear;
     let engaged = decision.game_gear.unwrap_or(Gear::Neutral);
     [
         (TARGET_GEAR, target.into_game_int()),
@@ -148,6 +145,25 @@ fn write_engine_rpm(vehicle: usize, rpm: f32) {
     let possible = idle_rpm * (1.0 - ENGINE_RPM_MARGIN)..=max_rpm * (1.0 + ENGINE_RPM_MARGIN);
     if possible.contains(&f32_at(engine + ENGINE_RPM)) {
         write(engine + ENGINE_RPM, &rpm.to_le_bytes());
+    }
+}
+
+/// Target gear to write when the manual gearbox stops writing after an active tick.
+///
+/// In vanilla idle neutral (`engaged == -1 && shift_timer <= 0`, matching
+/// `Transmission::IsNeutralIdle`), `Engine::Update` skips `gears[targetGear]`, while
+/// `Transmission::ChangeGear` rejects any shift whose `requestedGear == targetGear`. Resetting
+/// `targetGear` to `-1` lets the automatic shift into 1st (or the speed-matched gear) at once.
+/// Outside idle neutral, never leave `targetGear == -1` where `Engine::Update` could index
+/// `gears[-1]`.
+fn release_target_gear(target: i32, engaged: i32, shift_timer: f32, last_gear: i32) -> Option<i32> {
+    let neutral_idle = engaged == -1 && shift_timer.is_finite() && shift_timer <= 0.0;
+    if neutral_idle {
+        (target != -1).then_some(-1)
+    } else if target == -1 {
+        Some(last_gear)
+    } else {
+        None
     }
 }
 
@@ -265,6 +281,7 @@ mod tests {
             throttle: 0.0,
             last_non_neutral_gear: last_gear,
             refused: None,
+            refusal_buzz: false,
             holding,
             started_by: None,
             shift_cue: None,
@@ -381,5 +398,24 @@ mod tests {
         car.set_gears(3, -1);
         writer.release();
         assert_eq!(car.gears(), (3, -1));
+    }
+
+    #[test]
+    fn release_target_gear_clears_idle_neutral_and_guards_non_idle() {
+        // Manual neutral (target=1, engaged=-1, idle shift timer) -> reset target to -1 so
+        // Transmission::ChangeGear(1) isn't rejected.
+        assert_eq!(release_target_gear(1, -1, -f32::MAX, 1), Some(-1));
+        assert_eq!(release_target_gear(3, -1, 0.0, 3), Some(-1));
+        // Standstill hold (already target=-1, engaged=-1, idle timer) -> keep -1.
+        assert_eq!(release_target_gear(-1, -1, -f32::MAX, 1), None);
+        // Active gear engaged -> leave untouched.
+        assert_eq!(release_target_gear(3, 3, -f32::MAX, 3), None);
+        // Never leave target=-1 if engaged != -1 or a shift timer is active / unreadable.
+        assert_eq!(release_target_gear(-1, 1, -f32::MAX, 1), Some(1));
+        assert_eq!(release_target_gear(-1, -1, 0.15, 2), Some(2));
+        assert_eq!(release_target_gear(-1, -1, f32::NAN, 1), Some(1));
+        // Active or unreadable timer with non-neutral target -> leave untouched.
+        assert_eq!(release_target_gear(1, -1, 0.15, 1), None);
+        assert_eq!(release_target_gear(1, -1, f32::NAN, 1), None);
     }
 }

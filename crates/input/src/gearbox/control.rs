@@ -9,6 +9,7 @@ use super::clutch::{AutoClutch, ClutchConfig, ClutchMode, SlippingClutch, engage
 use super::engine::StartedBy;
 use super::hold::{HillStartConfig, StandstillHold};
 use super::input::Controls;
+use super::pedals::GamePedals;
 use super::refusal::{RefusalConfig, RefusalInput, Refusals, Refused};
 use super::rev_match::{RevMatch, RevMatchConfig, RevMatchInput};
 use super::shift_sound::{ShiftCue, ShiftCues};
@@ -58,11 +59,62 @@ pub struct Decision {
     pub throttle: f32,
     pub last_non_neutral_gear: Gear,
     pub refused: Option<Refused>,
+    /// The wheel buzzes for a gear that won't go in.
+    pub refusal_buzz: bool,
     /// Keep the stopped car still: the target gear to write is neutral.
     pub holding: bool,
     pub started_by: Option<StartedBy>,
     /// Play the car's gear-change sound.
     pub shift_cue: Option<ShiftCue>,
+}
+
+impl Decision {
+    /// Without the throttle where the game would brake with it.
+    pub fn game_pedals(&self, controls: &Controls, car: &Car) -> GamePedals {
+        let throttle = if self.rev_throttle(car).is_some() {
+            0.0
+        } else {
+            self.throttle
+        };
+        GamePedals::from_pedals(
+            throttle,
+            controls.brake.position(),
+            self.in_reverse(),
+            car.motion.speed_m_s,
+        )
+    }
+
+    /// The throttle for the engine alone, where the game would brake with it.
+    pub fn rev_throttle(&self, car: &Car) -> Option<f32> {
+        let game_brakes = GamePedals::game_brakes_on_throttle(
+            self.game_gear.is_none(),
+            self.in_reverse(),
+            car.motion.speed_m_s,
+        );
+        (game_brakes && car.engine.simulated.running()).then_some(self.throttle)
+    }
+
+    /// Neutral while holding.
+    pub fn target_gear(&self) -> Gear {
+        if self.holding {
+            Gear::Neutral
+        } else {
+            self.last_non_neutral_gear
+        }
+    }
+
+    /// Nothing drives or holds the car: not the brakes at a stop, nor a dead engine in gear.
+    pub fn rolls_free(&self, car: &Car) -> bool {
+        let off_the_wheels =
+            car.clutch().disengaged() || car.gearbox().current_gear == Gear::Neutral;
+        self.game_gear.is_none()
+            && !self.holding
+            && (car.engine.simulated.running() || off_the_wheels)
+    }
+
+    fn in_reverse(&self) -> bool {
+        self.selection.gear == Gear::Reverse
+    }
 }
 
 impl DrivetrainControl {
@@ -246,6 +298,7 @@ impl DrivetrainControl {
             throttle,
             last_non_neutral_gear: self.last_non_neutral_gear,
             refused,
+            refusal_buzz: self.refusals.buzzing(now),
             holding,
             started_by,
             shift_cue,

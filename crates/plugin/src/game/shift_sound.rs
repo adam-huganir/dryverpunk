@@ -13,7 +13,9 @@
 
 use std::sync::OnceLock;
 
-use dryverpunk_core::gearbox::ShiftCue;
+use dryverpunk_core::input::Gear;
+use dryverpunk_input::gearbox::shift_sound::ShiftCue;
+use dryverpunk_input::gearbox::shifter::Step;
 use red4ext_rs::PluginOps;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
@@ -110,16 +112,24 @@ pub fn play(vehicle: usize, cue: ShiftCue) -> &'static str {
     let Some(set) = ptr_at(audio + set_at) else {
         return "the car has no sound set";
     };
-    let event = u64_at(set + if cue.up { SET_GEAR_UP } else { SET_GEAR_DOWN }).unwrap_or(0);
+    let event_at = match cue.direction {
+        Step::Up => SET_GEAR_UP,
+        Step::Down => SET_GEAR_DOWN,
+    };
+    let event = u64_at(set + event_at).unwrap_or(0);
     let Some(name) = u64_at(api.name_at) else {
         return "no emitter name";
     };
-    let gear = if cue.gear == 0 { -1 } else { cue.gear };
+    // The sound's own numbers: reverse is -1.
+    let gear = match cue.gear {
+        Gear::Reverse => -1,
+        Gear::Neutral | Gear::Forward(_) => cue.gear.into_game_int(),
+    };
     if !write(audio + AUDIO_GEAR, &gear.to_le_bytes()) {
         return "write failed";
     }
     let effects = ptr_at(vehicle + VEH_EFFECTS)
-        .filter(|&effects| cue.from_gear && ptr_at(effects) == Some(vehicle));
+        .filter(|&effects| cue.with_exhaust && ptr_at(effects) == Some(vehicle));
     // SAFETY: the functions are the game's own (verified in `sound_api`), called as its gear
     // change request calls them, on the mounted car's audio and effect objects checked above.
     unsafe {
@@ -134,7 +144,7 @@ pub fn play(vehicle: usize, cue: ShiftCue) -> &'static str {
     match (event, effects) {
         (0, _) => "the car has no such sound",
         (_, Some(_)) => "played, with the exhaust",
-        (_, None) if cue.from_gear => "played, no exhaust (the effects object isn't this car's)",
+        (_, None) if cue.with_exhaust => "played, no exhaust (the effects object isn't this car's)",
         (_, None) => "played",
     }
 }

@@ -1,0 +1,91 @@
+//! The gearbox in one line, for the overlay and the recordings.
+
+use dryverpunk_core::gearbox::{Refused, StallCause};
+use dryverpunk_core::input::Gear;
+use dryverpunk_input::gearbox::control::Decision;
+use dryverpunk_input::gearbox::engine::EngineState;
+
+use super::{ActiveTransmission, Driving, Tick};
+use crate::game::{clutch_hook, gear_hook};
+use crate::natives::hud;
+
+impl Driving {
+    pub fn status(&self, t: &Tick) -> String {
+        if let Some(position) = self.prnd() {
+            return format!("prnd {}", position.letter());
+        }
+        if t.settings.enabled && t.settings.gearbox_manual {
+            if !gear_hook::installed() {
+                return "off (gear hook not installed)".into();
+            }
+            if hud::autodrive() == Some(true) {
+                return "off (autodrive)".into();
+            }
+        }
+        match (&self.transmission, &self.decision, self.write_error) {
+            (_, Some(decision), _) => self.decision_text(decision, t.settings.strict_clutch),
+            (_, None, Some(error)) => format!("on, {error} (not written)"),
+            (ActiveTransmission::Manual(_), None, None) if t.input.is_none() => {
+                "on, no wheel".into()
+            }
+            (ActiveTransmission::Manual(_), None, None) => "on, not focused".into(),
+            _ if t.manual => "on, not driving".into(),
+            _ => "off".into(),
+        }
+    }
+
+    fn decision_text(&self, decision: &Decision, strict_clutch: bool) -> String {
+        let clutch = &self.car.drivetrain.clutch;
+        let mut text = format!(
+            "on, gear {} (engaged {})",
+            decision.selection.gear,
+            decision.game_gear.unwrap_or(Gear::Neutral)
+        );
+        if clutch.disengaged_automatically {
+            text += "  clutch auto";
+        } else if clutch.disengaged_by_pedal {
+            text += "  clutch in";
+        }
+        if let Some(engagement) = decision.clutch_engagement {
+            text += &format!(
+                "  clutch {:.0}% {}",
+                engagement * 100.0,
+                clutch_hook::status()
+            );
+        }
+        if decision.holding {
+            text += "  held";
+        }
+        if strict_clutch {
+            text += "  strict";
+        }
+        if let Some(rpm) = decision.shift_rpm {
+            text += &format!("  revs to {rpm:.0}");
+        }
+        if decision.engine_rpm.is_some() {
+            text += "  clutch pull";
+        }
+
+        let engine = self.car.engine.simulated.state();
+        text + match (engine, decision.refused) {
+            (EngineState::Running, None) => "",
+            (EngineState::Running, Some(Refused::NoClutch)) => "  needs the clutch",
+            (EngineState::Running, Some(Refused::OverRev)) => "  too fast for this gear",
+            (EngineState::Running, Some(Refused::RollingForward)) => {
+                "  rolling forward, R waits for a stop"
+            }
+            (EngineState::Cranking { .. }, _) => "  STARTING",
+            (EngineState::Stalling { stall_cause, .. }, _) => match stall_cause {
+                StallCause::Speed => "  STALLING (too slow for the gear)",
+                StallCause::StoppedInGear => "  STALLING (stopped without the clutch)",
+                StallCause::Clutch => "  STALLING (the clutch held it down)",
+                StallCause::WrongWay => "  STALLING (rolling against the gear)",
+                StallCause::NoClutch => "  STALLING (shifted without the clutch)",
+            },
+            (EngineState::Off { .. }, _) if strict_clutch => {
+                "  STALLED: clutch in or neutral, then start"
+            }
+            (EngineState::Off { .. }, _) => "  STALLED: throttle to start",
+        }
+    }
+}

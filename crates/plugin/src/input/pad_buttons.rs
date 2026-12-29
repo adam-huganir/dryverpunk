@@ -6,7 +6,7 @@
 //!   pad buttons;
 //! - the handbrake bind, an external handbrake lever (`handbrake.rs`) and the H-shifter's
 //!   handbrake gate (`bind.rs`), as A, the game's pad handbrake;
-//! - the paddles as RB/LB, unless they shift gears (`dryverpunk_core::gearbox::Sequential`).
+//! - the paddles as RB/LB, unless they shift gears (`dryverpunk_input::gearbox::paddles`).
 
 use dryverpunk_core::pad;
 

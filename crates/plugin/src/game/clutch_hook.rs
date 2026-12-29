@@ -135,7 +135,7 @@ pub fn release() {
 }
 
 /// The pedal for the engine alone, with no gear in: the game takes a throttle against the direction
-/// of travel as a brake (`gearbox::throttle_brakes`), so it doesn't get it. `None`: as the game
+/// of travel as a brake (`Decision::rev_throttle`), so it doesn't get it. `None`: as the game
 /// has it.
 pub fn rev(throttle: Option<f32>) {
     THROTTLE.store(

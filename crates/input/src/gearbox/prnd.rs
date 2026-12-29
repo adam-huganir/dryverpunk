@@ -29,6 +29,15 @@ pub enum Prnd {
 }
 
 impl Prnd {
+    pub fn letter(self) -> char {
+        match self {
+            Self::Park => 'P',
+            Self::Reverse => 'R',
+            Self::Neutral => 'N',
+            Self::Drive => 'D',
+        }
+    }
+
     /// Where to start in a car: it keeps going the way it rolls.
     pub fn starting_at(speed_m_s: f32) -> Self {
         if speed_m_s > START_IN_GEAR_MIN_SPEED_M_S {
@@ -105,6 +114,10 @@ impl PrndSelector {
             position: Prnd::Neutral,
             pending_lever_move: None,
         }
+    }
+
+    pub fn position(&self) -> Prnd {
+        self.position
     }
 
     pub fn game_pedals(&self, controls: &Controls, car: &Car) -> GamePedals {

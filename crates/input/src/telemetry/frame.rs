@@ -139,7 +139,7 @@ dryverpunk_record::drvp_stream! {
         /// The shifter's gear as the gearbox got it ("none" without a wheel).
         gearbox_shifter: u8 = gears(), "";
         /// The gearbox's decision: the gear selected, the target gear (the last real gear, N
-        /// while holding) and the engaged gear (N with the clutch in, stalled or pre-seating);
+        /// while holding) and the engaged gear (N with the clutch in, stalled or waiting for the engine);
         /// "none" when nothing was decided.
         gearbox_selected: u8 = gears(), "";
         gearbox_target: u8 = gears(), "";
@@ -159,17 +159,6 @@ dryverpunk_record::drvp_stream! {
         gearbox_engine: u8 = enumeration(&EngineState::NAMES), "";
         /// Why the selected gear stays out.
         gearbox_refused: u8 = enumeration(&Refused::NAMES), "";
-        /// Rev matching cuts the throttle; the share of throttle passed.
-        gearbox_cut_throttle: bool = Ty::Bool, "";
-        gearbox_throttle_scale: f32 = q8(0.0, UNIT), "";
-        /// The throttle is lifted between H-shifter gears.
-        gearbox_lift: bool = Ty::Bool, "";
-        /// A gear waits for its engine speed before engaging.
-        gearbox_preseat: bool = Ty::Bool, "";
-        /// The engine speed the selected gear needs (NaN when rev matching doesn't apply).
-        gearbox_matched_rpm: f32 = Ty::F32, "rpm";
-        /// The engine speed written while free-revving (NaN otherwise).
-        gearbox_free_rpm: f32 = Ty::F32, "rpm";
         /// The last forward gear engaged (0 none yet).
         gearbox_last_forward: i8 = Ty::I8, "";
         /// The gearbox's status line.
@@ -180,16 +169,16 @@ dryverpunk_record::drvp_stream! {
         gearbox_stall_cause: u8 = enumeration(&StallCause::NAMES), "";
         /// Hill start assist holds the car with the brake let go.
         gearbox_hill_start: bool = Ty::Bool, "";
-        /// The throttle blipped to bring the engine up to a gear's speed (0 none).
-        gearbox_blip: f32 = q8(0.0, UNIT), "";
-        /// The clutch pulls the engine toward the gear's speed (setting `gearbox.clutch_pull`).
-        gearbox_clutch_pull: bool = Ty::Bool, "";
+        /// The engine speed written into the game's gear change (NaN when none was).
+        gearbox_shift_rpm: f32 = Ty::F32, "rpm";
+        /// The speed written to the engine itself, as the clutch pulls it up (NaN when none was).
+        gearbox_engine_rpm: f32 = Ty::F32, "rpm";
+        /// The driver's throttle, cut or raised to match the revs (NaN without a decision).
+        gearbox_throttle: f32 = Ty::F32, "";
         /// The game's own neutral brake, taken off while the car rolls free (NaN otherwise).
         gearbox_neutral_brake: f32 = Ty::F32, "m/s^2";
-        /// The throttle would only brake the car, so the game doesn't get it
-        /// (`gearbox::throttle_brakes`), and what revs the engine instead in the torque tick
-        /// (NaN when nothing does).
-        gearbox_throttle_brakes: bool = Ty::Bool, "";
+        /// The throttle that only revs the engine, where the game would brake with it (NaN
+        /// otherwise).
         gearbox_rev_throttle: f32 = Ty::F32, "";
         /// The slipping clutch (setting `gearbox.clutch_slip`): what it does, the pedal's
         /// engagement given to it (NaN while it isn't engaging), the torque through it as a
@@ -368,8 +357,9 @@ impl Frame {
             device_rate: f32::NAN,
             device_busy: f32::NAN,
             device_write_max_ms: f32::NAN,
-            gearbox_matched_rpm: f32::NAN,
-            gearbox_free_rpm: f32::NAN,
+            gearbox_shift_rpm: f32::NAN,
+            gearbox_engine_rpm: f32::NAN,
+            gearbox_throttle: f32::NAN,
             gearbox_stall_speed: f32::NAN,
             gearbox_neutral_brake: f32::NAN,
             gearbox_rev_throttle: f32::NAN,

@@ -7,7 +7,7 @@
 //! - computes force feedback (`dryverpunk_core::ffb`: safety gate, aligning torque, base
 //!   effects, slip vibration, impacts) and sends it to the wheel;
 //! - optionally drives a manual gearbox from the H-shifter or the paddles
-//!   (`dryverpunk_core::gearbox`, written by `game/transmission.rs`);
+//!   (`dryverpunk_input::gearbox`, run by `tick/driving/`, written by `game/gear_writer.rs`);
 //! - passes the wheel's buttons and D-pad, and an external handbrake lever (`input/`), to the
 //!   game as Xbox pad buttons (`input/pad_buttons.rs`, through `input/xinput.rs`);
 //! - records memory scans and holds or watches test values (`game/memscan.rs`);

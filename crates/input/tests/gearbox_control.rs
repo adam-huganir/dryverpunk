@@ -390,6 +390,42 @@ fn a_lever_past_the_top_gear_is_in_the_top_gear() {
     assert_eq!(decision.game_gear, Some(Gear::Forward(5)));
 }
 
+#[test]
+fn a_throttle_the_game_would_brake_with_only_revs_the_engine() {
+    let mut control = DrivetrainControl::new(DrivetrainConfig::default(), Box::new(LeverOrPaddle));
+    let mut car = car();
+    let mut controls = controls_with_instant_lever();
+    let now = Instant::now();
+    // Rolling back with the clutch pressed.
+    car.motion.speed_m_s = -2.0;
+    car.engine.rpm = Some(RANGE.0);
+    let mut raw = RawControls {
+        clutch: AxisRange::PEDAL.value_at(1.0),
+        throttle: AxisRange::PEDAL.value_at(1.0),
+        brake: AxisRange::PEDAL.value_at(0.5),
+        ..lever_at(Gear::Forward(1))
+    };
+    controls.update(&raw, now);
+    let decision = control.update(&controls, &mut car, false, now);
+    let pedals = decision.game_pedals(&controls, &car);
+    assert_eq!(decision.rev_throttle(&car), Some(1.0));
+    // Only the brake, which is the game's accelerator going backward.
+    assert!((pedals.accelerate - 0.5).abs() < 1e-3);
+    assert_eq!(pedals.decelerate, 0.0);
+    assert!(decision.rolls_free(&car));
+
+    // In R it drives the car.
+    raw.shifter = lever_at(Gear::Reverse).shifter;
+    raw.clutch = 0;
+    raw.brake = 0;
+    controls.update(&raw, now);
+    let decision = control.update(&controls, &mut car, false, now);
+    assert_eq!(decision.game_gear, Some(Gear::Reverse));
+    assert_eq!(decision.rev_throttle(&car), None);
+    assert!(decision.game_pedals(&controls, &car).decelerate > 0.0);
+    assert!(!decision.rolls_free(&car));
+}
+
 /// `after` while the up paddle is held.
 struct TakesOver {
     before: Selection,

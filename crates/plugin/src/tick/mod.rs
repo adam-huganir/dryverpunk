@@ -6,7 +6,6 @@
 mod blinker;
 mod driving;
 mod mapping;
-mod prnd;
 mod recording;
 
 use std::sync::Mutex;
@@ -17,6 +16,7 @@ use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
 use dryverpunk_core::{ffb, gearbox, pad, profile};
+use dryverpunk_input::gearbox::lever::gear_in;
 use dryverpunk_input::hardware;
 use dryverpunk_input::telemetry as export;
 use dryverpunk_logic::car::{Layout, gear_code};
@@ -45,8 +45,6 @@ const SLOWED_TIME: f32 = 0.95;
 /// Settle delay after the focus, menu, overlay and active-driving gates open before the
 /// game's input is captured in `.drvp` dumps.
 const INPUT_SETTLE: Duration = Duration::from_millis(500);
-/// Switching the manual gearbox on above this speed (m/s) keeps the game's gear.
-const ADOPT_GEAR_SPEED: f32 = 1.0;
 /// Strict clutch is on with the H-shifter but no clutch pedal is mapped ([`strict_without_clutch`]).
 static STRICT_WITHOUT_CLUTCH: AtomicBool = AtomicBool::new(false);
 
@@ -58,8 +56,6 @@ pub fn strict_without_clutch() -> Option<&'static str> {
     )
 }
 
-/// With the engine start bind unset and strict clutch, the throttle past this starts the engine.
-const START_THROTTLE: f32 = 0.5;
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
 /// The middle mouse button: a middle click on a bind's row puts back its default.
@@ -142,7 +138,7 @@ struct Probe {
     /// The game's handbrake is held through the pad (its bind, the lever or the H-shifter's
     /// handbrake gate), while focused and driving.
     handbrake: bool,
-    /// What the new gearbox reads (`driving.rs`).
+    /// The driver, the car and what shifts it (`driving/`).
     driving: driving::Driving,
     /// The external handbrake lever (`input/handbrake.rs`).
     lever: input::handbrake::Handbrake,
@@ -156,58 +152,14 @@ struct Probe {
     just_bound: Option<Bind>,
     /// The devices binds read besides the wheel (`input/devices.rs`).
     devices: input::devices::Devices,
-    /// The paddles' sequential gear.
-    paddles: gearbox::Sequential,
-    /// The H-shifter's positions past six forward gears.
-    high_gears: gearbox::HighGears,
-    /// The last forward gear that stayed engaged (the "last gear" for `high_gears`).
-    high_last: gearbox::SettledGear,
-    /// The H-shifter's settled position, the clutch pedal as pressed or not, and clutch to
-    /// shift (setting `gearbox.clutch_to_shift`), with the car its lever state belongs to.
-    h_lever: gearbox::Lever,
-    clutch_pedal: gearbox::ClutchPedal,
-    clutch_shift: gearbox::ClutchToShift,
-    over_rev_hold: gearbox::OverRevHold,
-    hill: gearbox::HillHold,
-    /// 1st or R held still with the clutch up, for strict clutch's stall (`gearbox::Blocked`).
-    blocked: gearbox::Blocked,
-    /// A stamp of the gear table last written to the log.
-    gear_table_logged: u64,
-    /// The down paddle was held back last tick (the gear below would over-rev), for one log
-    /// line per press.
-    down_waited: bool,
-    clutch_shift_for: usize,
-    /// The car, manual gearbox and paddle-shift state the gearbox start belongs to; when any
-    /// changes the paddles start again from neutral (or the game's gear while driving), and
-    /// the H-shifter is ignored until it moves (`gearbox::LeverStart`), so a new car doesn't
-    /// get the last car's gear or the lever's resting gate.
-    paddles_for: (usize, bool, bool),
-    lever_start: gearbox::LeverStart,
-    /// The gear while the H-shifter is ignored and the paddles don't shift: neutral, or the
-    /// game's gear when the manual gearbox came on while driving.
-    start_gear: dryverpunk_core::input::Gear,
     /// Memory scan recorder and poke (`game/memscan.rs`).
     memscan: game::memscan::Memscan,
-    /// Manual gearbox (`game/transmission.rs`).
-    gearbox: game::transmission::Gearbox,
     /// What slows the car: the neutral brake, rolling resistance and air drag.
     resistance: game::resistance::Resistance,
     /// Last vehicle for which a missing/invalid native `Engine` struct was logged.
     engine_warned_for: usize,
     /// Last vehicle for which a missing/invalid native `Transmission` struct was logged.
     transmission_warned_for: usize,
-    /// The PRND automatic (`prnd.rs`).
-    prnd: prnd::PrndBox,
-    /// The last [`Self::inject`]'s throttle decision, for recordings: the throttle would only
-    /// brake, and what revved the engine instead in the torque tick.
-    throttle_brakes: bool,
-    rev_throttle: Option<f32>,
-    /// The gear the manual gearbox wrote last tick (−1 neutral), for the shift kick.
-    gear_written: Option<i32>,
-    /// The engine's state last tick, to log its changes.
-    engine_state: gearbox::EngineState,
-    /// The engine start bind was held last tick (it acts on a press).
-    start_held: bool,
     /// The game's Engine on/off bind (`vehicle.engine`) was pressed while the manual gearbox's
     /// engine was stalled or off: a start for the gearbox's next tick, and not sent to the game
     /// ([`Probe::vehicle_actions`]).
@@ -543,32 +495,10 @@ impl Probe {
             middle_held: false,
             just_bound: None,
             devices: input::devices::Devices::default(),
-            paddles: gearbox::Sequential::default(),
-            high_gears: gearbox::HighGears::default(),
-            high_last: gearbox::SettledGear::default(),
-            h_lever: gearbox::Lever::default(),
-            clutch_pedal: gearbox::ClutchPedal::default(),
-            clutch_shift: gearbox::ClutchToShift::default(),
-            over_rev_hold: gearbox::OverRevHold::default(),
-            hill: gearbox::HillHold::default(),
-            blocked: gearbox::Blocked::default(),
-            gear_table_logged: 0,
-            down_waited: false,
-            clutch_shift_for: 0,
-            paddles_for: (0, false, false),
-            lever_start: gearbox::LeverStart::default(),
-            start_gear: dryverpunk_core::input::Gear::Neutral,
             memscan: game::memscan::Memscan::default(),
-            gearbox: game::transmission::Gearbox::default(),
             resistance: game::resistance::Resistance::default(),
             engine_warned_for: 0,
             transmission_warned_for: 0,
-            prnd: prnd::PrndBox::default(),
-            throttle_brakes: false,
-            rev_throttle: None,
-            gear_written: None,
-            engine_state: gearbox::EngineState::Running,
-            start_held: false,
             engine_bind_start: false,
             engine_bind_held: false,
             game_engine_off: false,
@@ -798,10 +728,9 @@ impl Probe {
         if t.input.is_none() {
             set_pedals([f32::NAN; 3]);
         }
-        self.read_driving(&t);
-        self.prnd(&t);
+        self.drive(&t);
         let pad = self.pad_buttons(&t);
-        self.gearbox(&t);
+        self.after_gearbox(&t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
         self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
@@ -893,7 +822,7 @@ impl Probe {
                 // it, 2026-12-18).
                 if action == "engine"
                     && (self.engine_bind_held
-                        || (held && self.gearbox.engine_state() != gearbox::EngineState::Running))
+                        || (held && !self.driving.car.engine.simulated.running()))
                 {
                     self.engine_bind_held = held;
                     self.engine_bind_start |= held;
@@ -1130,16 +1059,17 @@ impl Probe {
             },
             surfaces: [0, 1].map(game::wheel_phys::surface_name),
             // Last tick's gearbox state (it updates after the FFB).
-            stalled: self.gearbox.stalled,
-            // With strict clutch a shift without it stalls: the stall shudder, not the grind.
-            stall_shudder: self.gearbox.shudder
-                || !settings.strict_clutch && self.clutch_shift.grinding(Instant::now())
-                || self.over_rev_hold.grinding(Instant::now()),
-            crank: self.gearbox.crank,
+            stalled: self.driving.stalled(),
+            stall_shudder: self.driving.stall_shudders() || self.driving.refusal_buzzes(),
+            crank: self.driving.cranking(),
             // The gear: the one the manual gearbox wrote last tick, else `[vehicle+0xBC8]`
             // (falling back to the CET blackboard if unreadable). The RPM from `[vehicle+0xBD0]`
             // (falling back to the blackboard if unreadable).
-            gear: self.gear_written.or_else(|| t.live_gear()),
+            gear: self
+                .driving
+                .written_gear()
+                .map(Gear::into_game_int)
+                .or_else(|| t.live_gear()),
             rpm_fraction: t.engine_fraction(),
             engine_buzz: settings.ffb_engine_buzz,
             shift_kick: settings.ffb_shift_kick,
@@ -1202,7 +1132,7 @@ impl Probe {
                 handbrake: self.gestures.held(map.handbrake)
                     || self.lever.is_on()
                     || t.handbrake_gate()
-                    || (self.prnd.hold() && !t.menu),
+                    || (self.driving.holds_handbrake(t) && !t.menu),
                 bumpers: (settings.pad_buttons && (!t.paddle_shift || t.menu)).then(|| {
                     (
                         self.gestures.held(map.upshift),
@@ -1275,382 +1205,28 @@ impl Probe {
         }
     }
 
-    /// The PRND automatic: the paddles' and the H-shifter's position, and the pedals routed
-    /// by it (`prnd.rs`). Before the pad buttons, which hold the game's handbrake in P.
-    fn prnd(&mut self, t: &Tick) {
-        let map = &t.map;
-        let paddles = t.prnd && t.shift_mode != 0;
-        let none = |_: u16| false;
-        self.prnd.update(
-            &prnd::PrndInput {
-                on: t.prnd,
-                vehicle: t.vehicle,
-                speed: t.speed,
-                up: paddles && (self.gestures.held(map.upshift) || self.gestures.held(map.seq_up)),
-                down: paddles
-                    && (self.gestures.held(map.downshift) || self.gestures.held(map.seq_down)),
-                lever: (t.shift_mode != 1)
-                    .then(|| map.gear(&t.inputs(&none)))
-                    .flatten(),
-                menu: t.menu,
-                pedals: t.pedals.map(|p| (p.throttle, p.brake)),
-                creep: t.settings.prnd_creep,
-            },
-            Instant::now(),
-        );
-    }
-
-    /// Manual gearbox: the H-shifter's or the paddles' gear into the transmission, while
-    /// focused.
-    fn gearbox(&mut self, t: &Tick) {
-        let (settings, map) = (&t.settings, &t.map);
-        if self.paddles_for != (t.vehicle, t.manual, t.paddle_shift) {
-            self.paddles_for = (t.vehicle, t.manual, t.paddle_shift);
-            // Each car, and the manual gearbox switched on or off, starts with the engine on.
-            self.gearbox.reset_engine();
-            self.paddles.restart();
-            self.high_gears = gearbox::HighGears::default();
-            self.high_last = gearbox::SettledGear::default();
-            self.lever_start.reset();
-            self.start_gear = dryverpunk_core::input::Gear::Neutral;
-            // Switched on while driving: go on from the game's gear, not from neutral.
-            if t.manual
-                && t.speed > ADOPT_GEAR_SPEED
-                && let Some(gear) = t.adopt_gear()
-            {
-                self.start_gear = dryverpunk_core::input::Gear::Forward(gear);
-                self.paddles.adopt(self.start_gear);
-            }
-        }
-        let gear_count = t.forward_gear_count();
-        let forward = if gear_count > 0 { gear_count } else { 6 };
-        let now = Instant::now();
-        let high_last = self.high_last.update(self.gearbox.last_forward, now);
-        if t.vehicle != 0 && t.vehicle != self.clutch_shift_for {
-            self.clutch_shift_for = t.vehicle;
-            self.clutch_shift.reset();
-        }
-        let clutch_in = self.clutch_pedal.update(pedal(2), settings.clutch_bite);
-        // The paddles and a sequential shifter shift alike.
-        let up = self.gestures.held(map.upshift) || self.gestures.held(map.seq_up);
-        let down = self.gestures.held(map.downshift) || self.gestures.held(map.seq_down);
-        let none = |_: u16| false;
-        let lever = map
-            .gear(&t.inputs(&none))
-            .map(|gear| self.h_lever.update(gear, now));
+    /// What follows from the gears written this tick.
+    fn after_gearbox(&mut self, t: &Tick) {
+        let settings = &t.settings;
         // Strict clutch makes the H-shifter need the clutch, so without a clutch pedal every gear
         // stalls: the Dryverpunk window says why ([`strict_without_clutch`]).
         STRICT_WITHOUT_CLUTCH.store(
             t.manual
                 && settings.strict_clutch
                 && t.shift_mode != 1
-                && lever.is_some()
-                && map.clutch.is_none(),
+                && t.shifter_gates().is_some()
+                && t.map.clutch.is_none(),
             Ordering::Relaxed,
         );
-        let (min_speeds, max_speeds, min_rpms, max_rpms) = match &t.transmission {
-            Some(tr) => (
-                tr.min_speeds(),
-                tr.max_speeds(),
-                tr.min_rpms(),
-                tr.max_rpms(),
-            ),
-            None => (&[][..], &[][..], &[][..], &[][..]),
-        };
-        let bands = gearbox::GearBands {
-            min_speeds,
-            max_speeds,
-            min_rpms,
-            max_rpms,
-        };
-        let no_clutch = lever.is_some_and(|lever| {
-            let revs_fit = gearbox::revs_fit(
-                lever,
-                t.rpm().unwrap_or(f32::NAN),
-                t.speed,
-                &bands,
-                t.rpm_range(),
-            );
-            self.clutch_shift.update(
-                lever,
-                clutch_in,
-                revs_fit,
-                (settings.clutch_to_shift || settings.strict_clutch) && t.shift_mode != 1,
-                t.paddle_shift && (up || down),
-                t.manual,
-                now,
-            )
-        });
-        let limiter_speeds: Vec<f32> = (1..=forward)
-            .map(|g| gearbox::limiter_speed(g, &bands, t.rpm_range()).unwrap_or(f32::NAN))
-            .collect();
-        let over_rev = gearbox::OverRev {
-            max_speeds,
-            limiter_speeds: &limiter_speeds,
-            forward,
-            guard: settings.over_rev_guard,
-        };
-        // Once per gear table: what the gearbox works from, for reports.
-        let table = [min_speeds, max_speeds, min_rpms, max_rpms];
-        let stamp = table
-            .iter()
-            .flat_map(|values| values.iter())
-            .fold(table[1].len() as u64, |stamp, value| {
-                stamp.rotate_left(5) ^ u64::from(value.to_bits())
-            });
-        if stamp != self.gear_table_logged && !max_speeds.is_empty() {
-            self.gear_table_logged = stamp;
-            let (idle, max) = t.rpm_range();
-            info!(
-                Dryverpunk::env(),
-                "gear table: min speed {:?} m/s, max speed {:?} m/s, min rpm {:?}, max rpm {:?}; engine {idle:.0} to {max:.0} rpm; at its maximum at {limiter_speeds:.1?} m/s",
-                table[0],
-                table[1],
-                table[2],
-                table[3]
-            );
-        }
-        let stall_speeds = gearbox::stall_speeds(
-            forward,
-            &bands,
-            t.rpm_range(),
-            settings.stall_share,
-            settings.strict_clutch,
-            pedal(0),
-        );
-        let speeds = gearbox::GearSpeeds {
-            min: min_speeds,
-            max: max_speeds,
-            stall_share: if settings.strict_clutch {
-                1.0
-            } else {
-                settings.stall_share
-            },
-        };
-        // The throttle started a stalled engine last tick (without strict clutch): the gear for
-        // the speed, the paddles go on from it and the H-shifter is ignored until it moves.
-        if self.gearbox.auto_started {
-            let gear = gearbox::gear_for_speed(t.speed, forward, &speeds);
-            self.paddles.adopt(gear);
-            self.start_gear = gear;
-            self.lever_start.reset();
-        }
-        // The gear was picked with the H-shifter (for `OverRevHold`): compared by where it came
-        // from, since a lever position can stand for another gear (`gearbox::HighGears`).
-        let mut from_lever = false;
-        let shifter = lever.map(|lever| {
-            // Ignored until it moves in a new car or after switching on.
-            let moved = self.lever_start.update(lever);
-            // Past six forward gears, a lever position can stand for the gear six higher
-            // (gearbox::HighGears).
-            let mut h_gear = || {
-                moved.map(|lever| {
-                    self.high_gears
-                        .update(lever, forward, high_last, t.speed, &speeds)
-                })
-            };
-            if !t.paddle_shift {
-                let gear = h_gear();
-                from_lever = gear.is_some();
-                return gear.unwrap_or(self.start_gear);
-            }
-            if t.menu {
-                from_lever = self.paddles.from_lever();
-                return self.paddles.hold(up, down);
-            }
-            // A downshift that would over-rev waits until the car is slow enough for it. Only a
-            // new press: one that already shifted isn't another downshift, however long it is
-            // held while the car slows.
-            let waits = down
-                && !self.paddles.down_held()
-                && gearbox::downshift_waits(self.paddles.gear(), t.speed, &over_rev);
-            if waits && !self.down_waited {
-                let below = match self.paddles.gear() {
-                    Gear::Forward(n) => i32::from(n) - 1,
-                    _ => 0,
-                };
-                info!(
-                    Dryverpunk::env(),
-                    "paddle downshift to {below} waits at {:.1} m/s: it would over-rev", t.speed
-                );
-            }
-            self.down_waited = waits;
-            let down = down && !waits;
-            let h = if t.shift_mode == 2 { h_gear() } else { None };
-            // "both": the H-shifter's moves set the gear too.
-            self.paddles.clutch(clutch_in);
-            let picked = self.paddles.update(up, down, h, forward, t.speed);
-            // A dual clutch's paddles never lug: too slow for the gear, it shifts down.
-            let gear = self.paddles.fit(&stall_speeds, t.speed);
-            if gear != picked {
-                info!(
-                    Dryverpunk::env(),
-                    "paddle gear {picked:?} -> {gear:?} at {:.1} m/s: under its stall speed",
-                    t.speed
-                );
-            }
-            from_lever = self.paddles.from_lever();
-            gear
-        });
-        let over = gearbox::refuses_over_rev(
-            shifter,
-            self.gear_written,
-            self.gearbox.last_forward,
-            t.speed,
-            &over_rev,
-        );
-        let reverse = gearbox::refuses_reverse(shifter, self.gear_written, t.speed);
-        let refused =
-            if self
-                .over_rev_hold
-                .update(over || reverse, shifter, from_lever, clutch_in, now)
-            {
-                // The hold keeps one gear: R can only be refused for rolling forward.
-                Some(if shifter == Some(Gear::Reverse) {
-                    gearbox::Refused::RollingForward
-                } else {
-                    gearbox::Refused::OverRev
-                })
-            } else if no_clutch {
-                Some(gearbox::Refused::NoClutch)
-            } else {
-                None
-            };
-        self.gearbox.shift_sound = settings.shift_sound;
-        self.gearbox.game_shift = settings.game_shift;
-        self.gearbox.clutch_pull = settings.clutch_pull;
-        self.gearbox.clutch_share = settings
-            .clutch_slip
-            .then(|| gearbox::clutch_share(pedal(2), settings.clutch_bite));
-        // The slope only while it matters: it takes script calls.
-        let held = settings.hill_start && self.gearbox.holding;
-        let hill = gearbox::Hill {
-            held,
-            gear: shifter,
-            clutch_in,
-            share: self.gearbox.clutch_share,
-            brake: pedal(1),
-            handbrake: self.handbrake,
-            pitch: held
-                .then(game::player_vehicle::motion)
-                .flatten()
-                .map_or(f32::NAN, |m| m.pitch_rad),
-        };
-        let hill_hold = self.hill.update(&hill, now);
-        // As of last tick: the gearbox decides on the slip with this tick's gear.
-        let slipping = self.gearbox.clutch_slips()
-            || self
-                .gearbox
-                .wheels_spin(&stall_speeds, &bands, t.rpm_range());
-        let revving = self.gearbox.revving(&stall_speeds, &bands, t.rpm_range());
-        let lever_gear = shifter.filter(|_| from_lever).and_then(|g| match g {
-            dryverpunk_core::input::Gear::Reverse => Some(0),
-            dryverpunk_core::input::Gear::Forward(n) => Some(i32::from(n)),
-            dryverpunk_core::input::Gear::Neutral => None,
-        });
-        let blocked = self
-            .blocked
-            .update(lever_gear, clutch_in || slipping, t.speed, now);
-        // Engine start: a press of its bind; with the bind unset and strict clutch, the throttle.
-        // Without strict clutch the throttle start is `gearbox::auto_start`'s, with its delay and
-        // the gear for the speed.
-        let start_held = self.gestures.held(map.engine_start);
-        let start = if map.engine_start.input == Bind::Unset {
-            settings.strict_clutch && pedal(0) > START_THROTTLE
-        } else {
-            start_held && !self.start_held
-        } || std::mem::take(&mut self.engine_bind_start);
-        self.start_held = start_held;
-        self.gear_written = self.gearbox.update(
-            t.manual && t.focused,
-            t.vehicle,
-            start,
-            &gearbox::Inputs {
-                shifter,
-                clutch_in,
-                slipping,
-                choked: self.gearbox.choked(),
-                dead: self.gearbox.dead(),
-                own_clutch: self.gearbox.own_clutch(from_lever),
-                was_stalled: self.gearbox.stalled,
-                revving,
-                brake: pedal(1),
-                throttle: pedal(0),
-                handbrake: self.handbrake,
-                speed: t.speed,
-                forward_gears: (gear_count > 0).then_some(gear_count),
-                min_speeds,
-                strict_clutch: settings.strict_clutch,
-                stall_speeds: &stall_speeds,
-                refused,
-                hill_hold,
-                paddles: !from_lever,
-                blocked,
-            },
-            settings
-                .rev_match
-                .then(|| game::transmission::Revs {
-                    rpm: t.rpm().unwrap_or(f32::NAN),
-                    bands,
-                    range: t.rpm_range(),
-                    settle: Duration::from_millis(
-                        u64::try_from(settings.rev_match_ms).unwrap_or(0),
-                    ),
-                    free_rev: settings.free_rev,
-                })
-                .as_ref(),
-        );
-        self.log_engine();
         self.follow_engine(t.vehicle);
         // The gearbox only says whether the car may roll free; what slows it is
         // `game::resistance`'s.
-        let free = settings.free_roll
-            && self.gear_written.is_some()
-            && self
-                .gearbox
-                .decision
-                .as_ref()
-                .is_some_and(gearbox::Decision::rolls_free);
+        let free = settings.free_roll && self.driving.rolls_free();
         self.resistance.update(t.vehicle, settings.air_drag, free);
-        self.gearbox.status += &self.resistance.status();
         // Blocked for as long as manual is on, not only on ticks the gearbox writes: on a tick
         // it skips (unfocused, no wheel, gear table unreadable) the automatic would shift and
         // the gearbox would then force its last gear back at the new speed.
         game::gear_hook::set_active(t.manual);
-        if t.settings.enabled && t.settings.gearbox_manual {
-            if !game::gear_hook::installed() {
-                self.gearbox.status = "off (gear hook not installed)".into();
-            } else if hud::autodrive() == Some(true) {
-                self.gearbox.status = "off (autodrive)".into();
-            }
-        }
-    }
-
-    /// Log the engine's state changes (stalling, saved, off, cranking, started).
-    fn log_engine(&mut self) {
-        use gearbox::EngineState::{Cranking, Off, Running, Stalling};
-        let (was, now) = (self.engine_state, self.gearbox.engine_state());
-        if was == now {
-            return;
-        }
-        self.engine_state = now;
-        let cause = self.gearbox.engine_cause().map_or("none", |c| c.name());
-        let env = Dryverpunk::env();
-        match (was, now) {
-            (Running, Stalling) => info!(env, "engine stalling ({cause})"),
-            (Stalling, Running) => {
-                info!(env, "engine saved (clutch, neutral or a gear that pulls)")
-            }
-            (Stalling, Off) => info!(env, "engine off ({cause})"),
-            (Off, Cranking) => info!(env, "engine cranking"),
-            (Cranking, Off) => info!(env, "starter stopped, engine still off ({cause})"),
-            (Cranking, Running) if self.gearbox.auto_started => {
-                info!(env, "engine started (throttle)")
-            }
-            (Cranking, Running) => info!(env, "engine started (start input)"),
-            (_, Running) => info!(env, "engine running again (gearbox reset)"),
-            (was, now) => info!(env, "engine {} -> {}", was.name(), now.name()),
-        }
     }
 
     /// The game's engine follows the manual gearbox's: off while it is off after a stall, also
@@ -1658,7 +1234,7 @@ impl Probe {
     /// lets go of it (another car, manual off). A car left while stalled is left to the game,
     /// which starts the engine of a car the player gets into. Game thread only.
     fn follow_engine(&mut self, vehicle: usize) {
-        let off = vehicle != 0 && self.gearbox.engine_off();
+        let off = vehicle != 0 && self.driving.engine_off();
         if off == self.game_engine_off {
             return;
         }
@@ -1675,15 +1251,14 @@ impl Probe {
         let flag = |b: bool| if b { 1.0 } else { 0.0 };
         let opt = |v: Option<f32>| v.unwrap_or(f32::NAN);
         Hud::Driving.set(flag(conditions.driving));
-        Hud::Gear.set(opt(self
-            .gearbox
-            .shown_gear()
-            .or(self.gear_written)
-            .or(conditions.gear)
-            .map(|g| g as f32)));
+        Hud::Gear.set(opt(self.shown_gear(conditions).map(|g| g as f32)));
         Hud::Manual.set(flag(t.manual));
-        Hud::Prnd.set(self.prnd.pos.map_or(-1.0, |p| f32::from(p.code())));
-        Hud::Stalled.set(flag(self.gearbox.stalled));
+        Hud::Prnd.set(
+            self.driving
+                .prnd()
+                .map_or(-1.0, |position| f32::from(position as u8)),
+        );
+        Hud::Stalled.set(flag(self.driving.stalled()));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.rpm()));
         let position = t.input.as_ref().map(|s| map.steer(s));
@@ -1736,6 +1311,14 @@ impl Probe {
         Hud::RumbleRight.set(rumble_right);
     }
 
+    /// The gear the driver chose, else the car's.
+    fn shown_gear(&self, conditions: &ffb::Conditions) -> Option<i32> {
+        self.driving
+            .shown_gear()
+            .map(Gear::into_game_int)
+            .or(conditions.gear)
+    }
+
     /// Rev lights: toward the gear's shift point (its max engine RPM, else the engine's max);
     /// dark out of the car, when stalled, and with the engine off.
     fn rev_lights(&self, t: &Tick, conditions: &ffb::Conditions) {
@@ -1743,7 +1326,7 @@ impl Probe {
         rev_lights::update(
             t.settings.rev_lights_experimental,
             t.engine_shift_fraction(gear_max_rpm)
-                .filter(|_| conditions.driving && !self.gearbox.stalled),
+                .filter(|_| conditions.driving && !self.driving.stalled()),
         );
     }
 
@@ -1809,17 +1392,12 @@ impl Probe {
         }
         let accel_local = self.accel.update(conditions.motion, dt);
         let (rpm_idle, rpm_max) = t.rpm_range();
-        let rpm = if active && !self.gearbox.stalled {
+        let rpm = if active && !self.driving.stalled() {
             t.rpm().unwrap_or(0.0)
         } else {
             0.0
         };
-        let gear = self
-            .gearbox
-            .shown_gear()
-            .or(self.gear_written)
-            .or(conditions.gear)
-            .unwrap_or(-1);
+        let gear = self.shown_gear(conditions).unwrap_or(-1);
         let steer = t.input.as_ref().map_or(0.0, |s| t.map.steer(s));
         let lever = if self.lever.value.is_finite() {
             self.lever.value.clamp(0.0, 1.0)
@@ -1926,7 +1504,7 @@ impl Probe {
             tire_radius,
             surface_rumble,
             distance_m: self.export_distance_m,
-            stalled: self.gearbox.stalled,
+            stalled: self.driving.stalled(),
             bike: t.bike,
             mass,
             flat_tires: conditions.flat_tires,
@@ -1991,6 +1569,8 @@ impl Probe {
 
         let (clutch, clutch_share) = game::clutch_hook::probe();
         let clutch_on = clutch.mode() != dryverpunk_core::clutch::Mode::Off;
+        let decision = self.driving.decision();
+        let lever_gear = gear_in(self.driving.controls.shifter.pressed());
         let frame = export::Frame {
             window_focused: t.window_focused,
             input_captured,
@@ -2008,44 +1588,46 @@ impl Probe {
             device_rate: self.device.rate,
             device_busy: self.device.busy,
             device_write_max_ms: self.device.write_max_ms,
-            gearbox_active: self.gearbox.active,
-            gearbox_shifter: gear_code(self.gearbox.shifter),
-            gearbox_selected: gear_code(self.gearbox.decision.map(|d| d.selected.unwrap_or(-1))),
-            gearbox_stall_speed: self.gearbox.stall_speed,
-            gearbox_stall_cause: gearbox::StallCause::code(self.gearbox.stall_cause),
-            gearbox_hill_start: self.gearbox.hill_start,
-            gearbox_blip: self.gearbox.blip,
-            gearbox_clutch_pull: self.gearbox.pulling(),
+            gearbox_active: decision.is_some(),
+            gearbox_shifter: gear_code(t.input.as_ref().map(|_| lever_gear.into_game_int())),
+            gearbox_selected: gear_code(decision.map(|d| d.selection.gear.into_game_int())),
+            gearbox_stall_speed: self.driving.stall_speed(t).unwrap_or(f32::NAN),
+            gearbox_stall_cause: gearbox::StallCause::code(
+                decision.and(self.driving.car.engine.simulated.stall_cause()),
+            ),
+            gearbox_hill_start: self.driving.hill_start_holds(),
+            gearbox_shift_rpm: decision.and_then(|d| d.shift_rpm).unwrap_or(f32::NAN),
+            gearbox_engine_rpm: decision.and_then(|d| d.engine_rpm).unwrap_or(f32::NAN),
+            gearbox_throttle: decision.map_or(f32::NAN, |d| d.throttle),
             gearbox_neutral_brake: self.resistance.neutral_brake().unwrap_or(f32::NAN),
-            gearbox_throttle_brakes: self.throttle_brakes,
-            gearbox_rev_throttle: self.rev_throttle.unwrap_or(f32::NAN),
+            gearbox_rev_throttle: decision
+                .and_then(|d| d.rev_throttle(&self.driving.car))
+                .unwrap_or(f32::NAN),
             clutch_mode: clutch.mode().code(),
             clutch_share,
             clutch_torque: if clutch_on { clutch.torque } else { f32::NAN },
             clutch_line_rpm: clutch.line_rpm,
             clutch_met_rpm: clutch.met_rpm,
             clutch_idle_help: clutch.idle_help,
-            gearbox_target: gear_code(self.gearbox.decision.map(|d| d.target)),
-            gearbox_engaged: gear_code(self.gearbox.decision.map(|d| d.engaged)),
-            gearbox_game_target: gear_code(self.gearbox.game_gears.map(|g| g.0)),
-            gearbox_game_engaged: gear_code(self.gearbox.game_gears.map(|g| g.1)),
-            gearbox_clutch_in: self.gearbox.decision.is_some_and(|d| d.clutch_in),
-            gearbox_auto_clutch: self.gearbox.decision.is_some_and(|d| d.auto_clutch),
-            gearbox_holding: self.gearbox.holding,
-            gearbox_shudder: self.gearbox.shudder,
-            gearbox_engine: self.gearbox.engine_state() as u8,
-            gearbox_refused: gearbox::Refused::code(self.gearbox.refused),
-            gearbox_cut_throttle: self.gearbox.cut_throttle,
-            gearbox_throttle_scale: self.gearbox.throttle_scale,
-            gearbox_lift: self.gearbox.lifted,
-            gearbox_preseat: self.gearbox.preseat,
-            gearbox_matched_rpm: self.gearbox.matched_rpm.unwrap_or(f32::NAN),
-            gearbox_free_rpm: self.gearbox.free_rpm.unwrap_or(f32::NAN),
-            gearbox_last_forward: self.gearbox.last_forward.clamp(0, 127) as i8,
-            gearbox_status: self
-                .prnd
-                .status()
-                .unwrap_or_else(|| self.gearbox.status.clone()),
+            gearbox_target: gear_code(decision.map(|d| d.target_gear().into_game_int())),
+            gearbox_engaged: gear_code(self.driving.written_gear().map(Gear::into_game_int)),
+            gearbox_game_target: gear_code(t.transmission.map(|tr| tr.target_gear)),
+            gearbox_game_engaged: gear_code(t.transmission.map(|tr| tr.engaged_gear)),
+            gearbox_clutch_in: decision.is_some() && self.driving.car.clutch().disengaged(),
+            gearbox_auto_clutch: decision.is_some()
+                && self.driving.car.drivetrain.clutch.disengaged_automatically,
+            gearbox_holding: decision.is_some_and(|d| d.holding),
+            gearbox_shudder: self.driving.stall_shudders(),
+            gearbox_engine: self.driving.engine_state_code(),
+            gearbox_refused: gearbox::Refused::code(decision.and_then(|d| d.refused)),
+            gearbox_last_forward: self
+                .driving
+                .car
+                .drivetrain
+                .gearbox
+                .last_forward_gear
+                .map_or(0, u8::cast_signed),
+            gearbox_status: self.gearbox_status(t),
             handbrake_held: Hud::Handbrake.get() > 0.5,
             paddles: [
                 Hud::UpshiftPaddle.get() > 0.5,
@@ -2200,43 +1782,13 @@ impl Probe {
     /// Feed the game through the selected path while the wheel is readable.
     fn inject(&mut self, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
-        let mut rev = None;
-        let mut brakes = false;
-        let injected = t.pedals.map(|mut values| {
-            // Manual gearbox: a stalled engine gives no power, and the pedals go to the game
-            // inputs that drive and brake in the car's direction (`gearbox::route_pedals`).
-            if self.gearbox.stalled {
-                values.throttle = 0.0;
-            } else if self.gearbox.throttle_brakes(t.speed) {
-                brakes = true;
-                // The engine still revs: nothing is connected to it.
-                rev = t
-                    .focused
-                    .then_some(values.throttle * self.gearbox.throttle_scale);
-                values.throttle = 0.0;
-            }
-            // Rev matching: cut, then back over a moment; and the blip that brings the engine
-            // up to a gear's speed while the gear is out.
-            values.throttle =
-                (values.throttle * self.gearbox.throttle_scale).max(self.gearbox.blip);
-            if let Some(p) = self.prnd.pedals {
-                (values.throttle, values.brake) = (p.accel, p.decel);
-            } else if self.gearbox.active {
-                (values.throttle, values.brake) = gearbox::route_pedals(
-                    values.throttle,
-                    values.brake,
-                    self.gearbox.reverse,
-                    t.speed,
-                );
-            }
-            values
-        });
-        game::clutch_hook::rev(rev);
-        (self.throttle_brakes, self.rev_throttle) = (brakes, rev);
+        let injected = t.pedals.map(|pedals| self.driving.game_pedals(pedals));
+        let rev_throttle = injected.and_then(|injected| injected.rev_throttle);
+        game::clutch_hook::rev(rev_throttle.filter(|_| t.focused));
         match (injected, t.mode) {
             // Direct writes bypass the game's input contexts, so only while the game (or VR
             // headset session) has focus and no VR menu/world map is open.
-            (Some(values), InputMode::Direct) if t.focused && !t.vr.menu_open => {
+            (Some(injected), InputMode::Direct) if t.focused && !t.vr.menu_open => {
                 let wheel = t.input.as_ref().map_or(0.0, |s| map.steer(s));
                 let hold_center = t.vr.stereo_active
                     && settings.vr_enabled
@@ -2245,8 +1797,8 @@ impl Probe {
                 game::input_hook::publish(
                     direct_steering(map.steer_range, settings, t.vr.stereo_active, t.bike)
                         .steer_input(wheel),
-                    values.throttle,
-                    values.brake,
+                    injected.pedals.accelerate,
+                    injected.pedals.decelerate,
                     hold_center,
                 );
             }
@@ -2254,9 +1806,13 @@ impl Probe {
         }
     }
 
+    fn gearbox_status(&self, t: &Tick) -> String {
+        self.driving.status(t) + &self.resistance.status()
+    }
+
     /// The overlay's status text; once a second it also updates the frame rate.
     fn report(&mut self, t: &Tick, ffb_out: &ffb::Output, pad: u16) {
-        let (settings, map, focused) = (&t.settings, &t.map, t.focused);
+        let (map, focused) = (&t.map, t.focused);
         let force = ffb_out.force;
         let report = self.last_report.elapsed() >= REPORT_EVERY;
         if report {
@@ -2304,19 +1860,14 @@ impl Probe {
             t.mode.name(),
             pad::text(pad),
             if self.handbrake { "ON" } else { "off" },
-            self.lever.text(
-                t.map.lever,
-                t.map.lever_on_at.unwrap_or(settings.lever_on_at),
-            ),
+            self.lever.text(t.map.lever, t.handbrake_press_point(),),
             gate,
             self.devices.text(&t.map.devices()),
         );
         text += &format!("\nxinput {}", input::xinput::status());
         text += &format!(
             "\ngearbox {}  ({})",
-            self.prnd
-                .status()
-                .unwrap_or_else(|| self.gearbox.status.clone()),
+            self.gearbox_status(t),
             game::gear_hook::status(),
         );
         let telemetry_status = match t.settings.telemetry_config() {

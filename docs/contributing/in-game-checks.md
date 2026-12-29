@@ -19,6 +19,21 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): ste
 - [ ] **FFB and telemetry.** Aligning, road texture, impacts and the mass weight feel as before, on a car and a motorcycle; a `.drvp` recording decodes with the chassis and motion channels filled, and with `phys`, `ffb_model`, `device`, `cet`, `log` and `setting` filled too; a second car makes a second file, and the CET debug window's Recordings section follows it. `task telemetry:decode` on it shows the car's mass, RPM range, gears and max lock (from the `car` section's `spec`).
 - [ ] **Memory scan.** Debug window → Memory scan: a recording of a few gear changes saves `memscan-<time>.drvp` (`saved ... frames`), and `task memscan` ranks the gear at `[vehicle+0xbc8]+0x1c4`.
 
+# The new gearbox
+
+From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands), 2026-12-28): the manual gearbox and PRND run on `crates/input/src/gearbox/`. Every rule matches the old gearbox in unit tests except the differences listed there, but none of it has been driven. Do the first one before the rest.
+
+- [ ] **Getting in and out.** Manual on: get in, 1st, drive off, stop, neutral, get out, and into another car. No crash, no gear left over, and with manual off the game's automatic shifts again, also when switched off in neutral and on the move.
+- [ ] **H-shifter with the clutch.** Up and down through the gears, R at a stop, and the throttle cut and engine speed at each shift. In a car with 5 gears, 6th is 5th.
+- [ ] **Paddles.** Up and down, braking to a stop, and a downshift that would over-rev is refused until pulled again.
+- [ ] **Strict clutch.** A shift without the clutch stalls; the start button, a push start and, with no start button bound, the throttle start it. The paddles act the same as without it.
+- [ ] **Stalls.** Shudder, starter, HUD and rev lights, and the game's engine goes off and on. The Vehicle Engine bind starts it too.
+- [ ] **Handbrake and hills.** A handbrake turn in gear, hill start assist, and rolling back in 1st with the clutch in: the throttle revs the engine and doesn't brake.
+- [ ] **Clutch slip.** With `gearbox.clutch_slip` on: pull away on the pedal, hold it part-way, and drop it at idle.
+- [ ] **PRND.** Paddles and H-shifter, creep in D and R, P holds the car, and the handbrake stops the creep.
+- [ ] **Alt-tab, menus, autodrive.** Move the lever while another window is in front: the gear follows once back. The paddles don't shift in menus. Autodrive takes over and hands back in gear.
+- [ ] **Recording.** A `.drvp` has `gearbox_shift_rpm`, `gearbox_engine_rpm` and `gearbox_throttle`, and the overlay's gearbox line reads right.
+
 # Game 2.51
 
 From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe. On 2.51 the build pick (`game code matches 2.51`, `hooked Transmission::ChangeGear`, no fallback warning), inputs, the steering taper (`maxWheelTurnDeg` held at 45° to 60 m/s), the physics reads (loads, steering angles, wheel spin, wheel count, surfaces, RPM) and the manual gearbox and PRND passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
