@@ -569,6 +569,9 @@ settings! {
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
         "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
+    Advanced [debug] debug_real_gear_ratios: Bool = false,
+        "debug.real_gear_ratios", "Debug", "Real gear ratios (test)",
+        "Only with Debug tools and the manual gearbox on. Your car's engine speed follows its road speed as with real gears: half the speed is half the revs. The game's own gears keep the revs up at low speed instead. Off, the car has the game's gears again.";
     Advanced [debug] bind_record: Bind { ACTION, "Press the record input" } = "Key: F6",
         "debug.record", "Debug", "Record (debug tools)",
         "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";

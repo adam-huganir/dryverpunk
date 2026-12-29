@@ -1474,6 +1474,15 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "2")
     @runtimeProperty("ModSettings.dependency", "debug")
+    @runtimeProperty("ModSettings.displayName", "Real gear ratios (test)")
+    @runtimeProperty("ModSettings.description", "Only with Debug tools and the manual gearbox on. Your car's engine speed follows its road speed as with real gears: half the speed is half the revs. The game's own gears keep the revs up at low speed instead. Off, the car has the game's gears again.")
+    public let debug_real_gear_ratios: Bool = false;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Debug")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Record (debug tools)")
     @runtimeProperty("ModSettings.description", "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -1482,7 +1491,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Debug")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "3")
+    @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
     @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
@@ -1571,6 +1580,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "vr.suppress_hand_steering=" + ToString(this.vr_suppress_hand_steering) + "\n";
         text = text + "debug.enabled=" + ToString(this.debug) + "\n";
         text = text + "debug.telemetry_dump=" + ToString(this.debug_telemetry_dump) + "\n";
+        text = text + "debug.real_gear_ratios=" + ToString(this.debug_real_gear_ratios) + "\n";
         text = text + "debug.record=" + this.bind_record + "\n";
         text = text + "debug.mark=" + this.bind_mark + "\n";
         // Errors are in the plugin's log.

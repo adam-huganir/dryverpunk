@@ -27,9 +27,9 @@ From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands),
 - [ ] **A car with 5 gears.** The H-shifter's 6th is 5th.
 - [ ] **Paddles.** A downshift that would over-rev is refused until pulled again.
 - [ ] **Starting.** With strict clutch and no start button bound, the throttle starts it. The Vehicle Engine bind starts it too.
-- [ ] **Ignition.** The start input held for 0.7 s with the engine running switches it off, sound and lights included. Then neither the throttle nor a push start starts it, only the start input, and holding that press doesn't switch it off again. The Vehicle Engine bind does the same, also on one button with the start input. While driving, the start input isn't its pad button as well.
+- [ ] **Ignition, the Vehicle Engine bind.** It starts the engine and switches it off like the start input, also on one button with it. While driving, the start input isn't its pad button as well. (The start input passed on 2026-12-29: `telemetry-1798573052.drvp` has 12 switch-offs, and neither full throttle nor letting the clutch up in gear started the engine.)
 - [ ] **HUD states.** Under the gear: STALLED (the gear flashes red until it can't be saved), STARTING, OFF after switching off, STRICT with strict clutch, and CLUTCH, SPEED or ROLLING under an amber gear when it is refused. The words fit their frame, also STARTING. The force feedback cue says "Gear refused" for the buzz, not "Stalled".
-- [ ] **Throttle starts** (`gearbox.throttle_start`). Off, with a start input bound, the throttle doesn't start a stalled engine; on, it does.
+- [ ] **Real gear ratios** (`debug.real_gear_ratios`, a test). The log says `real gear ratios on`, and `off` after switching it off, switching manual off or leaving the car. At a steady speed in one gear the revs jump on switching and the car doesn't. In 2nd the revs follow the speed down to idle. Does it pull and sound right in every gear, and shift with matched revs? With strict clutch the stall is still at 90% of the gear's minimum speed, so check stalls without it.
 - [ ] **Hill start assist** (`gearbox.hill_start` on).
 - [ ] **Clutch slip** (`gearbox.clutch_slip` on): pull away on the pedal, hold it part-way, and drop it at idle.
 - [ ] **PRND.** The handbrake stops the creep.

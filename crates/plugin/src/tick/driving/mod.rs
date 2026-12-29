@@ -26,6 +26,7 @@ use dryverpunk_input::gearbox::starter::StarterConfig;
 
 use super::{Pedals, Probe, Tick};
 use crate::game::clutch_hook;
+use crate::game::gear_ratios::RealGearRatios;
 use crate::game::gear_writer::{GearWriter, WriteError};
 use crate::game::shift_sound;
 use crate::settings::Settings;
@@ -76,6 +77,7 @@ pub struct Driving {
     /// The car and the choice `transmission` was started for.
     started_for: (usize, Choice),
     gear_writer: GearWriter,
+    real_gear_ratios: RealGearRatios,
     /// `None` when the gears weren't written this tick.
     decision: Option<Decision>,
     write_error: Option<WriteError>,
@@ -96,6 +98,7 @@ impl Default for Driving {
             transmission: ActiveTransmission::Game,
             started_for: (0, Choice::Game),
             gear_writer: GearWriter::default(),
+            real_gear_ratios: RealGearRatios::default(),
             decision: None,
             write_error: None,
             log: log::GearboxLog::default(),
@@ -108,6 +111,7 @@ impl Probe {
     pub fn drive(&mut self, t: &Tick) {
         let now = Instant::now();
         self.driving.start_transmission(t);
+        self.driving.change_gear_ratios(t);
         self.read_controls(t, now);
         self.driving.read_car(t);
         self.driving.shift(t, now);
@@ -149,6 +153,14 @@ impl Driving {
                 ActiveTransmission::Prnd(selector)
             }
         };
+    }
+
+    /// Setting `debug.real_gear_ratios`.
+    fn change_gear_ratios(&mut self, t: &Tick) {
+        let wanted = t.settings.debug && t.settings.debug_real_gear_ratios && t.manual;
+        let vehicle = Some(t.vehicle).filter(|vehicle| wanted && *vehicle != 0);
+        let changed = self.real_gear_ratios.update(vehicle);
+        log::gear_ratios(changed, &self.real_gear_ratios);
     }
 
     fn shift(&mut self, t: &Tick, now: Instant) {

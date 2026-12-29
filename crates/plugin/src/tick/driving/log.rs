@@ -10,6 +10,7 @@ use red4ext_rs::PluginOps;
 use super::Tick;
 use crate::Dryverpunk;
 use crate::game::clutch_hook;
+use crate::game::gear_ratios::{RatioError, RealGearRatios};
 use crate::log::info;
 
 /// Logs changes.
@@ -106,6 +107,24 @@ pub fn state_name(state: EngineState) -> StateName {
         EngineState::Stalling { .. } => StateName::Stalling,
         EngineState::Off { .. } => StateName::Off,
         EngineState::Cranking { .. } => StateName::Cranking,
+    }
+}
+
+/// `changed`: whether they are real now, when that changed.
+pub fn gear_ratios(changed: Result<Option<bool>, RatioError>, ratios: &RealGearRatios) {
+    match changed {
+        Ok(None) => {}
+        Ok(Some(true)) => info!(
+            Dryverpunk::env(),
+            "real gear ratios on, the game's lines: {}",
+            ratios.game_lines()
+        ),
+        Ok(Some(false)) => info!(Dryverpunk::env(), "real gear ratios off"),
+        Err(error) => info!(
+            Dryverpunk::env(),
+            "real gear ratios not possible: {error}; the game's lines: {}",
+            ratios.game_lines()
+        ),
     }
 }
 

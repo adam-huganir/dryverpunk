@@ -34,6 +34,8 @@ pub const GEAR_MAX_SPEED: usize = 0x04;
 pub const GEAR_MIN_RPM: usize = 0x08;
 pub const GEAR_MAX_RPM: usize = 0x0C;
 pub const GEAR_TORQUE_MUL: usize = 0x10;
+/// The driven wheels' speed at the gear's top speed (RPM).
+pub const GEAR_MAX_WHEEL_RPM: usize = 0x18;
 /// The straight line the game runs the gear on: the engine speed at a wheel speed of 0 (RPM) and
 /// the engine RPM per RPM of the driven wheels.
 pub const GEAR_LINE_RPM: usize = 0x1C;
