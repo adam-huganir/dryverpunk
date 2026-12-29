@@ -72,17 +72,16 @@ fn drive(hill_start_enabled: bool, own_clutch: bool) {
                 [Gear::Neutral, Gear::Reverse, Gear::Forward(1)][random.below(3) as usize];
         }
         let stall_cause = (random.below(300) == 0).then_some(StallCause::StoppedInGear);
-        let start_pressed = random.below(100) == 0;
+        raw.start = i32::from(random.below(100) == 0);
+        controls.update(&raw, now);
         car.engine.simulated.update(
             stall_cause,
             car.drivetrain.clutch.disengaged_by_pedal,
-            start_pressed,
+            &controls,
             false,
             ClutchMode::Strict,
             now,
         );
-
-        controls.update(&raw, now);
 
         let gear = car.drivetrain.gearbox.current_gear;
         let pedal_down = car.drivetrain.clutch.disengaged_by_pedal;

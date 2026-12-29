@@ -129,6 +129,7 @@ fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
                 _ => None,
             };
         }
+        raw.start = i32::from(random.below(20) == 0);
         controls.update(&raw, now);
 
         let pedal = car.drivetrain.clutch.disengaged_by_pedal;
@@ -240,7 +241,7 @@ fn drive(strict_clutch: bool, source: Source, own_clutch: bool) -> Seen {
         car.engine.simulated.update(
             stall_cause,
             old_decision.clutch_in || lever == Gear::Neutral,
-            random.below(20) == 0,
+            &controls,
             false,
             clutch_mode,
             now,

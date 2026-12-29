@@ -25,6 +25,8 @@ This is the owner's style. Ports and reviews check against it ([task 16](../task
 ## Naming
 
 - **A name says what it means where it's used.** If a reader has to open the function to know whose behavior it is, what a `bool` being true means, or what a number measures, rename it (`game_brakes_on_throttle`, not `throttle_brakes`).
+- **A `bool` is named for every case where it's true**, the first tick included: `wait_restarted`, not `crossed_matched_rpm`, which was also true for a new gear.
+- **Literal words**, not slang or a word the reader has to work out (`revs_needed`, not `shortfall`; `rev_up`, not `blip`).
 - **Full words.** Well-known short forms stay (`dt`, `rpm`, `ffb`, `deg`). No single letters outside tiny closures.
 - **Our own terms inside** (`steer_input`, not `turn_x`). The game's names only at the memory and API boundary.
 

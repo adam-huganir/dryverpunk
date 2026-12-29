@@ -25,7 +25,7 @@ fn stall(car: &mut Car) {
         car.engine.simulated.update(
             Some(StallCause::StoppedInGear),
             false,
-            false,
+            &Controls::default(),
             false,
             ClutchMode::Assisted,
             now,

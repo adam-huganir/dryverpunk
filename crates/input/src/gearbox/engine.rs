@@ -4,6 +4,7 @@ use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_logic::car::EngineSpec;
 
 use super::clutch::ClutchMode;
+use super::input::Controls;
 
 const DEFAULT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(1000);
 const DEFAULT_STRICT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(500);
@@ -81,7 +82,7 @@ impl SimulatedEngine {
         &mut self,
         stall: Option<StallCause>,
         gear_not_engaged: bool,
-        start_pressed: bool,
+        controls: &Controls,
         throttle_start: bool,
         clutch_mode: ClutchMode,
         now: Instant,
@@ -95,7 +96,7 @@ impl SimulatedEngine {
                     && now - stalled_at >= self.config.throttle_auto_restart_delay
                 {
                     Some(StartedBy::Throttle)
-                } else if start_pressed && gear_not_engaged {
+                } else if controls.start.just_pressed() && gear_not_engaged {
                     Some(StartedBy::Button)
                 } else {
                     None

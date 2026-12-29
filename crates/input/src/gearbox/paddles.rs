@@ -100,7 +100,7 @@ impl Paddles {
             && n > 1
             && let Some(forward_gear) = input.car.gearbox().gear(n)
             && let Some(stall_speed_m_s) = forward_gear.stall_speed_for(
-                input.controls.throttle.position(),
+                input.controls,
                 ClutchMode::DualClutch,
                 &input.config.stall,
             )

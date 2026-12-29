@@ -110,13 +110,10 @@ impl DrivetrainControl {
         let mut stall_speed_m_s = None;
         if let Gear::Forward(n) = car.drivetrain.gearbox.current_gear {
             car.drivetrain.gearbox.last_forward_gear = Some(n);
-            stall_speed_m_s = car.gearbox().gear(n).and_then(|gear| {
-                gear.stall_speed_for(
-                    controls.throttle.position(),
-                    clutch_mode,
-                    &self.config.stall,
-                )
-            });
+            stall_speed_m_s = car
+                .gearbox()
+                .gear(n)
+                .and_then(|gear| gear.stall_speed_for(controls, clutch_mode, &self.config.stall));
         }
         let should_open =
             self.auto_clutch
@@ -161,7 +158,7 @@ impl DrivetrainControl {
         let started_by = car.engine.simulated.update(
             stall_cause,
             gear_not_engaged,
-            controls.start.just_pressed(),
+            controls,
             throttle_start,
             clutch_mode,
             now,

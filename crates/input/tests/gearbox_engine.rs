@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use dryverpunk_core::gearbox::{self as old, StallCause};
 use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::engine::{EngineState, SimulatedEngine, StartedBy};
+use dryverpunk_input::gearbox::input::{Controls, RawControls};
 
 mod common;
 use common::{Random, old_state};
@@ -30,6 +31,8 @@ fn matches_the_old_engine() {
         } else {
             ClutchMode::Assisted
         };
+        let mut raw = RawControls::default();
+        let mut controls = Controls::default();
         let mut now = Instant::now();
         let (mut stall, mut gear_not_engaged, mut throttle_start) = (None, false, false);
         for tick in 0..500_000 {
@@ -44,7 +47,8 @@ fn matches_the_old_engine() {
             if random.below(40) == 0 {
                 throttle_start = !throttle_start;
             }
-            let start = random.below(20) == 0;
+            raw.start = i32::from(random.below(20) == 0);
+            controls.update(&raw, now);
             let before = new.state();
             if random.below(200) == 0 {
                 let started = new.push_start();
@@ -54,14 +58,20 @@ fn matches_the_old_engine() {
             let started = new.update(
                 stall,
                 gear_not_engaged,
-                start,
+                &controls,
                 throttle_start,
                 clutch_mode,
                 now,
             );
             assert_eq!(
                 started.map(|by| by == StartedBy::Throttle),
-                old.update(stall, gear_not_engaged, start, throttle_start, now),
+                old.update(
+                    stall,
+                    gear_not_engaged,
+                    controls.start.just_pressed(),
+                    throttle_start,
+                    now
+                ),
                 "tick {tick}"
             );
             assert_eq!(old_state(new.state()), old.state(), "tick {tick}");

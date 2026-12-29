@@ -1,7 +1,10 @@
 //! Stall speeds against the old gearbox's.
 
+use std::time::Instant;
+
 use dryverpunk_core::gearbox::{self as old, GearBands};
 use dryverpunk_input::gearbox::clutch::ClutchMode;
+use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::stall::StallConfig;
 
 mod common;
@@ -51,19 +54,25 @@ fn matches_the_old_stall_speeds() {
                     ..StallConfig::default()
                 };
                 for throttle in [0.0, 0.04, 0.06, 1.0] {
+                    let raw = RawControls {
+                        throttle: AxisRange::PEDAL.value_at(throttle),
+                        ..RawControls::default()
+                    };
+                    let mut controls = Controls::default();
+                    controls.update(&raw, Instant::now());
                     let old = old::stall_speeds(
                         forward,
                         &BANDS,
                         (idle_rpm, 8100.0),
                         max_share_of_min_speed,
                         strict,
-                        throttle,
+                        controls.throttle.position(),
                     );
                     for (gear, old) in (1..).zip(old) {
                         let new = car
                             .gearbox()
                             .gear(gear)
-                            .and_then(|gear| gear.stall_speed_for(throttle, clutch_mode, &config));
+                            .and_then(|gear| gear.stall_speed_for(&controls, clutch_mode, &config));
                         assert!(
                             same(new, old),
                             "gear {gear}, {clutch_mode:?}, idle {idle_rpm}, throttle {throttle}, \

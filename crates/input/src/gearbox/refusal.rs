@@ -8,8 +8,8 @@ use super::car::Car;
 use super::clutch::ClutchMode;
 use super::gear_table::ForwardGear;
 use super::input::Controls;
+use super::rev_match::REV_MATCH_MIN_SPEED_M_S;
 use super::shifter::Selection;
-use dryverpunk_core::gearbox::REV_MATCH_SPEED;
 pub use dryverpunk_core::gearbox::Refused;
 
 const UNGUARDED_MAX_SHARE_OF_LIMITER_SPEED: f32 = 1.05;
@@ -93,7 +93,7 @@ impl ForwardGear<'_> {
             return false;
         };
         let engine = &car.engine.spec;
-        speed_m_s.abs() >= REV_MATCH_SPEED
+        speed_m_s.abs() >= REV_MATCH_MIN_SPEED_M_S
             && needed_rpm > engine.idle_rpm
             && needed_rpm < engine.max_rpm
             && (rpm - needed_rpm).abs() <= config.rev_match_tolerance * needed_rpm

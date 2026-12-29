@@ -2,6 +2,11 @@
 
 ## 2026-12-28
 
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `ClutchPull` is written, the same as the old gearbox's for a gear going in, and strict clutch keeps it. The old one's slipping clutch, for when the mod's own can't be hooked in, isn't ported (the owner's decisions). Next, `RevMatch`.
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `FreeRev` is written, the same as in the old gearbox.
+- **Update** [Code style](contributing/code-style.md#naming): a `bool` is named for every case where it's true, and names use literal words (from the owner's review of rev matching).
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): revving the engine up (the blip) for a gear coming in and how long the gear waits for it are written, the same as in the old gearbox. The new code says `rev_up`, not blip (the owner's choice).
+- **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): rev matching started, with the throttle cut between gears. Strict clutch only affects the lever here too, and the game's own gear change isn't ported.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): `Gear` converts to and from the game's gear numbers, instead of a `match` in each place, also in the plugin.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the gearbox tests share one module for the test car, the random drives and the stand-ins. The random drives are the same as before. That was the last of the helpers.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the small helpers on the car's motion, engine and clutch, `Gear` and `Selection`. Same behavior. Only the shared test module is left of the helpers.

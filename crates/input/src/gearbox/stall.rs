@@ -49,7 +49,7 @@ impl ForwardGear<'_> {
     /// The speed it stalls under. `None` never stalls.
     pub fn stall_speed_for(
         &self,
-        throttle: f32,
+        controls: &Controls,
         clutch_mode: ClutchMode,
         config: &StallConfig,
     ) -> Option<f32> {
@@ -65,8 +65,9 @@ impl ForwardGear<'_> {
         let Some(idle_speed_m_s) = self.speed_for(idle_rpm).filter(|_| idle_rpm > 0.0) else {
             return Some(max_stall_speed_m_s);
         };
+        let throttle_pressed = controls.throttle.position() > config.min_throttle;
         let pushes_at_idle = idle_speed_m_s > 0.0;
-        let stall_speed_m_s = match (throttle > config.min_throttle, pushes_at_idle) {
+        let stall_speed_m_s = match (throttle_pressed, pushes_at_idle) {
             (true, true) => idle_speed_m_s,
             (true, false) => return None,
             (false, true) => {
@@ -150,8 +151,7 @@ impl StallCheck {
             ..
         } = *input;
         let gear = car.gearbox().gear(self.last_driven_gear?)?;
-        let stall_speed_m_s =
-            gear.stall_speed_for(controls.throttle.position(), clutch_mode, config)?;
+        let stall_speed_m_s = gear.stall_speed_for(controls, clutch_mode, config)?;
         let rpm_over_stall = gear.rpm_error_for(stall_speed_m_s, car.engine.rpm?)?;
         Some(rpm_over_stall > WHEELSPIN_MARGIN_OVER_STALL_RPM)
     }
@@ -245,9 +245,7 @@ impl StallCheck {
             && car
                 .gearbox()
                 .gear(gear)
-                .and_then(|gear| {
-                    gear.stall_speed_for(controls.throttle.position(), clutch_mode, config)
-                })
+                .and_then(|gear| gear.stall_speed_for(controls, clutch_mode, config))
                 .is_some_and(|stall_speed_m_s| car.motion.speed_m_s < stall_speed_m_s)
     }
 }

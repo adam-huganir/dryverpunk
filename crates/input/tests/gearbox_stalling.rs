@@ -272,7 +272,14 @@ fn start_by_throttle(
     let engine = &mut car.engine.simulated;
     let stall_cause = Some(StallCause::StoppedInGear);
     for _ in 0..2 {
-        engine.update(stall_cause, false, false, false, ClutchMode::Assisted, now);
+        engine.update(
+            stall_cause,
+            false,
+            &controls,
+            false,
+            ClutchMode::Assisted,
+            now,
+        );
         now += Duration::from_secs(2);
     }
     assert!(matches!(engine.state(), EngineState::Off { .. }));
