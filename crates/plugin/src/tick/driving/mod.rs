@@ -155,10 +155,9 @@ impl Driving {
         };
     }
 
-    /// Setting `debug.real_gear_ratios`.
+    /// Real ones while the manual gearbox is on.
     fn change_gear_ratios(&mut self, t: &Tick) {
-        let wanted = t.settings.debug && t.settings.debug_real_gear_ratios && t.manual;
-        let vehicle = Some(t.vehicle).filter(|vehicle| wanted && *vehicle != 0);
+        let vehicle = Some(t.vehicle).filter(|vehicle| t.manual && *vehicle != 0);
         let changed = self.real_gear_ratios.update(vehicle);
         log::gear_ratios(changed, &self.real_gear_ratios);
     }

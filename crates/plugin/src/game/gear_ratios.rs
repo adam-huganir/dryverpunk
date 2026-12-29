@@ -1,5 +1,5 @@
-//! A test (setting `debug.real_gear_ratios`): the player's car with real gear ratios, where half
-//! the road speed is half the engine speed (docs/internals/memory-layout.md#transmission).
+//! Real gear ratios for the player's car, where half the road speed is half the engine speed
+//! (docs/internals/memory-layout.md#transmission).
 //!
 //! The game runs each gear on a straight line that isn't 0 rpm at a standstill. This moves the
 //! line there and keeps the gear's top speed and the engine speed at it. The game lets the top

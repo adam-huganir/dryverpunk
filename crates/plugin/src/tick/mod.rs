@@ -1332,7 +1332,7 @@ impl Probe {
     fn rev_lights(&self, t: &Tick, conditions: &ffb::Conditions) {
         let gear_max_rpm = conditions.gear.and_then(|g| t.gear_max_rpm(g));
         rev_lights::update(
-            t.settings.rev_lights_experimental,
+            t.settings.rev_lights,
             t.engine_shift_fraction(gear_max_rpm)
                 .filter(|_| conditions.driving && !self.driving.stalled()),
         );

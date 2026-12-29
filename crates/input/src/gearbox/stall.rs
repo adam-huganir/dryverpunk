@@ -19,6 +19,7 @@ const WHEELSPIN_MARGIN_OVER_STALL_RPM: f32 = 0.05;
 
 const DEFAULT_STALL_MIN_THROTTLE: f32 = 0.05;
 const DEFAULT_STALL_MARGIN_OVER_IDLE: f32 = 0.05;
+const DEFAULT_PULL_AWAY_MARGIN_OVER_IDLE: f32 = 0.2;
 const DEFAULT_STALL_HELD_STILL_TIME: Duration = Duration::from_millis(1000);
 
 #[derive(Clone, Copy, Debug)]
@@ -27,6 +28,9 @@ pub struct StallConfig {
     pub min_throttle: f32,
     /// Without it, the gear stalls this far over idle, as a share of the engine's range.
     pub margin_over_idle: f32,
+    /// 2nd pulls away with the throttle on and the engine this far over idle, as a share of its
+    /// range.
+    pub pull_away_margin_over_idle: f32,
     /// How long the car can be held still in gear with strict clutch.
     pub held_still_time: Duration,
 }
@@ -36,6 +40,7 @@ impl Default for StallConfig {
         Self {
             min_throttle: DEFAULT_STALL_MIN_THROTTLE,
             margin_over_idle: DEFAULT_STALL_MARGIN_OVER_IDLE,
+            pull_away_margin_over_idle: DEFAULT_PULL_AWAY_MARGIN_OVER_IDLE,
             held_still_time: DEFAULT_STALL_HELD_STILL_TIME,
         }
     }
@@ -199,6 +204,15 @@ impl StallCheck {
         now - since >= config.held_still_time
     }
 
+    /// The clutch comes up on an engine with enough revs to get the car moving. From the next tick
+    /// on the spinning wheels keep it alive.
+    fn revved_to_pull_away(input: &StallInput, config: &StallConfig) -> bool {
+        let engine = &input.car.engine.spec;
+        let min_rpm = engine.idle_rpm + config.pull_away_margin_over_idle * engine.rpm_range();
+        input.controls.throttle.position() > config.min_throttle
+            && input.car.engine.rpm.is_some_and(|rpm| rpm >= min_rpm)
+    }
+
     /// In 2nd or higher.
     fn too_slow_for_gear(input: &StallInput, slipping: bool, config: &StallConfig) -> bool {
         let StallInput { controls, car, .. } = *input;
@@ -213,6 +227,7 @@ impl StallCheck {
             && !clutch.engine_near_stall();
 
         !held_up_by_torque
+            && !(gear == 2 && Self::revved_to_pull_away(input, config))
             && Self::engine_on_the_wheels(input, slipping)
             && car
                 .gearbox()

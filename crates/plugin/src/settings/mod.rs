@@ -150,7 +150,7 @@ impl Settings {
             self.game_rumble = true;
             self.pad_buttons = false;
             self.hud_wheel = false;
-            self.rev_lights_experimental = false;
+            self.rev_lights = false;
             self.vr_enabled = false;
             self.telemetry_enabled = false;
         }
@@ -248,7 +248,7 @@ mod tests {
         let mut s = Settings {
             gearbox_manual: true,
             hud_wheel: true,
-            rev_lights_experimental: true,
+            rev_lights: true,
             telemetry_enabled: true,
             debug_telemetry_dump: true,
             ..Settings::default()
@@ -257,7 +257,7 @@ mod tests {
         s.enabled = false;
         let e = s.clone().effective();
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
-        assert!(!e.rev_lights_experimental && !e.vr_enabled);
+        assert!(!e.rev_lights && !e.vr_enabled);
         assert!(!e.telemetry_enabled);
         // A debug tool: stays as set.
         assert!(e.debug_telemetry_dump);

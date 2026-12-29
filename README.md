@@ -9,7 +9,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - A USB handbrake lever as the handbrake: a PXN handbrake works with nothing to set, others bind in a click.
 - A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep.
 - The wheel's buttons as pad buttons, with tap, hold, double tap and modifier binds for game actions and car controls.
-- A HUD with the gear, a tachometer and the indicators, and the wheel's rev lights (experimental).
+- A HUD with the gear, a tachometer and the indicators, and the rev lights of Logitech wheels.
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
 **Status: early alpha (`0.13.1-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.

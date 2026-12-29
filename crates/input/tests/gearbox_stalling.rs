@@ -18,8 +18,8 @@ use dryverpunk_input::gearbox::stall::StallCause;
 mod common;
 use common::avenger::{FORWARD, car};
 use common::{
-    LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, lever_at, old_state,
-    stall_speeds,
+    LeverOrPaddle, Random, TICK, car_with, controls_with_instant_lever, gates_in, lever_at,
+    old_state, stall_speeds,
 };
 
 fn control(strict_clutch: bool) -> DrivetrainControl {
@@ -490,4 +490,47 @@ fn only_an_open_clutch_saves_an_engine_the_slipping_clutch_choked() {
         hold(&mut control, &raw, &mut controls, &mut car, &mut now, time);
         assert_eq!(car.engine.simulated.running(), saved, "pedal {pedal}");
     }
+}
+
+/// Lets the clutch up at 1 m/s with a car whose gears are real ratios. Returns whether the engine
+/// keeps running with the revs falling to `later_rpm`.
+fn pulls_away(gear: u8, throttle: f32, rpm: f32, later_rpm: f32) -> bool {
+    const TOP_SPEEDS: [f32; 4] = [12.0, 20.0, 28.0, 36.0];
+    let bands = old::GearBands {
+        min_speeds: &TOP_SPEEDS.map(|top_speed| top_speed / 2.0),
+        max_speeds: &TOP_SPEEDS,
+        min_rpms: &[4000.0; 4],
+        max_rpms: &[8000.0; 4],
+    };
+    let mut car = car_with(&bands, (800.0, 8000.0));
+    car.motion.speed_m_s = 1.0;
+    let mut control = control(true);
+    let mut controls = controls_with_instant_lever();
+    let mut raw = RawControls {
+        shifter: gates_in(Gear::Forward(gear)),
+        clutch: AxisRange::PEDAL.value_at(1.0),
+        throttle: AxisRange::PEDAL.value_at(throttle),
+        ..RawControls::default()
+    };
+    let start = Instant::now();
+    for tick in 0..20 {
+        let clutch_up = tick >= 10;
+        if clutch_up {
+            raw.clutch = AxisRange::PEDAL.value_at(0.0);
+        }
+        car.engine.rpm = Some(if tick > 10 { later_rpm } else { rpm });
+        let now = start + TICK * tick;
+        controls.update(&raw, now);
+        control.update(&controls, &mut car, false, now);
+    }
+    car.engine.simulated.state() == EngineState::Running
+}
+
+#[test]
+fn a_revved_engine_pulls_away_in_second() {
+    assert!(pulls_away(2, 0.7, 4000.0, 3000.0));
+    assert!(!pulls_away(2, 0.7, 1200.0, 1200.0), "too few revs");
+    assert!(!pulls_away(2, 0.0, 4000.0, 3000.0), "no throttle");
+    assert!(!pulls_away(2, 0.7, 4000.0, 800.0), "the revs fell to idle");
+    assert!(!pulls_away(3, 0.7, 4000.0, 3000.0), "3rd is too tall");
 }

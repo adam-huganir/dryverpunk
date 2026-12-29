@@ -4,7 +4,7 @@
 # ///
 """Draw each driven car's gears, engine speed over road speed: the game's lines and real ratios.
 
-Real ratios are what the setting `debug.real_gear_ratios` gives the car
+Real ratios are what the car has with the manual gearbox on
 (`crates/plugin/src/game/gear_ratios.rs`). The cars and their gear tables come from the `.drvp`
 recordings.
 

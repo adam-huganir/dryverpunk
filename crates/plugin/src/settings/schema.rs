@@ -125,9 +125,9 @@ settings! {
     Main steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Driving", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends.";
-    Main rev_lights_experimental: Bool = false,
-        "wheel.rev_lights_experimental", "Driving", "Rev lights (experimental)",
-        "The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Turn off if the rim drifts, sticks off center or runs into its stop by itself.";
+    Main rev_lights: Bool = false,
+        "wheel.rev_lights", "Driving", "Rev lights (Logitech only)",
+        "Logitech wheels only. The wheel's rev LEDs follow the RPM, lit through the Logitech driver (G HUB must be running), and blink at the shift point. Turn off if the rim drifts, sticks off center or runs into its stop by itself.";
 
     Main gearbox_manual: Bool = false,
         "gearbox.manual", "Transmission", "Manual gearbox",
@@ -454,8 +454,8 @@ settings! {
         "gearbox.clutch_slip", "Steering & gearbox tuning", "Clutch slip (experimental)",
         "Manual gearbox: the clutch pedal slips. Around the bite point (0.2 of the travel either side) the clutch passes only as much of the engine's torque as the pedal lets it, and the engine revs freely above that, so you can hold the revs and slip it to pull away, and a dropped clutch at idle chokes the engine. Forward gears only. Experimental.";
     Advanced clutch_pull: Bool = true,
-        "gearbox.clutch_pull", "Steering & gearbox tuning", "Clutch pulls the engine up (experimental)",
-        "Manual gearbox, with rev matching on: a gear going in with the engine under its speed pulls the engine up quickly, as a clutch does, so the car gets a short tug. Off, the game slows the car down to the engine for up to two seconds. Clutch slip always pulls the engine up while the clutch slips. Experimental.";
+        "gearbox.clutch_pull", "Steering & gearbox tuning", "Clutch pulls the engine up",
+        "Manual gearbox, with rev matching on: a gear going in with the engine under its speed pulls the engine up quickly, as a clutch does, so the car gets a short tug. Off, the game slows the car down to the engine for up to two seconds. Clutch slip always pulls the engine up while the clutch slips.";
     Advanced free_roll: Bool = true,
         "gearbox.free_roll", "Steering & gearbox tuning", "Roll freely out of gear",
         "Manual gearbox: in neutral or with the clutch in, the car rolls on and down a slope as a real one does, slowed by its tires. Off, the game brakes a car with no gear in and holds it on a slope. The brake or handbrake holds it at a stop either way.";
@@ -566,9 +566,6 @@ settings! {
     Advanced [debug] debug_telemetry_dump: Bool = false,
         "debug.telemetry_dump", "Debug", "Record telemetry binary per drive",
         "Only with Debug tools on above. Records every drive to a compact .drvp file (telemetry-<unix>.drvp in the CET mod folder), closed on vehicle exit (paused time, menus and overlays aren't recorded). Includes game/mod versions, generic PC specs, controller list, settings, raw DirectInput/XInput inputs, every FFB value, each device tick, the car physics, the CET mod's readings, and allowlisted driving/menu keys (only while actively driving with the game focused).";
-    Advanced [debug] debug_real_gear_ratios: Bool = false,
-        "debug.real_gear_ratios", "Debug", "Real gear ratios (test)",
-        "Only with Debug tools and the manual gearbox on. Your car's engine speed follows its road speed as with real gears: half the speed is half the revs. The game's own gears keep the revs up at low speed instead. Off, the car has the game's gears again.";
     Advanced [debug] bind_record: Bind { ACTION, "Press the record input" } = "Key: F6",
         "debug.record", "Debug", "Record (debug tools)",
         "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
