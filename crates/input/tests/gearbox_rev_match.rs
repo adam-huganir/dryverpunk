@@ -116,9 +116,11 @@ impl OldRevMatch {
         let auto_open = input.auto_clutch && !input.clutch_in;
         let over = (auto_open || clutch_cut || settling)
             && error.is_some_and(|e| e > old::REV_MATCH_MARGIN);
-        let slipping = input
-            .slip
-            .is_some_and(|slip| slip.slipping && !slip.engine_near_stall);
+        // Only set with the gear in.
+        let slipping = engaged >= 1
+            && input
+                .slip
+                .is_some_and(|slip| slip.slipping && !slip.engine_near_stall);
         if !free && !slipping && !input.strict && (over || lift) {
             self.cut_at = Some(now);
         }

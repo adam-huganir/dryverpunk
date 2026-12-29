@@ -198,14 +198,17 @@ impl RevMatch {
     /// in at once, as in a real car.
     fn gear_to_match(&self, input: &RevMatchInput) -> Option<u8> {
         let gear = input.game_gear?.forward()?;
+        let clutch = &input.controls.clutch;
         let gear_was_out = self.last_game_gear == Some(None);
-        let from_neutral = gear_was_out && !input.controls.clutch.just_released();
+        let from_neutral = gear_was_out && !clutch.just_released();
         let downshift = self
             .last_game_gear
             .flatten()
             .and_then(Gear::forward)
             .is_some_and(|last_gear| last_gear > gear);
-        let waits = input.clutch_mode != ClutchMode::Strict && (from_neutral || downshift);
+        let waits = input.clutch_mode != ClutchMode::Strict
+            && !clutch.pressed()
+            && (from_neutral || downshift);
         waits.then_some(gear)
     }
 
@@ -270,7 +273,8 @@ impl RevMatch {
                 self.gear_engaged_at,
                 now,
             );
-        let clutch_slipping = clutch.slipping() && !clutch.engine_near_stall();
+        let gear_in = self.last_game_gear.flatten().is_some();
+        let clutch_slipping = gear_in && clutch.slipping() && !clutch.engine_near_stall();
 
         input.clutch_mode != ClutchMode::Strict
             && !clutch_slipping

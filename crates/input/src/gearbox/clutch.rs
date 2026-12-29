@@ -1,5 +1,7 @@
 //! The clutch pedal and the automatic clutch.
 
+use dryverpunk_core::input::Gear;
+
 use super::car::Car;
 use super::input::{Axis, Controls};
 use super::shifter::Source;
@@ -12,6 +14,8 @@ const DEFAULT_AUTO_CLUTCH_DISENGAGE_SPEED_M_S: f32 = 4.0;
 /// clutch all the way.
 const MAX_SLIP_RANGE_AS_SHARE_OF_TRAVEL: f32 = 0.9;
 const MIN_SLIP_RANGE: f32 = 0.01;
+/// Engaged less than this, the clutch is open and the gear stays out.
+const MIN_ENGAGEMENT: f32 = 0.02;
 
 /// Braking harder than this opens the automatic clutch at any speed.
 const HARD_BRAKE: f32 = 0.6;
@@ -39,6 +43,8 @@ impl ClutchMode {
 
 #[derive(Clone, Copy, Debug)]
 pub struct ClutchConfig {
+    /// The mod's own clutch slips with the pedal. Without it the clutch is open or closed.
+    pub slips: bool,
     /// Travel either side of the pedal's press point where the clutch slips. Less near an end.
     pub slip_range: f32,
     /// Braking opens the automatic clutch under this speed.
@@ -48,6 +54,7 @@ pub struct ClutchConfig {
 impl Default for ClutchConfig {
     fn default() -> Self {
         ClutchConfig {
+            slips: false,
             slip_range: DEFAULT_CLUTCH_SLIP_RANGE,
             auto_clutch_disengage_speed_m_s: DEFAULT_AUTO_CLUTCH_DISENGAGE_SPEED_M_S,
         }
@@ -94,6 +101,74 @@ pub fn engagement(pedal: &Axis, config: &ClutchConfig) -> f32 {
         .min(travel_to_nearest_end * MAX_SLIP_RANGE_AS_SHARE_OF_TRAVEL)
         .max(MIN_SLIP_RANGE);
     ((press_point + slip_range - pedal.position()) / (2.0 * slip_range)).clamp(0.0, 1.0)
+}
+
+/// When the mod's own clutch works the gear.
+#[derive(Default)]
+pub struct SlippingClutch {
+    gear: Option<Gear>,
+}
+
+impl SlippingClutch {
+    /// The clutch's state for this tick's rules, from the one read from the game: `None` for a
+    /// gear the game's clutch works.
+    pub fn slip_state(
+        &self,
+        source: Source,
+        controls: &Controls,
+        car: &Car,
+        config: &ClutchConfig,
+    ) -> Option<SlipState> {
+        if self.gear.is_some() {
+            return Some(car.drivetrain.clutch.slip_state.unwrap_or_default());
+        }
+        (config.slips && source == Source::Lever).then_some(SlipState {
+            // The pedal came up in one tick.
+            slipping: controls.clutch.just_released(),
+            ..SlipState::default()
+        })
+    }
+
+    /// How far the clutch engages the current gear, which is in even if the pedal counts as
+    /// pressed. `None` with the gear out or worked by the game's clutch.
+    pub fn update(
+        &mut self,
+        source: Source,
+        holding: bool,
+        controls: &Controls,
+        car: &mut Car,
+    ) -> Option<f32> {
+        let gear = car.drivetrain.gearbox.current_gear;
+        let engagement = car.drivetrain.clutch.engagement.filter(|engagement| {
+            *engagement > MIN_ENGAGEMENT
+                && gear.forward().is_some()
+                && car.engine.simulated.running()
+                && !car.drivetrain.clutch.disengaged_automatically
+                && !holding
+        });
+        let last_gear = self.gear;
+        // Once the pedal has slipped a paddle gear, it stays on this clutch.
+        let works_gear = engagement.filter(|engagement| {
+            source == Source::Lever
+                || *engagement < 1.0
+                || (last_gear.is_none() && controls.clutch.just_released())
+                || last_gear == Some(gear)
+        });
+        self.gear = works_gear.map(|_| gear);
+        if self.gear.is_some() && last_gear.is_none() {
+            // Until the game's next physics step tells.
+            car.drivetrain.clutch.slip_state = Some(SlipState {
+                slipping: true,
+                ..SlipState::default()
+            });
+        }
+        works_gear
+    }
+
+    /// The gear doesn't go in after all.
+    pub fn release(&mut self) {
+        self.gear = None;
+    }
 }
 
 #[derive(Default)]

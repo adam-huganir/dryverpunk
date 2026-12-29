@@ -5,7 +5,7 @@ use std::time::Instant;
 use dryverpunk_core::input::Gear;
 
 use super::car::Car;
-use super::clutch::{AutoClutch, ClutchConfig, ClutchMode};
+use super::clutch::{AutoClutch, ClutchConfig, ClutchMode, SlippingClutch, engagement};
 use super::engine::StartedBy;
 use super::hold::{HillStartConfig, StandstillHold};
 use super::input::Controls;
@@ -31,6 +31,7 @@ pub struct DrivetrainControl {
     pub config: DrivetrainConfig,
     shifter: Box<dyn Shifter<Position = Selection>>,
     auto_clutch: AutoClutch,
+    slipping_clutch: SlippingClutch,
     refusals: Refusals,
     stall_check: StallCheck,
     standstill_hold: StandstillHold,
@@ -47,6 +48,8 @@ pub struct Decision {
     /// The gear to write: `None` in neutral, with the clutch disengaged, stalled or waiting for
     /// the engine.
     pub game_gear: Option<Gear>,
+    /// How far the mod's own clutch engages it. `None` when the game's clutch does the work.
+    pub clutch_engagement: Option<f32>,
     /// The engine speed to write into the game's gear change.
     pub shift_rpm: Option<f32>,
     /// The speed to write to the engine itself.
@@ -68,6 +71,7 @@ impl DrivetrainControl {
             config,
             shifter,
             auto_clutch: Default::default(),
+            slipping_clutch: Default::default(),
             refusals: Default::default(),
             stall_check: Default::default(),
             standstill_hold: Default::default(),
@@ -86,6 +90,11 @@ impl DrivetrainControl {
         now: Instant,
     ) -> Decision {
         car.drivetrain.clutch.disengaged_by_pedal = controls.clutch.pressed();
+        car.drivetrain.clutch.engagement = self
+            .config
+            .clutch
+            .slips
+            .then(|| engagement(&controls.clutch, &self.config.clutch));
         let selection = self.shifter.update(
             &ShifterInput {
                 controls,
@@ -95,6 +104,10 @@ impl DrivetrainControl {
             },
             now,
         );
+
+        car.drivetrain.clutch.slip_state =
+            self.slipping_clutch
+                .slip_state(selection.source, controls, car, &self.config.clutch);
 
         let clutch_mode = ClutchMode::new(self.config.strict_clutch, selection.source);
         // Before `current_gear` changes: it needs last tick's gear.
@@ -184,6 +197,17 @@ impl DrivetrainControl {
             Some(car.drivetrain.gearbox.current_gear)
         };
 
+        // Before the clutch slips the gear in: the pedal still holds the stopped car.
+        let holding =
+            self.standstill_hold
+                .update(game_gear, controls, car, &self.config.hill_start, now);
+        let clutch_engagement =
+            self.slipping_clutch
+                .update(selection.source, holding, controls, car);
+        let game_gear = clutch_engagement
+            .map(|_| car.drivetrain.gearbox.current_gear)
+            .or(game_gear);
+
         let rev_matched = self.rev_match.update(
             &RevMatchInput {
                 selection,
@@ -195,22 +219,24 @@ impl DrivetrainControl {
             &self.config.rev_match,
             now,
         );
+        if rev_matched.gear_waits {
+            self.slipping_clutch.release();
+        }
         let game_gear = game_gear.filter(|_| !rev_matched.gear_waits);
+        let clutch_engagement = clutch_engagement.filter(|_| !rev_matched.gear_waits);
         let throttle = if car.engine.simulated.running() {
             rev_matched.throttle
         } else {
             0.0
         };
 
-        let holding =
-            self.standstill_hold
-                .update(game_gear, controls, car, &self.config.hill_start, now);
         // After the engine, which decides on the exhaust.
         let shift_cue = self.shift_cues.update(car);
 
         Decision {
             selection,
             game_gear,
+            clutch_engagement,
             shift_rpm: rev_matched.shift_rpm,
             engine_rpm: rev_matched.engine_rpm,
             throttle,
@@ -234,6 +260,7 @@ impl DrivetrainControl {
         };
         car.engine.simulated.restart();
         self.auto_clutch = AutoClutch::default();
+        self.slipping_clutch = SlippingClutch::default();
         self.refusals = Refusals::default();
         self.stall_check = StallCheck::default();
         self.standstill_hold = StandstillHold::default();
