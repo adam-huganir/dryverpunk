@@ -2,8 +2,10 @@
 //! the road speed is half the engine speed (docs/internals/memory-layout.md#transmission).
 //!
 //! The game runs each gear on a straight line that isn't 0 rpm at a standstill. This moves the
-//! line there and keeps the gear's top speed and the engine speed at it. The car's own table is
-//! changed, so no other car's, and its lines are put back.
+//! line there and keeps the gear's top speed and the engine speed at it. The game lets the top
+//! gear turn the engine faster than the others, which would make it a shorter gear than the one
+//! before, so it gets that one's engine speed. The car's own table is changed, so no other car's,
+//! and its lines are put back.
 
 use super::engine;
 use super::mem::{f32_at, i32_at, ptr_at, write};
@@ -23,6 +25,8 @@ const MAX_LINE_ERROR: f32 = 0.02;
 struct GearLine {
     /// At the gear's lowest speed.
     min_rpm: f32,
+    /// At its top speed.
+    max_rpm: f32,
     /// At a standstill.
     standstill_rpm: f32,
     rpm_per_wheel_rpm: f32,
@@ -94,8 +98,8 @@ impl RealGearRatios {
                 gear.to_string()
             };
             format!(
-                "{name}: {:.0} rpm at 0, {:.3} rpm per wheel rpm, {:.0} rpm at its lowest speed",
-                line.standstill_rpm, line.rpm_per_wheel_rpm, line.min_rpm
+                "{name}: {:.0} rpm at 0, {:.3} rpm per wheel rpm, {:.0} to {:.0} rpm",
+                line.standstill_rpm, line.rpm_per_wheel_rpm, line.min_rpm, line.max_rpm
             )
         });
         lines.collect::<Vec<_>>().join("; ")
@@ -112,8 +116,14 @@ impl RealGearRatios {
             .map(|gear| {
                 let record = gear_record(transmission, gear);
                 let game = GearLine::read(record);
+                let is_top_gear = gear == n_forward_gears && gear > 1;
+                let max_rpm = if is_top_gear {
+                    game.max_rpm.min(self.game_lines[gear - 1].max_rpm)
+                } else {
+                    game.max_rpm
+                };
                 let ours = game
-                    .real_ratio(record)
+                    .real_ratio(record, max_rpm)
                     .ok_or(RatioError::UnexpectedLine(gear))?;
                 Ok(ChangedGear { record, game, ours })
             })
@@ -185,6 +195,7 @@ impl GearLine {
     fn read(record: usize) -> Self {
         Self {
             min_rpm: f32_at(record + GEAR_MIN_RPM),
+            max_rpm: f32_at(record + GEAR_MAX_RPM),
             standstill_rpm: f32_at(record + GEAR_LINE_RPM),
             rpm_per_wheel_rpm: f32_at(record + GEAR_LINE_SLOPE),
         }
@@ -193,6 +204,7 @@ impl GearLine {
     fn write(&self, record: usize) -> bool {
         [
             (GEAR_MIN_RPM, self.min_rpm),
+            (GEAR_MAX_RPM, self.max_rpm),
             (GEAR_LINE_RPM, self.standstill_rpm),
             (GEAR_LINE_SLOPE, self.rpm_per_wheel_rpm),
         ]
@@ -200,19 +212,21 @@ impl GearLine {
         .all(|(offset, value)| write(record + offset, &value.to_le_bytes()))
     }
 
-    /// The line from 0 rpm at a standstill to this one's top. `None` if this one doesn't fit the
-    /// rest of its `record`.
-    fn real_ratio(&self, record: usize) -> Option<Self> {
+    /// The line from 0 rpm at a standstill to `max_rpm` at the gear's top speed. `None` if this
+    /// one doesn't fit the rest of its `record`.
+    fn real_ratio(&self, record: usize, max_rpm: f32) -> Option<Self> {
         let at = |offset| f32_at(record + offset);
-        let (max_rpm, max_wheel_rpm) = (at(GEAR_MAX_RPM), at(GEAR_MAX_WHEEL_RPM));
+        let max_wheel_rpm = at(GEAR_MAX_WHEEL_RPM);
         let (min_speed_m_s, max_speed_m_s) = (at(GEAR_MIN_SPEED), at(GEAR_MAX_SPEED));
-        let fits = max_rpm > 0.0
+        let fits = self.max_rpm > 0.0
+            && max_rpm > 0.0
             && max_wheel_rpm > 0.0
             && max_speed_m_s > 0.0
             && self.rpm_per_wheel_rpm > 0.0
-            && (self.rpm_at(max_wheel_rpm) - max_rpm).abs() <= max_rpm * MAX_LINE_ERROR;
+            && (self.rpm_at(max_wheel_rpm) - self.max_rpm).abs() <= self.max_rpm * MAX_LINE_ERROR;
         fits.then(|| Self {
             min_rpm: max_rpm * min_speed_m_s / max_speed_m_s,
+            max_rpm,
             standstill_rpm: 0.0,
             rpm_per_wheel_rpm: max_rpm / max_wheel_rpm,
         })
@@ -349,7 +363,10 @@ mod tests {
         let car = FakeCar::new();
         let mut ratios = RealGearRatios::default();
         assert_eq!(ratios.update(Some(car.address())), Ok(Some(true)));
-        for (line, ((min_speed, max_speed), (_, max_rpm))) in car.lines().into_iter().zip(GEARS) {
+        // The top gear gets the engine speed of the one before.
+        let max_rpms = [4600.0, 4600.0, 4600.0];
+        let gears = GEARS.into_iter().zip(max_rpms);
+        for (line, (((min_speed, max_speed), _), max_rpm)) in car.lines().into_iter().zip(gears) {
             let max_wheel_rpm = max_speed * WHEEL_RPM_PER_M_S;
             assert_near(line.rpm_at(max_wheel_rpm), max_rpm);
             assert_near(line.rpm_at(max_wheel_rpm / 2.0), max_rpm / 2.0);
@@ -367,6 +384,31 @@ mod tests {
         let text = ratios.game_lines();
         assert!(text.starts_with("R: "), "{text}");
         assert!(text.contains("2: 2037 rpm at 0"), "{text}");
+    }
+
+    #[test]
+    fn shifting_up_into_the_top_gear_drops_the_revs() {
+        let car = FakeCar::new();
+        let record = TRANSMISSION_GEARS + 3 * GEAR_DATA_SIZE;
+        // Its top speed is little over 2nd's 13 m/s, and the engine speed there far over.
+        let (max_speed, max_rpm) = (14.0, 5600.0);
+        let slope = (max_rpm - 3348.0) / (max_speed - 12.0);
+        for (offset, value) in [
+            (GEAR_MAX_SPEED, max_speed),
+            (GEAR_MAX_RPM, max_rpm),
+            (GEAR_MAX_WHEEL_RPM, max_speed * WHEEL_RPM_PER_M_S),
+            (GEAR_LINE_RPM, 3348.0 - 12.0 * slope),
+            (GEAR_LINE_SLOPE, slope / WHEEL_RPM_PER_M_S),
+        ] {
+            car.set(record + offset, value);
+        }
+        let game = car.lines();
+        let mut ratios = RealGearRatios::default();
+        ratios.update(Some(car.address())).unwrap();
+        let shift_wheel_rpm = 13.0 * WHEEL_RPM_PER_M_S;
+        assert!(car.line(3).rpm_at(shift_wheel_rpm) < car.line(2).rpm_at(shift_wheel_rpm));
+        ratios.update(None).unwrap();
+        assert_eq!(car.lines(), game);
     }
 
     #[test]
