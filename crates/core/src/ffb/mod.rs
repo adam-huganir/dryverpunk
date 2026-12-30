@@ -19,6 +19,7 @@
 
 mod aligning;
 mod base;
+mod curve;
 mod flat;
 mod impact;
 mod road;
@@ -33,6 +34,7 @@ mod water;
 use std::time::Instant;
 
 pub use aligning::{front_tire_slip, mass_weight, rear_slide};
+pub use curve::Curve;
 pub use road::{surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
