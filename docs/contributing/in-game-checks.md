@@ -18,6 +18,7 @@ generated:
 - [ ] **The game's automatic**, without PRND.
 - [ ] **A crash** switches it off with "impact".
 - [ ] **Another car.** Another car, or getting out and in again, has no speed to resume.
+- [ ] **Recordings.** `cruise_set_speed` and `cruise_throttle` have values while it is on and none while off.
 - [ ] **The HUD hidden.** Messages for a new speed and for switching off too. With it shown, a speed of 3 digits fits under the gear.
 
 # Shared logic crate

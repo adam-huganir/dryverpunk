@@ -1651,6 +1651,8 @@ impl Probe {
             drive_gear_standstill_rpm: drive.gear.standstill_rpm,
             drive_gear_rpm_per_wheel_rpm: drive.gear.rpm_per_wheel_rpm,
             dash_speed,
+            cruise_set_speed: self.driving.cruise_set_speed_m_s().unwrap_or(f32::NAN),
+            cruise_throttle: self.driving.cruise_throttle().unwrap_or(f32::NAN),
             gearbox_target: gear_code(decision.map(|d| d.target_gear().into_game_int())),
             gearbox_engaged: gear_code(self.driving.written_gear().map(Gear::into_game_int)),
             gearbox_game_target: gear_code(t.transmission.map(|tr| tr.target_gear)),

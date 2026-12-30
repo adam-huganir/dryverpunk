@@ -43,9 +43,14 @@ impl Driving {
         }
     }
 
+    /// `None` while off.
+    pub fn cruise_set_speed_m_s(&self) -> Option<f32> {
+        self.cruise.set_speed_m_s()
+    }
+
     /// The set speed, in the driver's unit. `None` while off.
     pub fn cruise_speed_shown(&self) -> Option<f32> {
-        let set_speed_m_s = self.cruise.set_speed_m_s()?;
+        let set_speed_m_s = self.cruise_set_speed_m_s()?;
         Some(self.cruise.config.unit.from_m_s(set_speed_m_s).round())
     }
 
