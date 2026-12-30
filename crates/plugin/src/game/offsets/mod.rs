@@ -127,7 +127,7 @@ pub const PHYSICS_BEFORE_DATA: usize = 8;
 // `WheeledPhysics`.
 pub const MAX_WHEEL_TURN: usize = 0xC50;
 /// Air resistance factor (TweakDB `airResistanceFactor`): the air drag function adds about
-/// 1.05 × this × v² N against the velocity each step (`0x6E5670` on 2.50).
+/// 1.15 × this × v² N against the velocity each step (`0x6E5670` on 2.50).
 pub const AIR_DRAG: usize = 0xC90;
 /// The brake (m/s²) the game puts on a car with no gear in, over 0.1 m/s (TweakDB
 /// `lowVelStoppingDeceleration`).

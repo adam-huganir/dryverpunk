@@ -1,7 +1,7 @@
 //! Air drag from the car's own size, for setting `physics.air_drag`.
 //!
 //! The game's air drag is `airResistanceFactor` from the car's TweakDB drive model: a force of
-//! about 1.05 × factor × v² N against the velocity ([`GAME_FORCE`]). The factor is a balance
+//! about 1.15 × factor × v² N against the velocity ([`GAME_FORCE`]). The factor is a balance
 //! value, not the car's shape: a van has 2.0 and the Caliburn 2.4, and as a drag area (Cd × A)
 //! the Avenger's 2.4 is 4.2 m² where a car of its size has about 0.7. Coasting, the Avenger lost
 //! 0.00138 v² m/s² (2.52 v² N on 1,830 kg; G29, both ways on one road, 2026-12-18).
@@ -12,9 +12,9 @@
 
 /// Air density, kg/m³.
 const AIR_DENSITY: f32 = 1.2;
-/// The game's drag force per unit of its factor and (m/s)², N: measured on the Avenger (factor
-/// 2.4, 2.52 v² N). Its code has 1.2 × factor × v² × a multiplier it is called with.
-const GAME_FORCE: f32 = 1.05;
+/// The game's drag force per unit of its factor and (m/s)², N: measured coasting. Its code has
+/// 1.2 × factor × v² × a multiplier it is called with.
+const GAME_FORCE: f32 = 1.15;
 /// The share of width × height a car's front fills.
 const FRONT_FILL: f32 = 0.85;
 /// Drag coefficient by body height (m): a sports car, a saloon, an SUV or van, a truck. The
