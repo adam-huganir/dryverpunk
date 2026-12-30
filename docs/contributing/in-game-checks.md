@@ -143,7 +143,7 @@ From the telemetry export module (`crates/input/src/telemetry/`, `crates/plugin/
 
 - [ ] **Bike wheels and slopes.** With `debug.telemetry_dump` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
 - [ ] **Dump follow-up fixes.** With `general.enabled` off and the dump on, press the gearbox toggle key while driving: `Dryverpunk:GearboxToggle` doesn't appear in the decoded actions (the key doesn't act then). With a real Xbox pad plugged in mid-drive, the decoded XInput state shows the pad's buttons and sticks from the first connected frame.
-- [ ] **Legacy `user.ini` warning and `.bak` backup.** Launch once with a pre-split `red4ext/plugins/mod_settings/user.ini`: verify `user.ini.dryverpunk.bak` is created, the plugin log and CET Dryverpunk window show the warning, and loading a save shows the HUD notification. Launch again without changing anything: the backup isn't overwritten, there's no warning or notification, and the log notes the leftover keys. Note whether clicking **Defaults** on both pages removes the old keys from `user.ini` (unknown whether Mod Settings prunes them).
+- [ ] **Saved settings follow an update** (`v1/logic`, 2026-12-29; tried on a copy of a real `user.ini`). First start with this build: the RED4ext log lists the changes and the backup, the values on both Mod Settings pages are as before, and `user.ini` has `settings_version`. Change a setting: the version is still there. Start again: nothing about saved settings in the log.
 
 # Slow curbs and hits
 

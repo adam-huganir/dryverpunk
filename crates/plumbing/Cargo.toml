@@ -15,6 +15,8 @@ workspace = true
 name = "dryverpunk_plumbing"
 
 [dependencies]
+semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+thiserror = { workspace = true }
 windows = { workspace = true }

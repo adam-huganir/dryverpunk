@@ -1647,9 +1647,9 @@ public func DryverpunkBindPrompt(name: CName) -> String {
 
 // Mod Settings may fill in the saved values only after a service registers, so
 // they're sent again once the player is attached (a save loaded), when they're in place.
-// Also shows the legacy-settings warning on the HUD once, in the session that backed up user.ini.
+// Also shows the settings warning on the HUD, once per session.
 public class DryverpunkSettingsResend extends ScriptableSystem {
-    private let warnedLegacy: Bool;
+    private let warned: Bool;
 
     private func OnPlayerAttach(request: ref<PlayerAttachRequest>) -> Void {
         let container = GameInstance.GetScriptableServiceContainer();
@@ -1661,10 +1661,10 @@ public class DryverpunkSettingsResend extends ScriptableSystem {
         if IsDefined(advanced) {
             advanced.Resend();
         }
-        if !this.warnedLegacy {
+        if !this.warned {
             let warning = Dryverpunk_SettingsWarning();
             if StrLen(warning) > 0 {
-                this.warnedLegacy = true;
+                this.warned = true;
                 let bb = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications);
                 if IsDefined(bb) {
                     let msg: SimpleScreenMessage;

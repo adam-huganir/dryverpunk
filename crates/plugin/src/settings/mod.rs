@@ -5,9 +5,9 @@
 //! `key=value` lines (`Dryverpunk_SetNativeSettings`) at start and after every change.
 //!
 //! To add a setting, add a line to `schema.rs`, read it where it's used, and run `task
-//! settings:reds`.
+//! settings:reds`. To rename one, also add its old name to `migrations.rs`.
 
-pub mod legacy;
+pub mod migrations;
 #[cfg(test)]
 mod reds;
 mod schema;
@@ -59,10 +59,10 @@ pub enum Page {
     Advanced,
 }
 
-#[cfg(test)]
 impl Page {
     pub const ALL: [Page; 2] = [Page::Main, Page::Advanced];
 
+    #[cfg(test)]
     pub const fn mod_name(self) -> &'static str {
         match self {
             Page::Main => "Dryverpunk",

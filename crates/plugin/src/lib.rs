@@ -63,7 +63,7 @@ impl Plugin for Dryverpunk {
             natives::status::set_status(message);
             return;
         }
-        settings::legacy::init(env);
+        settings::migrations::run(env);
         dryverpunk_plumbing::env_scan::warm();
         input::attached::warm();
         natives::status::set_status("loaded; waiting for the game loop".into());

@@ -73,8 +73,7 @@ flate2 = "1.1.11"
 serde = { version = "1.0.230", features = ["derive"] }
 # preserve_order: a meta section keeps its fields in order through `Value`.
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
-# Reads Mod Settings' user.ini for the legacy settings check.
-rust-ini = "0.21.3"
+semver = "1.0.28"
 # Argument parsing for the probes (examples only).
 clap = { version = "4.6", features = ["derive"] }
 # Casts the Forza telemetry packets, packed structs, to bytes.

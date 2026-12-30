@@ -14,15 +14,15 @@ pub fn get_input_mode() -> i32 {
     i32::from(crate::settings::get().enabled)
 }
 
-/// `Dryverpunk_SettingsWarning() -> String`: non-empty in the session that found old keys in
-/// Mod Settings' `user.ini` and backed it up (or couldn't), see `settings::legacy`, and while
-/// strict clutch has no clutch pedal to work with (`tick::strict_without_clutch`).
+/// `Dryverpunk_SettingsWarning() -> String`: non-empty when the saved settings couldn't be
+/// migrated (`settings::migrations`), and while strict clutch has no clutch pedal to work with
+/// (`tick::strict_without_clutch`).
 pub fn settings_warning() -> RedString {
-    let legacy = crate::settings::legacy::warning();
+    let not_migrated = crate::settings::migrations::warning();
     let text = match crate::tick::strict_without_clutch() {
-        Some(clutch) if legacy.is_empty() => clutch.to_string(),
-        Some(clutch) => format!("{legacy}\n{clutch}"),
-        None => legacy,
+        Some(clutch) if not_migrated.is_empty() => clutch.to_string(),
+        Some(clutch) => format!("{not_migrated}\n{clutch}"),
+        None => not_migrated,
     };
     RedString::from(text.as_str())
 }
