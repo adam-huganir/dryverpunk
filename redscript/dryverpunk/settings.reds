@@ -295,6 +295,33 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.displayName", "Cruise control")
+    @runtimeProperty("ModSettings.description", "One button. Hold it for half a second to hold the speed you have now, from 30 km/h (19 mph). Tap it to switch cruise off, or back on at the last speed. It works the throttle only and never brakes; press the throttle to go faster for a while. The brake, the clutch, the handbrake, neutral, a stall or a crash switches it off. Bind it with a short press, not a hold. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_cruise: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "9")
+    @runtimeProperty("ModSettings.displayName", "Cruise faster")
+    @runtimeProperty("ModSettings.description", "Raises the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_cruise_faster: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.displayName", "Cruise slower")
+    @runtimeProperty("ModSettings.description", "Lowers the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_cruise_slower: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "11")
     @runtimeProperty("ModSettings.displayName", "Sequential shifter up")
     @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox (toward D with the PRND automatic), like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -303,7 +330,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "9")
+    @runtimeProperty("ModSettings.order", "12")
     @runtimeProperty("ModSettings.displayName", "Sequential shifter down")
     @runtimeProperty("ModSettings.description", "A sequential shifter on its own USB device (or any button): shifts down with the manual gearbox (toward P with the PRND automatic), like the downshift paddle, which keeps working. Click the row, then shift down; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -312,7 +339,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.order", "13")
     @runtimeProperty("ModSettings.displayName", "Modifier (shift layer)")
     @runtimeProperty("ModSettings.description", "While it's held, other inputs do their modified action: bind one by holding the modifier, then pressing the input, on its row. Inputs with no modified action act as usual. Tapped alone, the modifier does what its own input is bound to, on release. A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it. Click Apply before binding other rows with it: until then they don't see it as the modifier. Middle click on it unsets it.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -321,7 +348,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "11")
+    @runtimeProperty("ModSettings.order", "14")
     @runtimeProperty("ModSettings.displayName", "Hold time (ms)")
     @runtimeProperty("ModSettings.description", "How long an input is held before its hold action acts, and before a row listening takes it as a hold. An input with a hold action does its plain action on release instead of on press.")
     @runtimeProperty("ModSettings.min", "200")
@@ -332,7 +359,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "12")
+    @runtimeProperty("ModSettings.order", "15")
     @runtimeProperty("ModSettings.displayName", "Double-tap window (ms)")
     @runtimeProperty("ModSettings.description", "How soon after the first press the second must come for a double tap. An input with a double-tap action does its plain action once this has passed, or at once when another bound input is pressed; held past it, the plain action stays on until release.")
     @runtimeProperty("ModSettings.min", "150")
@@ -897,6 +924,9 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "controls.upshift=" + this.bind_upshift + "\n";
         text = text + "controls.downshift=" + this.bind_downshift + "\n";
         text = text + "controls.engine_start=" + this.bind_engine_start + "\n";
+        text = text + "controls.cruise=" + this.bind_cruise + "\n";
+        text = text + "controls.cruise_faster=" + this.bind_cruise_faster + "\n";
+        text = text + "controls.cruise_slower=" + this.bind_cruise_slower + "\n";
         text = text + "controls.seq_up=" + this.bind_seq_up + "\n";
         text = text + "controls.seq_down=" + this.bind_seq_down + "\n";
         text = text + "controls.modifier=" + this.bind_modifier + "\n";
@@ -1590,6 +1620,9 @@ public func DryverpunkBindPrompt(name: CName) -> String {
     if Equals(name, n"bind_upshift") { return "Press the upshift input"; }
     if Equals(name, n"bind_downshift") { return "Press the downshift input"; }
     if Equals(name, n"bind_engine_start") { return "Press the engine start input"; }
+    if Equals(name, n"bind_cruise") { return "Press the cruise control input"; }
+    if Equals(name, n"bind_cruise_faster") { return "Press the cruise faster input"; }
+    if Equals(name, n"bind_cruise_slower") { return "Press the cruise slower input"; }
     if Equals(name, n"bind_seq_up") { return "Push the sequential shifter up"; }
     if Equals(name, n"bind_seq_down") { return "Pull the sequential shifter down"; }
     if Equals(name, n"bind_modifier") { return "Press the modifier input"; }

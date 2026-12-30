@@ -129,7 +129,7 @@ impl Cruise {
         self.set_speed_m_s.filter(|_| self.on())
     }
 
-    /// In place of the driver's, or theirs if it is more. `None` while off.
+    /// In place of the driver's, or theirs if it is more. `None` while off or in a menu.
     pub fn throttle(&self) -> Option<f32> {
         self.throttle
     }
@@ -147,6 +147,7 @@ impl Cruise {
             self.pressed_at = None;
             self.next_held_step_at = None;
             self.last_speed_m_s = None;
+            self.throttle = None;
             return None;
         }
         let last_speed_m_s = self.last_speed_m_s.replace((car.motion.speed_m_s, now));

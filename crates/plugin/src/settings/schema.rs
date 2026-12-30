@@ -211,6 +211,15 @@ settings! {
     Main bind_engine_start: Bind { ACTION, "Press the engine start input" } = PROFILE,
         "controls.engine_start", "Controls", "Engine start",
         "Manual gearbox, the ignition: a press starts the engine (clutch in or neutral) after a stall; held 0.7 s, it switches the engine off. So does the game's Engine bind. Profile: the dial press on the G29 and G923. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise: Bind { ACTION, "Press the cruise control input" } = UNSET,
+        "controls.cruise", "Controls", "Cruise control",
+        "One button. Hold it for half a second to hold the speed you have now, from 30 km/h (19 mph). Tap it to switch cruise off, or back on at the last speed. It works the throttle only and never brakes; press the throttle to go faster for a while. The brake, the clutch, the handbrake, neutral, a stall or a crash switches it off. Bind it with a short press, not a hold. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise_faster: Bind { ACTION, "Press the cruise faster input" } = UNSET,
+        "controls.cruise_faster", "Controls", "Cruise faster",
+        "Raises the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise_slower: Bind { ACTION, "Press the cruise slower input" } = UNSET,
+        "controls.cruise_slower", "Controls", "Cruise slower",
+        "Lowers the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
         "controls.seq_up", "Controls", "Sequential shifter up",
         "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox (toward D with the PRND automatic), like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";

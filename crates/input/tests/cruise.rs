@@ -263,6 +263,7 @@ fn a_menu_pauses_it() {
     drive.raw.brake = pedal(1.0);
     drive.raw.cruise = 1;
     assert_eq!(drive.run(Duration::from_secs(1)), []);
+    assert_eq!(drive.cruise.throttle(), None, "the driver's own");
     drive.menu_open = false;
     drive.raw.brake = 0;
     drive.raw.cruise = 0;

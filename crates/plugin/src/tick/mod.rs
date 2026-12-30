@@ -282,6 +282,8 @@ struct Tick {
     mode: InputMode,
     /// Riding a motorcycle.
     bike: bool,
+    /// The game drives.
+    autodrive: bool,
     /// The player car's forward speed, m/s (0 when not driving).
     speed: f32,
     /// The player car's object address (0 when not driving).
@@ -699,6 +701,7 @@ impl Probe {
             listening,
             just_bound: self.just_bound,
             bike,
+            autodrive,
             speed: game::player_vehicle::speed(),
             vehicle,
             engine,
@@ -1022,7 +1025,11 @@ impl Probe {
             // The wall sits where direct mode reaches the car's full lock.
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
-            throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            throttle: self
+                .driving
+                .cruise_throttle()
+                .or(t.pedals.map(|p| p.throttle))
+                .unwrap_or(0.0),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (

@@ -122,6 +122,10 @@ pub struct Mapping {
     pub strict_clutch_toggle: Trigger,
     /// Starts the engine, and held, switches it off (manual gearbox, `controls.engine_start`).
     pub engine_start: Trigger,
+    /// Cruise control's one button, and its speed.
+    pub cruise: Trigger,
+    pub cruise_faster: Trigger,
+    pub cruise_slower: Trigger,
     pub record: Trigger,
     pub mark: Trigger,
     /// The modifier (`controls.modifier`): while it's held, inputs with `Mod +` triggers act in
@@ -234,6 +238,9 @@ impl Mapping {
             seq_down: action(&s.bind_seq_down, None),
             ffb_toggle: action(&s.bind_ffb_toggle, p.ffb_toggle_button),
             gearbox_toggle: action(&s.bind_gearbox_toggle, p.gearbox_toggle_button),
+            cruise: action(&s.bind_cruise, None),
+            cruise_faster: action(&s.bind_cruise_faster, None),
+            cruise_slower: action(&s.bind_cruise_slower, None),
             record: action(&s.bind_record, None),
             mark: action(&s.bind_mark, None),
             hud_toggle: action(&s.bind_hud_toggle, None),
@@ -392,6 +399,9 @@ impl Mapping {
             self.hud_toggle,
             self.strict_clutch_toggle,
             self.engine_start,
+            self.cruise,
+            self.cruise_faster,
+            self.cruise_slower,
             self.record,
             self.mark,
         ]

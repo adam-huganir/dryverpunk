@@ -20,15 +20,7 @@ use crate::natives::status::pedal;
 const START_THROTTLE: f32 = 0.5;
 
 impl Probe {
-    pub(super) fn read_controls(&mut self, t: &Tick, now: Instant) {
-        let raw = self.raw_controls(t);
-        let controls = &mut self.driving.controls;
-        controls.clutch.config.press_point = t.settings.clutch_bite;
-        controls.handbrake.config.press_point = t.handbrake_press_point();
-        controls.update(&raw, now);
-    }
-
-    fn raw_controls(&mut self, t: &Tick) -> RawControls {
+    pub(super) fn raw_controls(&mut self, t: &Tick) -> RawControls {
         let handbrake = self.handbrake_position(t);
         let map = &t.map;
         let held = |trigger: Trigger| self.gestures.held(trigger);
@@ -47,10 +39,9 @@ impl Probe {
             shifter: t.shifter_gates().filter(|_| t.focused && t.shift_mode != 1),
             paddle_up: i32::from(t.paddle_shift && (held(map.upshift) || held(map.seq_up))),
             paddle_down: i32::from(t.paddle_shift && (held(map.downshift) || held(map.seq_down))),
-            // TODO: their binds
-            cruise: 0,
-            cruise_faster: 0,
-            cruise_slower: 0,
+            cruise: i32::from(held(map.cruise)),
+            cruise_faster: i32::from(held(map.cruise_faster)),
+            cruise_slower: i32::from(held(map.cruise_slower)),
         }
     }
 
@@ -101,6 +92,19 @@ impl Probe {
 }
 
 impl Driving {
+    pub(super) fn read_controls(&mut self, mut raw: RawControls, t: &Tick, now: Instant) {
+        for controls in [&mut self.driver, &mut self.controls] {
+            controls.clutch.config.press_point = t.settings.clutch_bite;
+            controls.handbrake.config.press_point = t.handbrake_press_point();
+        }
+        self.driver.update(&raw, now);
+        self.update_cruise(t, now);
+        if let Some(throttle) = self.cruise.throttle() {
+            raw.throttle = AxisRange::PEDAL.value_at(throttle);
+        }
+        self.controls.update(&raw, now);
+    }
+
     pub(super) fn read_car(&mut self, t: &Tick) {
         let car = &mut self.car;
         car.motion = Motion {

@@ -1,5 +1,6 @@
 //! What the gearbox writes to the plugin's log, for reports.
 
+use dryverpunk_input::cruise::{CruiseBlock, CruiseChange};
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::engine::{EngineState, StartedBy};
 use dryverpunk_input::gearbox::parking_brake::ParkingBrakeChange;
@@ -121,6 +122,33 @@ pub fn parking_brake(change: ParkingBrakeChange) {
         ParkingBrakeChange::PulledAway => "off (pulling away)",
     };
     info!(Dryverpunk::env(), "parking brake {state}");
+}
+
+/// `set_speed`: in `unit`.
+pub fn cruise(change: CruiseChange, set_speed: Option<f32>, unit: &str) {
+    let env = Dryverpunk::env();
+    match change {
+        CruiseChange::SpeedSet => {
+            info!(env, "cruise {:.0} {unit}", set_speed.unwrap_or(f32::NAN));
+        }
+        CruiseChange::SwitchedOff => info!(env, "cruise off"),
+        CruiseChange::Cancelled(block) => info!(env, "cruise off: {}", cruise_block(block)),
+        CruiseChange::Refused(block) => info!(env, "cruise refused: {}", cruise_block(block)),
+        CruiseChange::NothingToResume => info!(env, "cruise refused: no speed set yet"),
+    }
+}
+
+fn cruise_block(block: CruiseBlock) -> &'static str {
+    match block {
+        CruiseBlock::Brake => "brake",
+        CruiseBlock::Clutch => "clutch",
+        CruiseBlock::Handbrake => "handbrake",
+        CruiseBlock::NotInGear => "not in gear",
+        CruiseBlock::EngineOff => "engine off",
+        CruiseBlock::Impact => "impact",
+        CruiseBlock::Lugging => "engine too slow for the gear",
+        CruiseBlock::TooSlow => "too slow",
+    }
 }
 
 /// `result`: what came of playing it.

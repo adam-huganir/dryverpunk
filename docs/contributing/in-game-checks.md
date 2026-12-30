@@ -9,6 +9,17 @@ generated:
   at: 2026-12-03
 ---
 
+# Cruise control
+
+`crates/input/src/cruise.rs`, 2026-12-30. The rules were driven on a G29 in [#102](https://github.com/adam-huganir/dryverpunk/pull/102), this version not yet. The plugin's log has a `cruise` line for each change.
+
+- [ ] **Holding a speed.** On the flat, uphill and downhill, with the manual gearbox, PRND and the game's automatic. Coming on doesn't jolt the car.
+- [ ] **The button.** Half a second sets the speed, a tap switches it off and on again. Faster and slower step by 1, and by 5 while held.
+- [ ] **What switches it off.** The brake, the clutch, the handbrake, neutral and a crash, each with its reason in the log. A paddle shift doesn't.
+- [ ] **The throttle.** Pressing it goes faster, letting go comes back to the set speed.
+- [ ] **Menus and cars.** After a menu it goes on holding the speed. Another car, or getting out and in again, has no speed to resume.
+- [ ] **The unit.** The log's speeds are in the unit of the game's speedometer.
+
 # Shared logic crate
 
 From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): steering and the car state moved into `dryverpunk-logic`. The steering math is bit-identical to the old; the car state was reshaped, so its readers need a drive.
