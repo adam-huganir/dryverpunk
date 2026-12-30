@@ -3,6 +3,7 @@
 ## 2026-12-30
 
 - **Update** The wiki is cut to its core: finished task pages, audits and most of `references/` are gone, and older entries here link to pages that are only in git history now. [Memory layout](internals/memory-layout.md#status-marks) marks how each offset was checked and keeps the steps for adding a game build. The Nexus page no longer links to the wheel mod comparison, which was removed.
+- **Result** The owner vouches for these with the new gearbox, so they are off [In-game checks](contributing/in-game-checks.md): full throttle upshifts, downshift blips, the automatic clutch under hard braking, `gearbox.free_rev`, the lever and manual gearbox across car changes, motorcycles on the paddles, saving a stall by shifting down, separate reverse and 1st binds, the handbrake gate, and no shift from closing the scanner. Still to check: the over-rev guard with the lever. The old gearbox's other checks are dropped as passed or outdated.
 
 ## 2026-12-29
 
