@@ -313,7 +313,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "Cruise faster")
-    @runtimeProperty("ModSettings.description", "Raises the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.description", "Raises the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer, up to the car's top speed. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_cruise_faster: String = "Unset (Click to bind)";
 

@@ -9,7 +9,7 @@ use dryverpunk_input::gearbox::input::{Controls, RawControls};
 use dryverpunk_logic::units::SpeedUnit;
 
 mod common;
-use common::{TICK, car_with, pedal};
+use common::{TICK, car_with, gear_spec, pedal};
 
 const SPEED_SET: Option<CruiseChange> = Some(CruiseChange::SpeedSet);
 
@@ -259,6 +259,32 @@ fn set_while_speeding_up_it_does_not_run_far_past_the_speed() {
     let (_, fastest) = simulate(&mut drive, 0.0, Duration::from_secs(30));
     assert_eq!(drive.set_mph(), Some(38.0));
     assert!(fastest < 38.5, "{fastest}");
+}
+
+#[test]
+fn faster_stops_at_the_cars_top_speed() {
+    let mut drive = Drive::cruising_at_mph(50.0);
+    // Listed to 65 mph at 6,500 rpm, so 70 at the engine's 7,000.
+    let top_gear = gear_spec((0.0, SpeedUnit::Mph.to_m_s(65.0)), (0.0, 6500.0));
+    drive.car.drivetrain.gearbox.gears = vec![top_gear; 5];
+    drive.raw.cruise_faster = 1;
+    drive.run(Duration::from_secs(20));
+    assert_eq!(drive.set_mph(), Some(70.0));
+
+    drive.raw.cruise_faster = 0;
+    drive.raw.cruise_slower = 1;
+    drive.tick();
+    assert_eq!(drive.set_mph(), Some(69.0));
+}
+
+#[test]
+fn faster_never_lowers_a_speed_set_above_the_top_speed() {
+    let mut drive = Drive::cruising_at_mph(80.0);
+    let top_gear = gear_spec((0.0, SpeedUnit::Mph.to_m_s(70.0)), (0.0, 7000.0));
+    drive.car.drivetrain.gearbox.gears = vec![top_gear; 5];
+    drive.raw.cruise_faster = 1;
+    drive.run(Duration::from_secs(2));
+    assert_eq!(drive.set_mph(), Some(80.0));
 }
 
 #[test]

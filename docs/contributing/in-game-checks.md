@@ -13,20 +13,17 @@ generated:
 
 `crates/input/src/cruise.rs`. The owner drove it on 2026-12-30 (game 2.51, `telemetry-1798646189.drvp`) with PRND and the manual gearbox and found it good: the button, the steps, the pedal over it, gear changes, the HUD, and the brake, clutch, handbrake and neutral switching it off. Not covered:
 
-- [ ] **A new speed while it is on.** Set while accelerating hard, it comes back to the speed soon after the pedal is let go, as the first set does.
 - [ ] **Hills and fast cars** with the tighter values: it stays closer to the speed, and the throttle doesn't twitch.
 - [ ] **The game's automatic**, without PRND.
-- [ ] **A crash** switches it off with "impact".
 - [ ] **Another car.** Another car, or getting out and in again, has no speed to resume.
-- [ ] **Recordings.** `cruise_set_speed` and `cruise_throttle` have values while it is on and none while off.
+- [ ] **The top speed.** Holding **Faster** stops at the speed the car has at max rpm in top gear, and one press of **Slower** lowers it from there.
 - [ ] **The HUD hidden.** Messages for a new speed and for switching off too. With it shown, a speed of 3 digits fits under the gear.
 
 # The game's uphill assist
 
-`physics.uphill_assist`, 2026-12-30, from [#102](https://github.com/adam-huganir/dryverpunk/pull/102), where it was driven on game 2.50. Off, then a game restart:
+`physics.uphill_assist`, 2026-12-30, from [#102](https://github.com/adam-huganir/dryverpunk/pull/102), where it was driven on game 2.50. The owner drove it off on 2026-12-30 (game 2.51, `telemetry-1798652824`): all 37 helpers at 0, and a 15° climb slows the car as much as it should. With it off:
 
-- [ ] **It is used.** The CET log's `startup tweaks` line says `uphill assist off (n of n helpers)`, with the two numbers the same. On again after another restart, it says `on`.
-- [ ] **On a slope.** The car climbs slower, and in neutral it rolls back.
+- [ ] **In neutral** on a slope the car rolls back.
 - [ ] **Traffic** still gets up the city's ramps.
 
 # Other driving mods

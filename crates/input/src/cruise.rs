@@ -198,7 +198,11 @@ impl Cruise {
             }
             Some(ButtonPress::Hold) => Some(self.start(car.motion.speed_m_s, block, controls, car)),
             None => {
-                let speed_m_s = self.set_speed_m_s? + self.config.unit.to_m_s(step?);
+                let set_speed_m_s = self.set_speed_m_s?;
+                let stepped_m_s = set_speed_m_s + self.config.unit.to_m_s(step?);
+                // Never slower with the faster button: it may have been set above, downhill.
+                let max_m_s = car.gearbox().top_speed().map(|top| top.max(set_speed_m_s));
+                let speed_m_s = max_m_s.map_or(stepped_m_s, |max| stepped_m_s.min(max));
                 self.set_speed_m_s = Some(self.settable(speed_m_s));
                 Some(CruiseChange::SpeedSet)
             }
