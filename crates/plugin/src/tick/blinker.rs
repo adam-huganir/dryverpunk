@@ -1,4 +1,4 @@
-//! Self-cancelling blinkers (docs/using/input-mappings.md#vehicle-binds): a left or right
+//! Self-cancelling blinkers (docs/using/input-mappings.md): a left or right
 //! blinker goes off once the wheel has turned its way past a set angle and come back toward
 //! center, as a real car's does. The hazards never cancel.
 

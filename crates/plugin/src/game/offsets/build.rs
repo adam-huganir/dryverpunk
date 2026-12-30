@@ -27,7 +27,7 @@ pub struct Build {
 }
 
 /// Where the game's code for the gear-change sound is (`shift_sound.rs`,
-/// docs/internals/memory-layout.md#gear-change-sound).
+/// docs/internals/memory-layout.md).
 pub struct ShiftSoundCode {
     /// Instruction byte witnesses, `(RVA, bytes)`: all must match before anything is called.
     pub sites: &'static [(usize, &'static [u8])],
@@ -48,7 +48,7 @@ const GEAR_SOUND_2_50: usize = 0x14CCB1C;
 const GEAR_SOUND_2_51: usize = 0x264CAB0;
 
 /// Where the steering taper's game code is (`steer_taper.rs`,
-/// docs/internals/memory-layout.md#steering-speed-taper-code).
+/// docs/internals/memory-layout.md).
 pub struct SteerTaperCode {
     /// Instruction byte witnesses, `(RVA, bytes)`: all must match before anything is called.
     pub sites: &'static [(usize, &'static [u8])],

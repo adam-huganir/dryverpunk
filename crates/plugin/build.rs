@@ -8,7 +8,7 @@
 //! - Without git: `0.2.0+nogit`. Setting `DRYVERPUNK_VERSION` overrides all of this.
 //!
 //! The deploy and release tasks read the string back from the DLL (`ProductVersion`) to stamp
-//! the CET mod. See docs/contributing/development.md#versions.
+//! the CET mod. See docs/contributing/development.md.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

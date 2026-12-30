@@ -1,7 +1,7 @@
 //! Force feedback: the effects, the safety gate and output shaping. The model is described in
 //! `docs/design/ffb/model.md` and the gate in `docs/design/ffb/safety.md`.
 //!
-//! Two stages (`docs/design/ffb/model.md#update-rate`):
+//! Two stages (`docs/design/ffb/model.md`):
 //! - [`Ffb::effects`] runs each game frame and turns the car's state into a [`Target`].
 //! - A [`Shaper`] runs on the device thread at the device rate, on the latest target and the
 //!   rim position read that tick (`shaper.rs`, with the gate in `safety.rs`).

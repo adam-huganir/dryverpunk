@@ -1,5 +1,4 @@
-//! Per-vehicle automatic-gearbox suppression for the manual gearbox
-//! (docs/tasks/09-manual-gearbox.md).
+//! Per-vehicle automatic-gearbox suppression for the manual gearbox.
 //!
 //! Detours `Transmission::ChangeGear` (`bool (Transmission*, int requestedGear, bool instant,
 //! bool force)`), the sole reader of the global `Vehicle/BlockChangeGear` game option, and

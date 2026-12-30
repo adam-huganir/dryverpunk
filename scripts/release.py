@@ -213,7 +213,7 @@ def pr_check(base: str) -> int:
         print(
             f"\n{tag} is already released, so these changes need a new version. Bump "
             "[workspace.package] version in Cargo.toml and the other places it's written "
-            "(docs/contributing/development.md#ci-and-releases)."
+            "(docs/contributing/development.md)."
         )
         return 1
     print(f"\n{tag} isn't released yet. Merging releases it, so checking it's ready:")

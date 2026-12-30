@@ -24,7 +24,7 @@ local state = {
 
 -- Steering pipeline parameters of the vehicle's drive model (TweakDB flats on
 -- vehicleDriveModelData). The TurnUpdate* and WheelTurnMax* values are the game's
--- steering smoothing and speed-dependent limit (docs/tasks/04-xinput-steering-linearity.md).
+-- steering smoothing and speed-dependent limit.
 local DRIVE_MODEL_FLATS = {
     "maxWheelTurnDeg",
     "perfectSteeringFactor",

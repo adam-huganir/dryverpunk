@@ -1,4 +1,4 @@
-//! Release probe (docs/tasks/08-ffb/08.2-centering.md): the plugin's high-speed effect set on
+//! Release probe: the plugin's high-speed effect set on
 //! the bench, with no game and no hands. Run with the game closed and **hands off the
 //! wheel**; it moves the rim by itself, up to about 60 degrees each way.
 //!

@@ -21,7 +21,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), for the game-side parts (the manual gearbox's game option, each car's gear table and engine data, drive-model tweaks at startup, telemetry) and the Dryverpunk windows (status, and the debug tools with Debug on)
 - [redscript](https://github.com/jac3km4/redscript) and [Codeware](https://github.com/psiberx/cp2077-codeware), for the settings page and the HUD widgets
 - [Mod Settings](https://github.com/jackhumbert/mod_settings), where the settings are: game menu → Mod Settings → Dryverpunk. Without it the plugin runs on its defaults.
-- A force-feedback wheel. Tested with the Logitech G923 Xbox One and PC version (`046D:C26E`) and the G29 (`046D:C24F`). Players report it working on the Moza R12 and R21, and on a Thrustmaster TMX (generic profile; its throttle and brake came up swapped, so bind them). Other Logitech wheels (G920, G923 PlayStation, G25 / G27) and the other Moza bases get profiles built from outside sources, with no reports yet; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/hardware/wheels.md).
+- A force-feedback wheel. Tested with the Logitech G923 Xbox One and PC version (`046D:C26E`) and the G29 (`046D:C24F`). Players report it working on the Moza R12 and R21, and on a Thrustmaster TMX (generic profile; its throttle and brake came up swapped, so bind them). Other Logitech wheels (G920, G923 PlayStation, G25 / G27) and the other Moza bases get profiles built from outside sources, with no reports yet; any other force-feedback wheel gets a generic mapping. Their axes and buttons may be mapped wrong: fix them in the settings, and please send a [wheel report](https://github.com/adam-huganir/dryverpunk/issues/new/choose). See [Wheels](docs/using/wheels.md).
 
 ## Install
 
@@ -31,7 +31,7 @@ Settings are in the game menu under Mod Settings → Dryverpunk ([Settings](docs
 
 ## Build
 
-Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev), [pre-commit](https://pre-commit.com) and [uv](https://docs.astral.sh/uv/) ([prerequisites](docs/contributing/development.md#prerequisites)):
+Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev), [pre-commit](https://pre-commit.com) and [uv](https://docs.astral.sh/uv/) ([prerequisites](docs/contributing/development.md#prerequisites--dependency-pins)):
 
 ```sh
 task plugin   # build the DLL
