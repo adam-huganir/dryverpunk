@@ -129,7 +129,7 @@ As of 2026-12-29, on branch `v1/logic`. The new gearbox is `crates/input/src/gea
 
 The names in the recordings for why the engine stalled, why a gear was refused and the engine's state are on `StallCause`, `Refused` and `EngineState` in the new gearbox. The recordings are the same.
 
-**Before it is done:** add the changelog lines. Shifters with 7 forward gears are in since 2026-12-29 (`wheel.shifter_gears`), not checked with a real one.
+**Before it is done:** the in-game checks left. The changelog is 0.14.0's. Shifters with 7 forward gears are in since 2026-12-29 (`wheel.shifter_gears`), not checked with a real one.
 
 # Result
 

@@ -4,15 +4,15 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 
 - A real steering angle and analog pedals, with the car's full steering lock at any speed.
 - Force feedback computed from the car's physics: self-aligning torque, a soft lock, road texture, impacts, wheelspin, the engine and shifts. Each effect can be turned off.
-- A manual gearbox, with an H-shifter, the paddles or a sequential shifter, an optional clutch pedal, stalls that keep the engine off until you start it again (or push start it), rev matching, the car's own gear-change sound, free rolling in neutral, hill start assist and an experimental slipping clutch.
+- A manual gearbox, with an H-shifter (6 or 7 gears), the paddles or a sequential shifter, and an optional clutch pedal that can slip. Each gear has a real ratio between road and engine speed and stalls at idle, and a stall keeps the engine off until you start it again (or push start it). With rev matching, the car's own gear-change sound, free rolling in neutral, hill start assist and a parking brake.
 - Rolling resistance from the tires, and an experimental air drag from the car's own size in place of the game's.
 - A USB handbrake lever as the handbrake: a PXN handbrake works with nothing to set, others bind in a click.
 - A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep.
 - The wheel's buttons as pad buttons, with tap, hold, double tap and modifier binds for game actions and car controls.
-- A HUD with the gear, a tachometer and the indicators, and the rev lights of Logitech wheels.
+- A HUD with the gear, a tachometer, the indicators and what the engine is doing (stalled, starting, off), and the rev lights of Logitech wheels.
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
-**Status: early alpha (`0.13.1-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
+**Status: early alpha (`0.14.0-alpha.0`).** Exploratory, built for one setup, and expect rough edges. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
 
 ## Requirements
 
