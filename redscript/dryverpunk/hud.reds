@@ -1,4 +1,4 @@
-// Dryverpunk HUD (docs/tasks/11-hud-widgets.md): a stack in the bottom right of the screen, left
+// Dryverpunk HUD: a stack in the bottom right of the screen, left
 // of the weapon panel: the game's own autodrive steering wheel icon turned with the rim, with the
 // indicator lights and gear beside it, then the tachometer, the pedals and the force feedback
 // cue. Drawn with ink widgets on the HUD layer, or on a car-attached panel in VR. Values come

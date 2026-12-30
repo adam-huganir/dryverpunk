@@ -21,7 +21,7 @@ For security problems, see [SECURITY.md](SECURITY.md).
 
 ## Setting up
 
-You need Windows, the [prerequisites](docs/contributing/development.md#prerequisites) (Rust is pinned and installs itself; MSVC, CMake and LLVM you install), [Task](https://taskfile.dev) and [pre-commit](https://pre-commit.com).
+You need Windows, the [prerequisites](docs/contributing/development.md#prerequisites--dependency-pins) (Rust is pinned and installs itself; MSVC, CMake and LLVM you install), [Task](https://taskfile.dev) and [pre-commit](https://pre-commit.com).
 
 ```sh
 pre-commit install   # once per clone

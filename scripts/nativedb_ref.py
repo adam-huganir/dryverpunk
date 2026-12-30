@@ -329,7 +329,7 @@ def tweakdb_page(d: Dump, today: str) -> str:
     )
     out += HOW_TO_READ
     out += [
-        'Each record getter reads one flat of a TweakDB record. CET reads the flat with `TweakDB:GetFlat("<record>.<flat>")` and changes it with `TweakDB:SetFlat`, as `startup_tweaks.lua` does for the drive model ([task 4](../../tasks/04-xinput-steering-linearity.md)); the getter names are the flat names with the first letter in lowercase.',
+        'Each record getter reads one flat of a TweakDB record. CET reads the flat with `TweakDB:GetFlat("<record>.<flat>")` and changes it with `TweakDB:SetFlat`, as `startup_tweaks.lua` does for the drive model; the getter names are the flat names with the first letter in lowercase.',
         "",
         "# Records",
         "",

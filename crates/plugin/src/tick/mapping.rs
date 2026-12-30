@@ -1,5 +1,5 @@
 //! The wheel's mapping each tick: its profile (`dryverpunk_core::profile`) with the settings'
-//! overrides (docs/using/hardware/wheels.md), the pedals' values, and the steering range and
+//! overrides, the pedals' values, and the steering range and
 //! command, which change with CyberpunkVR Port's cabin lock.
 
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
@@ -81,7 +81,7 @@ fn profile_pad(p: &WheelProfile, bit: u16) -> Bind {
 const MIN_ROTATION_DEG: f32 = 90.0;
 
 /// The wheel's mapping this tick: its profile (`dryverpunk_core::profile`) with the settings'
-/// binds (docs/using/hardware/wheels.md), each read from the wheel or another device.
+/// binds, each read from the wheel or another device.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mapping {
     pub profile: &'static str,

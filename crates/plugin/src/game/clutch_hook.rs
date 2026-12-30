@@ -17,7 +17,7 @@
 //!
 //! The functions' addresses are per game build and their first bytes are checked before either
 //! is hooked
-//! (`game::offsets::build`). Layout: docs/internals/memory-layout.md#the-engine-tick.
+//! (`game::offsets::build`). Layout: docs/internals/memory-layout.md.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

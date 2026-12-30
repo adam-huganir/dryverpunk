@@ -1,4 +1,4 @@
-// The HUD's sizes and positions (docs/tasks/11-hud-widgets.md), in the HUD's virtual 3840 x 2160
+// The HUD's sizes and positions, in the HUD's virtual 3840 x 2160
 // units unless noted, and the VR dash panel's size and mount.
 
 // Segments of one pedal meter (the rpm_empty strip, 254 wide, holds 15 bars of 10).

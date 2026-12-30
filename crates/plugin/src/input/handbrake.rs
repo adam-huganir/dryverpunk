@@ -1,4 +1,4 @@
-//! External handbrake (docs/using/hardware/handbrake.md): a standalone USB lever, bound like any
+//! External handbrake: a standalone USB lever, bound like any
 //! input (`handbrake.lever`, `bind.rs`) and read as its own device next to the wheel
 //! (`devices.rs`). The game's handbrake is on or off, so an analog lever counts as pulled past
 //! `handbrake.on_at`, with hysteresis; a lever in button mode is bound to its button.

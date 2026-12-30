@@ -1,4 +1,4 @@
-//! Aligning torque and slip (`docs/tasks/08-ffb/08.1-aligning-torque.md`): lateral
+//! Aligning torque and slip: lateral
 //! acceleration times a weight from the front tires' own slip angle (the engine's wheel data;
 //! settings `ffb.tire_peak_deg` and `ffb.tire_fade_deg`), full up to the peak angle, then
 //! falling to [`TIRE_GRIP_FLOOR`] at the fade angle, so the wheel goes light as the tires

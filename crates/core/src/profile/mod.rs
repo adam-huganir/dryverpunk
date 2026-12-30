@@ -1,4 +1,4 @@
-//! Wheel profiles (docs/using/hardware/wheels.md): what differs between wheels, such as the
+//! Wheel profiles: what differs between wheels, such as the
 //! rotation, which axis is which, the pedal direction, the force sign and the shifter and
 //! handbrake buttons. [`Wheel::open`](crate::directinput::Wheel::open) matches the attached device
 //! against [`PROFILES`] and otherwise uses [`GENERIC`]. The plugin's settings can override

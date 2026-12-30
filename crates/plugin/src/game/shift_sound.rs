@@ -9,7 +9,7 @@
 //!
 //! The game's functions are called only once the running build's instruction bytes match
 //! (`game::offsets::build`). The event goes into the sound emitter's queue, which the game
-//! guards with its own lock, and the effect into the car entity's, the same way. Layout: docs/internals/memory-layout.md#gear-change-sound.
+//! guards with its own lock, and the effect into the car entity's, the same way. Layout: docs/internals/memory-layout.md.
 
 use std::sync::OnceLock;
 

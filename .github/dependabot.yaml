@@ -6,10 +6,10 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # Git dependencies bumped by hand, together, on a game patch (docs/contributing/development.md#dependency-pin).
+      # Git dependencies bumped by hand, together, on a game patch (docs/contributing/development.md).
       - dependency-name: red4ext-rs
       - dependency-name: red4ext-rs-bindings
-      # Pinned in Cargo.lock to match red4ext-rs (docs/contributing/development.md#dependency-pin).
+      # Pinned in Cargo.lock to match red4ext-rs (docs/contributing/development.md).
       - dependency-name: syn
     groups:
       cargo:

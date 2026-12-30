@@ -31,7 +31,7 @@ Settings are in the game menu under Mod Settings → Dryverpunk ([Settings](docs
 
 ## Build
 
-Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev), [pre-commit](https://pre-commit.com) and [uv](https://docs.astral.sh/uv/) ([prerequisites](docs/contributing/development.md#prerequisites)):
+Windows, Rust (pinned in `rust-toolchain.toml`), the Visual Studio 2022 C++ build tools, CMake, LLVM, [Task](https://taskfile.dev), [pre-commit](https://pre-commit.com) and [uv](https://docs.astral.sh/uv/) ([prerequisites](docs/contributing/development.md#prerequisites--dependency-pins)):
 
 ```sh
 task plugin   # build the DLL

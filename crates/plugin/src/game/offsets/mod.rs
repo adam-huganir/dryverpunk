@@ -13,14 +13,14 @@ pub const UPDATE_VEHICLE_CAMERA_INPUT: u32 = 501_486_464;
 /// (`bool (Transmission*, int, bool, bool)`). Present on both 2.50 (`0x81DB9C`) and 2.51 (`0x26B8970`).
 pub const TRANSMISSION_CHANGE_GEAR: u32 = 2_988_707_990;
 
-// `vehicle::BaseObject` driving inputs, f32 each (docs/internals/memory-layout.md#vehicle).
+// `vehicle::BaseObject` driving inputs, f32 each (docs/internals/memory-layout.md).
 pub const ACCELERATE: usize = 0x264; // 0..1
 pub const DECELERATE: usize = 0x268; // 0..1
 pub const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)
 pub const TURN_X: usize = 0x278; // -1..1, right positive
 
 // Transmission, at `[vehicle + TRANSMISSION]`; what not to write:
-// docs/internals/memory-layout.md#transmission.
+// docs/internals/memory-layout.md.
 pub const TRANSMISSION: usize = 0xBC8;
 /// Back-pointer to `vehicle::BaseObject`.
 pub const TRANSMISSION_VEHICLE: usize = 0x00;
@@ -57,7 +57,7 @@ pub const PREV_GEAR: usize = 0x1CC;
 /// The engine speed the game sets after a shift (RPM).
 pub const SHIFT_RPM: usize = 0x1D0;
 
-// Engine, at `[vehicle + ENGINE]` (docs/internals/memory-layout.md#engine).
+// Engine, at `[vehicle + ENGINE]` (docs/internals/memory-layout.md).
 pub const ENGINE: usize = 0xBD0;
 /// Back-pointer to `vehicle::BaseObject`.
 pub const ENGINE_VEHICLE: usize = 0x00;
@@ -73,7 +73,7 @@ pub const ENGINE_MIN_RPM: usize = 0x68;
 pub const ENGINE_MAX_RPM: usize = 0x6C;
 /// In the engine: the game's clutch, 0 open to 1 closed, recomputed every tick (read only).
 pub const ENGINE_CLUTCH: usize = 0x34;
-/// In the engine, for its tick (`clutch_hook.rs`, docs/internals/memory-layout.md#the-engine-tick):
+/// In the engine, for its tick (`clutch_hook.rs`, docs/internals/memory-layout.md):
 /// the speed it sets the driven wheels to (RPM), its torque times the gear's ratio, its flywheel,
 /// and the driven wheels' inertia, reaction and brake torque added up by the wheel tick, with the
 /// ratio that divides the first two.
@@ -94,7 +94,7 @@ pub const VEH_TORQUE_FACTOR: usize = 0xA48;
 pub const VEH_THROTTLE: usize = 0x2B4;
 
 /// `vehicle::BaseObject`: the car's audio object (`shift_sound.rs`,
-/// docs/internals/memory-layout.md#gear-change-sound).
+/// docs/internals/memory-layout.md).
 pub const VEH_AUDIO: usize = 0x608;
 /// `vehicle::BaseObject`: the object the game starts the car's effects through; it begins with a
 /// pointer to the car (checked before use).
@@ -140,7 +140,7 @@ pub const WHEEL_SIZE: usize = 0x190;
 /// In a wheel block: how fast the wheel turns (rad/s, positive rolling forward).
 pub const WHEEL_SPIN: usize = 0xE4;
 /// Four `vehicle::Wheel` setup structs (fronts 0/1, rears 2/3;
-/// docs/internals/memory-layout.md#wheel-setup).
+/// docs/internals/memory-layout.md).
 pub const WHEEL_SETUPS: usize = 0x110;
 pub const WHEEL_SETUP_SIZE: usize = 0x130;
 pub const SETUP_TOTAL_TRAVEL: usize = 0x64;
@@ -200,7 +200,7 @@ pub const SURFACE: usize = 0xA0;
 /// Flat tire flag (`u8`: `0` intact, `1` flat; `VehicleDestruction_SetWheelState` /
 /// `VehicleWheeledObject_GetFlatTireIndex`).
 pub const WHEEL_IS_FLAT: usize = 0x158;
-/// Per-wheel floats: (name, offset; docs/internals/memory-layout.md#wheel-runtime-data). The
+/// Per-wheel floats: (name, offset; docs/internals/memory-layout.md). The
 /// names with `?` fit their behavior but aren't proven; the `u..` ones are unknown. The names
 /// are `.drvp` columns, and `wheel_phys` indexes some by position.
 pub const WHEEL_FIELDS: [(&str, usize); 26] = [
@@ -247,7 +247,7 @@ pub const DATA_BOX_MAX: usize = 0x1A0;
 pub const DATA_TOTAL_MASS: usize = 0x1BC;
 pub const DATA_CHASSIS_MASS: usize = 0x1C0;
 
-// The steering speed taper's data (docs/internals/memory-layout.md#steering-speed-taper-code);
+// The steering speed taper's data (docs/internals/memory-layout.md);
 // its code addresses are per build, in `build`.
 /// `vehicle::BaseObject`: the curve set holder; the set is at its `+0x8`.
 pub const VEH_CURVES: usize = 0x2E0;

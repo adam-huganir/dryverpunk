@@ -1,4 +1,4 @@
-//! DirectInput8 device layer for force-feedback wheels (docs/using/hardware/wheels.md).
+//! DirectInput8 device layer for force-feedback wheels.
 //!
 //! [`Wheel`] opens the first force-feedback game controller, preferring one with a known
 //! profile (`profile.rs`), reads its axes and buttons, and owns one constant-force effect plus

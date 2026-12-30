@@ -1,5 +1,5 @@
 //! Live engine RPM and RPM range read directly from the player vehicle's `Engine` struct
-//! (`[vehicle + ENGINE]`, docs/internals/memory-layout.md#engine).
+//! (`[vehicle + ENGINE]`, docs/internals/memory-layout.md).
 //!
 //! Replaces the CET TweakDB `Dryverpunk_SetRpmRange` push and the vehicle blackboard `RPMValue`
 //! read with unsmoothed physics-tick engine state. Every read checks the struct's back-pointer

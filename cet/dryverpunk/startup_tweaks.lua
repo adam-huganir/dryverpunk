@@ -1,5 +1,4 @@
--- Drive-model changes applied from CET's onInit, before any save or car is loaded
--- (docs/tasks/04-xinput-steering-linearity.md).
+-- Drive-model changes applied from CET's onInit, before any save or car is loaded.
 --
 -- The game reads drive-model flats when a vehicle spawns, so writing them here covers
 -- every car from its first spawn. (A write while playing only affects cars spawned later.)
