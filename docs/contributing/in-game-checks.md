@@ -11,14 +11,12 @@ generated:
 
 # Cruise control
 
-`crates/input/src/cruise.rs`, 2026-12-30. The rules were driven on a G29 in [#102](https://github.com/adam-huganir/dryverpunk/pull/102), this version not yet. The plugin's log has a `Cruise` line for each change.
+`crates/input/src/cruise.rs`. The owner drove it on 2026-12-30 (game 2.51, `telemetry-1798646189.drvp`) with PRND and the manual gearbox and found it good: the button, the steps, the pedal over it, gear changes, the HUD, and the brake, clutch, handbrake and neutral switching it off. Not covered:
 
-- [ ] **Holding a speed.** On the flat, uphill and downhill, with the manual gearbox, PRND and the game's automatic. Coming on doesn't jolt the car.
-- [ ] **The button.** Half a second sets the speed, a tap switches it off and on again. Faster and slower step by 1, and by 5 while held.
-- [ ] **What switches it off.** The brake, the clutch, the handbrake, neutral and a crash, each with its reason. A paddle shift doesn't.
-- [ ] **The throttle.** Pressing it goes faster, letting go comes back to the set speed.
+- [ ] **The game's automatic**, without PRND.
+- [ ] **A crash** switches it off with "impact".
 - [ ] **Menus and cars.** After a menu it goes on holding the speed. Another car, or getting out and in again, has no speed to resume.
-- [ ] **The HUD.** `SET 50` in cyan under the gear, in the unit of the game's speedometer; 3 digits fit in the box. A message when it switches off by itself or doesn't come on. With the HUD hidden, also for a new speed and switching off.
+- [ ] **The HUD hidden.** Messages for a new speed and for switching off too. With it shown, a speed of 3 digits fits under the gear.
 
 # Shared logic crate
 
