@@ -45,6 +45,7 @@ Plugin.HUD = {
     prnd = 31,
     refused = 32,
     strict_clutch = 33,
+    cruise = 34,
 }
 
 -- Dryverpunk_Ffb indices (the plugin's `FfbValue`, crates/plugin/src/natives/telemetry.rs). A plugin

@@ -73,7 +73,8 @@ public func DryverpunkCueName(cue: Int32) -> String {
 
 // The word under the gear. `engine`: 0 running, 1 stalling, 2 stalled, 3 starting, 4 switched off.
 // `refused`: 0 no, 1 needs the clutch, 2 too fast for the gear, 3 rolling forward into R.
-public func DryverpunkGearLabel(engine: Int32, refused: Int32, manual: Bool, strict: Bool) -> String {
+// `cruise`: cruise control's set speed, 0 while off.
+public func DryverpunkGearLabel(engine: Int32, refused: Int32, manual: Bool, strict: Bool, cruise: Int32) -> String {
     switch engine {
         case 1: return "STALLED";
         case 2: return "STALLED";
@@ -85,6 +86,7 @@ public func DryverpunkGearLabel(engine: Int32, refused: Int32, manual: Bool, str
         case 2: return "SPEED";
         case 3: return "ROLLING";
     }
+    if cruise > 0 { return "SET " + IntToString(cruise); }
     if strict { return "STRICT"; }
     return manual ? "MANUAL" : "AUTO";
 }

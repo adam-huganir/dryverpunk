@@ -2,7 +2,7 @@
 
 ## 2026-12-30
 
-- **Creation** Cruise control's rules (`crates/input/src/cruise.rs`), from [#102](https://github.com/adam-huganir/dryverpunk/pull/102) by javah88-dev ([Credits](references/credits.md)), with three binds in the [settings](using/settings.md). Its throttle takes the pedal's place for every kind of gearbox. Not on the HUD or in recordings yet, and not driven: [In-game checks](contributing/in-game-checks.md#cruise-control). The owner's decisions: it shows the true speed, not the dash's; the clutch cancels it; the set speed is forgotten with the car. New here: a menu pauses it, and it sets whole km/h or mph (`SpeedUnit`, `crates/logic/src/units.rs`, km/h by default).
+- **Creation** Cruise control's rules (`crates/input/src/cruise.rs`), from [#102](https://github.com/adam-huganir/dryverpunk/pull/102) by javah88-dev ([Credits](references/credits.md)), with three binds in the [settings](using/settings.md). Its throttle takes the pedal's place for every kind of gearbox. The HUD shows the set speed under the gear ([Task 11](tasks/11-hud-widgets.md)). Not in recordings yet, and not driven: [In-game checks](contributing/in-game-checks.md#cruise-control). The owner's decisions: it shows the true speed, not the dash's; the clutch cancels it; the set speed is forgotten with the car. New here: a menu pauses it, and it sets whole km/h or mph (`SpeedUnit`, `crates/logic/src/units.rs`, km/h by default).
 - **Update** [Code style](contributing/code-style.md): where a stateless rule goes.
 
 ## 2026-12-29

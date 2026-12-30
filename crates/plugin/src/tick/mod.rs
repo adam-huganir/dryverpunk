@@ -1276,6 +1276,7 @@ impl Probe {
         Hud::StrictClutch.set(flag(
             t.manual && settings.strict_clutch && t.shift_mode != 1,
         ));
+        Hud::Cruise.set(self.driving.cruise_speed_shown().unwrap_or(0.0));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.rpm()));
         let position = t.input.as_ref().map(|s| map.steer(s));
