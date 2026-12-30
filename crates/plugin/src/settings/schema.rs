@@ -545,7 +545,10 @@ settings! {
         "The H-shifter's reverse gate, on the wheel or a shifter on its own USB device. Profile: the wheel profile's. Click the row, then move the lever into reverse; Apply to keep it. Middle click on it puts back the profile's.";
     Advanced bind_shifter_first_gear: Bind { SHIFTER, "Move the H-shifter into 1st gear" } = PROFILE,
         "wheel.shifter_first_gear", "Custom wheel overrides", "H-shifter 1st gear",
-        "The H-shifter's 1st gear; gears 2-6 are the next five buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.";
+        "The H-shifter's 1st gear; the other gears are the next buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.";
+    Advanced shifter_n_forward_gears: Int { 6, 7 } = 6,
+        "wheel.shifter_gears", "Custom wheel overrides", "H-shifter forward gears",
+        "How many forward gears the H-shifter has. With 7, the button after 6th gear's is 7th, unless that is reverse's. In a car with more gears than the shifter, 1st also stands for the gear after the shifter's last one, 2nd for the one after that, when the car is at the speed for it.";
 
     Advanced bind_handbrake_lever: Bind { LEVER, "Pull the handbrake lever" } = UNSET,
         "handbrake.lever", "External handbrake", "Handbrake lever",

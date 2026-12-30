@@ -210,6 +210,16 @@ mod tests {
     }
 
     #[test]
+    fn a_7th_gear_has_a_gate() {
+        let shifter = Shifter {
+            n_forward_gears: 7,
+            ..SHIFTER
+        };
+        assert_eq!(gates(&state(&[18]), shifter), [0, 0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(state(&[18]).gear(shifter), Gear::Forward(7));
+    }
+
+    #[test]
     fn a_handbrake_lever_comes_on_at_its_press_point() {
         let mut controls = Driving::default().controls;
         controls.handbrake.config.press_point = 0.3;

@@ -58,7 +58,10 @@ enum ShiftWith {
 enum Choice {
     #[default]
     Game,
-    Manual(ShiftWith),
+    Manual {
+        shift_with: ShiftWith,
+        n_lever_gears: u8,
+    },
     Prnd(ShiftWith),
 }
 
@@ -136,8 +139,11 @@ impl Driving {
         self.car = Car::default();
         self.transmission = match choice {
             Choice::Game => ActiveTransmission::Game,
-            Choice::Manual(shift_with) => {
-                let shifter = manual_shifter(shift_with, t);
+            Choice::Manual {
+                shift_with,
+                n_lever_gears,
+            } => {
+                let shifter = manual_shifter(shift_with, n_lever_gears);
                 let config = drivetrain_config(t);
                 let mut control = DrivetrainControl::new(config, shifter);
                 let gear = t
@@ -359,7 +365,16 @@ impl Tick {
         if self.vehicle == 0 {
             Choice::Game
         } else if self.manual {
-            Choice::Manual(shift_with)
+            let n_lever_gears = self
+                .map
+                .shifter
+                .map_or(DEFAULT_LEVER_FORWARD_GEARS, |(_, shifter)| {
+                    shifter.n_forward_gears
+                });
+            Choice::Manual {
+                shift_with,
+                n_lever_gears,
+            }
         } else if self.prnd {
             Choice::Prnd(shift_with)
         } else {
@@ -368,14 +383,11 @@ impl Tick {
     }
 }
 
-fn manual_shifter(shift_with: ShiftWith, t: &Tick) -> Box<dyn Shifter<Position = Selection>> {
-    let n_forward_gears = t
-        .map
-        .shifter
-        .map_or(DEFAULT_LEVER_FORWARD_GEARS, |(_, shifter)| {
-            shifter.n_forward_gears
-        });
-    let lever = HShifter::new(LeverConfig::default(), n_forward_gears);
+fn manual_shifter(
+    shift_with: ShiftWith,
+    n_lever_gears: u8,
+) -> Box<dyn Shifter<Position = Selection>> {
+    let lever = HShifter::new(LeverConfig::default(), n_lever_gears);
     match shift_with {
         ShiftWith::Lever => Box::new(lever),
         ShiftWith::Paddles => Box::new(Paddles::new(PaddlesConfig::default(), None)),

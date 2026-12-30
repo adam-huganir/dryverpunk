@@ -205,6 +205,7 @@ impl Mapping {
                 &s.bind_shifter_first_gear,
                 bind::accepts::SHIFTER,
             )),
+            s.shifter_n_forward_gears as u8,
         );
         Mapping {
             profile: p.name,
@@ -495,30 +496,34 @@ impl Mapping {
 /// The shifter: the profile's, with each gate overridden on its own by the settings
 /// (`None` = the profile's), on the device of the gate set. A wheel whose profile has no
 /// shifter gets one from a reverse setting, with 1st gear on the next button unless that is
-/// set too.
+/// set too. `n_forward_gears` can add to the profile's, but a gate on reverse's button is
+/// reverse: on a Logitech G29 that's the button after 6th.
 fn shifter(
     profile: Option<Shifter>,
     reverse: Option<(Source, usize)>,
     first_gear: Option<(Source, usize)>,
+    n_forward_gears: u8,
 ) -> Option<(Source, Shifter)> {
     let source = reverse
         .or(first_gear)
         .map_or(Source::Primary, |(source, _)| source);
     let (reverse, first_gear) = (reverse.map(|(_, b)| b), first_gear.map(|(_, b)| b));
-    let shifter = match (profile, reverse) {
+    let mut shifter = match (profile, reverse) {
         (Some(p), _) => Shifter {
             reverse: reverse.unwrap_or(p.reverse),
             first_gear: first_gear.unwrap_or(p.first_gear),
-            n_forward_gears: p.n_forward_gears,
+            n_forward_gears: n_forward_gears.max(p.n_forward_gears),
         },
         (None, Some(reverse)) => Shifter {
             reverse,
             first_gear: first_gear.unwrap_or(reverse + 1),
-            // TODO: a setting, for shifters with 7.
-            n_forward_gears: 6,
+            n_forward_gears,
         },
         (None, None) => return None,
     };
+    if shifter.reverse == shifter.first_gear + usize::from(shifter.n_forward_gears) - 1 {
+        shifter.n_forward_gears -= 1;
+    }
     Some((source, shifter))
 }
 
@@ -915,6 +920,28 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(generic(&s), None);
+    }
+
+    #[test]
+    fn a_shifter_can_have_7_gears() {
+        let n_forward_gears = |profile, n, reverse: &str, first_gear: &str| {
+            let s = Settings {
+                shifter_n_forward_gears: n,
+                bind_shifter_reverse: reverse.into(),
+                bind_shifter_first_gear: first_gear.into(),
+                ..Default::default()
+            };
+            let (_, shifter) = Mapping::resolve(profile, &s, Some(G923)).shifter.unwrap();
+            shifter.n_forward_gears
+        };
+        let profile = Settings::default().bind_shifter_reverse;
+        let th8 = |button: usize| format!("D-input: TH8A (044F:B668) button {button}");
+        assert_eq!(n_forward_gears(&profile::G923, 6, &profile, &profile), 6);
+        assert_eq!(n_forward_gears(&profile::G923, 7, &th8(7), &th8(0)), 7);
+        assert_eq!(n_forward_gears(&profile::GENERIC, 7, &th8(7), &th8(0)), 7);
+        assert_eq!(n_forward_gears(&profile::GENERIC, 6, &th8(7), &th8(0)), 6);
+        // The button after 6th is reverse.
+        assert_eq!(n_forward_gears(&profile::G29, 7, &profile, &profile), 6);
     }
 
     #[test]

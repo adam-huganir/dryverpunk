@@ -129,7 +129,7 @@ As of 2026-12-29, on branch `v1/logic`. The new gearbox is `crates/input/src/gea
 
 The names in the recordings for why the engine stalled, why a gear was refused and the engine's state are on `StallCause`, `Refused` and `EngineState` in the new gearbox. The recordings are the same.
 
-**Before it is done:** support shifters with 7 forward gears (`controls.shifter` has the gates for them; `Shifter::n_forward_gears` in `crates/core/src/input.rs` is always 6: it needs a setting, and its value passed to `HShifter::new`), and add the changelog lines.
+**Before it is done:** add the changelog lines. Shifters with 7 forward gears are in since 2026-12-29 (`wheel.shifter_gears`), not checked with a real one.
 
 # Result
 

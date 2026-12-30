@@ -1402,9 +1402,20 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "9")
     @runtimeProperty("ModSettings.displayName", "H-shifter 1st gear")
-    @runtimeProperty("ModSettings.description", "The H-shifter's 1st gear; gears 2-6 are the next five buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.")
+    @runtimeProperty("ModSettings.description", "The H-shifter's 1st gear; the other gears are the next buttons on the same device. Profile: the wheel profile's, or the button after reverse for a wheel whose profile has no shifter. Click the row, then move the lever into 1st; Apply to keep it. Middle click on it puts back the profile's.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_shifter_first_gear: String = "Profile (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Custom wheel overrides")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.displayName", "H-shifter forward gears")
+    @runtimeProperty("ModSettings.description", "How many forward gears the H-shifter has. With 7, the button after 6th gear's is 7th, unless that is reverse's. In a car with more gears than the shifter, 1st also stands for the gear after the shifter's last one, 2nd for the one after that, when the car is at the speed for it.")
+    @runtimeProperty("ModSettings.min", "6")
+    @runtimeProperty("ModSettings.max", "7")
+    @runtimeProperty("ModSettings.step", "1")
+    public let shifter_n_forward_gears: Int32 = 6;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "External handbrake")
@@ -1553,6 +1564,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "wheel.clutch=" + this.bind_clutch + "\n";
         text = text + "wheel.shifter_reverse=" + this.bind_shifter_reverse + "\n";
         text = text + "wheel.shifter_first_gear=" + this.bind_shifter_first_gear + "\n";
+        text = text + "wheel.shifter_gears=" + ToString(this.shifter_n_forward_gears) + "\n";
         text = text + "handbrake.lever=" + this.bind_handbrake_lever + "\n";
         text = text + "handbrake.on_at=" + ToString(this.lever_on_at) + "\n";
         text = text + "vr.allow_unfocused=" + ToString(this.vr_allow_unfocused) + "\n";
