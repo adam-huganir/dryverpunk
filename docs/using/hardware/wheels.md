@@ -11,7 +11,13 @@ generated:
 
 # Status
 
-Groundwork. The [G923](g923.md) and the G29 (with the Driving Force Shifter, [#31](https://github.com/adam-huganir/dryverpunk/issues/31)) have been tested. Other wheels get a profile built from outside sources ([Wheel references](../../references/wheels.md)), marked unverified, or the generic profile, which is a guess. The settings can correct either.
+Groundwork. The [G923](g923.md) and the G29 (with the Driving Force Shifter, [#31](https://github.com/adam-huganir/dryverpunk/issues/31)) have been tested. Players on the [Nexus page](https://www.nexusmods.com/cyberpunk2077/mods/40225?tab=posts) report these working (read 2026-12-29):
+
+- **Moza R12**: detected and drives since 0.5.1.
+- **Moza R21**: drives, also in VR, with its paddles, wheel buttons and a handbrake on the base bound. Its force feedback was reported as pulling into left turns above 40–50 mph, with a notch at center and a snap at full lock ([#72](https://github.com/adam-huganir/dryverpunk/issues/72)); no report since the changes for it.
+- **Thrustmaster TMX** with two pedals, on the generic profile: throttle and brake came up swapped. The player was told to bind them and hasn't said how it went.
+
+No recording or probe came with them, so the Moza profile stays marked unverified. Other wheels get a profile built from outside sources ([Wheel references](../../references/wheels.md)), marked unverified, or the generic profile, which is a guess. The settings can correct either.
 
 # Profiles
 
