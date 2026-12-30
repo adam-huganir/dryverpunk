@@ -71,7 +71,7 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 
 # Gearbox: where it stands
 
-As of 2026-12-29, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game runs it since 2026-12-28, through `crates/plugin/src/tick/driving/` and `game/gear_writer.rs`, driven on 2026-12-29 with a few checks left ([In-game checks](../contributing/in-game-checks.md#the-new-gearbox)). Nothing uses the old one (`crates/core/src/gearbox.rs`) any more, tests included: it can be deleted.
+As of 2026-12-29, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game runs it since 2026-12-28, through `crates/plugin/src/tick/driving/` and `game/gear_writer.rs`, driven on 2026-12-29 with a few checks left ([In-game checks](../contributing/in-game-checks.md#the-new-gearbox)). The old one (`crates/core/src/gearbox.rs`) was deleted on 2026-12-29 and is last in commit `17b4535`.
 
 **How the work goes:** the files started as prototypes with `todo!()` bodies. The agent explains what the old code did, and the owner makes the open decisions. Then either of them fills it in: the agent reviews what the owner writes, and writes the tests. Names and style follow `ADAMS_RUST_STYLE_RULES.md` in the repo root (untracked, newer than [Code style](../contributing/code-style.md)). The rules to port are in [Gearbox rules](../design/gearbox-rules.md), which uses the old code's names.
 
@@ -129,7 +129,7 @@ As of 2026-12-29, on branch `v1/logic`. The new gearbox is `crates/input/src/gea
 
 The names in the recordings for why the engine stalled, why a gear was refused and the engine's state are on `StallCause`, `Refused` and `EngineState` in the new gearbox. The recordings are the same.
 
-**Before it is done:** support shifters with 7 forward gears (`controls.shifter` has the gates for them; `Shifter::n_forward_gears` in `crates/core/src/input.rs` is always 6: it needs a setting, and its value passed to `HShifter::new`), delete the old gearbox, the `allow` at the top of `gearbox/mod.rs` and the unused `log` dependency, and add the changelog lines.
+**Before it is done:** support shifters with 7 forward gears (`controls.shifter` has the gates for them; `Shifter::n_forward_gears` in `crates/core/src/input.rs` is always 6: it needs a setting, and its value passed to `HShifter::new`), and add the changelog lines.
 
 # Result
 

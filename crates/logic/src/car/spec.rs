@@ -58,34 +58,3 @@ impl EngineSpec {
         self.max_rpm - self.idle_rpm
     }
 }
-
-impl Spec {
-    /// The engine's greatest torque at the wheels in `gear` (1 = first).
-    pub fn gear_torque_nm(&self, gear: usize) -> Option<f32> {
-        let multiplier = self.gears.get(gear.checked_sub(1)?)?.torque_multiplier;
-        Some(self.engine.max_torque_nm * multiplier)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gear_torque_is_the_engine_torque_times_the_gear() {
-        let spec = Spec {
-            engine: EngineSpec {
-                max_torque_nm: 400.0,
-                ..EngineSpec::default()
-            },
-            gears: vec![GearSpec {
-                torque_multiplier: 3.0,
-                ..GearSpec::default()
-            }],
-            ..Spec::default()
-        };
-        assert_eq!(spec.gear_torque_nm(1), Some(1200.0));
-        assert_eq!(spec.gear_torque_nm(0), None);
-        assert_eq!(spec.gear_torque_nm(2), None);
-    }
-}

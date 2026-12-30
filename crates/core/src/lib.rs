@@ -8,7 +8,6 @@ pub mod clutch;
 pub mod directinput;
 pub mod drag;
 pub mod ffb;
-pub mod gearbox;
 pub mod input;
 pub mod pad;
 pub mod profile;

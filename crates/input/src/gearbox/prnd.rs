@@ -156,7 +156,7 @@ impl PrndSelector {
 impl Shifter for PrndSelector {
     type Position = Prnd;
 
-    fn update(&mut self, input: &ShifterInput, now: Instant) -> Prnd {
+    fn update(&mut self, input: &ShifterInput, _: Instant) -> Prnd {
         let motion = &input.car.motion;
         let shifter = &input.controls.shifter;
         if shifter.changed() {

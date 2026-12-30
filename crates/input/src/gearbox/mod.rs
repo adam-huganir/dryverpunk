@@ -1,8 +1,5 @@
 //! The manual gearbox and the PRND selector.
 
-// While there are prototypes left to fill in.
-#![allow(clippy::todo, dead_code, unused_variables)]
-
 pub mod car;
 pub mod clutch;
 pub mod control;

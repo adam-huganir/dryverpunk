@@ -27,7 +27,7 @@ const HOLDS: f32 = 2.0;
 const IDLE_HELP: f32 = 0.15;
 const IDLE_HELP_AT: f32 = 0.75;
 /// At this share of its idle the engine is about to die ([`Clutch::choked`]). It isn't pulled
-/// lower: whether the gear stalls is `gearbox::stalls`'s matter.
+/// lower: whether the gear stalls is the gearbox's matter.
 const CHOKED: f32 = 0.5;
 /// An engine held down there this long (s) dies ([`Clutch::dead`]): a gear let in at idle only
 /// passes through. Wheels locked by the handbrake held one there at 67 km/h, still pulling (G29,
@@ -476,7 +476,7 @@ mod tests {
         let mut car = Car::new(3.0, (1.4, 800.0), (14.0, 6600.0));
         for i in 0..240 {
             car.tick(0.0, 1.0);
-            // Held down only while it gets the car moving (`gearbox::decide` lets 1st do that).
+            // Held down only while it gets the car moving (the gearbox lets 1st do that).
             assert!(
                 !car.clutch.dead() || car.speed < 1.0,
                 "tick {i}, {} rpm",

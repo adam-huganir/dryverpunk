@@ -11,7 +11,7 @@ generated:
 
 # Gearbox rules
 
-What the old gearbox (`crates/core/src/gearbox.rs`) did, for the owner's redesign, which replaced it on 2026-12-28 ([Task 16](../tasks/16-core-rewrite.md)). It lists behavior, not a design. The background is on [Task 9](../tasks/09-manual-gearbox.md).
+What the old gearbox (`crates/core/src/gearbox.rs`, deleted on 2026-12-29, last in commit `17b4535`) did, for the owner's redesign, which replaced it on 2026-12-28 ([Task 16](../tasks/16-core-rewrite.md)). It lists behavior, not a design. The background is on [Task 9](../tasks/09-manual-gearbox.md).
 
 **Kind** says what a number is: *feel* (chosen, so a config field in the new style), *game* (works around or measures the game, so a const) or *safety* (keeps the car from doing something absurd).
 

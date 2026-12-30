@@ -28,14 +28,6 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    pub fn from_i32(value: i32) -> Self {
-        match value {
-            1 => Protocol::ForzaDash,
-            2 => Protocol::ForzaHorizon,
-            _ => Protocol::Off,
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Protocol::Off => "off",
@@ -198,16 +190,6 @@ pub(crate) fn finite(v: f32) -> f32 {
 mod tests {
     use super::*;
     use dryverpunk_logic::car::{Axes, Vec3};
-
-    #[test]
-    fn protocol_round_trip() {
-        assert_eq!(Protocol::from_i32(0), Protocol::Off);
-        assert_eq!(Protocol::from_i32(1), Protocol::ForzaDash);
-        assert_eq!(Protocol::from_i32(2), Protocol::ForzaHorizon);
-        assert_eq!(Protocol::from_i32(3), Protocol::Off);
-        assert_eq!(Protocol::from_i32(99), Protocol::Off);
-        assert_eq!(Protocol::from_i32(-1), Protocol::Off);
-    }
 
     #[test]
     fn encode_dispatches_each_protocol() {
