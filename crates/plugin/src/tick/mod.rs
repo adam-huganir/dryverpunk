@@ -58,6 +58,8 @@ pub fn strict_without_clutch() -> Option<&'static str> {
     )
 }
 
+/// Delete: clears the bind row that listens.
+const DELETE_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x2E);
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
 /// The middle mouse button: a middle click on a bind's row puts back its default.
@@ -126,6 +128,8 @@ struct Probe {
     device: device::Snapshot,
     /// The actions held last tick (they act on a press): [`Action`].
     actions_held: [bool; ACTIONS],
+    /// `ffb.enabled` last tick, to see it switched on (it clears the kill switch).
+    ffb_on_was: Option<bool>,
     /// The Vehicle binds held last tick (`mapping::VEHICLE_ACTIONS`).
     vehicle_held: [bool; mapping::VEHICLE_ACTIONS.len()],
     /// How each action's input acts: tap, hold, double tap and the modifier's layer
@@ -485,6 +489,7 @@ impl Probe {
             rate: 0.0,
             device: device::snapshot(),
             actions_held: [false; ACTIONS],
+            ffb_on_was: None,
             vehicle_held: [false; mapping::VEHICLE_ACTIONS.len()],
             gestures: input::gesture::Gestures::default(),
             capture: input::gesture::Capture::default(),
@@ -779,8 +784,35 @@ impl Probe {
             natives::recording::request_record_toggle();
         }
         if on(Action::Kill) || on(Action::FfbToggle) {
-            device::toggle_kill();
+            let killed = device::toggle_kill();
+            let by = if on(Action::Kill) {
+                "Pause".to_owned()
+            } else {
+                map.ffb_toggle.text(&WORDS)
+            };
+            let text = if killed {
+                "Force feedback off (Pause turns it back on)"
+            } else {
+                "Force feedback on"
+            };
+            info!(
+                env,
+                "force feedback {} (kill switch: {by})",
+                if killed { "off" } else { "on" }
+            );
+            if let Err(e) = natives::car::notify(text, 4.0) {
+                warn!(env, "kill switch: message not shown ({e})");
+            }
         }
+        // Switching `ffb.enabled` on in the menu clears the kill switch: with its bind unset the
+        // menu showed force feedback on while it stayed dead (G29, 2026-12-20).
+        if settings.ffb_on && self.ffb_on_was == Some(false) && device::clear_kill() {
+            info!(
+                env,
+                "force feedback on (kill switch cleared by ffb.enabled)"
+            );
+        }
+        self.ffb_on_was = Some(settings.ffb_on);
         if on(Action::GearboxToggle) {
             let manual = !settings.gearbox_manual;
             settings::apply(&format!("gearbox.manual={}", u8::from(manual)));
@@ -899,7 +931,11 @@ impl Probe {
         };
         natives::input::end_timed_out_listen(env);
         let middle = t.window_focused && window::down(MIDDLE_BUTTON);
-        if middle && !self.middle_held && natives::input::bind_hovered() {
+        if t.listening.is_some() && t.window_focused && window::down(DELETE_KEY) {
+            // Delete while a row listens clears it: the default can be the profile's button.
+            self.capture.reset();
+            natives::input::set_bind(env, input::bind::UNSET);
+        } else if middle && !self.middle_held && natives::input::bind_hovered() {
             natives::input::reset_hovered_bind(env);
         } else if let Some(trigger) = captured {
             let name = match trigger.input.source() {
@@ -1030,6 +1066,7 @@ impl Probe {
                 .cruise_throttle()
                 .or(t.pedals.map(|p| p.throttle))
                 .unwrap_or(0.0),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (
@@ -1065,6 +1102,7 @@ impl Probe {
             stalled: self.driving.stalled(),
             stall_shudder: self.driving.stall_shudders() || self.driving.refusal_buzzes(),
             crank: self.driving.cranking(),
+            in_water: car::in_water(),
             // The gear: the one the manual gearbox wrote last tick, else `[vehicle+0xBC8]`
             // (falling back to the CET blackboard if unreadable). The RPM from `[vehicle+0xBD0]`
             // (falling back to the blackboard if unreadable).
@@ -1091,7 +1129,7 @@ impl Probe {
             triage::report("surface", name, || {
                 format!(
                     "unknown surface material: road texture uses {}; give it a value in ffb::surfaces::SURFACES",
-                    ffb::SURFACE_UNKNOWN
+                    ffb::TEXTURE_UNKNOWN
                 )
             });
         }
@@ -1691,7 +1729,11 @@ impl Probe {
             ffb_grip_use: ffb_out.grip_use,
             ffb_rear_slip: ffb_out.rear_slip,
             ffb_oversteer: ffb_out.oversteer,
-            ffb_surface: ffb_out.surface,
+            ffb_counter_steer: ffb_out.counter,
+            ffb_pull: ffb_out.tires.flat_pull + ffb_out.tires.grind_pull,
+            ffb_wobble: ffb_out.tires.wobble,
+            ffb_heave: ffb_out.tires.heave_force,
+            ffb_torque_steer: ffb_out.tires.torque_steer,
             ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
             ffb_impact: ffb_out.impact,
@@ -1712,6 +1754,9 @@ impl Probe {
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
+            ffb_brake: ffb_out.cue_levels.brake,
+            ffb_lockup: ffb_out.cue_levels.lockup,
+            ffb_grind: ffb_out.cue_levels.grind,
             ffb_crank: ffb_out.cue_levels.crank,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),

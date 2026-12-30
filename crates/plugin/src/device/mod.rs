@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use crate::log::{error, info, warn};
 use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
-use dryverpunk_core::ffb::{CueLevels, Gate, Shaped, Shaper, Target};
+use dryverpunk_core::ffb::{CueLevels, Curve, Gate, Shaped, Shaper, Target};
 use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::{RevLights, WheelProfile};
 use red4ext_rs::PluginOps;
@@ -176,8 +176,49 @@ pub fn snapshot() -> Snapshot {
     snapshot
 }
 
-pub fn toggle_kill() {
-    KILLED.fetch_xor(true, Ordering::Relaxed);
+/// Flips the kill switch. Returns whether force feedback is killed now.
+pub fn toggle_kill() -> bool {
+    !KILLED.fetch_xor(true, Ordering::Relaxed)
+}
+
+/// Clears the kill switch. Returns whether it was set.
+pub fn clear_kill() -> bool {
+    KILLED.swap(false, Ordering::Relaxed)
+}
+
+/// The optional force curve file (`force_curve.lut` in the CET mod's folder), read once at
+/// start. With no file, or one that can't be used, the minimum force applies as usual.
+fn force_curve(env: &red4ext_rs::SdkEnv) -> Option<Curve> {
+    let path = dryverpunk_plumbing::paths::out_dir().join("force_curve.lut");
+    if !path.exists() {
+        return None;
+    }
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => {
+            warn!(
+                env,
+                "force curve: {} not used ({e}; save it as UTF-8 text)",
+                path.display()
+            );
+            return None;
+        }
+    };
+    // Notepad's UTF-8 files start with a byte order mark.
+    match Curve::parse(text.trim_start_matches('\u{feff}')) {
+        Ok(curve) => {
+            info!(
+                env,
+                "force curve: using {} in place of the minimum force",
+                path.display()
+            );
+            Some(curve)
+        }
+        Err(e) => {
+            warn!(env, "force curve: {} not used ({e})", path.display());
+            None
+        }
+    }
 }
 
 fn run(window: HWND) {
@@ -190,6 +231,7 @@ fn run(window: HWND) {
     let mut last_open: Option<Instant> = None;
     let mut error: Option<String> = None;
     let mut shaper = Shaper::new();
+    shaper.set_curve(force_curve(env));
     // Rev lights through the driver (rev_lights.rs): sent here, where the wheel is owned.
     let mut leds = rev_lights::DriverPacer::default();
     let (mut ticks, mut last_report, mut rate) = (0_u32, Instant::now(), 0.0);

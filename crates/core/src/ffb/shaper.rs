@@ -10,6 +10,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::curve::Curve;
 use super::safety::{Gate, Safety};
 use super::types::{Cue, Side, Target, Waveform};
 use super::vibration::FRONT_VIB_HZ;
@@ -169,6 +170,8 @@ pub struct Shaper {
     /// The rim: last position (±1) and its smoothed speed, deg/s.
     last_position: Option<f32>,
     rim_speed: f32,
+    /// A force curve from a file ([`Curve`]), used in place of the minimum-force lift.
+    curve: Option<Curve>,
 }
 
 impl Default for Shaper {
@@ -186,6 +189,7 @@ impl Shaper {
             shaped: 0.0,
             last_position: None,
             rim_speed: 0.0,
+            curve: None,
         }
     }
 
@@ -202,6 +206,11 @@ impl Shaper {
         }
         self.last_position = position;
         self.rim_speed
+    }
+
+    /// A force curve to use in place of the minimum-force lift, or none.
+    pub fn set_curve(&mut self, curve: Option<Curve>) {
+        self.curve = curve;
     }
 
     /// The kill switch: while killed the force stays zero.
@@ -265,7 +274,12 @@ impl Shaper {
         };
         let total = self.shaped + center + drag;
         let clipped = t.requested.abs() > 1.0 || total.abs() > 1.0;
-        let lifted = shape(total.clamp(-1.0, 1.0), t.min_force);
+        // A force curve from a file takes the place of the minimum-force lift.
+        let lift = |x: f32| match &self.curve {
+            Some(curve) => curve.apply(x),
+            None => shape(x, t.min_force),
+        };
+        let lifted = lift(total.clamp(-1.0, 1.0));
 
         let lock = match (position, t.lock) {
             (Some(position), Some(lock)) => {
@@ -284,7 +298,7 @@ impl Shaper {
         let impact = t.impact * fade;
         let force = (lifted * t.gain * fade + lock + impact).clamp(-1.0, 1.0);
         // The same sum with nothing clamped: the lift is continuous past ±1.
-        let unclipped = shape(total + cut, t.min_force) * t.gain * fade + lock + impact;
+        let unclipped = lift(total + cut) * t.gain * fade + lock + impact;
         let mut shaped = Shaped {
             force,
             gate,

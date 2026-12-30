@@ -32,7 +32,7 @@ pub const PAD_ROWS: [u16; 14] = [
 
 /// The Vehicle binds' actions (`vehicle.*`), in the order of [`Mapping::vehicle`]: the names
 /// `DryverpunkVehicle_Act` takes (`redscript/dryverpunk/vehicle_actions.reds`).
-pub const VEHICLE_ACTIONS: [&str; 26] = [
+pub const VEHICLE_ACTIONS: [&str; 30] = [
     "engine",
     "horn",
     "headlights",
@@ -59,6 +59,10 @@ pub const VEHICLE_ACTIONS: [&str; 26] = [
     "crystal_coat_toggle",
     "police_lights",
     "siren",
+    "look_left",
+    "look_right",
+    "look_up",
+    "look_back",
 ];
 
 /// The profile's input for a pad button: the wheel's POV direction for the D-pad, else the
@@ -274,6 +278,10 @@ impl Mapping {
                 &s.bind_vehicle_crystal_coat_toggle,
                 &s.bind_vehicle_police_lights,
                 &s.bind_vehicle_siren,
+                &s.bind_vehicle_look_left,
+                &s.bind_vehicle_look_right,
+                &s.bind_vehicle_look_up,
+                &s.bind_vehicle_look_back,
             ]
             .map(|text| action(text, None)),
             pad: {

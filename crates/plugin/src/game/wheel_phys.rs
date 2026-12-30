@@ -121,6 +121,7 @@ static AXLES: Mutex<Axles> = Mutex::new(Axles {
     vehicle: 0,
     distances: None,
     settled: false,
+    radii: None,
 });
 /// Speed (m/s) under which the axle distances are measured.
 const AXLE_SPEED: f32 = 0.5;
@@ -132,6 +133,8 @@ struct Axles {
     vehicle: usize,
     distances: Option<(f32, f32)>,
     settled: bool,
+    /// Each wheel's tire radius, m: fixed for a car, so read once.
+    radii: Option<[f32; 4]>,
 }
 
 /// This tick's chassis state from the engine, for the FFB.
@@ -338,6 +341,7 @@ pub fn update(vehicle: usize, bike: bool) {
                 vehicle,
                 distances: None,
                 settled: false,
+                radii: None,
             };
         }
     }
@@ -414,13 +418,24 @@ pub fn update(vehicle: usize, bike: bool) {
                 if let Some((front, rear)) = axles.distances {
                     (v[6], v[7]) = (front, rear);
                 }
+                let radii = *axles.radii.get_or_insert_with(|| {
+                    [0, 1, 2, 3].map(|w| {
+                        if two_wheels && w >= 2 {
+                            0.0
+                        } else {
+                            super::spec::read_wheel(physics, w).tire_radius_m
+                        }
+                    })
+                });
+                // Not readable yet: read again next tick.
+                if radii[0] <= 0.0 {
+                    axles.radii = None;
+                }
                 let angular_vel = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
                         0.0
-                    } else if raw_angular_vel[w].is_finite() {
-                        raw_angular_vel[w]
                     } else {
-                        0.0
+                        raw_angular_vel[w]
                     }
                 });
                 let wheels = std::array::from_fn(|w| {
@@ -437,6 +452,7 @@ pub fn update(vehicle: usize, bike: bool) {
                             0.0
                         },
                         angular_velocity_rad_s: angular_vel[w],
+                        tire_radius_m: radii[w],
                     }
                 });
                 chassis = Some(Chassis {
@@ -449,6 +465,8 @@ pub fn update(vehicle: usize, bike: bool) {
                     yaw_rate_rad_s: yaw_rate,
                     position: com.map(|c| if c.is_finite() { c } else { 0.0 }).into(),
                     axles_m: axles.distances,
+                    velocity_m_s: vec3_at(data + DATA_VELOCITY).into(),
+                    mass_kg: mass,
                 });
                 super::spec::update(vehicle, physics, data, if two_wheels { 2 } else { 4 }, v[0]);
             }

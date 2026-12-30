@@ -240,11 +240,155 @@ func DryverpunkOnOff(on: Bool) -> String {
     return on ? "on" : "off";
 }
 
+// Glance views: the Look left, Look right, Look up and Look back binds turn the first-person
+// view to a fixed angle while held, and back to straight ahead on release. The angle is a
+// local rotation on the player's first-person camera, on top of wherever it points, so no
+// mouse movement is sent and nothing drifts. A frame chain turns the view at 90 degrees in
+// 0.15 s and stops once it is straight again with nothing held.
+public class DryverpunkGlanceTick extends DelayCallback {
+    public let system: wref<DryverpunkGlance>;
+
+    public func Call() -> Void {
+        if IsDefined(this.system) {
+            this.system.Step();
+        }
+    }
+}
+
+public class DryverpunkGlance extends ScriptableSystem {
+    private let left: Bool;
+    private let right: Bool;
+    private let up: Bool;
+    private let back: Bool;
+    // Degrees now: yaw + to the right, pitch + up.
+    private let yaw: Float;
+    private let pitch: Float;
+    private let running: Bool;
+    private let last: Float;
+
+    public func Hold(action: String, down: Bool) -> String {
+        switch action {
+            case "look_left":
+                this.left = down;
+                break;
+            case "look_right":
+                this.right = down;
+                break;
+            case "look_up":
+                this.up = down;
+                break;
+            case "look_back":
+                this.back = down;
+                break;
+        }
+        if !this.running {
+            this.running = true;
+            this.last = this.Now();
+            this.Queue();
+        }
+        return down ? "held" : "released";
+    }
+
+    private func Now() -> Float {
+        return EngineTime.ToFloat(GameInstance.GetEngineTime(this.GetGameInstance()));
+    }
+
+    private func Queue() {
+        let tick = new DryverpunkGlanceTick();
+        tick.system = this;
+        GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(tick, 0.0, false);
+    }
+
+    private func Toward(from: Float, to: Float, step: Float) -> Float {
+        if to > from + step {
+            return from + step;
+        }
+        if to < from - step {
+            return from - step;
+        }
+        return to;
+    }
+
+    public func Step() {
+        let game = this.GetGameInstance();
+        let player = GetPlayer(game);
+        if !IsDefined(player) {
+            this.running = false;
+            return;
+        }
+        let vehicle: wref<VehicleObject>;
+        let driving = VehicleComponent.GetVehicle(game, player, vehicle) && VehicleComponent.IsDriver(game, player);
+        let side = 0.0;
+        if this.right && !this.left {
+            side = 1.0;
+        }
+        if this.left && !this.right {
+            side = -1.0;
+        }
+        let yawTo = 0.0;
+        let pitchTo = 0.0;
+        if driving {
+            if this.back {
+                if side == 0.0 {
+                    // Straight back: keep turning the way the view already leans.
+                    yawTo = this.yaw < 0.0 ? -180.0 : 180.0;
+                } else {
+                    yawTo = side * 135.0;
+                }
+            } else if this.up {
+                if side == 0.0 {
+                    pitchTo = 25.0;
+                } else {
+                    yawTo = side * 45.0;
+                }
+            } else {
+                yawTo = side * 90.0;
+            }
+        }
+        let now = this.Now();
+        let dt = ClampF(now - this.last, 0.0, 0.1);
+        this.last = now;
+        let step = 600.0 * dt;
+        if driving {
+            this.yaw = this.Toward(this.yaw, yawTo, step);
+            this.pitch = this.Toward(this.pitch, pitchTo, step);
+        } else {
+            // Out of the car: straight at once, so the view on foot is never left turned.
+            this.yaw = 0.0;
+            this.pitch = 0.0;
+        }
+        let camera = player.GetFPPCameraComponent();
+        if IsDefined(camera) {
+            // Game axes: X right, Y forward, Z up. Yaw about Z is + to the left, pitch about X + up.
+            let y = Deg2Rad(-this.yaw) * 0.5;
+            let p = Deg2Rad(this.pitch) * 0.5;
+            let turn: Quaternion;
+            turn.i = CosF(y) * SinF(p);
+            turn.j = SinF(y) * SinF(p);
+            turn.k = SinF(y) * CosF(p);
+            turn.r = CosF(y) * CosF(p);
+            camera.SetLocalOrientation(turn);
+        }
+        let held = driving && (this.left || this.right || this.up || this.back);
+        if !held && this.yaw == 0.0 && this.pitch == 0.0 {
+            this.running = false;
+            return;
+        }
+        this.Queue();
+    }
+}
+
 // Called by the plugin on a Vehicle bind's press (`down`) and release. Returns what it did,
 // for the plugin log, or "" with no car driven.
 public func DryverpunkVehicle_Act(action: String, down: Bool) -> String {
     let game = GetGameInstance();
     let lights = GameInstance.GetScriptableSystemsContainer(game).Get(n"DryverpunkVehicleLights") as DryverpunkVehicleLights;
+    // The look binds are followed on release too, also once the player has left the car, so
+    // the view always comes back to straight ahead.
+    if StrBeginsWith(action, "look_") {
+        let glance = GameInstance.GetScriptableSystemsContainer(game).Get(n"DryverpunkGlance") as DryverpunkGlance;
+        return glance.Hold(action, down);
+    }
     // The horn sounds while held, and stops on the car it started on.
     if Equals(action, "horn") && !down {
         lights.HornOff();

@@ -110,7 +110,8 @@ pub enum RefusalShown {
 }
 
 impl Hud {
-    const COUNT: usize = Hud::Cruise as usize + 1;
+    /// How many values there are: the last variant's index + 1 (`index_tables` checks it).
+    pub(super) const COUNT: usize = Hud::Cruise as usize + 1;
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value, Ordering::Relaxed);
