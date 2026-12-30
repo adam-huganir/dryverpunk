@@ -4,6 +4,9 @@ title: In-game checks pending
 description: Unverified changes waiting for an in-game drive.
 tags: [testing, checklist, in-game]
 status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03
 ---
 
 Remove items once verified in game.

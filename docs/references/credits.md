@@ -3,7 +3,10 @@ type: Reference
 title: Credits and attribution
 description: Outside projects, libraries, and facts used, with licenses.
 tags: [references, credits, licenses]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 Dryverpunk is MIT-licensed. Facts/API usage from GPL sources is permitted; never copy GPL code without explicitly relicensing.

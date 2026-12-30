@@ -3,7 +3,10 @@ type: Risk Register
 title: Risks
 description: Key technical risks and mitigations.
 tags: [risks]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 Top risk: **game patches moving raw memory offsets or address hashes.** All offsets live under `crates/plugin/src/game/offsets/` gated by exact exe build (2.50 / 2.51); unknown builds leave vehicle memory untouched.

@@ -3,7 +3,10 @@ type: Requirements
 title: Gearbox rules
 description: Manual gearbox, PRND, clutch, stall, hold, and rev-match rules.
 tags: [gearbox, clutch, stall, prnd, design]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: 2026-12-21
 ---
 
 Rules implemented in `crates/input/src/gearbox/` (`DrivetrainControl`, `PrndSelector`) and written to the game via `crates/plugin/src/game/gear_writer.rs` + `gear_hook.rs`.

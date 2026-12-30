@@ -5,6 +5,9 @@ description: "Per-effect FFB status, mass weighting, bikes, and open damage work
 tags: [task, ffb, phase-2]
 status: draft
 task_result: partial
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-25
 ---
 
 Tracks implementation status of each FFB effect defined in [FFB model](../design/ffb/model.md) and [Safety rules](../design/ffb/safety.md). Game frames compute forces (44–80 Hz); the device thread shapes and sends at 250–1000 Hz (`ffb.device_rate`).

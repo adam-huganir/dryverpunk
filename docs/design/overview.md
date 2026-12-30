@@ -3,7 +3,10 @@ type: Project Plan
 title: Overview
 description: Goal, scope, target setup, and phase roadmap.
 tags: [plan, scope, roadmap]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 # Goal & target setup

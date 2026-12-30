@@ -3,7 +3,10 @@ type: Reference
 title: .drvp recording format
 description: Binary v3 per-drive recording layout, streams, and decoder.
 tags: [telemetry, debug, format, drvp]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-10
 ---
 
 Per-drive compressed binary recording (`telemetry-<unix>.drvp` in the CET mod folder) written by a background thread (`crates/record/src/drvp/`). Typical size: ~30 KB/s across all streams (~50 B/frame for `frame` alone).

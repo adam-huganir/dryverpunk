@@ -3,7 +3,10 @@ type: Architecture
 title: Input mappings
 description: Virtual pad buttons, Vehicle binds, tap/hold/double-tap gestures, and G923 button map.
 tags: [input, buttons, xinput, g923, gestures]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-30
 ---
 
 # Input paths

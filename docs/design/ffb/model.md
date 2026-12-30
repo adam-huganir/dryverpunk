@@ -3,7 +3,10 @@ type: Model Spec
 title: FFB model
 description: Two-stage FFB pipeline, effect summary, output shaping, and autodrive follow.
 tags: [ffb, model, tuning]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 # Two-stage pipeline

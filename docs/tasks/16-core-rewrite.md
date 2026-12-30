@@ -5,6 +5,9 @@ description: "Scope, priorities, design decisions, and progress for the 1.0 rewr
 tags: [task, refactor, style, architecture]
 status: draft
 task_result: pending
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-20
 ---
 
 # Goal & ownership

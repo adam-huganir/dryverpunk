@@ -4,6 +4,9 @@ title: Code style
 description: Rust conventions for comments, naming, units, types, constants, errors, and tests.
 tags: [rust, style, conventions]
 status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-20
 ---
 
 Target style for the 1.0 rewrite ([Task 16](../tasks/16-core-rewrite.md)):

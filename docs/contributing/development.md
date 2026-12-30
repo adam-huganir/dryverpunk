@@ -3,7 +3,10 @@ type: Guide
 title: Development
 description: Repo layout, prerequisites, task commands, VR dash editor, CI, and releases.
 tags: [build, toolchain, red4ext, rust]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 # Layout

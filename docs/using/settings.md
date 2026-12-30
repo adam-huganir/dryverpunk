@@ -3,7 +3,10 @@ type: Reference
 title: Settings
 description: Mod Settings pages, bind syntax, saved settings migrations, and how to add a setting.
 tags: [settings, config, plugin, mod-settings]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-26
 ---
 
 # How it works

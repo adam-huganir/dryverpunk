@@ -3,7 +3,10 @@ type: Guide
 title: Adding hardware support
 description: Measuring a wheel and adding a WheelProfile or action bind.
 tags: [hardware, contributing, profiles, directinput]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-05
 ---
 
 # Measure the device (game closed)

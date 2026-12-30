@@ -4,7 +4,10 @@ title: VR compatibility
 description: Running alongside CyberpunkVR Port (focus, menu gate, 325° lock, 3D dash HUD).
 tags: [vr, architecture, compatibility, safety]
 resource: https://github.com/dariulone/cyberpunk-vr-port
-status: stable
+status: draft
+generated:
+  by: antigravity/gemini-4-neon
+  at: 2026-12-01
 ---
 
 Dryverpunk detects [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port) (`v0.2.7`, `cyberpunkvrport.dll`) at runtime (`crates/plugin/src/vr.rs`) with no hard dependency or changes to the VR mod. Verified in headset on game 2.50.

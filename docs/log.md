@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-30
+
+- **Update** The wiki is cut to its core: finished task pages, audits and most of `references/` are gone, and older entries here link to pages that are only in git history now. [Memory layout](internals/memory-layout.md#status-marks) marks how each offset was checked and keeps the steps for adding a game build. The Nexus page no longer links to the wheel mod comparison, which was removed.
+
 ## 2026-12-29
 
 - **Update** The Nexus page and its credits text have a shorter AI disclosure, "AI was used to generate some code, docs, and tests for this mod." (the owner's request). The credits text is pasted in by hand.

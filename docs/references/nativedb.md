@@ -4,7 +4,10 @@ title: NativeDB vehicle findings
 description: Key game RTTI vehicle types, blackboards, and TweakDB records (game 2.50).
 resource: https://nativedb.red4ext.com/
 tags: [references, rtti, telemetry, tweakdb]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 Summary of useful RTTI types from [NativeDB](https://nativedb.red4ext.com/) (game 2.50). Run `task nativedb` (`scripts/nativedb_ref.py`) to regenerate full vehicle API / TweakDB dumps locally if needed.

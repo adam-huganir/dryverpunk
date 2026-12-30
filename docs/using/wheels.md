@@ -3,7 +3,10 @@ type: Hardware Reference
 title: Wheels and hardware
 description: Wheel profiles, G923 setup & rev lights, overrides, separate pedals, and external handbrakes.
 tags: [hardware, wheels, g923, handbrake, directinput]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-05
 ---
 
 # Supported profiles

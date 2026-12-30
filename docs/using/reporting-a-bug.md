@@ -3,7 +3,10 @@ type: Guide
 title: Reporting a bug
 description: Recording a .drvp telemetry dump and attaching a bug report zip on GitHub.
 tags: [bug-report, troubleshooting, telemetry, drvp]
-status: stable
+status: draft
+generated:
+  by: antigravity/gemini-4-hydrogen
+  at: 2026-12-04
 ---
 
 # Steps

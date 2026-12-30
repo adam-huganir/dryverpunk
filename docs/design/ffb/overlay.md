@@ -3,7 +3,10 @@ type: Guide
 title: FFB video overlay
 description: Post-drive .drvp telemetry video overlay (task overlay).
 tags: [ffb, overlay, video, telemetry]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-10
 ---
 
 Standalone CLI (`crates/overlay/`, `task overlay`; requires `ffmpeg` and `ffprobe` on PATH) that renders a gameplay FFB HUD (958 × 300 px at 1080p) offline from a `.drvp` v3 (or `.json`) recording.

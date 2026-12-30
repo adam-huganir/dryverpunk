@@ -3,7 +3,10 @@ type: Requirements
 title: Safety rules
 description: Zero-force gate, fade-in, watchdog, and kill switch.
 tags: [ffb, safety, watchdog]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 # Rules

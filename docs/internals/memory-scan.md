@@ -3,7 +3,10 @@ type: Guide
 title: Memory scan
 description: Recording vehicle memory, ranking offsets, and live poking.
 tags: [tools, memory, reverse-engineering, red4ext]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-25
 ---
 
 Finds vehicle state not exposed in scripts/RTTI (e.g. transmission gear, wheel physics) and records confirmed offsets in [Memory layout](memory-layout.md).

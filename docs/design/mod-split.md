@@ -4,6 +4,9 @@ title: Split into mods
 description: Crate split and future two-DLL architecture (Input+FFB vs Feel).
 tags: [architecture, red4ext, crates, release]
 status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-20
 ---
 
 Dryverpunk is refactoring into modular workspace crates ([Task 16](../tasks/16-core-rewrite.md)) designed for two future RED4ext mods split **at the tires**:

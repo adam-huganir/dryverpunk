@@ -4,6 +4,9 @@ title: Wheel references
 description: VID:PID and DirectInput notes for wheels across vendors.
 tags: [hardware, reference, wheels, directinput]
 status: draft
+generated:
+  by: omp/claude-opus-4.6
+  at: 2026-12-05
 ---
 
 VID:PIDs (hex) and DirectInput behavior for wheels. Built-in profiles cover Logitech G-series and Moza bases; other wheels use the generic profile until measured with `task probe` ([Adding hardware](../contributing/hardware.md)). DirectInput axis order: X, Y, Z, Rx, Ry, Rz, slider 0, slider 1.

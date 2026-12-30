@@ -3,7 +3,10 @@ type: Architecture
 title: Architecture
 description: In-process RED4ext plugin data flow and components.
 tags: [architecture, red4ext, input, ffb]
-status: stable
+status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 Running in-process as a Rust RED4ext plugin (`red4ext-rs`) gives direct access to the game's window handle (required for exclusive DirectInput FFB), per-tick vehicle memory, and function detours. A lightweight CET Lua mod handles TweakDB startup tweaks, TweakDB car specs, and status/debug windows; redscript provides the HUD, car actions, and Mod Settings pages.

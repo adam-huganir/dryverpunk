@@ -4,6 +4,9 @@ title: Mods and tools
 description: Related Cyberpunk 2077 mods, SDKs, and tools.
 tags: [references, mods, tools]
 status: stable
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24
 ---
 
 # Related mods
