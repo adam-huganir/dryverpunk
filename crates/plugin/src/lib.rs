@@ -29,6 +29,7 @@ mod game;
 mod input;
 mod log;
 mod natives;
+mod other_mods;
 mod rev_lights;
 mod settings;
 mod tick;

@@ -23,6 +23,12 @@ impl<'a> InCar<'a, Gearbox> {
         self.gears.len() as u8
     }
 
+    /// The road speed at the engine's max in top gear.
+    pub fn top_speed(&self) -> Option<f32> {
+        self.gear(self.top_gear())?
+            .speed_for(self.car.engine.spec.max_rpm)
+    }
+
     /// The top gear for one the car doesn't have, as from a lever with more. Any gear until the
     /// car's gears are read.
     pub fn limit_to_top_gear(&self, gear: Gear) -> Gear {

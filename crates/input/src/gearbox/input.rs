@@ -38,6 +38,10 @@ pub struct RawControls {
     pub shifter: Option<[i32; MAX_SHIFTER_GATES]>,
     pub paddle_up: i32,
     pub paddle_down: i32,
+    /// Cruise control's one button.
+    pub cruise: i32,
+    pub cruise_faster: i32,
+    pub cruise_slower: i32,
 }
 
 /// The driver's controls, which know what changed this tick.
@@ -57,6 +61,10 @@ pub struct Controls {
     pub shifter: AxisGroup<MAX_SHIFTER_GATES>,
     pub paddle_up: Axis,
     pub paddle_down: Axis,
+    /// Cruise control's one button.
+    pub cruise: Axis,
+    pub cruise_faster: Axis,
+    pub cruise_slower: Axis,
 }
 
 impl Default for Controls {
@@ -84,6 +92,9 @@ impl Default for Controls {
             shifter: AxisGroup::new(DEFAULT_SHIFTER_MIN_TIME_IN_GATE),
             paddle_up: Axis::default(),
             paddle_down: Axis::default(),
+            cruise: Axis::default(),
+            cruise_faster: Axis::default(),
+            cruise_slower: Axis::default(),
         }
     }
 }
@@ -100,6 +111,9 @@ impl Controls {
         self.shifter.update(raw.shifter, now);
         self.paddle_up.update(raw.paddle_up, now);
         self.paddle_down.update(raw.paddle_down, now);
+        self.cruise.update(raw.cruise, now);
+        self.cruise_faster.update(raw.cruise_faster, now);
+        self.cruise_slower.update(raw.cruise_slower, now);
     }
 
     /// With the brake or the handbrake.

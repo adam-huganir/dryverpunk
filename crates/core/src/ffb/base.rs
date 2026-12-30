@@ -1,6 +1,5 @@
 //! Base effects by speed: the strengths of the wheel firmware's spring, damper and friction
-//! (set each device tick), and of the device stage's high-speed centering and damper
-//! (`docs/tasks/08-ffb/08.2-centering.md`, `08.3-damping-friction.md`).
+//! (set each device tick), and of the device stage's high-speed centering and damper.
 
 use super::by_speed;
 

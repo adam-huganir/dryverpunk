@@ -1,6 +1,7 @@
 //! Drives the car's transmission: what the driver does and how the car moves go in
 //! (`read.rs`), the gears and the pedals come out.
 
+mod cruise;
 mod log;
 mod read;
 mod status;
@@ -8,6 +9,7 @@ mod status;
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::input::Gear;
+use dryverpunk_input::cruise::{Cruise, CruiseConfig};
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchConfig;
 use dryverpunk_input::gearbox::control::{Decision, DrivetrainConfig, DrivetrainControl};
@@ -75,7 +77,13 @@ pub struct Injected {
 
 /// The driver, the car and what shifts it.
 pub struct Driving {
+    /// As the driver works them.
+    driver: Controls,
+    /// The same with cruise control's throttle, for the car.
     pub controls: Controls,
+    cruise: Cruise,
+    /// The car `cruise` was started for, 0 for none.
+    cruise_for: usize,
     pub car: Car,
     transmission: ActiveTransmission,
     /// The car and the choice `transmission` was started for.
@@ -98,7 +106,10 @@ impl Default for Driving {
             ..controls.handbrake.config
         };
         Self {
+            driver: controls,
             controls,
+            cruise: Cruise::new(CruiseConfig::default()),
+            cruise_for: 0,
             car: Car::default(),
             transmission: ActiveTransmission::Game,
             started_for: (0, Choice::Game),
@@ -119,8 +130,9 @@ impl Probe {
         let now = Instant::now();
         self.driving.start_transmission(t);
         self.driving.change_gear_ratios(t);
-        self.read_controls(t, now);
+        let raw = self.raw_controls(t);
         self.driving.read_car(t);
+        self.driving.read_controls(raw, t, now);
         self.driving.shift(t, now);
         self.driving.park(t, now);
         self.driving.log.update(&self.driving.car, t);
@@ -219,7 +231,18 @@ impl Driving {
         if t.menu || !t.focused {
             return;
         }
-        let in_gear = match &self.transmission {
+        let in_gear = self.in_gear();
+        let change = self
+            .parking_brake
+            .update(&self.controls, &self.car, in_gear, now);
+        if let Some(change) = change {
+            log::parking_brake(change);
+        }
+    }
+
+    /// The engine can drive the car.
+    fn in_gear(&self) -> bool {
+        match &self.transmission {
             ActiveTransmission::Game => true,
             ActiveTransmission::Manual(_) => {
                 self.car.drivetrain.gearbox.current_gear != Gear::Neutral
@@ -227,12 +250,6 @@ impl Driving {
             ActiveTransmission::Prnd(selector) => {
                 matches!(selector.position(), Prnd::Drive | Prnd::Reverse)
             }
-        };
-        let change = self
-            .parking_brake
-            .update(&self.controls, &self.car, in_gear, now);
-        if let Some(change) = change {
-            log::parking_brake(change);
         }
     }
 
@@ -331,7 +348,13 @@ impl Driving {
             .is_some_and(|decision| decision.rolls_free(&self.car))
     }
 
-    /// `pedals`: the driver's, which the game gets as they are when it shifts alone.
+    /// Cruise control's. `None` while it is off.
+    pub fn cruise_throttle(&self) -> Option<f32> {
+        self.cruise.throttle()
+    }
+
+    /// `pedals`: the driver's, which the game gets with cruise control's throttle when it shifts
+    /// alone.
     pub fn game_pedals(&self, pedals: Pedals) -> Injected {
         if let ActiveTransmission::Prnd(selector) = &self.transmission {
             return Injected {
@@ -346,7 +369,7 @@ impl Driving {
             },
             None => Injected {
                 pedals: GamePedals {
-                    accelerate: pedals.throttle,
+                    accelerate: self.cruise.throttle().unwrap_or(pedals.throttle),
                     decelerate: pedals.brake,
                 },
                 rev_throttle: None,

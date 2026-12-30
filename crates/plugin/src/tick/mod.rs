@@ -282,6 +282,8 @@ struct Tick {
     mode: InputMode,
     /// Riding a motorcycle.
     bike: bool,
+    /// The game drives.
+    autodrive: bool,
     /// The player car's forward speed, m/s (0 when not driving).
     speed: f32,
     /// The player car's object address (0 when not driving).
@@ -699,6 +701,7 @@ impl Probe {
             listening,
             just_bound: self.just_bound,
             bike,
+            autodrive,
             speed: game::player_vehicle::speed(),
             vehicle,
             engine,
@@ -1022,7 +1025,11 @@ impl Probe {
             // The wall sits where direct mode reaches the car's full lock.
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
-            throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            throttle: self
+                .driving
+                .cruise_throttle()
+                .or(t.pedals.map(|p| p.throttle))
+                .unwrap_or(0.0),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (
@@ -1269,6 +1276,7 @@ impl Probe {
         Hud::StrictClutch.set(flag(
             t.manual && settings.strict_clutch && t.shift_mode != 1,
         ));
+        Hud::Cruise.set(self.driving.cruise_speed_shown().unwrap_or(0.0));
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.rpm()));
         let position = t.input.as_ref().map(|s| map.steer(s));
@@ -1643,6 +1651,8 @@ impl Probe {
             drive_gear_standstill_rpm: drive.gear.standstill_rpm,
             drive_gear_rpm_per_wheel_rpm: drive.gear.rpm_per_wheel_rpm,
             dash_speed,
+            cruise_set_speed: self.driving.cruise_set_speed_m_s().unwrap_or(f32::NAN),
+            cruise_throttle: self.driving.cruise_throttle().unwrap_or(f32::NAN),
             gearbox_target: gear_code(decision.map(|d| d.target_gear().into_game_int())),
             gearbox_engaged: gear_code(self.driving.written_gear().map(Gear::into_game_int)),
             gearbox_game_target: gear_code(t.transmission.map(|tr| tr.target_gear)),

@@ -1,4 +1,4 @@
-//! The device stage (`docs/design/ffb/model.md#update-rate`): run on the device thread at the
+//! The device stage (`docs/design/ffb/model.md`): run on the device thread at the
 //! device rate, on the latest frame [`Target`] and the rim position read that tick. It applies
 //! the gate, the fade-in, the slew limit, the gain, the soft lock and the rim-position effects
 //! (high-speed centering and damper, autodrive follow). Every force goes through it before it

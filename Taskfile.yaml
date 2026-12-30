@@ -130,7 +130,7 @@ tasks:
       - cargo build {{if eq .PROFILE "release"}}--release {{end}}-p dryverpunk-plugin
 
   version:
-    desc: "Show the version stamped into the last built DLL (PROFILE=release|debug, default release; see docs/contributing/development.md#versions)"
+    desc: "Show the version stamped into the last built DLL (PROFILE=release|debug, default release; see docs/contributing/development.md)"
     vars:
       PROFILE: '{{.PROFILE | default "release"}}'
     cmds:

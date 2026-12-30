@@ -65,6 +65,7 @@ enum DryverpunkHudValue {
     Prnd = 31,
     Refused = 32,
     StrictClutch = 33,
+    Cruise = 34,
 }
 
 public func Dryverpunk_Hud_Get(index: DryverpunkHudValue) -> Float {

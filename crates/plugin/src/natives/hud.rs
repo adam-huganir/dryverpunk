@@ -4,6 +4,8 @@
 use std::sync::atomic::Ordering;
 
 use atomic_float::AtomicF32;
+use red4ext_rs::call;
+use red4ext_rs::types::RedString;
 
 use super::Reported;
 
@@ -83,6 +85,8 @@ pub enum Hud {
     Refused,
     /// Strict clutch applies: the manual gearbox with an H-shifter (0/1).
     StrictClutch,
+    /// Cruise control's set speed, in the game's speedometer unit. 0 while off.
+    Cruise,
 }
 
 /// `Hud::Engine`'s values. The HUD script goes by the numbers.
@@ -106,7 +110,7 @@ pub enum RefusalShown {
 }
 
 impl Hud {
-    const COUNT: usize = Hud::StrictClutch as usize + 1;
+    const COUNT: usize = Hud::Cruise as usize + 1;
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value, Ordering::Relaxed);
@@ -115,6 +119,14 @@ impl Hud {
     pub fn get(self) -> f32 {
         HUD_VALUES[self as usize].load(Ordering::Relaxed)
     }
+}
+
+/// Shows `text` for `seconds` where the game warns the player (`DryverpunkMessage`, `hud.reds`).
+/// Game thread only.
+pub fn show_message(text: &str, seconds: f32) -> Result<(), String> {
+    let shown = call!("DryverpunkMessage;StringFloat" (RedString::from(text), seconds) -> bool)
+        .map_err(|e| e.to_string())?;
+    shown.then_some(()).ok_or_else(|| "no HUD".into())
 }
 
 /// `Dryverpunk_Hud(index: Int32) -> Float`: one HUD value ([`Hud`]), NaN if out of range.

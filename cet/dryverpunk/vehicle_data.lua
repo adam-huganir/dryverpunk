@@ -3,6 +3,7 @@
 -- debug tools on the wheel presets (for the memory scan's tire values find). Also kept as
 -- text lines for the window's Drive model section and the method dump.
 
+local Plugin = require("plugin_bridge")
 local Util = require("util")
 
 local try = Util.try
@@ -23,7 +24,7 @@ local state = {
 
 -- Steering pipeline parameters of the vehicle's drive model (TweakDB flats on
 -- vehicleDriveModelData). The TurnUpdate* and WheelTurnMax* values are the game's
--- steering smoothing and speed-dependent limit (docs/tasks/04-xinput-steering-linearity.md).
+-- steering smoothing and speed-dependent limit.
 local DRIVE_MODEL_FLATS = {
     "maxWheelTurnDeg",
     "perfectSteeringFactor",
@@ -210,6 +211,22 @@ local function readGearTable(recordId, name)
     end
 end
 
+-- Sends the plugin the names of the records the car uses, and its uphill assist as it is now (0
+-- when the startup tweaks took it out), for the log's line on other driving mods.
+local function sendRecords(model, engine, name)
+    local records = { "vehicle=" .. state.recordName, "drive model=" .. name(model) }
+    if engine then table.insert(records, "engine=" .. name(engine)) end
+    local uphill = {}
+    local helpers = try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".driveHelpers")) end)
+    for _, helper in ipairs(type(helpers) == "table" and helpers or {}) do
+        table.insert(records, "drive helper=" .. name(helper))
+        local push = try(function() return TweakDB:GetFlat(TweakDBID.new(helper, ".slopeCompensationFactor")) end)
+        if type(push) == "number" then table.insert(uphill, string.format("%.3g", push)) end
+    end
+    local values = "uphill assist " .. (#uphill > 0 and table.concat(uphill, " and ") or "none")
+    Plugin.carRecords(state.recordName, table.concat(records, "\n"), values)
+end
+
 -- `debug`: also read the wheel presets (and write their file). Part of the cache key, so
 -- turning the debug tools on reads them for the current car.
 function VehicleData.read(vehicle, debug)
@@ -257,6 +274,7 @@ function VehicleData.read(vehicle, debug)
     state.rpmMax = type(get("maxRPM")) == "number" and get("maxRPM") or nil
     state.rpmIdle = type(get("minRPM")) == "number" and get("minRPM") or nil
     if debug then readWheelPresets(recordId, model, name) end
+    sendRecords(model, engine, name)
 end
 
 -- The vehicle's TweakDB record name (empty string if unknown).

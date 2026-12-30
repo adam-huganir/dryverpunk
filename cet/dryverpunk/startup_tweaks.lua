@@ -1,9 +1,10 @@
--- Drive-model changes applied from CET's onInit, before any save or car is loaded
--- (docs/tasks/04-xinput-steering-linearity.md).
+-- Drive-model changes applied from CET's onInit, before any save or car is loaded.
 --
 -- The game reads drive-model flats when a vehicle spawns, so writing them here covers
 -- every car from its first spawn. (A write while playing only affects cars spawned later.)
 -- Values can be computed per car from its original.
+
+local Plugin = require("plugin_bridge")
 
 local StartupTweaks = {}
 
@@ -46,9 +47,40 @@ local function setFlat(name, flatId, value)
     return nil, "read back " .. tostring(now)
 end
 
+-- Takes the push up a slope out of a drive model's helpers (`UphillDriveHelper`), each helper once
+-- (`seen`: models share them). Returns how many have one, how many are at 0 now, and the first
+-- issue.
+local function removeUphillAssist(model, seen)
+    local helpers = try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".driveHelpers")) end)
+    local found, removed, issue = 0, 0, nil
+    if type(helpers) ~= "table" then return found, removed, issue end
+    for _, helper in ipairs(helpers) do
+        local key = tostring(try(function() return helper.hash end) or helper)
+        local flatId = TweakDBID.new(helper, ".slopeCompensationFactor")
+        local original = try(function() return TweakDB:GetFlat(flatId) end)
+        if not seen[key] and type(original) == "number" then
+            seen[key] = true
+            found = found + 1
+            local helperName = try(function() return TDBID.ToStringDEBUG(helper) end)
+            local name = helperName and (helperName .. ".slopeCompensationFactor")
+            local form, err = setFlat(name, flatId, 0.0)
+            if form then
+                removed = removed + 1
+            elseif issue == nil then
+                issue = string.format("%s: %s (was %s)", tostring(name), err, tostring(original))
+            end
+            try(function() return TweakDB:Update(helper) end)
+        end
+    end
+    return found, removed, issue
+end
+
 function StartupTweaks.apply()
     local records = try(function() return TweakDB:GetRecords("gamedataVehicle_Record") end) or {}
     local seen, models, flats, originals, firstIssue, forms = {}, 0, 0, 0, nil, {}
+    -- Only when it is known to be off.
+    local uphillAssist = Plugin.setting("physics.uphill_assist")
+    local seenHelpers, uphillFound, uphillRemoved = {}, 0, 0
     for _, record in ipairs(records) do
         local id = try(function() return record:GetID() end)
         local model = id and try(function() return TweakDB:GetFlat(TweakDBID.new(id, ".vehDriveModelData")) end)
@@ -81,17 +113,24 @@ function StartupTweaks.apply()
                     firstIssue = string.format("%s: original is %s (%s)", flat, tostring(original), type(original))
                 end
             end
+            if uphillAssist == "0" then
+                local found, removed, issue = removeUphillAssist(model, seenHelpers)
+                uphillFound, uphillRemoved = uphillFound + found, uphillRemoved + removed
+                firstIssue = issue or firstIssue -- the steering ones are often harmless
+            end
             try(function() return TweakDB:Update(model) end)
         end
     end
     StartupTweaks.summary = string.format(
-        "startup tweaks: %d vehicle records, %d drive models, %d originals, %d flats set (by name %d, by id %d)%s",
+        "startup tweaks: %d vehicle records, %d drive models, %d originals, %d flats set (by name %d, by id %d); uphill assist %s%s",
         #records,
         models,
         originals,
         flats,
         forms.name or 0,
         forms.id or 0,
+        uphillAssist == "0" and string.format("off (%d of %d helpers)", uphillRemoved, uphillFound)
+            or (uphillAssist == "1" and "on" or "on (setting unknown)"),
         firstIssue and ("; first issue: " .. firstIssue) or ""
     )
     print("[dryverpunk] " .. StartupTweaks.summary)

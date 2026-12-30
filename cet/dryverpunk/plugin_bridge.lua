@@ -45,6 +45,7 @@ Plugin.HUD = {
     prnd = 31,
     refused = 32,
     strict_clutch = 33,
+    cruise = 34,
 }
 
 -- Dryverpunk_Ffb indices (the plugin's `FfbValue`, crates/plugin/src/natives/telemetry.rs). A plugin
@@ -178,6 +179,12 @@ function Plugin.setVehicleInfo(name, recordId, generation)
 end
 function Plugin.vehicleGeneration()
     return try(function() return Game.Dryverpunk_VehicleGeneration() end)
+end
+
+-- The TweakDB records a car uses ("kind=name" lines) and values read from them, for the plugin
+-- log's line on other driving mods.
+function Plugin.carRecords(car, records, values)
+    return try(function() return Game.Dryverpunk_CarRecords(car, records, values) end)
 end
 
 -- The memory scan (docs/internals/memory-scan.md).

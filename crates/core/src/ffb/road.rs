@@ -1,4 +1,4 @@
-//! Road texture (`docs/tasks/08-ffb/08.5-road-suspension.md`): the dampers' force minus its
+//! Road texture: the dampers' force minus its
 //! short average, with a floor per surface material (`surfaces::SURFACES`) under the front wheels.
 
 use super::by_speed;

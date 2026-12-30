@@ -547,3 +547,10 @@ public func DryverpunkVehicle_EvsLoaded() -> Bool {
 public func DryverpunkVehicle_DashMultiplier(speed: Float) -> Float {
     return GameInstance.GetStatsDataSystem(GetGameInstance()).GetValueFromCurve(n"vehicle_ui", speed, n"speed_to_multiplier");
 }
+
+// The game's speedometer setting (car_hud.swift, SetMeasurementUnits: 1 is mph).
+public func DryverpunkVehicle_SpeedometerInMph() -> Bool {
+    let settings = GameInstance.GetSettingsSystem(GetGameInstance());
+    let units = settings.GetVar(n"/interface", n"SpeedometerUnits") as ConfigVarListString;
+    return IsDefined(units) && units.GetIndex() == 1;
+}
