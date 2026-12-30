@@ -160,6 +160,9 @@ settings! {
     Main air_drag: Bool = false,
         "physics.air_drag", "Car physics", "Air drag from the car's size (experimental)",
         "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.";
+    Main uphill_assist: Bool = true,
+        "physics.uphill_assist", "Car physics", "Game's uphill assist",
+        "The game pushes cars up slopes of up to 20 degrees. Off, a slope slows a car going up and rolls it back, as in real life. It counts for every car, traffic too. Read when the game starts: restart the game after changing it.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",

@@ -73,7 +73,7 @@ generated:
   - `plugin_bridge.lua` holds every call to the plugin's natives, and the `Dryverpunk_Hud` and `Dryverpunk_Ffb` index tables (a plugin test checks them against the plugin's enums). `util.lua` has the shared helpers.
   - `telemetry.lua` reads the vehicle every tick for the window and the open `.drvp` recording's `cet` stream (`Dryverpunk_LogSchema`, `Dryverpunk_LogRow`), and sends the car's name/record ID plus the blackboard gear and RPM fallback. `vehicle_data.lua` reads the car's TweakDB data once per car (drive model, gear table, RPM range, wheel presets).
   - `memscan_ui.lua` draws the Memory scan section and `reflection_dump.lua` lists the blackboard entries and dumps the vehicle's methods.
-  - `export_telemetry.lua` builds the export channels (when `debug.enabled` is on), and `startup_tweaks.lua` sets drive-model steering for every car at startup.
+  - `export_telemetry.lua` builds the export channels (when `debug.enabled` is on), and `startup_tweaks.lua` sets drive-model steering for every car at startup, and takes out the game's uphill assist when `physics.uphill_assist` is off.
 
 # Conventions
 

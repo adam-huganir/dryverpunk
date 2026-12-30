@@ -149,6 +149,14 @@ public class DryverpunkSettings extends ScriptableService {
     public let air_drag: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Car physics")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Game's uphill assist")
+    @runtimeProperty("ModSettings.description", "The game pushes cars up slopes of up to 20 degrees. Off, a slope slows a car going up and rolls it back, as in real life. It counts for every car, traffic too. Read when the game starts: restart the game after changing it.")
+    public let uphill_assist: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
     @runtimeProperty("ModSettings.category.order", "4")
     @runtimeProperty("ModSettings.order", "0")
@@ -908,6 +916,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "handbrake.park=" + ToString(this.park_brake) + "\n";
         text = text + "handbrake.gate=" + this.handbrake_gate + "\n";
         text = text + "physics.air_drag=" + ToString(this.air_drag) + "\n";
+        text = text + "physics.uphill_assist=" + ToString(this.uphill_assist) + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";

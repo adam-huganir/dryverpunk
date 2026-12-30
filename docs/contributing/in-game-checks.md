@@ -21,6 +21,14 @@ generated:
 - [ ] **Recordings.** `cruise_set_speed` and `cruise_throttle` have values while it is on and none while off.
 - [ ] **The HUD hidden.** Messages for a new speed and for switching off too. With it shown, a speed of 3 digits fits under the gear.
 
+# The game's uphill assist
+
+`physics.uphill_assist`, 2026-12-30, from [#102](https://github.com/adam-huganir/dryverpunk/pull/102), where it was driven on game 2.50. Off, then a game restart:
+
+- [ ] **It is used.** The CET log's `startup tweaks` line says `uphill assist off (n of n helpers)`, with the two numbers the same. On again after another restart, it says `on`.
+- [ ] **On a slope.** The car climbs slower, and in neutral it rolls back.
+- [ ] **Traffic** still gets up the city's ramps.
+
 # Shared logic crate
 
 From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): steering and the car state moved into `dryverpunk-logic`. The steering math is bit-identical to the old; the car state was reshaped, so its readers need a drive.
