@@ -28,7 +28,10 @@ pub struct RawControls {
     pub throttle: i32,
     pub brake: i32,
     pub clutch: i32,
+    /// With any of its inputs, or latched as the parking brake.
     pub handbrake: i32,
+    /// Only its button, which latches the parking brake: a lever stays where it is put.
+    pub handbrake_button: i32,
     /// The engine start input.
     pub start: i32,
     /// The H-shifter's gates: reverse, then 1st and up. `None` without a reading.
@@ -44,7 +47,10 @@ pub struct Controls {
     pub brake: Axis,
     /// Pressed, it is disengaged.
     pub clutch: Axis,
+    /// With any of its inputs, or latched as the parking brake.
     pub handbrake: Axis,
+    /// Only its button, which latches the parking brake.
+    pub handbrake_button: Axis,
     /// The engine start input.
     pub start: Axis,
     /// The H-shifter's gates: reverse, then 1st and up.
@@ -73,6 +79,7 @@ impl Default for Controls {
                 release_margin: DEFAULT_HANDBRAKE_RELEASE_MARGIN,
                 ..AxisConfig::default()
             }),
+            handbrake_button: Axis::default(),
             start: Axis::default(),
             shifter: AxisGroup::new(DEFAULT_SHIFTER_MIN_TIME_IN_GATE),
             paddle_up: Axis::default(),
@@ -88,6 +95,7 @@ impl Controls {
         self.brake.update(raw.brake, now);
         self.clutch.update(raw.clutch, now);
         self.handbrake.update(raw.handbrake, now);
+        self.handbrake_button.update(raw.handbrake_button, now);
         self.start.update(raw.start, now);
         self.shifter.update(raw.shifter, now);
         self.paddle_up.update(raw.paddle_up, now);

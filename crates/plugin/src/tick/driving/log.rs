@@ -3,6 +3,7 @@
 use dryverpunk_core::gearbox::EngineState as StateName;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::engine::{EngineState, StartedBy};
+use dryverpunk_input::gearbox::parking_brake::ParkingBrakeChange;
 use dryverpunk_input::gearbox::shift_sound::ShiftCue;
 use dryverpunk_logic::car::GearSpec;
 use red4ext_rs::PluginOps;
@@ -126,6 +127,15 @@ pub fn gear_ratios(changed: Result<Option<bool>, RatioError>, ratios: &RealGearR
             ratios.game_lines()
         ),
     }
+}
+
+pub fn parking_brake(change: ParkingBrakeChange) {
+    let state = match change {
+        ParkingBrakeChange::Latched => "on",
+        ParkingBrakeChange::LetGo => "off",
+        ParkingBrakeChange::PulledAway => "off (pulling away)",
+    };
+    info!(Dryverpunk::env(), "parking brake {state}");
 }
 
 /// `result`: what came of playing it.

@@ -144,5 +144,5 @@ The rules are split between this file and `game/transmission.rs`. This is the la
 
 - **An ignition** (in the new gearbox since 2026-12-29). Holding the start input switches a running engine off. Only the start input starts it again. It is written as a `StallCause::SwitchedOff` that `auto_start` and the push start each make an exception for.
 - **`gearbox.throttle_start`** (in the new gearbox since 2026-12-29), off by default: whether the throttle starts a stalled engine.
-- **A parking brake** (`ParkBrake`): latches after 1 s of handbrake under 0.5 m/s, and lets go on the next press or on pulling away.
+- **A parking brake** (`ParkingBrake`, in the new gearbox since 2026-12-29): latches after 1 s of handbrake under 0.5 m/s, and lets go on the next press or on pulling away.
 - **A longer automatic clutch:** it stays open under the gear's stall speed until the throttle is pressed.

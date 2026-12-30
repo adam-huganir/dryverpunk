@@ -12,6 +12,7 @@ pub mod hold;
 pub mod input;
 pub mod lever;
 pub mod paddles;
+pub mod parking_brake;
 pub mod pedals;
 pub mod prnd;
 pub mod refusal;

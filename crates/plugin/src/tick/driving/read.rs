@@ -39,6 +39,7 @@ impl Probe {
             brake: pedal(1),
             clutch: pedal(2),
             handbrake: AxisRange::PEDAL.value_at(handbrake),
+            handbrake_button: i32::from(self.handbrake_button_held(t)),
             start: i32::from(
                 held(map.engine_start) || self.engine_bind_held || self.throttle_turns_starter(t),
             ),
@@ -49,26 +50,32 @@ impl Probe {
         }
     }
 
-    /// How far the driver pulls the handbrake, with any of its inputs. Not the PRND selector's
-    /// own hold.
+    /// How far the handbrake is pulled, with any of its inputs or latched as the parking brake. Not
+    /// the PRND selector's own hold.
     fn handbrake_position(&mut self, t: &Tick) -> f32 {
         let none = |_: u16| false;
         let lever_on = self
             .lever
             .update(t.map.lever, &t.inputs(&none), t.handbrake_press_point());
-        if !(t.focused && t.settings.enabled && player_vehicle::driving()) {
+        if !t.reads_handbrake() {
             return 0.0;
         }
-        let button = self.gestures.held(t.map.handbrake)
+        let pulled = self.handbrake_button_held(t)
             || t.handbrake_gate()
-            || self.pad_actions(t) & pad::HANDBRAKE != 0;
-        if button {
+            || self.driving.parking_brake.latched();
+        if pulled {
             1.0
         } else if self.lever.value.is_nan() {
             f32::from(lever_on) // a lever that is a button
         } else {
             self.lever.value
         }
+    }
+
+    /// Its bind, or the pad's.
+    fn handbrake_button_held(&self, t: &Tick) -> bool {
+        t.reads_handbrake()
+            && (self.gestures.held(t.map.handbrake) || self.pad_actions(t) & pad::HANDBRAKE != 0)
     }
 
     /// With strict clutch. Only while it could start the engine, so that a throttle held down
@@ -122,6 +129,10 @@ impl Tick {
     /// By the setting, or without a start input to do it with.
     pub fn throttle_may_start(&self) -> bool {
         self.settings.throttle_start || !self.map.has_start_input()
+    }
+
+    fn reads_handbrake(&self) -> bool {
+        self.focused && self.settings.enabled && player_vehicle::driving()
     }
 
     pub fn handbrake_press_point(&self) -> f32 {

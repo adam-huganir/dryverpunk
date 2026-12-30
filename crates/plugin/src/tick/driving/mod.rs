@@ -16,6 +16,7 @@ use dryverpunk_input::gearbox::hold::HillStartConfig;
 use dryverpunk_input::gearbox::input::{AxisConfig, AxisRange, Controls};
 use dryverpunk_input::gearbox::lever::{HShifter, LeverConfig};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
+use dryverpunk_input::gearbox::parking_brake::ParkingBrake;
 use dryverpunk_input::gearbox::pedals::GamePedals;
 use dryverpunk_input::gearbox::prnd::{Prnd, PrndConfig, PrndSelector};
 use dryverpunk_input::gearbox::refusal::RefusalConfig;
@@ -28,7 +29,7 @@ use super::{Pedals, Probe, Tick};
 use crate::game::clutch_hook;
 use crate::game::gear_ratios::RealGearRatios;
 use crate::game::gear_writer::{GearWriter, WriteError};
-use crate::game::shift_sound;
+use crate::game::{player_vehicle, shift_sound};
 use crate::settings::Settings;
 
 /// Switched on over this speed, the manual gearbox goes on from the game's gear.
@@ -78,6 +79,7 @@ pub struct Driving {
     started_for: (usize, Choice),
     gear_writer: GearWriter,
     real_gear_ratios: RealGearRatios,
+    parking_brake: ParkingBrake,
     /// `None` when the gears weren't written this tick.
     decision: Option<Decision>,
     write_error: Option<WriteError>,
@@ -99,6 +101,7 @@ impl Default for Driving {
             started_for: (0, Choice::Game),
             gear_writer: GearWriter::default(),
             real_gear_ratios: RealGearRatios::default(),
+            parking_brake: ParkingBrake::default(),
             decision: None,
             write_error: None,
             log: log::GearboxLog::default(),
@@ -107,7 +110,8 @@ impl Default for Driving {
 }
 
 impl Probe {
-    /// Before the pad buttons, which hold the handbrake for the PRND selector's park.
+    /// Before the pad buttons, which hold the handbrake for the parking brake and the PRND
+    /// selector's park.
     pub fn drive(&mut self, t: &Tick) {
         let now = Instant::now();
         self.driving.start_transmission(t);
@@ -115,6 +119,7 @@ impl Probe {
         self.read_controls(t, now);
         self.driving.read_car(t);
         self.driving.shift(t, now);
+        self.driving.park(t, now);
         self.driving.log.update(&self.driving.car, t);
     }
 }
@@ -199,6 +204,32 @@ impl Driving {
         }
     }
 
+    /// Setting `handbrake.park`.
+    fn park(&mut self, t: &Tick, now: Instant) {
+        if !(t.settings.park_brake && t.settings.enabled && player_vehicle::driving()) {
+            self.parking_brake = ParkingBrake::default();
+            return;
+        }
+        if t.menu || !t.focused {
+            return;
+        }
+        let in_gear = match &self.transmission {
+            ActiveTransmission::Game => true,
+            ActiveTransmission::Manual(_) => {
+                self.car.drivetrain.gearbox.current_gear != Gear::Neutral
+            }
+            ActiveTransmission::Prnd(selector) => {
+                matches!(selector.position(), Prnd::Drive | Prnd::Reverse)
+            }
+        };
+        let change = self
+            .parking_brake
+            .update(&self.controls, &self.car, in_gear, now);
+        if let Some(change) = change {
+            log::parking_brake(change);
+        }
+    }
+
     /// The gears written this tick, and why.
     pub fn decision(&self) -> Option<&Decision> {
         self.decision.as_ref()
@@ -225,12 +256,14 @@ impl Driving {
         }
     }
 
-    /// The PRND selector is in park. Only with a wheel, which can take it out again.
+    /// The parking brake is latched, or the PRND selector is in park: that only with a wheel, which
+    /// can take it out again.
     pub fn holds_handbrake(&self, t: &Tick) -> bool {
-        match &self.transmission {
+        let in_park = match &self.transmission {
             ActiveTransmission::Prnd(selector) => t.pedals.is_some() && selector.holds_handbrake(),
             ActiveTransmission::Game | ActiveTransmission::Manual(_) => false,
-        }
+        };
+        in_park || self.parking_brake.latched()
     }
 
     /// Stalled, or being started.
