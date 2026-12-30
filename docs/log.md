@@ -2,7 +2,7 @@
 
 ## 2026-12-29
 
-- **Update** The Nexus page and its credits text have a shorter AI disclosure, "Written by a senior Rust developer with AI assistance, and tested in game." (the owner's request). The credits text is pasted in by hand.
+- **Update** The Nexus page and its credits text have a shorter AI disclosure, "AI was used to generate some code, docs, and tests for this mod." (the owner's request). The credits text is pasted in by hand.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the gearbox tests state each rule instead of comparing with the old gearbox, and the names in the recordings are on the new gearbox's types. Same behavior, same recordings.
 - **Update** [Task 16](tasks/16-core-rewrite.md#gearbox-where-it-stands): the old gearbox (`crates/core/src/gearbox.rs`) is deleted. It is last in commit `17b4535`, for the names on [Task 9](tasks/09-manual-gearbox.md) and [Gearbox rules](design/gearbox-rules.md).
 - **Update** Saved settings are migrated ([Saved settings](using/settings.md#saved-settings)): renamed and moved ones keep their value, removed ones are deleted from Mod Settings' file, which is backed up first and gets the version that last used it. The owner's decision, instead of waiting for 1.0. So the values of `physics.air_drag` and `wheel.rev_lights_experimental` (now `wheel.rev_lights`) aren't lost after all. It replaces the warning about old keys (`legacy.rs`). Not checked in game yet.
