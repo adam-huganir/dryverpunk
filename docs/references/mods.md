@@ -46,3 +46,13 @@ sources:
 | [Immersive Driving (ArthurHub)](https://github.com/ArthurHub/Cyberpunk2077-Immersive-Driving) | C++ RED4ext plugin, actively maintained (pushed 2026-11-18). It's the reference for **Option B**: it detours `vehicle::BaseObject::UpdateVehicleCameraInput` (address hash `501486464`; present in `bin/x64/cyberpunk2077_addresses.json` on this install) and rewrites the per-tick driving inputs there. Its documented `vehicle::BaseObject` offsets for game 2.50 (exe 3.0.88.46235, unchanged since 2.31): Accelerate `0x264`, Decelerate `0x268`, Handbrake `0x26C`, forward axis `0x270`, **TurnX `0x278`** (-1..1, right positive), LeanFB `0x27C`. Order per tick: the input update zeroes these and writes them from the input actions, then calls the hooked function, then the vehicle consumes them. See [task 4](../tasks/04-xinput-steering-linearity.md). |
 | [Direct wheel / Moza support (natpoh)](https://github.com/natpoh/cp2077-wheel-mod-moza) | **An existing wheel and FFB mod that covers much of Phases 1–2**: a C++ RED4ext plugin with redscript and Mod Settings that uses the same hook and offsets as Option B, DirectInput FFB, and a Let There Be Flight bridge. Game 2.31; released on Nexus; v3.3.1, 2026-06-01. Its physics pointers (`+0x2C8`/`+0x2D0` on 2.31) are `+0x2D0`/`+0x2D8` on 2.50. See [Direct Wheel comparison](direct-wheel-comparison.md). |
 | [Logitech G-series wheel mod (clevergrant)](https://github.com/clevergrant/cp2077-wheel-mod) | The upstream of the above, for Logitech [G923](../using/hardware/g923.md)/G920 through the Logitech Steering Wheel SDK, with rev LEDs and a music visualizer. Game 2.31, v2.31.0, 2026-04-25. MIT. See [Direct Wheel comparison](direct-wheel-comparison.md). |
+
+# Other driving mods in the log
+
+When the player gets into another car, the CET mod sends the plugin the names of the TweakDB records the car uses (vehicle, drive model, engine, drive helpers). A mod that adds its own records names them with its own prefix, so the log can say which mod changed the car, with values read from it:
+
+`other mod: Authentic Shift on Vehicle.<car>: drive model AuthenticShiftShared.<...>_tuned, uphill assist 0.5`
+
+- **Known mods:** Authentic Shift (`AuthenticShift.`, `AuthenticShiftShared.`). The list is `OTHER_MODS` in `crates/plugin/src/other_mods.rs`.
+- **Uphill assist** is the car's `slopeCompensationFactor` at that moment, 0 with the setting `physics.uphill_assist` off, `none` without an uphill helper.
+- **Not found:** mods that change the game's own records in place, such as General Vehicle Fixes, and records whose name CET can't look up.

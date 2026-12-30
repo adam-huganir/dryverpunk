@@ -29,6 +29,13 @@ generated:
 - [ ] **On a slope.** The car climbs slower, and in neutral it rolls back.
 - [ ] **Traffic** still gets up the city's ramps.
 
+# Other driving mods
+
+[The log line](../references/mods.md#other-driving-mods-in-the-log), 2026-12-30.
+
+- [ ] **With Authentic Shift** installed, getting into a car it tunes logs one `other mod:` line with its drive model and the uphill assist's value.
+- [ ] **Without it,** no such line.
+
 # Shared logic crate
 
 From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): steering and the car state moved into `dryverpunk-logic`. The steering math is bit-identical to the old; the car state was reshaped, so its readers need a drive.

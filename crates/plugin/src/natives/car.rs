@@ -4,9 +4,12 @@
 
 use std::sync::Mutex;
 
+use red4ext_rs::PluginOps;
 use red4ext_rs::types::RedString;
 
 use super::Reported;
+use crate::log::info;
+use crate::{Dryverpunk, other_mods};
 
 /// The `UI_System` blackboard's `IsInMenu` (map, inventory, progress and the other hub
 /// menus), pushed by CET every frame. Unknown when CET isn't running or not updating.
@@ -90,6 +93,15 @@ pub fn set_vehicle_info(name: RedString, record_id: RedString, generation: i32) 
 pub fn vehicle_info() -> (String, String) {
     let info = VEHICLE_INFO.lock().unwrap_or_else(|e| e.into_inner());
     (info.name.clone(), info.record_id.clone())
+}
+
+/// `Dryverpunk_CarRecords(car: String, records: String, values: String)`, called by the CET mod
+/// when it reads another car: the TweakDB records it uses, as `kind=name` lines, and values read
+/// from them. Logs the other driving mods among them.
+pub fn car_records(car: RedString, records: RedString, values: RedString) {
+    for line in other_mods::log_lines(&car.to_string(), &records.to_string(), &values.to_string()) {
+        info!(Dryverpunk::env(), "{line}");
+    }
 }
 
 /// The blackboard gear and RPM, reference values only CET reads. CET stops sending out of a car
