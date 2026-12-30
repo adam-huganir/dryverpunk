@@ -144,6 +144,13 @@ impl Cruise {
         self.mode.map(|_| self.target)
     }
 
+    /// Switch cruise off without a reason from the car (the wheel's input is gone). Returns
+    /// whether it was on.
+    pub fn drop(&mut self) -> bool {
+        self.last_speed = None;
+        self.mode.take().is_some()
+    }
+
     /// The throttle to send this tick in place of `car.throttle`, and what changed.
     pub fn update(
         &mut self,

@@ -15,8 +15,6 @@ pub struct WheelState {
     pub angular_velocity_rad_s: f32,
     /// From the wheel's preset; 0 if unreadable.
     pub tire_radius_m: f32,
-    pub suspension_travel_m: f32,
-    pub driven: bool,
 }
 
 /// The car's state, from the engine's physics.
@@ -55,13 +53,6 @@ impl Chassis {
     pub fn unloaded(&self) -> bool {
         self.each()
             .all(|(_, w)| w.load_n.is_finite() && w.load_n < 1.0)
-    }
-
-    /// The front axle's share of the car's weight standing still, N.
-    pub fn static_front_load(&self) -> Option<f32> {
-        let (front, rear) = self.axles_m?;
-        let ok = self.mass_kg.is_finite() && self.mass_kg > 0.0 && front > 0.0 && rear > 0.0;
-        ok.then(|| self.mass_kg * 9.81 * rear / (front + rear))
     }
 
     /// No front wheel on the ground.

@@ -766,7 +766,7 @@ mod tests {
 
     /// A car rolling at `v` m/s: every wheel at road speed (radius 0.35 m).
     fn rolling(v: f32) -> Chassis {
-        let mut ch = test_chassis([0.0; 2], true);
+        let mut ch = test_chassis(true);
         ch.tire_radius = [0.35; 4];
         ch.ground_speed = [[v, 0.0]; 4];
         ch.angular_vel = [v / 0.35; 4];

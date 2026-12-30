@@ -190,8 +190,22 @@ pub fn clear_kill() -> bool {
 /// start. With no file, or one that can't be used, the minimum force applies as usual.
 fn force_curve(env: &red4ext_rs::SdkEnv) -> Option<Curve> {
     let path = dryverpunk_plumbing::paths::out_dir().join("force_curve.lut");
-    let text = std::fs::read_to_string(&path).ok()?;
-    match Curve::parse(&text) {
+    if !path.exists() {
+        return None;
+    }
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => {
+            warn!(
+                env,
+                "force curve: {} not used ({e}; save it as UTF-8 text)",
+                path.display()
+            );
+            return None;
+        }
+    };
+    // Notepad's UTF-8 files start with a byte order mark.
+    match Curve::parse(text.trim_start_matches('\u{feff}')) {
         Ok(curve) => {
             info!(
                 env,

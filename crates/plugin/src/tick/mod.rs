@@ -17,6 +17,7 @@ use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
 use dryverpunk_core::{ffb, pad, profile};
 use dryverpunk_input::gearbox::lever::gear_in;
+use dryverpunk_input::gearbox::prnd::Prnd;
 use dryverpunk_input::gearbox::refusal::Refused;
 use dryverpunk_input::gearbox::stall::StallCause;
 use dryverpunk_input::hardware;
@@ -858,7 +859,11 @@ impl Probe {
     fn cruise(&mut self, env: &SdkEnv, t: &mut Tick) {
         use dryverpunk_core::cruise::{Buttons, Car, Event, KMH, Mode, Settings};
         let (settings, map) = (&t.settings, &t.map);
-        let driving = settings.enabled && !t.menu && !t.paused && game::player_vehicle::driving();
+        let in_car = settings.enabled && game::player_vehicle::driving();
+        // Nothing reaches the car in a menu, paused or slowed, with the window in the
+        // background or in the VR menu: cruise waits there and carries on after.
+        let waiting = t.menu || t.paused || !t.focused || t.vr.menu_open;
+        let driving = in_car && !waiting;
         let held: [bool; 3] =
             [map.cruise, map.cruise_up, map.cruise_down].map(|b| driving && self.gestures.held(b));
         let down: [bool; 3] = std::array::from_fn(|i| held[i] && !self.cruise_held[i]);
@@ -887,7 +892,14 @@ impl Probe {
             up_held: held[1],
             down_held: held[2],
         };
+        if in_car && waiting {
+            return;
+        }
         let Some(mut pedals) = t.pedals else {
+            // No wheel input: cruise must not come back by itself when the wheel does.
+            if self.cruise.drop() {
+                info!(env, "cruise: off, no wheel input");
+            }
             return;
         };
         let manual = t.manual;
@@ -906,7 +918,8 @@ impl Probe {
             brake: pedals.brake,
             clutch_in,
             handbrake: self.handbrake,
-            neutral: manual && self.driving.shown_gear() == Some(Gear::Neutral),
+            neutral: (manual && self.driving.shown_gear() == Some(Gear::Neutral))
+                || matches!(self.driving.prnd(), Some(Prnd::Neutral | Prnd::Park)),
             stalled: self.driving.stalled(),
             lugging,
         };

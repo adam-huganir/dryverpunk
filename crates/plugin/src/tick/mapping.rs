@@ -123,7 +123,7 @@ pub struct Mapping {
     pub ffb_toggle: Trigger,
     pub gearbox_toggle: Trigger,
     pub hud_toggle: Trigger,
-    /// Cruise control and the speed limiter (`dryverpunk_core::cruise`).
+    /// Cruise control (`dryverpunk_core::cruise`).
     pub cruise: Trigger,
     pub cruise_up: Trigger,
     pub cruise_down: Trigger,

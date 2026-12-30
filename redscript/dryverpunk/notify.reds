@@ -1,5 +1,5 @@
 // A short message on the HUD (the game's warning line) for `seconds`, from the plugin: a driving
-// mod found on the player's car, cruise control and the limiter (plugin/src/tick/mod.rs).
+// mod found on the player's car, and cruise control (crates/plugin/src/tick/mod.rs).
 // Returns false with no HUD to show it.
 public func DryverpunkNotify(text: String, seconds: Float) -> Bool {
     let game = GetGameInstance();
