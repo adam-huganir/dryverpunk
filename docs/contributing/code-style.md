@@ -40,7 +40,7 @@ This is the owner's style. Ports and reviews check against it ([task 16](../task
 - **Laid out like the real thing:** the path to a value is the one a person would guess (`car.drivetrain.gearbox.current_gear`), and the value means what its real counterpart does. What the mod makes up is kept apart from what it reads from the game (`car.engine.simulated`).
 - **A part can reach its parents**, read-only (`car.gearbox()`, through `InCar`).
 - **No separate type for something used in one place** without a good reason, such as a rule with its own state. That one stays private to its file.
-- **Behavior is a method** on the type that owns the data. A stateless formula may stay a free function.
+- **Behavior goes on the type** that owns the data. A rule that uses the type's state or config is a method. One that is really about another type goes on that type. A stateless one that belongs to the type is a private function in its `impl`.
 - **Variants are traits:** H-shifter, paddles and PRND implement one trait. Dynamic dispatch, generics or an enum, whichever fits.
 - **Fields:** plain data and config types have pub fields; types with behavior keep theirs private. Keep writes through pub fields to a minimum: state and config are the expected writable ones.
 - **Hook state:** per-subsystem owners reached through a small registry, not a static per value.

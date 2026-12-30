@@ -1,5 +1,10 @@
 # Dryverpunk wiki log
 
+## 2026-12-30
+
+- **Creation** Cruise control's rules (`crates/input/src/cruise.rs`), from [#102](https://github.com/adam-huganir/dryverpunk/pull/102) by javah88-dev ([Credits](references/credits.md)), not connected to the plugin yet. The owner's decisions: it shows the true speed, not the dash's; the clutch cancels it; the set speed is forgotten with the car. New here: a menu pauses it, and it sets whole km/h or mph (`SpeedUnit`, `crates/logic/src/units.rs`, km/h by default).
+- **Update** [Code style](contributing/code-style.md): where a stateless rule goes.
+
 ## 2026-12-29
 
 - **Update** The Nexus page and its credits text have a shorter AI disclosure, "AI was used to generate some code, docs, and tests for this mod." (the owner's request). The credits text is pasted in by hand.

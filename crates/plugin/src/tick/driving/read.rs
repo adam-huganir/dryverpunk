@@ -47,6 +47,10 @@ impl Probe {
             shifter: t.shifter_gates().filter(|_| t.focused && t.shift_mode != 1),
             paddle_up: i32::from(t.paddle_shift && (held(map.upshift) || held(map.seq_up))),
             paddle_down: i32::from(t.paddle_shift && (held(map.downshift) || held(map.seq_down))),
+            // TODO: their binds
+            cruise: 0,
+            cruise_faster: 0,
+            cruise_slower: 0,
         }
     }
 
