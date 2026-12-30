@@ -13,10 +13,11 @@ generated:
 
 `crates/input/src/cruise.rs`. The owner drove it on 2026-12-30 (game 2.51, `telemetry-1798646189.drvp`) with PRND and the manual gearbox and found it good: the button, the steps, the pedal over it, gear changes, the HUD, and the brake, clutch, handbrake and neutral switching it off. Not covered:
 
-- [ ] **The tighter values** (after that drive). Set while accelerating hard, it comes back to the speed soon after the pedal is let go, without a harsh lift. On hills it stays closer, and the throttle doesn't twitch on a bumpy road or a fast car.
+- [ ] **A new speed while it is on.** Set while accelerating hard, it comes back to the speed soon after the pedal is let go, as the first set does.
+- [ ] **Hills and fast cars** with the tighter values: it stays closer to the speed, and the throttle doesn't twitch.
 - [ ] **The game's automatic**, without PRND.
 - [ ] **A crash** switches it off with "impact".
-- [ ] **Menus and cars.** After a menu it goes on holding the speed. Another car, or getting out and in again, has no speed to resume.
+- [ ] **Another car.** Another car, or getting out and in again, has no speed to resume.
 - [ ] **The HUD hidden.** Messages for a new speed and for switching off too. With it shown, a speed of 3 digits fits under the gear.
 
 # Shared logic crate

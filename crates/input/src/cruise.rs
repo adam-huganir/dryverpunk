@@ -233,11 +233,14 @@ impl Cruise {
         if let Some(block) = block.or(Self::too_slow(car, self.config.min_speed_m_s)) {
             return CruiseChange::Refused(block);
         }
-        // From the throttle the car has now, so it doesn't jolt.
-        let steady_throttle = self.throttle.unwrap_or_else(|| {
-            let driver = controls.throttle.position();
-            driver.min(self.config.max_starting_throttle)
-        });
+        let steady_throttle = match self.state {
+            CruiseState::On { steady_throttle } => steady_throttle,
+            // From the pedal, so it doesn't jolt.
+            CruiseState::Off => {
+                let driver = controls.throttle.position();
+                driver.min(self.config.max_starting_throttle)
+            }
+        };
         self.state = CruiseState::On { steady_throttle };
         self.set_speed_m_s = Some(self.settable(speed_m_s));
         CruiseChange::SpeedSet

@@ -249,6 +249,16 @@ fn set_while_speeding_up_it_does_not_run_far_past_the_speed() {
     drive.raw.throttle = 0;
     let (_, fastest) = simulate(&mut drive, 0.0, Duration::from_secs(30));
     assert!(fastest < 35.5, "{fastest}");
+
+    // Again while it is on.
+    drive.car.motion.speed_m_s = SpeedUnit::Mph.to_m_s(38.0);
+    drive.now += Duration::from_secs(1);
+    drive.raw.throttle = pedal(1.0);
+    drive.hold();
+    drive.raw.throttle = 0;
+    let (_, fastest) = simulate(&mut drive, 0.0, Duration::from_secs(30));
+    assert_eq!(drive.set_mph(), Some(38.0));
+    assert!(fastest < 38.5, "{fastest}");
 }
 
 #[test]
