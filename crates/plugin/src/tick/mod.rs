@@ -58,6 +58,10 @@ pub fn strict_without_clutch() -> Option<&'static str> {
     )
 }
 
+/// The cruise bind held this long sets the speed and switches cruise on; shorter is a tap.
+const CRUISE_HOLD: Duration = Duration::from_millis(500);
+/// Delete: clears the bind row that listens.
+const DELETE_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x2E);
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
 /// The middle mouse button: a middle click on a bind's row puts back its default.
@@ -126,6 +130,8 @@ struct Probe {
     device: device::Snapshot,
     /// The actions held last tick (they act on a press): [`Action`].
     actions_held: [bool; ACTIONS],
+    /// `ffb.enabled` last tick, to see it switched on (it clears the kill switch).
+    ffb_on_was: Option<bool>,
     /// The Vehicle binds held last tick (`mapping::VEHICLE_ACTIONS`).
     vehicle_held: [bool; mapping::VEHICLE_ACTIONS.len()],
     /// How each action's input acts: tap, hold, double tap and the modifier's layer
@@ -156,6 +162,14 @@ struct Probe {
     devices: input::devices::Devices,
     /// Memory scan recorder and poke (`game/memscan.rs`).
     memscan: game::memscan::Memscan,
+    /// The other driving mods already warned about this session ([`Self::other_mods`]).
+    mods_warned: Vec<&'static str>,
+    /// Cruise control, and its three binds' last state.
+    cruise: dryverpunk_core::cruise::Cruise,
+    cruise_held: [bool; 3],
+    /// The cruise bind: held since, and its hold already set the speed.
+    cruise_since: Option<Instant>,
+    cruise_set: bool,
     /// What slows the car: the neutral brake, rolling resistance and air drag.
     resistance: game::resistance::Resistance,
     /// Last vehicle for which a missing/invalid native `Engine` struct was logged.
@@ -483,6 +497,7 @@ impl Probe {
             rate: 0.0,
             device: device::snapshot(),
             actions_held: [false; ACTIONS],
+            ffb_on_was: None,
             vehicle_held: [false; mapping::VEHICLE_ACTIONS.len()],
             gestures: input::gesture::Gestures::default(),
             capture: input::gesture::Capture::default(),
@@ -496,6 +511,11 @@ impl Probe {
             just_bound: None,
             devices: input::devices::Devices::default(),
             memscan: game::memscan::Memscan::default(),
+            mods_warned: Vec::new(),
+            cruise: Default::default(),
+            cruise_held: [false; 3],
+            cruise_since: None,
+            cruise_set: false,
             resistance: game::resistance::Resistance::default(),
             engine_warned_for: 0,
             transmission_warned_for: 0,
@@ -721,6 +741,7 @@ impl Probe {
         self.vehicle_actions(env, &t);
         self.listen(env, &t);
         self.car_physics(env, &mut t);
+        self.cruise(env, &mut t);
         let (ffb_out, conditions, target) = self.ffb(&t, paused);
 
         set_steer(t.input.as_ref().map_or(f32::NAN, |s| t.map.steer(s)));
@@ -730,6 +751,7 @@ impl Probe {
         self.drive(&t);
         let pad = self.pad_buttons(&t);
         self.after_gearbox(&t);
+        self.other_mods(env, &t);
         self.hud(&t, &conditions);
         self.rev_lights(&t, &conditions);
         self.export_telemetry(env, &t, &ffb_out, &conditions, &target, pad);
@@ -776,8 +798,35 @@ impl Probe {
             natives::recording::request_record_toggle();
         }
         if on(Action::Kill) || on(Action::FfbToggle) {
-            device::toggle_kill();
+            let killed = device::toggle_kill();
+            let by = if on(Action::Kill) {
+                "Pause".to_owned()
+            } else {
+                map.ffb_toggle.text(&WORDS)
+            };
+            let text = if killed {
+                "Force feedback off (Pause turns it back on)"
+            } else {
+                "Force feedback on"
+            };
+            info!(
+                env,
+                "force feedback {} (kill switch: {by})",
+                if killed { "off" } else { "on" }
+            );
+            if let Err(e) = natives::car::notify(text, 4.0) {
+                warn!(env, "kill switch: message not shown ({e})");
+            }
         }
+        // Switching `ffb.enabled` on in the menu clears the kill switch: with its bind unset the
+        // menu showed force feedback on while it stayed dead (G29, 2026-12-20).
+        if settings.ffb_on && self.ffb_on_was == Some(false) && device::clear_kill() {
+            info!(
+                env,
+                "force feedback on (kill switch cleared by ffb.enabled)"
+            );
+        }
+        self.ffb_on_was = Some(settings.ffb_on);
         if on(Action::GearboxToggle) {
             let manual = !settings.gearbox_manual;
             settings::apply(&format!("gearbox.manual={}", u8::from(manual)));
@@ -800,6 +849,137 @@ impl Probe {
                 if strict { "on" } else { "off" },
                 map.strict_clutch_toggle.text(&WORDS)
             );
+        }
+    }
+
+    /// Cruise control (`dryverpunk_core::cruise`): the throttle it gives
+    /// replaces the pedal's in `t.pedals` and the shared pedal values, so the gearbox, clutch and
+    /// injection all see it. A HUD line for each change, and the reason when cruise cancels.
+    fn cruise(&mut self, env: &SdkEnv, t: &mut Tick) {
+        use dryverpunk_core::cruise::{Buttons, Car, Event, KMH, Mode, Settings};
+        let (settings, map) = (&t.settings, &t.map);
+        let driving = settings.enabled && !t.menu && !t.paused && game::player_vehicle::driving();
+        let held: [bool; 3] =
+            [map.cruise, map.cruise_up, map.cruise_down].map(|b| driving && self.gestures.held(b));
+        let down: [bool; 3] = std::array::from_fn(|i| held[i] && !self.cruise_held[i]);
+        self.cruise_held = held;
+        // One button (owner of the G29, 2026-12-20): held, it sets the speed and switches cruise
+        // on; tapped, it resumes the last speed, or switches cruise off when it is on.
+        let now = Instant::now();
+        let (mut set, mut tap) = (false, false);
+        if held[0] {
+            let since = *self.cruise_since.get_or_insert(now);
+            if !self.cruise_set && now.saturating_duration_since(since) >= CRUISE_HOLD {
+                self.cruise_set = true;
+                set = true;
+            }
+        } else if self.cruise_since.take().is_some() {
+            tap = !self.cruise_set;
+            self.cruise_set = false;
+        }
+        let on = self.cruise.mode() == Some(Mode::Cruise);
+        let buttons = Buttons {
+            set,
+            cruise: tap && on,
+            resume: tap && !on,
+            up: down[1],
+            down: down[2],
+            up_held: held[1],
+            down_held: held[2],
+        };
+        let Some(mut pedals) = t.pedals else {
+            return;
+        };
+        let manual = t.manual;
+        // The gearbox's state from the last tick: it runs after cruise, on cruise's throttle.
+        let clutch_in = manual && pedal(2) >= settings.clutch_bite;
+        let engaged = matches!(self.driving.written_gear(), Some(Gear::Forward(_)));
+        let (idle, _) = t.rpm_range();
+        let lugging = manual
+            && engaged
+            && !clutch_in
+            && t.rpm().is_some_and(|rpm| rpm > 0.0 && rpm < idle + 200.0);
+        let car = Car {
+            driving,
+            speed: t.speed,
+            throttle: pedals.throttle,
+            brake: pedals.brake,
+            clutch_in,
+            handbrake: self.handbrake,
+            neutral: manual && self.driving.shown_gear() == Some(Gear::Neutral),
+            stalled: self.driving.stalled(),
+            lugging,
+        };
+        let s = Settings {
+            min_kmh: settings.cruise_min_kmh,
+            step_kmh: settings.cruise_step_kmh,
+        };
+        let dt = self.tick_gap.unwrap_or(Duration::from_millis(16));
+        let (throttle, event) = self.cruise.update(&buttons, &car, &s, dt);
+        if self.cruise.mode().is_some() || event.is_some() {
+            pedals.throttle = throttle;
+            t.pedals = Some(pedals);
+            set_pedals([throttle, pedal(1), pedal(2)]);
+        }
+        let Some(event) = event else {
+            return;
+        };
+        let kmh = |v: f32| (v * KMH).round();
+        let name = |m: Mode| match m {
+            Mode::Cruise => "Cruise",
+        };
+        let text = match event {
+            Event::On(m, v) | Event::Set(m, v) => format!("{} {} km/h", name(m), kmh(v)),
+            Event::Off(m) => format!("{} off", name(m)),
+            Event::Cancelled(c) => format!("Cruise off: {}", c.reason()),
+            Event::Refused(why) => format!("Cruise: {why}"),
+        };
+        info!(env, "cruise: {text}");
+        if let Err(e) = natives::car::notify(&text, 3.0) {
+            warn!(env, "cruise: message not shown ({e})");
+        }
+    }
+
+    /// Other driving mods on the player's car, from the record names the CET mod pushes once per
+    /// car (`dryverpunk_core::other_mods`): a log line for each, and once a session per mod a HUD
+    /// message saying what overlaps (setting `physics.other_mods_warning`).
+    fn other_mods(&mut self, env: &SdkEnv, t: &Tick) {
+        let Some(records) = natives::car::take_car_records() else {
+            return;
+        };
+        let car = records
+            .lines()
+            .find(|l| l.starts_with("Vehicle."))
+            .unwrap_or("this car");
+        for found in dryverpunk_core::other_mods::detect(records.lines()) {
+            info!(
+                env,
+                "other mod: {} on {car}: {}{}",
+                found.name,
+                found.overlap,
+                if t.settings.uphill_assist {
+                    ""
+                } else {
+                    " (switched off by Dryverpunk)"
+                }
+            );
+            if !t.settings.other_mods_warning || self.mods_warned.contains(&found.name) {
+                continue;
+            }
+            let uphill = if t.settings.uphill_assist {
+                ""
+            } else {
+                " Dryverpunk turns the uphill assist off."
+            };
+            let text = format!(
+                "Dryverpunk: {} changes this car: {}.{uphill} See Mod Settings > Dryverpunk.",
+                found.name, found.overlap
+            );
+            match natives::car::notify(&text, 12.0) {
+                Ok(true) => self.mods_warned.push(found.name),
+                Ok(false) => {}
+                Err(e) => warn!(env, "other mod: warning not shown ({e})"),
+            }
         }
     }
 
@@ -896,7 +1076,11 @@ impl Probe {
         };
         natives::input::end_timed_out_listen(env);
         let middle = t.window_focused && window::down(MIDDLE_BUTTON);
-        if middle && !self.middle_held && natives::input::bind_hovered() {
+        if t.listening.is_some() && t.window_focused && window::down(DELETE_KEY) {
+            // Delete while a row listens clears it: the default can be the profile's button.
+            self.capture.reset();
+            natives::input::set_bind(env, input::bind::UNSET);
+        } else if middle && !self.middle_held && natives::input::bind_hovered() {
             natives::input::reset_hovered_bind(env);
         } else if let Some(trigger) = captured {
             let name = match trigger.input.source() {
@@ -1023,6 +1207,7 @@ impl Probe {
             lock: (t.mode == InputMode::Direct).then_some(map.steer_range),
             motion: game::player_vehicle::motion(),
             throttle: t.pedals.map_or(0.0, |p| p.throttle),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (
@@ -1058,6 +1243,7 @@ impl Probe {
             stalled: self.driving.stalled(),
             stall_shudder: self.driving.stall_shudders() || self.driving.refusal_buzzes(),
             crank: self.driving.cranking(),
+            in_water: car::in_water(),
             // The gear: the one the manual gearbox wrote last tick, else `[vehicle+0xBC8]`
             // (falling back to the CET blackboard if unreadable). The RPM from `[vehicle+0xBD0]`
             // (falling back to the blackboard if unreadable).
@@ -1084,7 +1270,7 @@ impl Probe {
             triage::report("surface", name, || {
                 format!(
                     "unknown surface material: road texture uses {}; give it a value in ffb::surfaces::SURFACES",
-                    ffb::SURFACE_UNKNOWN
+                    ffb::TEXTURE_UNKNOWN
                 )
             });
         }
@@ -1269,6 +1455,13 @@ impl Probe {
         Hud::StrictClutch.set(flag(
             t.manual && settings.strict_clutch && t.shift_mode != 1,
         ));
+        // Cruise's set speed, km/h; 0 while off.
+        Hud::Cruise.set(match (self.cruise.mode(), self.cruise.target()) {
+            (Some(dryverpunk_core::cruise::Mode::Cruise), Some(v)) => {
+                (v * dryverpunk_core::cruise::KMH).round()
+            }
+            _ => 0.0,
+        });
         Hud::RpmFraction.set(opt(conditions.rpm_fraction));
         Hud::Rpm.set(opt(t.rpm()));
         let position = t.input.as_ref().map(|s| map.steer(s));
@@ -1661,6 +1854,15 @@ impl Probe {
                 .gearbox
                 .last_forward_gear
                 .map_or(0, u8::cast_signed),
+            cruise_mode: match self.cruise.mode() {
+                None => 0,
+                Some(dryverpunk_core::cruise::Mode::Cruise) => 1,
+            },
+            cruise_target: self
+                .cruise
+                .target()
+                .map_or(f32::NAN, |v| v * dryverpunk_core::cruise::KMH),
+            cruise_throttle: self.cruise.output,
             gearbox_status: self.gearbox_status(t),
             handbrake_held: Hud::Handbrake.get() > 0.5,
             paddles: [
@@ -1681,7 +1883,11 @@ impl Probe {
             ffb_grip_use: ffb_out.grip_use,
             ffb_rear_slip: ffb_out.rear_slip,
             ffb_oversteer: ffb_out.oversteer,
-            ffb_surface: ffb_out.surface,
+            ffb_counter_steer: ffb_out.counter,
+            ffb_pull: ffb_out.tires.flat_pull + ffb_out.tires.grind_pull,
+            ffb_wobble: ffb_out.tires.wobble,
+            ffb_heave: ffb_out.tires.heave_force,
+            ffb_torque_steer: ffb_out.tires.torque_steer,
             ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
             ffb_impact: ffb_out.impact,
@@ -1702,6 +1908,9 @@ impl Probe {
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
+            ffb_brake: ffb_out.cue_levels.brake,
+            ffb_lockup: ffb_out.cue_levels.lockup,
+            ffb_grind: ffb_out.cue_levels.grind,
             ffb_crank: ffb_out.cue_levels.crank,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),

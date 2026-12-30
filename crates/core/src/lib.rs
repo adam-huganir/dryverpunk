@@ -4,10 +4,12 @@
 //! tests share it.
 
 pub mod clutch;
+pub mod cruise;
 #[cfg(windows)]
 pub mod directinput;
 pub mod drag;
 pub mod ffb;
 pub mod input;
+pub mod other_mods;
 pub mod pad;
 pub mod profile;

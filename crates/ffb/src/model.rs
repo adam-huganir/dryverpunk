@@ -32,6 +32,8 @@ dryverpunk_record::drvp_stream! {
         lock: f32 = Ty::F32, "";
         /// Throttle pedal the wheelspin cue reads.
         throttle: f32 = Ty::F32, "";
+        /// Brake pedal the brake buzz reads.
+        brake: f32 = Ty::F32, "";
         /// Front road-wheel angle, right positive (NaN when unknown).
         road_wheel_deg: f32 = Ty::F32, "deg";
         flat_tires: u8 = Ty::U8, "";
@@ -42,6 +44,8 @@ dryverpunk_record::drvp_stream! {
         stalled: bool = Ty::Bool, "";
         stall_shudder: bool = Ty::Bool, "";
         crank: bool = Ty::Bool, "";
+        /// The car is in water.
+        in_water: bool = Ty::Bool, "";
         /// The gear the model sees.
         gear: u8 = enumeration(&GEARS), "";
         /// RPM as a fraction of idle..max (NaN when unknown).
@@ -81,6 +85,10 @@ dryverpunk_record::drvp_stream! {
             "rl_along", "rl_across", "rr_along", "rr_across",
         ];
         chassis_load: [f32; 4] = Ty::F32, "N", drvp::WHEELS;
+        /// Each wheel's angular velocity.
+        chassis_wheel_speed: [f32; 4] = Ty::F32, "rad/s", drvp::WHEELS;
+        /// The rigid body's world velocity, z up.
+        chassis_velocity: [f32; 3] = Ty::F32, "m/s", drvp::XYZ;
         chassis_spring_compression: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
         chassis_position: [f32; 3] = Ty::F32, "m", drvp::XYZ;
         /// Center of mass to the front and rear axle (NaN until known).
@@ -116,6 +124,12 @@ dryverpunk_record::drvp_stream! {
         out_shift: f32 = Ty::F32, "";
         out_limiter: f32 = Ty::F32, "";
         out_in_air: bool = Ty::Bool, "";
+        /// Steering weight left by the front tires' grip (1 = full).
+        out_tire_weight: f32 = Ty::F32, "";
+        /// Steering weight factor from the front load.
+        out_load_factor: f32 = Ty::F32, "";
+        /// The wheels could be read for the wheel-data effects.
+        out_tires_usable: bool = Ty::Bool, "";
     }
 }
 
@@ -137,6 +151,7 @@ impl Model {
             speed: c.speed,
             lock: opt(c.lock),
             throttle: c.throttle,
+            brake: c.brake,
             road_wheel_deg: opt(c.road_wheel.map(f32::to_degrees)),
             flat_tires: c.flat_tires,
             follow: opt(c.follow),
@@ -144,6 +159,7 @@ impl Model {
             stalled: c.stalled,
             stall_shudder: c.stall_shudder,
             crank: c.crank,
+            in_water: c.in_water,
             gear: gear_code(c.gear),
             rpm_fraction: opt(c.rpm_fraction),
             engine_buzz: c.engine_buzz,
@@ -185,6 +201,8 @@ impl Model {
             chassis_position: ch.map_or([NAN; 3], |c| c.position.into()),
             chassis_axles: ch.and_then(|c| c.axles_m).map_or([NAN; 2], |(f, r)| [f, r]),
             chassis_two_wheels: ch.is_some_and(|c| c.layout == Layout::Motorcycle),
+            chassis_wheel_speed: c4(|c| c.wheels.map(|w| w.angular_velocity_rad_s).0),
+            chassis_velocity: ch.map_or([NAN; 3], |c| c.velocity_m_s.into()),
             target_requested: t.requested,
             target_center: t.center,
             target_damping: t.damping,
@@ -204,6 +222,9 @@ impl Model {
             out_shift: out.shift,
             out_limiter: out.limiter,
             out_in_air: out.in_air,
+            out_tire_weight: out.tire_weight,
+            out_load_factor: out.tires.load_factor,
+            out_tires_usable: out.tires.usable,
         }
     }
 }
@@ -215,8 +236,8 @@ mod tests {
 
     #[test]
     fn category_names_cover_every_bit() {
-        assert_eq!(Category::NAMES.len(), Category::Centering as usize + 1);
-        assert_eq!(Category::NAMES[Category::Centering as usize], "centering");
+        assert_eq!(Category::NAMES.len(), Category::Water as usize + 1);
+        assert_eq!(Category::NAMES[Category::Water as usize], "water");
     }
 
     #[test]

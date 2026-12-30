@@ -163,6 +163,11 @@ dryverpunk_record::drvp_stream! {
         gearbox_refused: u8 = enumeration(&Refused::NAMES), "";
         /// The last forward gear engaged (0 none yet).
         gearbox_last_forward: i8 = Ty::I8, "";
+        /// Cruise control (`cruise::Mode`), its set speed and the throttle
+        /// it sends (the driver's pedal while off).
+        cruise_mode: u8 = enumeration(&["off", "cruise"]), "";
+        cruise_target: f32 = Ty::F32, "km/h";
+        cruise_throttle: f32 = q8(0.0, UNIT), "";
         /// The gearbox's status line.
         gearbox_status: String = Ty::Str, "";
         /// The selected gear's stall speed (NaN in neutral or without a gear table).
@@ -295,11 +300,19 @@ dryverpunk_record::drvp_stream! {
         ffb_rear_slip: f32 = Ty::F32, "deg";
         /// Rear slide, signed toward counter-steer (drives the rear rumble).
         ffb_oversteer: f32 = qs16(UNIT), "";
-        /// The surface texture floor part of the road cue.
-        ffb_surface: f32 = q16(0.0, UNIT), "";
         /// Rim speed the high-speed damper worked from, right positive.
         ffb_rim_speed: f32 = Ty::F32, "deg/s";
         ffb_aligning: f32 = qs16(UNIT), "";
+        /// Counter-steer pull in a rear slide.
+        ffb_counter_steer: f32 = qs16(UNIT), "";
+        /// Pull toward a flat front tire or a wall.
+        ffb_pull: f32 = qs16(UNIT), "";
+        /// Flat tire wobble.
+        ffb_wobble: f32 = qs16(UNIT), "";
+        /// Suspension swell.
+        ffb_heave: f32 = qs16(UNIT), "";
+        /// Torque steer from the front wheels' drive.
+        ffb_torque_steer: f32 = qs16(UNIT), "";
         /// Impact jolt.
         ffb_impact: f32 = qs16(UNIT), "";
         ffb_soft_lock: f32 = qs16(UNIT), "";
@@ -323,16 +336,19 @@ dryverpunk_record::drvp_stream! {
         ffb_shift: f32 = q16(0.0, UNIT), "";
         ffb_limiter: f32 = q16(0.0, UNIT), "";
         ffb_crank: f32 = q16(0.0, UNIT), "";
+        ffb_brake: f32 = q16(0.0, UNIT), "";
+        ffb_lockup: f32 = q16(0.0, UNIT), "";
+        ffb_grind: f32 = q16(0.0, UNIT), "";
         /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
         /// channels read 0 for a switched-off cue).
-        ffb_raw: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_raw: [f32; 13] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// What each vibration cue played after the arbitration and the fade: the playing
         /// cue's strength, zero for the others.
-        ffb_played: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_played: [f32; 13] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
-        ffb_hz: [f32; 10] = q16_step(0.1), "Hz", CueLevels::NAMES;
+        ffb_hz: [f32; 13] = q16_step(0.1), "Hz", CueLevels::NAMES;
         /// Each vibration cue's wave.
-        ffb_wave: [u8; 10] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
+        ffb_wave: [u8; 13] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.
@@ -461,7 +477,7 @@ mod tests {
 
     #[test]
     fn name_tables_cover_every_value() {
-        assert_eq!(Cue::Crank as usize + 1, Cue::NAMES.len());
+        assert_eq!(Cue::Grind as usize + 1, Cue::NAMES.len());
         assert_eq!(Gate::Paused as usize + 1, Gate::NAMES.len());
     }
 
@@ -479,8 +495,13 @@ mod tests {
         );
         // Only the playing cue reads its level.
         let played = CueLevels::playing(Cue::Thump, 0.3).to_array();
-        assert_eq!(played, [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 10]);
+        assert_eq!(
+            played,
+            [
+                0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+            ]
+        );
+        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 13]);
         let s = Frame::schema();
         for cue in CueLevels::NAMES {
             for prefix in ["ffb_played_", "ffb_hz_", "ffb_wave_"] {

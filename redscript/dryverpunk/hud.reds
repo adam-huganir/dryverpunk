@@ -476,6 +476,11 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let refused = RoundF(Dryverpunk_Hud_Get(DryverpunkHudValue.Refused));
         let strict = Dryverpunk_Hud_Get(DryverpunkHudValue.StrictClutch) > 0.5;
         let label = Dryverpunk_Known(manual) ? DryverpunkGearLabel(engine, refused, manual > 0.5, strict) : "";
+        // Cruise control's set speed, km/h.
+        let cruise = Dryverpunk_Hud_Get(DryverpunkHudValue.Cruise);
+        if Dryverpunk_Known(cruise) && cruise > 0.5 {
+            label = label + "  CRUISE " + IntToString(RoundF(cruise));
+        }
         this.modeText.SetText(label);
         this.modeText.SetFontSize(DryverpunkGearLabelSize(label));
         if (bits & 8) != 0 {

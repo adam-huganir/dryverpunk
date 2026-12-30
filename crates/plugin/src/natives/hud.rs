@@ -83,6 +83,8 @@ pub enum Hud {
     Refused,
     /// Strict clutch applies: the manual gearbox with an H-shifter (0/1).
     StrictClutch,
+    /// Cruise control's set speed, km/h; 0 while off.
+    Cruise,
 }
 
 /// `Hud::Engine`'s values. The HUD script goes by the numbers.
@@ -106,7 +108,8 @@ pub enum RefusalShown {
 }
 
 impl Hud {
-    const COUNT: usize = Hud::StrictClutch as usize + 1;
+    /// How many values there are: the last variant's index + 1 (`index_tables` checks it).
+    pub(super) const COUNT: usize = Hud::Cruise as usize + 1;
 
     pub fn set(self, value: f32) {
         HUD_VALUES[self as usize].store(value, Ordering::Relaxed);

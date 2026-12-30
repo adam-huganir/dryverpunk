@@ -414,13 +414,23 @@ pub fn update(vehicle: usize, bike: bool) {
                 if let Some((front, rear)) = axles.distances {
                     (v[6], v[7]) = (front, rear);
                 }
+                let setups = [0, 1, 2, 3].map(|w| {
+                    if two_wheels && w >= 2 {
+                        (0.0, 0.0, false)
+                    } else {
+                        let preset = super::spec::read_wheel(physics, w);
+                        (
+                            preset.tire_radius_m,
+                            preset.suspension_travel_m,
+                            preset.driven,
+                        )
+                    }
+                });
                 let angular_vel = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
                         0.0
-                    } else if raw_angular_vel[w].is_finite() {
-                        raw_angular_vel[w]
                     } else {
-                        0.0
+                        raw_angular_vel[w]
                     }
                 });
                 let wheels = std::array::from_fn(|w| {
@@ -437,6 +447,9 @@ pub fn update(vehicle: usize, bike: bool) {
                             0.0
                         },
                         angular_velocity_rad_s: angular_vel[w],
+                        tire_radius_m: setups[w].0,
+                        suspension_travel_m: setups[w].1,
+                        driven: setups[w].2,
                     }
                 });
                 chassis = Some(Chassis {
@@ -449,6 +462,8 @@ pub fn update(vehicle: usize, bike: bool) {
                     yaw_rate_rad_s: yaw_rate,
                     position: com.map(|c| if c.is_finite() { c } else { 0.0 }).into(),
                     axles_m: axles.distances,
+                    velocity_m_s: vec3_at(data + DATA_VELOCITY).into(),
+                    mass_kg: mass,
                 });
                 super::spec::update(vehicle, physics, data, if two_wheels { 2 } else { 4 }, v[0]);
             }

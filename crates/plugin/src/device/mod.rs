@@ -176,8 +176,14 @@ pub fn snapshot() -> Snapshot {
     snapshot
 }
 
-pub fn toggle_kill() {
-    KILLED.fetch_xor(true, Ordering::Relaxed);
+/// Flips the kill switch. Returns whether force feedback is killed now.
+pub fn toggle_kill() -> bool {
+    !KILLED.fetch_xor(true, Ordering::Relaxed)
+}
+
+/// Clears the kill switch. Returns whether it was set.
+pub fn clear_kill() -> bool {
+    KILLED.swap(false, Ordering::Relaxed)
 }
 
 fn run(window: HWND) {

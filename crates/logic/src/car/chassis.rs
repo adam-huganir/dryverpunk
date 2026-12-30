@@ -11,7 +11,12 @@ pub struct WheelState {
     /// `[along, across]` the wheel at the contact patch; stale while off the ground.
     pub ground_speed_m_s: [f32; 2],
     pub spring_compression_m: f32,
+    /// NaN if unreadable: 0 would read as a locked wheel.
     pub angular_velocity_rad_s: f32,
+    /// From the wheel's preset; 0 if unreadable.
+    pub tire_radius_m: f32,
+    pub suspension_travel_m: f32,
+    pub driven: bool,
 }
 
 /// The car's state, from the engine's physics.
@@ -25,6 +30,9 @@ pub struct Chassis {
     pub position: Vec3,
     /// Center of mass to the front and rear axle.
     pub axles_m: Option<(f32, f32)>,
+    /// The rigid body's velocity, world space (z up).
+    pub velocity_m_s: Vec3,
+    pub mass_kg: f32,
 }
 
 impl Chassis {
@@ -40,6 +48,20 @@ impl Chassis {
     /// No wheel on the ground.
     pub fn airborne(&self) -> bool {
         self.wheels.iter().all(|w| !w.contact)
+    }
+
+    /// No wheel carries any load, whatever the contact flags say; false if a load can't be
+    /// read.
+    pub fn unloaded(&self) -> bool {
+        self.each()
+            .all(|(_, w)| w.load_n.is_finite() && w.load_n < 1.0)
+    }
+
+    /// The front axle's share of the car's weight standing still, N.
+    pub fn static_front_load(&self) -> Option<f32> {
+        let (front, rear) = self.axles_m?;
+        let ok = self.mass_kg.is_finite() && self.mass_kg > 0.0 && front > 0.0 && rear > 0.0;
+        ok.then(|| self.mass_kg * 9.81 * rear / (front + rear))
     }
 
     /// No front wheel on the ground.

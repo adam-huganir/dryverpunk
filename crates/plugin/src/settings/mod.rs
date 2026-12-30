@@ -218,6 +218,12 @@ impl Settings {
             (self.fx_shift, C::Shift),
             (self.fx_limiter, C::Limiter),
             (self.fx_centering, C::Centering),
+            (self.fx_brake, C::Brake),
+            (self.fx_grind, C::Grind),
+            (self.fx_flat_tire, C::FlatTire),
+            (self.fx_heave, C::Heave),
+            (self.fx_torque_steer, C::TorqueSteer),
+            (self.fx_water, C::Water),
         ]
         .iter()
         .filter(|(on, _)| *on)
@@ -382,6 +388,12 @@ mod tests {
             ("ffb.fx.shift", C::Shift),
             ("ffb.fx.limiter", C::Limiter),
             ("ffb.fx.centering", C::Centering),
+            ("ffb.fx.brake", C::Brake),
+            ("ffb.fx.grind", C::Grind),
+            ("ffb.fx.flat_tire", C::FlatTire),
+            ("ffb.fx.heave", C::Heave),
+            ("ffb.fx.torque_steer", C::TorqueSteer),
+            ("ffb.fx.water", C::Water),
         ];
         assert_eq!(Settings::default().ffb_enabled(), C::ALL_ON);
         assert_eq!(switches.len() as u32, C::ALL_ON.count_ones());

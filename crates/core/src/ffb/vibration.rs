@@ -1,11 +1,11 @@
 //! The vibration cues, played one at a time on the wheel's sine effect: slip
 //! (`docs/tasks/08-ffb/08.7-slip-effects.md`: a fine buzz near the front grip limit, a coarser
-//! rumble when the rear slides, a wheelspin buzz from the game's wheel slip; lock-up isn't
-//! detectable), engine and drivetrain (`08.8-engine-drivetrain.md`: engine buzz with RPM,
+//! rumble when the rear slides), engine and drivetrain (`08.8-engine-drivetrain.md`: engine buzz with RPM,
 //! shift kick, rev limiter, stall shudder), and the impact thump and road texture from their
 //! own modules.
 
 use super::impact::THUMP_HZ;
+use super::tires::{BRAKE_HZ, GRIND_HZ, LOCK_HZ, SPIN_HZ};
 use super::types::{Cue, CueLevels};
 
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
@@ -15,21 +15,6 @@ const FRONT_VIB: f32 = 0.15;
 pub(super) const FRONT_VIB_HZ: f32 = 40.0;
 pub(super) const REAR_VIB: f32 = 0.25;
 const REAR_VIB_HZ: f32 = 15.0;
-/// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
-/// throttle reads 0.2-0.5, launches 0.75-1.0, real spin up to 5), the least throttle, and
-/// the vibration's strength and frequency.
-const SPIN_START: f32 = 1.5;
-const SPIN_FULL: f32 = 5.0;
-const SPIN_THROTTLE: f32 = 0.3;
-pub(super) const SPIN_VIB: f32 = 0.2;
-const SPIN_HZ: f32 = 25.0;
-/// The road texture's strongest buzz (it only plays when no slip cue is active) and its
-/// frequency.
-pub(super) const ROAD_VIB: f32 = 0.12;
-const ROAD_HZ: f32 = 30.0;
-/// Flat tires are noisier: the road texture and wheelspin vibrations are this much stronger
-/// with any tire flat.
-pub(super) const FLAT_NOISE: f32 = 1.4;
 /// Stalled engine (manual gearbox): a slow sawtooth shudder as it dies, and the starter's
 /// faster, lighter one while it cranks (both [`Cue::waveform`] saw).
 pub(super) const STALL_VIB: f32 = 0.3;
@@ -61,16 +46,6 @@ pub(super) fn front_buzz(grip_use: f32) -> f32 {
     FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0)
 }
 
-/// How much of the game's wheel slip counts as wheelspin, 0..1: only on the throttle and on
-/// the ground.
-pub(super) fn wheelspin(wheel_slip: f32, throttle: f32, in_air: bool) -> f32 {
-    if throttle > SPIN_THROTTLE && !in_air {
-        ((wheel_slip - SPIN_START) / (SPIN_FULL - SPIN_START)).clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
-}
-
 /// The rev limiter's shudder at `rpm_fraction`, before its switch; none when stalled.
 pub(super) fn limiter(stalled: bool, rpm_fraction: Option<f32>) -> f32 {
     if !stalled && rpm_fraction.is_some_and(|r| r >= LIMITER_START) {
@@ -90,23 +65,27 @@ pub(super) fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
     )
 }
 
-/// Each cue's frequency, Hz; the engine buzz's follows `rpm_fraction` (idle without one).
-pub(super) fn cue_hz(rpm_fraction: Option<f32>) -> CueLevels {
+/// Each cue's frequency, Hz; the engine buzz's follows `rpm_fraction` (idle without one), and
+/// the road's is `road_hz`.
+pub(super) fn cue_hz(rpm_fraction: Option<f32>, road_hz: f32) -> CueLevels {
     CueLevels {
         front_buzz: FRONT_VIB_HZ,
         rear_rumble: REAR_VIB_HZ,
         wheelspin: SPIN_HZ,
         thump: THUMP_HZ,
-        road: ROAD_HZ,
+        road: road_hz,
         stall: STALL_HZ,
         engine: engine_buzz(rpm_fraction.unwrap_or(0.0)).1,
         shift: SHIFT_HZ,
         limiter: LIMITER_HZ,
         crank: CRANK_HZ,
+        brake: BRAKE_HZ,
+        lockup: LOCK_HZ,
+        grind: GRIND_HZ,
     }
 }
 
-/// The cue strengths this frame, each after its switch (and the flat-tire noise).
+/// The cue strengths this frame, each after its switch.
 pub(super) struct Cues {
     pub front: f32,
     pub rear: f32,
@@ -116,7 +95,13 @@ pub(super) struct Cues {
     pub crank: f32,
     pub limiter: f32,
     pub road: f32,
+    /// The road texture's frequency.
+    pub road_hz: f32,
     pub shift: f32,
+    /// Brake buzz, lock-up pulse and wall rasp (`tires.rs`).
+    pub brake: f32,
+    pub lock: f32,
+    pub grind: f32,
 }
 
 /// The cue playing: its strength, frequency and kind.
@@ -126,16 +111,39 @@ impl Cues {
     /// The strongest cue (one vibration at a time). The road texture only plays when no slip
     /// cue is active, so it can't hide their onsets.
     pub(super) fn strongest(&self) -> Playing {
-        let slipping = self.front > 0.0 || self.rear > 0.0 || self.spin > 0.0;
+        let slipping = self.front > 0.0
+            || self.rear > 0.0
+            || self.spin > 0.0
+            || self.brake > 0.0
+            || self.lock > 0.0
+            || self.grind > 0.0;
+        // The rasp along a wall plays at the size of the stronger of it and the wheelspin
+        // (a car pushed along a wall spins its wheels).
+        let grind = if self.grind > 0.0 {
+            self.grind.max(self.spin)
+        } else {
+            0.0
+        };
         [
             (self.front, FRONT_VIB_HZ, Cue::FrontBuzz),
             (self.rear, REAR_VIB_HZ, Cue::RearRumble),
-            (self.spin, SPIN_HZ, Cue::Wheelspin),
+            (
+                if grind > 0.0 { 0.0 } else { self.spin },
+                SPIN_HZ,
+                Cue::Wheelspin,
+            ),
+            (self.brake, BRAKE_HZ, Cue::Brake),
+            (self.lock, LOCK_HZ, Cue::Lockup),
+            (grind, GRIND_HZ, Cue::Grind),
             (self.thump, THUMP_HZ, Cue::Thump),
             (self.stall, STALL_HZ, Cue::Stall),
             (self.crank, CRANK_HZ, Cue::Crank),
             (self.limiter, LIMITER_HZ, Cue::Limiter),
-            (if slipping { 0.0 } else { self.road }, ROAD_HZ, Cue::Road),
+            (
+                if slipping { 0.0 } else { self.road },
+                self.road_hz,
+                Cue::Road,
+            ),
             (self.shift, SHIFT_HZ, Cue::Shift),
         ]
         .into_iter()

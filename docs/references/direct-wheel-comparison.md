@@ -73,7 +73,7 @@ Lesson: before starting a phase, search GitHub and Nexus for the feature itself 
 | Centering | Device spring by speed, then a high-speed centering pull plus a damper ([08.2](../tasks/08-ffb/08.2-centering.md)) | Device spring by speed², wheelbase and yaw, with an optional non-linear boost near center |
 | Damper and friction | Device damper and friction by speed | Device damper (0.3–0.7) and friction by speed |
 | Soft lock | Yes ([08.4](../tasks/08-ffb/08.4-soft-lock.md)) | No |
-| Road texture | 30 Hz texture from the front wheels' damper force, plus a floor per surface material ([08.5](../tasks/08-ffb/08.5-road-suspension.md)) | 25 Hz sine from a "suspension activity" signal (change in roll and pitch rate, plus vertical speed); material lookup unused |
+| Road texture | Texture by surface material, its frequency from the speed; bumps are a separate thump ([08.5](../tasks/08-ffb/08.5-road-suspension.md)) | 25 Hz sine from a "suspension activity" signal (change in roll and pitch rate, plus vertical speed); material lookup unused |
 | Impacts | Jolts toward the side that was hit, thumps and landings ([08.6](../tasks/08-ffb/08.6-impacts.md)) | A speed drop of more than 5 m/s in one tick, with the direction guessed from the steering side, plus bump jolts from suspension spikes. Its code says `OnVehicleBumpEvent` is broken on 2.31. |
 | Slip | Understeer buzz, rear-slide rumble and wheelspin ([08.7](../tasks/08-ffb/08.7-slip-effects.md)) | A countersteer push from lateral velocity, gated by the grip factor |
 | Engine and gears | Engine buzz, shift kick and rev-limiter shudder ([08.8](../tasks/08-ffb/08.8-engine-drivetrain.md)) | No |

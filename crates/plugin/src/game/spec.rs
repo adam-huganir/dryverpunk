@@ -104,7 +104,7 @@ fn read_engine(vehicle: usize) -> Option<EngineSpec> {
     })
 }
 
-fn read_wheel(physics: usize, w: usize) -> WheelSpec {
+pub(super) fn read_wheel(physics: usize, w: usize) -> WheelSpec {
     let base = physics + WHEEL_SETUPS + w * WHEEL_SETUP_SIZE;
     let at = |offset| positive(f32_at(base + offset));
     let travel = match at(SETUP_TOTAL_TRAVEL) {
