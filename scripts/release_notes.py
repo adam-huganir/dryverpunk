@@ -19,7 +19,7 @@ links; the issues those PRs closed (`gh`, skipped without it); install steps; an
 Sources: the title's subtitle and the highlights from the `## v<version> — <subtitle> (date)`
 section of CHANGELOG.md (else an annotated tag's message, else the first commit); the game
 version and requirements from nexus/metadata.yaml; the tested and unverified wheels from the
-`name` and `verified` fields in src/profile/*.rs.
+`name` and `verified` fields in crates/core/src/profile/*.rs.
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ def commits(end: str, previous: str | None) -> list[dict]:
 def wheels() -> tuple[list[str], list[str]]:
     """Profile names by `verified`, leaving out the fallbacks for unknown devices."""
     tested, unverified = [], []
-    for path in sorted((ROOT / "src/profile").glob("*.rs")):
+    for path in sorted((ROOT / "crates/core/src/profile").glob("*.rs")):
         text = path.read_text(encoding="utf-8")
         for name, verified in re.findall(r'name: "([^"]+)",(?:(?!\bname:).)*?verified: (true|false)', text, re.DOTALL):
             if "generic" in name.lower() or "values)" in name:

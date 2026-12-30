@@ -9,6 +9,33 @@ generated:
   at: 2026-12-03
 ---
 
+# Shared logic crate
+
+From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#result), 2026-12-20): steering and the car state moved into `dryverpunk-logic`. The steering math is bit-identical to the old; the car state was reshaped, so its readers need a drive.
+
+- [ ] **Steering and follow.** Direct mode steers as before, with `steer.curve` above 1 too; autodrive turns the rim with the tires.
+- [ ] **VR cabin match.** In the headset with `vr.match_cabin_lock`, the cabin wheel still turns 1:1 with the rim.
+- [ ] **Car spec.** `Spec` reads plausible values on a car and a motorcycle: mass, engine torque and flywheel, the gears, and the front and back presets (springs, friction, tire size).
+- [ ] **FFB and telemetry.** Aligning, road texture, impacts and the mass weight feel as before, on a car and a motorcycle; a `.drvp` recording decodes with the chassis and motion channels filled, and with `phys`, `ffb_model`, `device`, `cet`, `log` and `setting` filled too; a second car makes a second file, and the CET debug window's Recordings section follows it. `task telemetry:decode` on it shows the car's mass, RPM range, gears and max lock (from the `car` section's `spec`).
+- [ ] **Memory scan.** Debug window → Memory scan: a recording of a few gear changes saves `memscan-<time>.drvp` (`saved ... frames`), and `task memscan` ranks the gear at `[vehicle+0xbc8]+0x1c4`.
+
+# The new gearbox
+
+From `v1/logic` ([task 16](../tasks/16-core-rewrite.md#gearbox-where-it-stands), 2026-12-28): the manual gearbox and PRND run on `crates/input/src/gearbox/`. Driven by the owner on 2026-12-29 (game 2.51), who found it more or less correct. The recordings (`telemetry-1798558381.drvp` PRND, `telemetry-1798558820.drvp` manual) show H-shifter and paddle shifts through seven gears, with and without strict clutch, stalls, starter and push starts, rolling back, and PRND working as designed. Not covered by them:
+
+- [ ] **Getting in and out.** Into another car with manual on, and manual switched off in neutral and on the move: the game's automatic shifts again.
+- [ ] **A car with 5 gears.** The H-shifter's 6th is 5th.
+- [ ] **Paddles.** A downshift that would over-rev is refused until pulled again.
+- [ ] **Starting.** With strict clutch and no start button bound, the throttle starts it. The Vehicle Engine bind starts it too.
+- [ ] **Ignition, the Vehicle Engine bind.** It starts the engine and switches it off like the start input, also on one button with it. While driving, the start input isn't its pad button as well. (The start input passed on 2026-12-29: `telemetry-1798573052.drvp` has 12 switch-offs, and neither full throttle nor letting the clutch up in gear started the engine.)
+- [ ] **HUD states.** Under the gear: STALLED (the gear flashes red until it can't be saved), STARTING, OFF after switching off, STRICT with strict clutch, and CLUTCH, SPEED or ROLLING under an amber gear when it is refused. The words fit their frame, also STARTING. The force feedback cue says "Gear refused" for the buzz, not "Stalled".
+- [ ] **Parking brake** (`handbrake.park` on), latched by holding the handbrake's button for a second at a stop: the next press lets it go. It holds the car on a hill. With PRND and the game's automatic it latches and lets go too.
+- [ ] **Dash speed.** At a steady speed a recording's `dash_speed` is the number on the car's dash (in mph). (The log line and the values are there: `telemetry-1798580592.drvp`.)
+- [ ] **Hill start assist** (`gearbox.hill_start` on).
+- [ ] **Clutch slip** (`gearbox.clutch_slip` on): pull away on the pedal, hold it part-way, and drop it at idle.
+- [ ] **PRND.** The handbrake stops the creep.
+- [ ] **Alt-tab, menus, autodrive.** Move the lever while another window is in front: the gear follows once back. The paddles don't shift in menus. Autodrive takes over and hands back in gear.
+
 # Game 2.51
 
 From [#76](https://github.com/adam-huganir/dryverpunk/pull/76), [#80](https://github.com/adam-huganir/dryverpunk/pull/80) and `feat/game-2-51` (2026-12-17): one plugin for 2.50 and 2.51, built against merged [WopsS/RED4ext.SDK#241](https://github.com/WopsS/RED4ext.SDK/pull/241) via [adam-huganir/red4ext-rs](https://github.com/adam-huganir/red4ext-rs) (`c43a3eb`), picked by the exe version ([Memory layout](../internals/memory-layout.md#game-builds)). Every embedded DLL address hash (84/84) resolves on both 2.50 and 2.51, and all driving-input, engine, transmission, wheeled-physics, wheel-runtime, wheel-setup, rigid-body and steering-taper offsets were statically verified unchanged in the 2.51 exe. On 2.51 the build pick (`game code matches 2.51`, `hooked Transmission::ChangeGear`, no fallback warning), inputs, the steering taper (`maxWheelTurnDeg` held at 45° to 60 m/s), the physics reads (loads, steering angles, wheel spin, wheel count, surfaces, RPM) and the manual gearbox and PRND passed in game (G923, Caliburn, Aerondight and Apollo, 2026-12-17).
@@ -112,11 +139,11 @@ From the per-car VR dash mounts (`feat/vr-dash-mounts`, 2026-12-04). See [Develo
 
 # Telemetry out
 
-From the telemetry export module (`src/telemetry_export/`, `plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The Forza export, the `.drvp` v2 dump, its game-input capture and the first-drive scan passed in game on 0.4.0-alpha.0; the items below haven't been tried yet.
+From the telemetry export module (`crates/input/src/telemetry/`, `crates/plugin/src/tick/mod.rs`, 2026-12-03). Unit tested over loopback and verifiable standalone with `task probe:telemetry`. The Forza export, the `.drvp` v2 dump, its game-input capture and the first-drive scan passed in game on 0.4.0-alpha.0; the items below haven't been tried yet.
 
 - [ ] **Bike wheels and slopes.** With `debug.telemetry_dump` or a Forza protocol on, ride a motorcycle: the front wheel shows on both front slots and the rear on both rear slots, none reading airborne while riding. Drive a car up a steady ramp: vertical speed and vertical g stay near 0.
 - [ ] **Dump follow-up fixes.** With `general.enabled` off and the dump on, press the gearbox toggle key while driving: `Dryverpunk:GearboxToggle` doesn't appear in the decoded actions (the key doesn't act then). With a real Xbox pad plugged in mid-drive, the decoded XInput state shows the pad's buttons and sticks from the first connected frame.
-- [ ] **Legacy `user.ini` warning and `.bak` backup.** Launch once with a pre-split `red4ext/plugins/mod_settings/user.ini`: verify `user.ini.dryverpunk.bak` is created, the plugin log and CET Dryverpunk window show the warning, and loading a save shows the HUD notification. Launch again without changing anything: the backup isn't overwritten, there's no warning or notification, and the log notes the leftover keys. Note whether clicking **Defaults** on both pages removes the old keys from `user.ini` (unknown whether Mod Settings prunes them).
+- [ ] **Saved settings follow an update** (`v1/logic`, 2026-12-29; tried on a copy of a real `user.ini`). First start with this build: the RED4ext log lists the changes and the backup, the values on both Mod Settings pages are as before, and `user.ini` has `settings_version`. Change a setting: the version is still there. Start again: nothing about saved settings in the log.
 
 # Slow curbs and hits
 
@@ -126,9 +153,10 @@ From `fix/curb-ffb` (GitHub #40, 2026-12-05). Slow curbs (front and rear) and sl
 
 # Wheel profiles
 
-From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
+From the wheel support branch (`feat/wheel-support`, 2026-12-05): profiles in `crates/core/src/profile/`, the shifter with its own 1st gear button, the "first person" device-type fallback, and rev lights only for Logitech profiles. Unit tested; the G923's values are unchanged. See [Wheels](../using/hardware/wheels.md#profiles).
 
 - [ ] **Shifter overrides.** Bind `wheel.shifter_reverse` to button 18 and leave `wheel.shifter_first_gear` at Profile: the debug window shows reverse 18 and 1st gear 12; bind 1st gear and it moves on its own.
+- [ ] **7-gear shifter** (needs a reporter with one, such as a TH8A or HGP; 2026-12-29). Reverse and 1st bound, `wheel.shifter_gears` at 7: the 7th gate is 7th, reverse still reverse, and in an 8-gear car 1st from 7th at speed is 8th.
 - [x] **G29 / G923 PlayStation**: verified on a G29 with the Driving Force Shifter ([#31](https://github.com/adam-huganir/dryverpunk/issues/31), game 2.5); the G923 PlayStation is untested. Profile `Logitech G29 / G923 PlayStation`; FFB pulls toward center; the Driving Force Shifter's reverse (18) and gears 1–6 (12–17) engage; the face buttons act as the Xbox buttons in the same place.
 - [ ] **Moza base** (needs a reporter; Nexus R12 report). The base opens (it didn't before: its "first person" type was skipped) as `Moza wheel base (unverified)`. Check the force direction, which axes the pedals are on and whether they read released at the low end, and the paddles; with Pit House at 900°, the rim and the car's wheel turn together.
 

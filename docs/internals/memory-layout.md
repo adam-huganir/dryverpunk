@@ -17,7 +17,7 @@ generated:
 
 # How to use this page
 
-This page is the source of truth for game memory offsets. The code's copy is one module, `plugin/src/game/offsets/`: every offset and the hook's address hash in `mod.rs`, and in `build.rs` each known game build with its exe version and what differs on it. The code and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
+This page is the source of truth for game memory offsets. The code's copy is one module, `crates/plugin/src/game/offsets/`: every offset and the hook's address hash in `mod.rs`, and in `build.rs` each known game build with its exe version and what differs on it. The code and the task pages point here; test narratives stay in their task pages and in [Memory scan](memory-scan.md).
 
 - **Game:** the tables were found on Cyberpunk 2077 **2.50**, exe 3.0.88.46235. Offsets can change between patches; [Game builds](#game-builds) says what holds on each build.
 - **Paths** are written the way the poke box takes them: `[vehicle+0x2D0]+0xC50` is `0x2d0 0xc50` (each offset but the last read as a pointer). `vehicle` is the player car's `vehicle::BaseObject` (`player_vehicle::player_vehicle_ptr`).
@@ -25,11 +25,11 @@ This page is the source of truth for game memory offsets. The code's copy is one
   - **Confirmed**: checked in game on 2.50, with the date and how.
   - **Fork**: from the [SDK fork](#sources), not yet checked on 2.50.
   - **Wrong on 2.50**: the fork's offset doesn't hold.
-- **When adding:** put the offset in the right table with its status and source and the constant in `plugin/src/game/offsets/`, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
+- **When adding:** put the offset in the right table with its status and source and the constant in `crates/plugin/src/game/offsets/`, log it in [the log](../log.md), and credit an outside source in [credits](../references/credits.md).
 
 # Game builds
 
-The plugin knows each game build by its exe's numeric file version and picks the running one at load (`plugin/src/game/offsets/build.rs`). The game's string FileVersion is something else (`3.0.5832351` on 2.51), so it isn't used. The offsets on this page hold on every known build; what differs between builds, so far the [steering taper](#steering-speed-taper-code)'s code addresses, is per build in `build.rs`.
+The plugin knows each game build by its exe's numeric file version and picks the running one at load (`crates/plugin/src/game/offsets/build.rs`). The game's string FileVersion is something else (`3.0.5832351` on 2.51), so it isn't used. The offsets on this page hold on every known build; what differs between builds, so far the [steering taper](#steering-speed-taper-code)'s code addresses, is per build in `build.rs`.
 
 On an exe that matches no enabled build, `on_load` logs an error, publishes it as the status and returns without installing hooks or starting the tick loop.
 
@@ -84,6 +84,15 @@ At `[vehicle+0xBC8]`. Offsets below are from there; they were found through `[ve
 | `+0x1CC` | i32 | Previous gear | Confirmed (scan; 2.51 verified in exe) | Our scan |
 | `+0x1D0` | f32 | RPM after a shift; read only while clutch is open during a shift (`Engine::LerpPostShiftRpm`) | Confirmed (test 3, Ghidra 2.50) | Our scan, Ghidra |
 | `+0x34 + g × 0x30`, `+0x38 + g × 0x30` | f32 | Gear `g`'s straight line (0 R, 1…): engine RPM at a wheel speed of 0, and engine RPM per RPM of the driven wheels (`GearData` `+0x1C` and `+0x20`, the intercept and slope) | Used by the slipping clutch, driven on 2.50 (2026-12-17); seen in the 2.51 code | Our disassembly |
+| `+0x2C + g × 0x30`, `+0x30 + g × 0x30` | f32 | Gear `g`'s driven wheel RPM at its `minSpeed` and `maxSpeed` (`GearData` `+0x14` and `+0x18`) | Seen in the 2.51 code; `+0x18` used by `gear_ratios.rs`, driven 2026-12-29 | Our decompile |
+
+**Engine speed and road speed** (2.51, 2026-12-29): `Engine_Update` sets the driven wheels to (engine RPM − intercept) / slope of the engaged gear each step, `Transmission_EvalTorqueCurve` looks the torque up on the same line, and `Transmission_ChangeGear` takes the RPM after a shift from it. All three read the car's own table live. The line goes through (`minSpeed`, `minEngineRPM`) and (`maxSpeed`, `maxEngineRPM`), so it mostly isn't 0 RPM at a standstill, as a real gear's is: one car's 2nd is at 2,037. With the manual gearbox on, the plugin (`crates/plugin/src/game/gear_ratios.rs`) makes the intercept 0 and the slope `maxEngineRPM` over the wheel RPM at `maxSpeed`, in the player's car only (the top gear takes the `maxEngineRPM` of the gear before if its own is higher, or on some cars it would be the shorter gear), and puts the game's line back. What else reads the line isn't known.
+
+**Past a gear's top speed** (2.51, recorded 2026-12-29 on three cars, the lines ours, and read in the code): nothing holds the car at `maxSpeed` or `maxEngineRPM`. The engine keeps its full torque up to its own `maxRPM`; over it the game cuts the torque for 0.05 s at a time, which leaves only the engine's `resistanceTorque` (−50 Nm on the MaiMai P126). Only in the top gear, and on two of the three cars, the torque falls in a straight line from the middle of the gear's speed range (`minSpeed` to `maxSpeed`, by the driven wheels' speed) to a share of itself at `maxSpeed`, and stays there: 0.93 on the Turbo-R V-Tech, about 0.83 on the MaiMai. The Tanishi T400 kept all of it up to 31 m/s, past the middle of its 28 to 32. The MaiMai's starts to fall at the same place with the game's lines. The share is the car's TweakDB `finalGearTorqueDecimationScalor` (transmission `+0x1A8`); at 0.99 or more there is no fade. `Transmission_EvalTorqueCurve` does this. The game didn't change the table while driving, and reverse's line is 0 RPM at a standstill in all three.
+
+**Speeds are true ones, the dash's aren't:** a game unit is about a meter (distance driven matches the recorded speed within 0.1%, and the wheelbases are life-size), but the game's HUD multiplies the speed by its curve `vehicle_ui`/`speed_to_multiplier` (`car_hud.swift`). Read from the game (2.51, 2026-12-29), the dash shows this many times the true speed: 1.06 near a standstill, 1.14 at 17 mph true, 1.22 at 34, 1.31 at 50, 1.43 at 67, 1.57 at 78, 1.78 at 90, 1.92 at 95, and 2.06 from about 100 on. So 45 mph true shows as 57, 67 as 96 and 101 as 207. The plugin logs the curve once per game start (`dash speed, true mph -> shown mph`), and recordings have the shown speed (`dash_speed`).
+
+**Power at the road** (2.51, flat runs of the same three cars, 2026-12-29: `telemetry-1798578777`, `-1798578907`, `-1798579087`, `-1798579455`, `-1798579229`; `scripts/dyno.py`): what the cars gained in speed and height plus the air drag, against engine torque × RPM at full throttle, by gear: 56 to 60% on the Turbo-R V-Tech (3rd to 7th), 55 to 65% on the Tanishi (3rd to 6th), 72 to 96% on the MaiMai (3rd to 6th), less in 1st and 2nd (20 to 70%). Why it isn't all of it isn't known. Coasting out of gear, the air took 1.16 × factor × v² N from the V-Tech and 1.15 from the Tanishi and the MaiMai (the Avenger's 1.05, and the code's 1.2). Uphill, the MaiMai and the Tanishi lose only about half of what the climb should cost: the cars' `UphillDriveHelper` has `slopeCompensationFactor` 0.5 (up to 45° on the MaiMai, 20° in the standard one). The horsepower the scanner shows is typed into the car's `VehicleUIData` record and isn't worked out from the engine: 740, 126 and 230 hp, where the engines make 490, 108 and 143. Their peak torque is 95% of TweakDB `engineMaxTorque` on all three.
 
 Hook: `Transmission::ChangeGear`, address hash `2988707990` (2.50 RVA `0x81DB9C`, 2.51 RVA `0x26B8970`), `bool (Transmission*, int requestedGear, bool instant, bool force)`. Sole reader of the global `Vehicle/BlockChangeGear` option (`0x143917138` on 2.50). `gear_hook.rs` detours it and returns `false` only when `trans` matches the player's driven vehicle's `[vehicle+0xBC8]` while the manual gearbox is on (also on ticks it writes no gear: unfocused, no wheel), leaving NPC vehicles and passenger scenes untouched.
 
@@ -119,7 +128,7 @@ At `[vehicle+0xBD0]`. Found via static analysis in Ghidra on 2.50 (see [#78](htt
 | `+0xEC` | f32 | Static front weight share (0..1; rear is `1 - share`) | Ghidra 2.50 | Ghidra |
 | `+0xF4` | f32 | Commanded steering angle (deg), ±`maxWheelTurnDeg` | Confirmed 2026-11-26 (scan: corr 0.98 with the wheel) | Our scan |
 | `+0xF8` | f32 | Steering input, −1..1 | Confirmed 2026-11-26 (scan) | Our scan |
-| `+0xC90` | f32 | Air resistance factor, TweakDB `airResistanceFactor` (Avenger and Caliburn 2.4, Mackinaw 2.7, trucks 5.5, a motorcycle 0.8, with General Vehicle Fixes installed). `0x1406e5670` adds factor × v² × a constant × its third argument to the rigid body's force each step, against the velocity; measured 2.52 v² N on the Avenger, so about 1.05 N per unit | Confirmed 2026-12-18 (read in game on eight vehicles; coast-down) | Ghidra |
+| `+0xC90` | f32 | Air resistance factor, TweakDB `airResistanceFactor` (Avenger and Caliburn 2.4, Mackinaw 2.7, trucks 5.5, a motorcycle 0.8, with General Vehicle Fixes installed). `0x1406e5670` adds factor × v² × a constant × its third argument to the rigid body's force each step, against the velocity; measured 1.15 to 1.16 N per unit on three cars (MaiMai P126, Turbo-R V-Tech, Tanishi T400; 2.51, 2026-12-29), about 1.05 on the Avenger before (2.52 v² N, 2026-12-18) | Confirmed 2026-12-18 (read in game on eight vehicles; coast-down) | Ghidra |
 | `+0xC98` | f32 | Neutral brake (m/s²), TweakDB `lowVelStoppingDeceleration`. `0x1406e5558` takes it off the car's velocity each step while engaged gear is −1 with no gear change running, at 0.1 to 100 m/s, if the game option `Vehicle/EnableLowVelStoppingResistance` is on (it is by default). Holds a car on a slope at 0.1 m/s. The gearbox sets it to 0 while no gear is in (`gearbox.free_roll`) and puts it back | Driven on 2.50 (2026-12-17, free rolling); the same use, `mulss` by `+0xC98` after the `PhysicsData` `+0x1BC` load, read from the 2.51 exe (2026-12-17) | Ghidra |
 | `+0xCA0`, `+0xCA4` | f32 | Longitudinal and lateral weight-transfer factors (`WheeledPhysics_GetWheelVerticalLoad`) | Ghidra 2.50 | Ghidra |
 | `+0xCB0` | u64 | `VehicleWheelsFrictionMap` TweakDB record ID (`WheeledPhysics_GetWheelFrictionPreset` `0x1406e3e2c`) | Ghidra 2.50 | Ghidra |
@@ -150,7 +159,7 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 | `+0x50`…`+0x58` | | Vector3 | Unit longitudinal tire force direction (world space; `WheeledPhysics_ApplyTireForces` `0x1406e14e8`) | Ghidra 2.50 |
 | `+0x5C`…`+0x64` | | Vector3 | Unit lateral tire force direction (world space; `WheeledPhysics_ApplyTireForces` `0x1406e14e8`) | Ghidra 2.50 |
 | `+0x70` | | f32 | Raw suspension normal force (used by `WheeledPhysics_GetWheelVerticalLoad` when mode `0`) | Ghidra 2.50 |
-| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Data-driven `CName`s from `base\physics\physicsmaterials.physmatlib` (84 materials total: `default_material.physmat` plus 83 named materials, all listed in `src/ffb/surfaces.rs`; only `sand`, `mud` and `dirt` carry `vehicleTraction = Gravel`). `default_material.physmat` appears for a third to a half of a drive, including roads driven at 27 m/s | **Confirmed** 2026-11-26 (names resolve through the engine's name pool); full library dumped via WolvenKit 2026-12-16 |
+| `+0xA0` | `+0xA0` | CName | **Surface** (`physMaterial`; CSV `surface`, as text). Data-driven `CName`s from `base\physics\physicsmaterials.physmatlib` (84 materials total: `default_material.physmat` plus 83 named materials, all listed in `crates/core/src/ffb/surfaces.rs`; only `sand`, `mud` and `dirt` carry `vehicleTraction = Gravel`). `default_material.physmat` appears for a third to a half of a drive, including roads driven at 27 m/s | **Confirmed** 2026-11-26 (names resolve through the engine's name pool); full library dumped via WolvenKit 2026-12-16 |
 | `+0xBC` | `+0xB4` | f32 | Fork: related to in air (`uBC`) | **Always 0**, including in the air |
 | `+0xE4` | | f32 | **Wheel angular velocity** (rad/s; `angularVel`), positive forward / negative reverse, averaged across driven wheels in `WheeledPhysics::GetDrivenWheelRpm` ([#82](https://github.com/adam-huganir/dryverpunk/issues/82)) | **Confirmed** 2026-12-16 (car `0.425 m`, 6-wheel Alvarado `0.400 m`, motorcycle `0.290 m` front / `0.320 m` rear) |
 | `+0xE8` | | f32 | **Applied longitudinal tire force (N)** (`WheeledPhysics_UpdateTires` `0x14061ce1c` → `WheeledPhysics_ApplyTireForces` `0x1406e14e8`; earlier recordings guessed `brakeTorque?`) | Ghidra 2.50 |
@@ -183,6 +192,8 @@ Checked against four recordings (2026-11-26) and three cars: `memscan-1795714431
 # Wheel setup
 
 `vehicle::Wheel` in the fork (`physicsVehiclePhysicsInsert1`, `0x130` bytes), the engine's copy of the car's TweakDB wheel presets: four structs inside the wheeled physics, at `[vehicle+0x2D0]+0x110 + i·0x130` (`0x110`, `0x240`, `0x370`, `0x4A0`). Structs 0 and 1 hold the front preset and 2 and 3 the back preset (left and right within each pair not yet known). Found 2026-11-26 with poke set 5 (`findset` of the Delamain's TweakDB values): every value of both driving presets matched in its struct.
+
+`crates/plugin/src/game/spec.rs` reads the confirmed fields once per car into the car's `Spec` (`crates/logic/src/car/spec.rs`): the dimensions, total travel, rolling resistance, the two friction multipliers, mass, braking torque, spring and swaybar stiffness, damping, and the drive and handbrake flags. It also takes the engine's greatest torque (`+0x64`) and flywheel (`+0x78`), the transmission's gear table and shift time, and the body's masses.
 
 | Offset | Field | Delamain front / back | Status |
 | --- | --- | --- | --- |
@@ -254,7 +265,7 @@ Hook seen in Kineticle: the physics step, address hash `547299556`, `void (void*
 
 # Steering speed taper (code)
 
-Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. They are kept per game build in `plugin/src/game/build.rs`, which holds everything that differs between builds and picks the running one by the exe's numeric file version. Steering checks that build's instruction bytes at each address first and does nothing if they don't match, or if the exe is no known build.
+Linear steering (`crates/plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) calls the game's curve value function and reads the curve key table, so it needs code addresses (RVAs), not only data offsets. They are kept per game build in `crates/plugin/src/game/build.rs`, which holds everything that differs between builds and picks the running one by the exe's numeric file version. Steering checks that build's instruction bytes at each address first and does nothing if they don't match, or if the exe is no known build.
 
 | | 2.50 (exe 3.0.88.46235) | 2.51 (exe 3.0.88.65183) |
 | --- | --- | --- |
@@ -268,7 +279,7 @@ Linear steering (`plugin/src/game/steer_taper.rs`, setting `steer.linear_lock`) 
 
 # The engine tick
 
-Each physics step one function moves the engine's speed on and sets the speed the driven wheels turn at. `plugin/src/game/clutch_hook.rs` (setting `gearbox.clutch_slip`) hooks it: `0x6E01E8` on 2.50, `0x26B9CB0` on 2.51, `void (engine, dt: f32)`, its first bytes checked before. The engine is `[vehicle+0xBD0]`:
+Each physics step one function moves the engine's speed on and sets the speed the driven wheels turn at. `crates/plugin/src/game/clutch_hook.rs` (setting `gearbox.clutch_slip`) hooks it: `0x6E01E8` on 2.50, `0x26B9CB0` on 2.51, `void (engine, dt: f32)`, its first bytes checked before. The engine is `[vehicle+0xBD0]`:
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
@@ -288,7 +299,7 @@ Read from both exes (2026-12-17). Driven on 2.50 the same day (Avenger and Emper
 
 # Gear-change sound
 
-The game plays a car's gear-change sound from its own gear change request, which the manual gearbox doesn't go through. `plugin/src/game/shift_sound.rs` (setting `gearbox.shift_sound`) does that part itself. The code addresses are kept per game build in `offsets/build.rs` and their bytes checked first, as for the steering taper.
+The game plays a car's gear-change sound from its own gear change request, which the manual gearbox doesn't go through. `crates/plugin/src/game/shift_sound.rs` (setting `gearbox.shift_sound`) does that part itself. The code addresses are kept per game build in `offsets/build.rs` and their bytes checked first, as for the steering taper.
 
 Between two gears (not from neutral) the request also starts the exhaust's effect, `veh_on_gear_change` on `exhaust_gear`: `0x12E5D78` on 2.50, `0x26F5FB0` on 2.51, with `[vehicle+0x5F8]`, an object that begins with a pointer to the car. It queues an event on the car's entity under the entity's own lock.
 

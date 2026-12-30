@@ -214,7 +214,7 @@ local function readAllBlackboard(bb, defs)
     end
 end
 
--- Field and unit separators of the plugin's `cet` stream (plugin/src/natives/recording.rs).
+-- Field and unit separators of the plugin's `cet` stream (crates/plugin/src/natives/recording.rs).
 local SEP, UNIT_SEP = "\31", "\30"
 
 -- Send this tick's values to the plugin's open `.drvp` file, if one is open. A new file gets

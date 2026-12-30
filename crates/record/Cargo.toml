@@ -1,0 +1,24 @@
+[package]
+name = "dryverpunk-record"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = ".drvp recordings and bug reports shared by the mods"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_record"
+
+[dependencies]
+dryverpunk-logic = { path = "../logic" }
+flate2 = { workspace = true }
+miniz_oxide = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+zip = { workspace = true }

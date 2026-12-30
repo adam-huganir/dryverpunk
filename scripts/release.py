@@ -51,7 +51,7 @@ SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
 
 # Paths whose changes reach the release zip: the plugin DLL's sources and build inputs, the CET
 # mod and the redscript. A change under any of them needs a version that isn't released yet.
-RELEASE_PATHS = ("src/", "plugin/", "cet/", "redscript/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
+RELEASE_PATHS = ("crates/", "cet/", "redscript/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
 
 
 def run(*args: str, check: bool = True) -> str:

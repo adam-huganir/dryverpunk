@@ -1,4 +1,4 @@
--- Every call the CET mod makes to the RED4ext plugin's global natives (plugin/src/natives/),
+-- Every call the CET mod makes to the RED4ext plugin's global natives (crates/plugin/src/natives/),
 -- in one place. Each returns nil if the plugin doesn't answer (not loaded yet, or an older DLL
 -- without that native), except `status`, which also gives the error.
 
@@ -8,13 +8,13 @@ local try = Util.try
 
 local Plugin = {}
 
--- Dryverpunk_Hud indices (the plugin's `Hud`, plugin/src/natives/hud.rs). A plugin test
+-- Dryverpunk_Hud indices (the plugin's `Hud`, crates/plugin/src/natives/hud.rs). A plugin test
 -- checks this table against it.
 Plugin.HUD = {
     driving = 0,
     gear = 1,
     manual = 2,
-    stalled = 3,
+    engine = 3,
     rpm_fraction = 4,
     rim_deg = 5,
     rotation_deg = 6,
@@ -43,9 +43,11 @@ Plugin.HUD = {
     vr_dash_up = 29,
     vr_dash_forward = 30,
     prnd = 31,
+    refused = 32,
+    strict_clutch = 33,
 }
 
--- Dryverpunk_Ffb indices (the plugin's `FfbValue`, plugin/src/natives/telemetry.rs). A plugin
+-- Dryverpunk_Ffb indices (the plugin's `FfbValue`, crates/plugin/src/natives/telemetry.rs). A plugin
 -- test checks this table against it.
 Plugin.FFB = {
     requested = 0,
@@ -114,7 +116,7 @@ end
 function Plugin.inputMode()
     return try(function() return Game.Dryverpunk_InputMode() end)
 end
--- `.drvp` recordings (plugin/src/natives/recording.rs): start or stop one of this drive (as the
+-- `.drvp` recordings (crates/plugin/src/natives/recording.rs): start or stop one of this drive (as the
 -- record key does), the open file's number (0 none), and the `cet` stream's columns and rows
 -- (fields separated by "\31"; a column is its name, then optionally "\30" and its unit; a name
 -- starting with "$" is text).

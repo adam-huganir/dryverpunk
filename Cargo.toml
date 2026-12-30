@@ -1,23 +1,23 @@
-[package]
-name = "dryverpunk"
-description = "Core library: the DirectInput8 wheel layer and wheel profiles, shared by the plugin and the probes"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
-publish = false
-
-[lints]
-workspace = true
-
 [workspace]
-members = ["plugin", "overlay", "binds"]
+members = [
+    "crates/core",
+    "crates/plugin",
+    "crates/overlay",
+    "crates/binds",
+    "crates/input",
+    "crates/ffb",
+    "crates/feel",
+    "crates/logic",
+    "crates/game",
+    "crates/record",
+    "crates/plumbing",
+    "crates/link",
+]
 resolver = "3"
 
 # The one version for the whole mod. A release tag must be `v` + this (see docs/contributing/development.md#versions).
 [workspace.package]
-version = "0.13.1-alpha.0"
+version = "0.14.0-alpha.0"
 edition = "2024"
 # rust-toolchain.toml pins the exact compiler; red4ext-rs needs at least this.
 rust-version = "1.100.1"
@@ -31,20 +31,53 @@ unsafe_op_in_unsafe_fn = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
+# Thin LTO: optimizes across the workspace crates (the DLL is smaller with it than without).
+[profile.release]
+lto = "thin"
+
 # `task deploy` installs a debug build by default: optimize the mod's own code so the device
 # thread and the per-tick FFB, telemetry and dump work run close to release timing. Debug
 # assertions and overflow checks stay on.
 [profile.dev.package.dryverpunk]
 opt-level = 2
 
+[profile.dev.package.dryverpunk-ffb]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-input]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-logic]
+opt-level = 2
+
 [profile.dev.package.dryverpunk-plugin]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-plumbing]
+opt-level = 2
+
+[profile.dev.package.dryverpunk-record]
 opt-level = 2
 
 [profile.dev.package.input-binds]
 opt-level = 2
 
 [workspace.dependencies]
+atomic_float = { version = "1.1.0", default-features = false }
 miniz_oxide = "0.9.1"
+thiserror = "2"
+# Deflate only (flate2 on miniz_oxide), and `time` to date the entries.
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2", "time"] }
+# Picks flate2's default backend, miniz_oxide (pure Rust), for zip.
+flate2 = "1.1.11"
+serde = { version = "1.0.230", features = ["derive"] }
+# preserve_order: a meta section keeps its fields in order through `Value`.
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+semver = "1.0.28"
+# Argument parsing for the probes (examples only).
+clap = { version = "4.6", features = ["derive"] }
+# Casts the Forza telemetry packets, packed structs, to bytes.
+bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 windows = { version = "0.101.0", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
@@ -60,11 +93,6 @@ windows = { version = "0.101.0", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
-
-[dependencies]
-input-binds = { path = "binds" }
-miniz_oxide = { workspace = true }
-windows = { workspace = true }
 
 # Temporary patch for game 2.51 SDK support (WopsS/RED4ext.SDK#241 + jac3km4/red4ext-rs#112)
 # until jac3km4/red4ext-rs and red4ext-rs-bindings release a 2.51 tag.

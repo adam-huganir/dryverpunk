@@ -1,0 +1,22 @@
+[package]
+name = "dryverpunk-plumbing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Settings, natives and diagnostics machinery shared by the mods"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_plumbing"
+
+[dependencies]
+semver = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+windows = { workspace = true }

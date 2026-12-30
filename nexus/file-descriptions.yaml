@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.14.0-alpha.0": >-
+  Manual gearbox rewritten: real gear ratios, and every gear stalls at idle. The HUD shows why
+  the engine is off or a gear is refused. Supports 7-gear H-shifters. Settings now follow
+  updates: renamed ones keep your value.
+
 "0.13.1-alpha.0": >-
   Fixes: Dryverpunk no longer slows the game down above about 20 mph, the wheel or a USB
   handbrake no longer sometimes fails to connect at game start, and a handbrake lever no longer

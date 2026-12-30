@@ -32,7 +32,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 # Option A implementation
 
-`plugin/src/input/xinput.rs`, built 2026-11-24:
+`crates/plugin/src/input/xinput.rs`, built 2026-11-24:
 
 - **Hook:** game 2.50 imports only `XInputGetState`, from `XINPUT9_1_0.dll` (dumpbin). The plugin detours it in `on_load` through RED4ext's hooking (`hooks!` + `SdkEnv::attach_hook`). It falls back to `xinput1_4.dll` or `xinput1_3.dll` if that module isn't loaded.
 - **Controller 0:** wheel → left stick X (linear over the full wheel range, 900° in G HUB), throttle pedal → right trigger, brake pedal → left trigger.
@@ -50,7 +50,7 @@ NativeDB shows the steering smoothing and speed limit as TweakDB flats on each c
 
 **Pass** (2026-11-25). XInput isn't linear: the game applies a 0.24 stick deadzone and its drive model smooths and speed-limits steering. The input design is:
 
-- **Option B, direct injection** (`plugin/src/game/input_hook.rs`): TurnX, throttle and brake are written into the vehicle each tick, with no deadzone and within a frame.
+- **Option B, direct injection** (`crates/plugin/src/game/input_hook.rs`): TurnX, throttle and brake are written into the vehicle each tick, with no deadzone and within a frame.
 - **Drive-model steering pass-through for every car**, set from CET `onInit` (`cet/dryverpunk/startup_tweaks.lua`): input change speeds 100, wheel slew 2000°/s, speed-lock multipliers 1.0. It removes the drive model's input smoothing, slew limit and speed-dependent lock. The game reads these flats when a car spawns, so they're written before any save loads. A TweakXL `steering.yaml` did the same for the Caliburn during testing. `TweakDB:SetFlat` must not be called inside `pcall`: there it fails with "expected userdata, received nil", which is why the earlier CET runtime override never wrote anything.
 - **Wheel mapping:** ±270° of wheel to full lock, with a mild curve (wheel^(1/1.4)). The car's turning follows the wheel in about 64 ms. The user's verdict: "a little better", with more tuning possible.
 
@@ -68,7 +68,7 @@ First wheel drive, 2026-11-24 (38.6 s, up to 47 m/s, gears R–5, CSV `telemetry
 - **Speed-dependent limit:** the steady-state yaw rate per unit of steering was 28.6 deg/s at 10–20 m/s, 6.0 at 20–30 m/s and 4.5 at 30–40 m/s. That's far below the geometric v·δ/L, and it falls with speed: likely the `turnUpdate*SpeedTurnMul` flats. The samples are small and include sliding.
 - The user's verdict: "definitely not responsive".
 
-Changes made after this drive (`plugin/src/lib.rs`, `stick_from_wheel`):
+Changes made after this drive (`crates/plugin/src/lib.rs`, `stick_from_wheel`):
 
 - **Steering range:** ±270° of wheel (540° lock to lock, `STEER_RANGE = 0.6`) now gives full stick.
 - **Deadzone compensation:** the wheel's center maps just past the game's deadzone (`GAME_STICK_DEADZONE = 0.24`), so any rotation steers. Within ±0.002 of center the stick stays at 0.
@@ -161,7 +161,7 @@ Next:
 
 Writing TurnX directly skips the XInput stick, its deadzone and the game's input-action mapping. The drive model's `turnUpdate*` smoothing turned out to apply after TurnX, so the flats are changed too (see Result).
 
-**Option B implementation** (`plugin/src/game/input_hook.rs`, 2026-11-24). Exploratory and pinned to game 2.50:
+**Option B implementation** (`crates/plugin/src/game/input_hook.rs`, 2026-11-24). Exploratory and pinned to game 2.50:
 
 - **Hook:** `addr_hashes::resolve(501486464)` → detour `UpdateVehicleCameraInput`. After the original runs, the detour rewrites TurnX `0x278`, Accelerate `0x264`, Decelerate `0x268` and the forward axis `0x270`. The forward axis is adjusted by the pedal deltas, as Immersive Driving does, and clamped to -1..1. Handbrake and lean are left to the game.
 - **Player vehicle only:** each tick, on the game thread, `GetPlayerObject;GameInstance` → `GetMountedVehicle;GameObject` → `IsPlayerDriver` (signatures from NativeDB `globals.json`) gives the vehicle pointer. The detour writes only when its argument is that pointer.

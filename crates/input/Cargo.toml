@@ -1,0 +1,28 @@
+[package]
+name = "dryverpunk-input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "RED4ext plugin: controls, from a wheel or other devices, for Cyberpunk 2077"
+
+[lints]
+workspace = true
+
+[lib]
+name = "dryverpunk_input"
+# rlib: the plugin links it until input is the DLL.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bytemuck = { workspace = true }
+dryverpunk-core = { package = "dryverpunk", path = "../core" }
+dryverpunk-logic = { path = "../logic" }
+dryverpunk-record = { path = "../record" }
+serde = { workspace = true }
+
+[dev-dependencies]
+clap = { workspace = true }
+serde_json = { workspace = true }

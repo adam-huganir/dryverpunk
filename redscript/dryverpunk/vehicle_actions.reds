@@ -1,4 +1,4 @@
-// The Vehicle binds (plugin/src/tick/mod.rs, `Probe::vehicle_actions`): the plugin calls
+// The Vehicle binds (crates/plugin/src/tick/mod.rs, `Probe::vehicle_actions`): the plugin calls
 // `DryverpunkVehicle_Act` when a bind is pressed or released, and the car the player drives
 // is acted on directly, with no pad button in between.
 //
@@ -540,4 +540,10 @@ public func DryverpunkVehicle_EvsLoaded() -> Bool {
 @if(!ModuleExists("Hgyi56.Enhanced_Vehicle_System"))
 public func DryverpunkVehicle_EvsLoaded() -> Bool {
     return false;
+}
+
+// What the game's HUD multiplies the car's speed (m/s) by for its dash, in mph (car_hud.swift,
+// OnSpeedValueChanged).
+public func DryverpunkVehicle_DashMultiplier(speed: Float) -> Float {
+    return GameInstance.GetStatsDataSystem(GetGameInstance()).GetValueFromCurve(n"vehicle_ui", speed, n"speed_to_multiplier");
 }

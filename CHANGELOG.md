@@ -2,6 +2,26 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.14.0-alpha.0 — Real gear ratios and a rewritten gearbox (2026-12-29)
+
+The manual gearbox and the PRND automatic are rewritten. Most of it drives as before; what is different is below.
+
+- **Breaking, real gear ratios:** with the manual gearbox on, engine speed and road speed go together in every gear of your car, as in a real one: half the speed is half the revs. The game's own gears don't work that way, so the revs in a gear are different from before. Each gear keeps its top speed. NPC cars aren't changed, and with the manual gearbox off neither is yours.
+- **Breaking, stalling:** every gear stalls when its engine speed drops to idle, with or without **Strict clutch**. Before, it was a share of the gear's minimum speed, so some gears stalled well over idle. **Stall: highest share of the gear's minimum speed** (Dryverpunk: Advanced) is gone.
+- **Pulling away in 2nd:** works if you give it enough revs as the clutch comes up, and takes fewer the faster the car already rolls. From 3rd up it stalls.
+- **Strict clutch** is only for the H-shifter now. The paddles always work like a dual-clutch gearbox: they never stall and keep every assist.
+- **Breaking:** **Game's own gear change (experimental)** is gone.
+- **Paddles:** a downshift that is too fast for the gear is refused, and you pull again once the car is slower. Before, it waited and went in by itself.
+- **Engine start:** an engine you switched off only starts with the start input, whatever the throttle settings. With **Clutch slip**, the starter needs the clutch pressed all the way or neutral.
+- **PRND:** the handbrake stops the creep.
+- **HUD:** shows when the engine is stalling, off or starting, when a gear is refused and why (clutch, speed or rolling the other way), and when **Strict clutch** is on.
+- **New: 7-gear H-shifters.** **H-shifter forward gears** (Dryverpunk: Advanced, Custom wheel overrides) set to 7 makes the button after 6th 7th gear. Not tried with a real one: if you have one, please tell us how it goes.
+- **Your settings follow updates:** a setting that is renamed or moves to the other page keeps your value, and ones that are gone are removed from Mod Settings' file. The file is backed up next to it first (`red4ext/plugins/mod_settings/user.ini.dryverpunk.*.bak`). This starts with settings from 0.13.1.
+- **Not experimental any more:** **Clutch slip**, **Clutch pulls the engine up**, and the **Rev lights**, now labeled "Logitech only". All but **Clutch pulls the engine up** are still off by default.
+- **Air drag from the car's size (experimental)** is on the main page now, under Car physics, still off by default. It was about 10% too strong, so cars are a little faster with it.
+- **Breaking, for bug reports:** `.drvp` recordings have a new layout, and record what the game's engine does and the speed on the dash. The decoder in this version doesn't read older ones.
+- Driven on a G923 with an H-shifter and a PXN handbrake, game 2.51. Not driven on other wheels or on game 2.50.
+
 ## v0.13.1-alpha.0 — Smoother driving, and a wheel connection fix (2026-12-27)
 
 - **Smoother driving:** Dryverpunk no longer slows the game down above about 20 mph. It took about 15 ms of every game tick there and now takes about 0.3 ms (measured with a G923 on game 2.51). Versions back to at least 0.11 had this.
