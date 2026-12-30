@@ -36,13 +36,13 @@ You don't need the game to build, test or lint. You need it, closed, for `task d
 1. **Branch from `main`.** PRs are squash-merged, so a branch ends when its PR merges; start follow-up work from `main` again.
 2. **Title the PR with [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)**, for example `fix(hud): ...` or `feat(ffb)!: ...` (`!` marks a breaking change). The scopes are in [Conventions](docs/contributing/development.md#conventions).
 3. **Run `task check`**, and `task reds` if you touched redscript and have the game.
-4. **Keep the docs current in the same PR.** If your change alters something a wiki page describes, update the page and add a line to [`docs/log.md`](docs/log.md). `task docs` builds the site and catches pages it can't read.
+4. **Keep the docs current in the same PR.** If your change alters something a wiki page describes, update the page, and keep it short ([What to write](docs/contributing/wiki-conventions.md#what-to-write)). A result, a decision or a breaking change also gets one sentence in [`docs/log.md`](docs/log.md). `task docs` builds the site and catches pages it can't read.
 5. **Update the release notes if players would notice the change:** the version's `CHANGELOG.md` section (with **Breaking:** for a changed setting or file format), its entry in `nexus/file-descriptions.yaml`, `nexus/description.bbcode` and the `README.md` feature list. If the requirements or tested game versions change, update `nexus/metadata.yaml` too, and if a credit is added, update `nexus/credits.bbcode` too ([Conventions](docs/contributing/development.md#conventions)).
 6. **Say whether it was tried in game.** A change merged without an in-game check goes on [In-game checks pending](docs/contributing/in-game-checks.md), with what to look for.
 
 ## Code style
 
-- **Comments describe the code as it is now:** what it does and why, plus safety constraints (for example "never write −1 while moving"). History goes in the docs, not in code comments: earlier versions, dates, test runs, recordings and who decided what. Task results go on their [task page](docs/tasks/index.md) and changes go in [`docs/log.md`](docs/log.md). A comment may link to the page that explains a value.
+- **Comments describe the code as it is now:** what it does and why, plus safety constraints (for example "never write −1 while moving"). History goes in the commit and PR description, not in code comments or the docs: earlier versions, dates, test runs, recordings and who decided what. A comment may link to the page that explains a value.
 - **Formatting is automatic:** rustfmt for Rust, StyLua for the CET Lua and Ruff for the Python scripts. The pre-commit hooks run them; `task fmt` formats the Rust.
 - **The redscript settings page is generated.** Change `crates/plugin/src/settings/schema.rs`, then run `task settings:reds`.
 - **Use American English** in docs and comments (tire, center, color).

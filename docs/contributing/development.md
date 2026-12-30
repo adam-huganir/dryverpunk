@@ -42,7 +42,7 @@ generated:
 
 # Conventions
 
-- Follow [Code style](code-style.md). Comments describe current code only (history goes in docs).
+- Follow [Code style](code-style.md). Comments describe current code only (history goes in the commit and PR description).
 - Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`type(scope): summary`, `!` for breaking). PRs squash-merge; branch fresh from `main` afterward.
 - Use `.yaml` (except tool-mandated `.yml`: `config.yml`, `cet.yml`).
 - Renamed settings need an entry in `crates/plugin/src/settings/migrations.rs`.

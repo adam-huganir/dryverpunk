@@ -11,7 +11,7 @@ generated:
 
 Target style for the 1.0 rewrite ([Task 16](../tasks/16-core-rewrite.md)):
 
-- **Comments:** Offensively concise. No history (dates, prior versions, test runs, decisions — put those in docs). No "why" unless code looks wrong deliberately or names can't carry the concept. Public fns: one short `///` line. Module header: at most one short paragraph. No wiki/measurement links except license credits.
+- **Comments:** Offensively concise. No history (dates, prior versions, test runs, decisions — put those in the commit and PR description). No "why" unless code looks wrong deliberately or names can't carry the concept. Public fns: one short `///` line. Module header: at most one short paragraph. No wiki/measurement links except license credits.
 - **Naming:** Self-explanatory at call site (`game_brakes_on_throttle`, not `throttle_brakes`); booleans name every true case; literal words (no slang); full words except `dt`, `rpm`, `ffb`, `deg`; Dryverpunk's own terms inside, game names only at the memory/API boundary.
 - **Units:** Suffix in variable name (`speed_m_s`, `heading_rad`) locally; newtype or enum across modules.
 - **Types & functions:** Mirror real-world structure (`car.drivetrain.gearbox.current_gear`), separating simulated state (`car.engine.simulated`) from game reads. Read-only parent access via `InCar<T>`. Put behavior as methods on data owners; use traits for variants (H-shifter/paddles/PRND); keep fields private on behavior types and pub on plain data/config. Replace loose hook statics with per-subsystem owners.
