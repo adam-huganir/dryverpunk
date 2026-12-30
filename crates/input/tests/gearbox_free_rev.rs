@@ -1,63 +1,55 @@
-//! The engine revving with the clutch pressed, against the old gearbox.
+//! The engine revving with the clutch pressed.
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox as old;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::rev_match::FreeRev;
 
 mod common;
-use common::Random;
 use common::avenger::{RANGE, car};
+use common::controls_with;
 
 #[test]
-fn revs_as_before() {
+fn it_takes_a_quarter_second_to_rise_and_longer_to_fall() {
     let mut free_rev = FreeRev::default();
-    let mut old_free_rev = old::FreeRev::default();
     let mut car = car();
-    let mut raw = RawControls::default();
-    let mut controls = Controls::default();
-    let mut random = Random::new();
-    let mut active = false;
-    let mut last_rpm = None;
-    let (mut rising, mut falling, mut unknown) = (0, 0, 0);
+    let (idle_rpm, max_rpm) = RANGE;
+    let share = |rpm| (rpm - idle_rpm) / (max_rpm - idle_rpm);
+    let covered = 1.0 - (-1.0_f32).exp(); // about 63%
 
-    for tick in 0..500_000 {
-        if random.below(80) == 0 {
-            active = random.below(3) != 0;
-        }
-        if random.below(40) == 0 {
-            raw.throttle = AxisRange::PEDAL.value_at(random.share());
-        }
-        if random.below(10) == 0 {
-            // Also outside the engine's range.
-            car.engine.rpm = (random.below(10) != 0).then(|| random.share() * 10_000.0);
-        }
-        let dt = [0.0, 0.005, 0.016, 0.033, 0.3][random.below(5) as usize];
-        controls.update(&raw, Instant::now());
+    car.engine.rpm = Some(idle_rpm);
+    let risen = share(rev(&mut free_rev, &car, 1.0, 0.25));
+    assert!((risen - covered).abs() < 0.01, "{risen}");
 
-        let new = free_rev.update(active, &controls, &car, dt);
-        let old = old_free_rev.update(
-            active,
-            car.engine.rpm.unwrap_or(f32::NAN),
-            controls.throttle.position(),
-            RANGE,
-            dt,
-        );
-        let same = match (new, old) {
-            (Some(new), Some(old)) => (new - old).abs() < 0.01,
-            (new, old) => new == old,
-        };
-        assert!(same, "tick {tick}: {new:?}, was {old:?}");
+    let mut free_rev = FreeRev::default();
+    car.engine.rpm = Some(max_rpm);
+    let fallen = share(rev(&mut free_rev, &car, 0.0, 0.6));
+    assert!((1.0 - fallen - covered).abs() < 0.01, "{fallen}");
+}
 
-        rising += u32::from(last_rpm.is_some() && new > last_rpm);
-        falling += u32::from(new.is_some() && new < last_rpm);
-        unknown += u32::from(active && new.is_none());
-        last_rpm = new;
-    }
-    println!("rising {rising}, falling {falling}, unknown {unknown}");
-    assert!([rising, falling, unknown].iter().all(|n| *n > 50));
+#[test]
+fn a_hitch_counts_as_a_tenth_of_a_second() {
+    let mut car = car();
+    car.engine.rpm = Some(RANGE.0);
+    let controls = controls_with(&RawControls {
+        throttle: AxisRange::PEDAL.max,
+        ..RawControls::default()
+    });
+    let after = |dt| FreeRev::default().update(true, &controls, &car, dt);
+    assert_eq!(after(0.3), after(0.1));
+    assert!(after(0.1) > after(0.05));
+}
+
+#[test]
+fn it_needs_to_know_the_engine_and_stays_in_its_range() {
+    let mut car = car();
+    let update = |car: &Car| FreeRev::default().update(true, &Controls::default(), car, 0.0);
+    assert_eq!(update(&car), None);
+    car.engine.rpm = Some(10_000.0);
+    assert_eq!(update(&car), Some(RANGE.1));
+    car.engine.spec.max_rpm = car.engine.spec.idle_rpm;
+    assert_eq!(update(&car), None);
 }
 
 /// The engine speed after revving this long with this throttle.

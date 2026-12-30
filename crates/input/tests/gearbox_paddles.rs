@@ -1,187 +1,171 @@
-//! Random drives through the old paddles and the new ones: the same gear on every tick, except
-//! that a downshift that would over-rev is refused instead of waiting.
+//! The paddles' gears.
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox::{self as old, OverRev, Sequential};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::control::DrivetrainConfig;
-use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
+use dryverpunk_input::gearbox::input::RawControls;
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
-use dryverpunk_input::gearbox::refusal::RefusalConfig;
-use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
+use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source, Step};
 
 mod common;
-use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, RANGE, car};
-use common::{Random, limiter_speeds, stall_speeds};
+use common::avenger::car;
+use common::{Driver, controls_with, pedal};
 
-fn number(gear: Gear) -> i32 {
-    match gear {
-        Gear::Reverse => -1,
-        Gear::Neutral => 0,
-        Gear::Forward(n) => i32::from(n),
+const NEUTRAL: Gear = Gear::Neutral;
+const REVERSE: Gear = Gear::Reverse;
+const FIRST: Gear = Gear::Forward(1);
+const SECOND: Gear = Gear::Forward(2);
+const THIRD: Gear = Gear::Forward(3);
+
+/// One tick from `gear`.
+#[derive(Clone, Copy)]
+struct Tick {
+    gear: Gear,
+    speed_m_s: f32,
+    press: Option<Step>,
+    clutch_pressed: bool,
+    throttle: f32,
+    over_rev_guard: bool,
+}
+
+impl Tick {
+    fn new(gear: Gear, speed_m_s: f32, press: Option<Step>) -> Self {
+        Self {
+            gear,
+            speed_m_s,
+            press,
+            clutch_pressed: false,
+            throttle: 0.0,
+            over_rev_guard: false,
+        }
+    }
+
+    fn gear_after(&self) -> Gear {
+        let mut paddles = Paddles::new(PaddlesConfig::default(), None);
+        paddles.restart(Selection {
+            gear: self.gear,
+            source: Source::Paddles,
+        });
+        let mut car = car();
+        car.motion.speed_m_s = self.speed_m_s;
+        car.drivetrain.clutch.disengaged_by_pedal = self.clutch_pressed;
+        let mut config = DrivetrainConfig::default();
+        config.refusal.over_rev_guard = self.over_rev_guard;
+        let controls = controls_with(&RawControls {
+            paddle_up: i32::from(self.press == Some(Step::Up)),
+            paddle_down: i32::from(self.press == Some(Step::Down)),
+            throttle: pedal(self.throttle),
+            ..RawControls::default()
+        });
+        let input = ShifterInput {
+            controls: &controls,
+            car: &car,
+            config: &config,
+            menu_open: false,
+        };
+        paddles.update(&input, Instant::now()).gear
     }
 }
 
 #[test]
-fn matches_the_old_paddles() {
-    let mut car = car();
-    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
-    let mut random = Random::new();
-    let now = Instant::now();
-    let (mut up, mut down, mut refused, mut skipped, mut reverse, mut top) = (0, 0, 0, 0, 0, 0);
-
-    for guard in [false, true] {
-        let over_rev = OverRev {
-            max_speeds: &MAX_SPEEDS,
-            limiter_speeds: &limiter_speeds,
-            forward: FORWARD,
-            guard,
-        };
-        let config = DrivetrainConfig {
-            refusal: RefusalConfig {
-                over_rev_guard: guard,
-                ..RefusalConfig::default()
-            },
-            ..DrivetrainConfig::default()
-        };
-        let mut old_paddles = Sequential::default();
-        let mut new_paddles = Paddles::new(PaddlesConfig::default(), None);
-        let mut raw = RawControls::default();
-        let mut controls = Controls::default();
-        let mut clutch_disengaged = false;
-        let (mut speed_m_s, mut acceleration) = (0.0_f32, 0.0_f32);
-
-        for tick in 0..500_000 {
-            if random.below(60) == 0 {
-                acceleration = random.share() - 0.5;
-            }
-            speed_m_s = (speed_m_s + acceleration).clamp(-8.0, 55.0);
-            // Into a wall.
-            if random.below(2000) == 0 {
-                speed_m_s = 0.0;
-            }
-            if random.below(80) == 0 {
-                raw.throttle = AxisRange::PEDAL.value_at(random.below(2) as f32);
-            }
-            if random.below(80) == 0 {
-                clutch_disengaged = !clutch_disengaged;
-            }
-            // One at a time: both at once is a new rule.
-            let mut down_pressed = false;
-            match random.below(12) {
-                0 => raw.paddle_up = 1 - raw.paddle_up,
-                1 => {
-                    raw.paddle_down = 1 - raw.paddle_down;
-                    down_pressed = raw.paddle_down == 1;
-                }
-                _ => {}
-            }
-
-            controls.update(&raw, now);
-
-            let before = old_paddles.gear();
-            let (paddle_up, paddle_down) = (raw.paddle_up == 1, raw.paddle_down == 1);
-            if down_pressed && old::downshift_waits(before, speed_m_s, &over_rev) {
-                old_paddles.hold(paddle_up, paddle_down);
-                refused += 1;
-            } else {
-                old_paddles.clutch(clutch_disengaged);
-                old_paddles.update(paddle_up, paddle_down, None, FORWARD, speed_m_s);
-            }
-            let stall_speeds = stall_speeds(&car, &controls);
-            let expected = old_paddles.fit(&stall_speeds, speed_m_s);
-
-            car.motion.speed_m_s = speed_m_s;
-            car.drivetrain.clutch.disengaged_by_pedal = clutch_disengaged;
-            let input = ShifterInput {
-                controls: &controls,
-                car: &car,
-                config: &config,
-                menu_open: false,
-            };
-            let selection = new_paddles.update(&input, now);
-            assert_eq!(
-                selection.gear, expected,
-                "tick {tick}, guard {guard}, from {before:?} at {speed_m_s} m/s, {raw:?}"
-            );
-
-            let change = number(expected) - number(before);
-            up += u32::from(change > 0);
-            down += u32::from(change < 0);
-            skipped += u32::from(change < -1);
-            reverse += u32::from(expected == Gear::Reverse);
-            top += u32::from(expected == Gear::Forward(7));
-        }
+fn a_press_moves_one_gear_if_the_speed_allows_it() {
+    for (gear, speed_m_s, press, gear_after) in [
+        (FIRST, 10.0, Step::Up, SECOND),
+        (SECOND, 20.0, Step::Up, THIRD),
+        (THIRD, 20.0, Step::Down, SECOND),
+        (Gear::Forward(6), 40.0, Step::Up, Gear::Forward(7)),
+        (Gear::Forward(7), 40.0, Step::Up, Gear::Forward(7)),
+        // Out of 1st only near a stop.
+        (FIRST, 3.9, Step::Down, NEUTRAL),
+        (FIRST, 4.1, Step::Down, FIRST),
+        (FIRST, -4.1, Step::Down, FIRST),
+        // Not against the way the car rolls.
+        (NEUTRAL, 20.0, Step::Up, FIRST),
+        (NEUTRAL, -0.9, Step::Up, FIRST),
+        (NEUTRAL, -1.1, Step::Up, NEUTRAL),
+        (NEUTRAL, 0.9, Step::Down, REVERSE),
+        (NEUTRAL, 1.1, Step::Down, NEUTRAL),
+        (NEUTRAL, -8.0, Step::Down, REVERSE),
+        (REVERSE, -8.0, Step::Up, NEUTRAL),
+        (REVERSE, 0.0, Step::Down, REVERSE),
+        // 2nd over-revs from 31 m/s.
+        (THIRD, 30.9, Step::Down, SECOND),
+        (THIRD, 31.2, Step::Down, THIRD),
+    ] {
+        assert_eq!(
+            Tick::new(gear, speed_m_s, Some(press)).gear_after(),
+            gear_after,
+            "{press:?} from {gear:?} at {speed_m_s} m/s"
+        );
     }
-    println!(
-        "up {up}, down {down}, refused {refused}, skipped {skipped}, reverse {reverse}, top {top}"
-    );
-    assert!(
-        [up, down, refused, skipped, reverse, top]
-            .iter()
-            .all(|n| *n > 50)
-    );
 }
 
-/// Ticks at one speed with these paddles (up, down), from `gear`.
-fn drive(gear: Gear, ticks: &[(f32, bool, bool)]) -> Vec<Gear> {
-    let mut car = car();
-    let mut controls = Controls::default();
-    let mut paddles = Paddles::new(PaddlesConfig::default(), None);
-    paddles.restart(Selection {
-        gear,
-        source: Source::Paddles,
-    });
-    ticks
-        .iter()
-        .map(|&(speed_m_s, paddle_up, paddle_down)| {
-            let now = Instant::now();
-            let raw = RawControls {
-                paddle_up: i32::from(paddle_up),
-                paddle_down: i32::from(paddle_down),
-                ..RawControls::default()
-            };
-            controls.update(&raw, now);
-            car.motion.speed_m_s = speed_m_s;
-            let input = ShifterInput {
-                controls: &controls,
-                car: &car,
-                config: &DrivetrainConfig::default(),
-                menu_open: false,
-            };
-            paddles.update(&input, now).gear
-        })
-        .collect()
+#[test]
+fn the_clutch_allows_neutral_at_any_speed() {
+    let tick = Tick {
+        clutch_pressed: true,
+        ..Tick::new(FIRST, 18.0, Some(Step::Down))
+    };
+    assert_eq!(tick.gear_after(), NEUTRAL);
+}
+
+#[test]
+fn the_guard_refuses_a_downshift_near_the_gears_top_speed() {
+    // 2nd ends at 22 m/s.
+    for (speed_m_s, gear_after) in [(21.2, SECOND), (21.5, THIRD)] {
+        let tick = Tick {
+            over_rev_guard: true,
+            ..Tick::new(THIRD, speed_m_s, Some(Step::Down))
+        };
+        assert_eq!(tick.gear_after(), gear_after, "{speed_m_s} m/s");
+    }
+}
+
+#[test]
+fn a_gear_too_high_for_the_speed_steps_down_to_one_that_pulls() {
+    for (gear, speed_m_s, throttle, gear_after) in [
+        (THIRD, 7.5, 0.0, THIRD),
+        (THIRD, 7.2, 0.0, SECOND),
+        // The throttle keeps it in longer.
+        (THIRD, 7.2, 1.0, THIRD),
+        (THIRD, 5.9, 1.0, SECOND),
+        (SECOND, 2.6, 0.0, FIRST),
+        (Gear::Forward(6), 8.0, 0.0, THIRD),
+        (Gear::Forward(6), 0.0, 0.0, FIRST),
+        (FIRST, 0.0, 0.0, FIRST),
+        (REVERSE, 0.0, 0.0, REVERSE),
+    ] {
+        let tick = Tick {
+            throttle,
+            ..Tick::new(gear, speed_m_s, None)
+        };
+        assert_eq!(
+            tick.gear_after(),
+            gear_after,
+            "{gear:?} at {speed_m_s} m/s, throttle {throttle}"
+        );
+    }
+    let upshift = Tick::new(SECOND, 5.0, Some(Step::Up));
+    assert_eq!(upshift.gear_after(), SECOND, "3rd stalls there");
 }
 
 #[test]
 fn a_refused_downshift_needs_another_pull() {
-    let gears = drive(
-        Gear::Forward(3),
-        &[
-            (44.0, false, true),
-            (20.0, false, true),
-            (20.0, false, false),
-            (20.0, false, true),
-        ],
-    );
-    assert_eq!(gears, [3, 3, 3, 2].map(Gear::Forward));
-}
-
-#[test]
-fn it_pulls_away_from_a_stop() {
-    let gears = drive(
-        Gear::Neutral,
-        &[(0.0, true, false), (0.0, false, false), (1.0, false, false)],
-    );
-    assert_eq!(gears, [Gear::Forward(1); 3]);
-}
-
-#[test]
-fn stopping_in_a_high_gear_ends_in_1st() {
-    assert_eq!(
-        drive(Gear::Forward(6), &[(0.0, false, false)]),
-        [Gear::Forward(1)]
-    );
+    let mut paddles = Paddles::new(PaddlesConfig::default(), None);
+    paddles.restart(Selection {
+        gear: THIRD,
+        source: Source::Paddles,
+    });
+    let mut car = car();
+    let mut driver = Driver::new();
+    let gears = [(44.0, 1), (20.0, 1), (20.0, 0), (20.0, 1)].map(|(speed_m_s, paddle_down)| {
+        car.motion.speed_m_s = speed_m_s;
+        let raw = RawControls {
+            paddle_down,
+            ..RawControls::default()
+        };
+        driver.hold(&mut paddles, &raw, &car).gear
+    });
+    assert_eq!(gears, [THIRD, THIRD, THIRD, SECOND]);
 }

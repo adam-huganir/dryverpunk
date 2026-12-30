@@ -2,7 +2,6 @@
 
 use std::time::{Duration, Instant};
 
-pub use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_core::input::Gear;
 
 use super::car::Car;
@@ -21,6 +20,52 @@ const DEFAULT_STALL_MIN_THROTTLE: f32 = 0.05;
 const DEFAULT_STALL_MARGIN_OVER_IDLE: f32 = 0.05;
 const DEFAULT_PULL_AWAY_MARGIN_OVER_IDLE: f32 = 0.2;
 const DEFAULT_STALL_HELD_STILL_TIME: Duration = Duration::from_millis(1000);
+
+/// Why the engine doesn't run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StallCause {
+    /// Too slow for 2nd or higher.
+    Speed,
+    /// Strict clutch: braked to a stop in gear, or held still in 1st or R.
+    StoppedInGear,
+    /// The mod's own clutch held the engine down until it died.
+    Clutch,
+    /// The car rolls against the gear.
+    WrongWay,
+    /// Strict clutch: the lever moved into a gear without the clutch.
+    NoClutch,
+    /// Not a stall: the driver switched it off, and only the start input starts it again.
+    SwitchedOff,
+}
+
+impl StallCause {
+    /// In the recordings, by [`Self::code`].
+    pub const NAMES: [&'static str; 7] = [
+        "none",
+        "speed",
+        "stopped_in_gear",
+        "clutch",
+        "wrong_way",
+        "no_clutch",
+        "switched_off",
+    ];
+
+    pub fn code(cause: Option<Self>) -> u8 {
+        match cause {
+            None => 0,
+            Some(Self::Speed) => 1,
+            Some(Self::StoppedInGear) => 2,
+            Some(Self::Clutch) => 3,
+            Some(Self::WrongWay) => 4,
+            Some(Self::NoClutch) => 5,
+            Some(Self::SwitchedOff) => 6,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[usize::from(Self::code(Some(self)))]
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct StallConfig {

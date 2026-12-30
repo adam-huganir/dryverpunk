@@ -1,257 +1,191 @@
-//! The H-shifter, alone and with the paddles, against the old gearbox.
+//! The H-shifter, alone and with the paddles.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::{
-    self as old, GearBands, GearSpeeds, HighGears, LeverStart, OverRev, Sequential, SettledGear,
-};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::control::DrivetrainConfig;
-use dryverpunk_input::gearbox::input::{Controls, RawControls};
+use dryverpunk_input::gearbox::input::RawControls;
 use dryverpunk_input::gearbox::lever::{HShifter, LeverConfig};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
+use dryverpunk_logic::car::GearSpec;
 
 mod common;
-use common::{Driver, Random, TICK, car_with, gates_in, lever_at, limiter_speeds, stall_speeds};
+use common::{Driver, car_with, controls_with_instant_lever, gear_spec, lever_at};
 
 // The Type-66 Avenger, and an 8th gear.
-const MIN_SPEEDS: [f32; 8] = [0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0, 43.0];
-const MAX_SPEEDS: [f32; 8] = [14.0, 22.0, 28.0, 33.0, 37.0, 40.0, 44.5, 55.0];
-const MIN_RPMS: [f32; 8] = [
-    4488.0, 4620.0, 4824.0, 5168.0, 5382.0, 5600.0, 5832.0, 5900.0,
+const GEARS: [GearSpec; 8] = [
+    gear_spec((0.0, 14.0), (4488.0, 6600.0)),
+    gear_spec((12.0, 22.0), (4620.0, 6600.0)),
+    gear_spec((21.0, 28.0), (4824.0, 6700.0)),
+    gear_spec((27.0, 33.0), (5168.0, 6800.0)),
+    gear_spec((32.0, 37.0), (5382.0, 6900.0)),
+    gear_spec((36.0, 40.0), (5600.0, 7000.0)),
+    gear_spec((39.0, 44.5), (5832.0, 7500.0)),
+    gear_spec((43.0, 55.0), (5900.0, 8100.0)),
 ];
-const MAX_RPMS: [f32; 8] = [
-    6600.0, 6600.0, 6700.0, 6800.0, 6900.0, 7000.0, 7500.0, 8100.0,
-];
-const BANDS: GearBands = GearBands {
-    min_speeds: &MIN_SPEEDS,
-    max_speeds: &MAX_SPEEDS,
-    min_rpms: &MIN_RPMS,
-    max_rpms: &MAX_RPMS,
-};
 const RANGE: (f32, f32) = (800.0, 8100.0);
-const FORWARD: i32 = 8;
 const LEVER_GEARS: u8 = 6;
 
 fn car() -> Car {
-    car_with(&BANDS, RANGE)
+    car_with(&GEARS, RANGE)
 }
 
-/// The old parts that turned the raw position into a gear.
-#[derive(Default)]
-struct OldLever {
-    lever: old::Lever,
-    start: LeverStart,
-    settled_gear: SettledGear,
-    high_gears: HighGears,
+/// The lever alone, in the 8-speed car. It has settled in 6th.
+struct Lever {
+    shifter: HShifter,
+    driver: Driver,
+    car: Car,
 }
 
-impl OldLever {
-    /// `None` until the lever moves.
-    fn update(&mut self, raw: Gear, car: &Car, stall_speeds: &[f32], now: Instant) -> Option<Gear> {
-        let last_forward = car.drivetrain.gearbox.last_forward_gear;
-        let last = self
-            .settled_gear
-            .update(last_forward.map_or(0, i32::from), now);
-        let speeds = GearSpeeds {
-            min: stall_speeds,
-            max: &MAX_SPEEDS,
-            stall_share: 1.0,
+impl Lever {
+    fn from_sixth() -> Self {
+        let mut lever = Self {
+            shifter: HShifter::new(LeverConfig::default(), LEVER_GEARS),
+            driver: Driver::new(),
+            car: car(),
         };
-        let position = self.start.update(self.lever.update(raw, now))?;
-        let speed_m_s = car.motion.speed_m_s;
-        Some(
-            self.high_gears
-                .update(position, FORWARD, last, speed_m_s, &speeds),
-        )
+        lever.hold(Gear::Neutral, 39.0, 100);
+        assert_eq!(lever.hold(Gear::Forward(6), 39.0, 600), Gear::Forward(6));
+        lever
     }
-}
 
-/// Mostly up and down through the gears, as a driver does.
-fn next_position(random: &mut Random) -> Gear {
-    match random.below(12) {
-        0..=3 => Gear::Neutral,
-        4 => Gear::Reverse,
-        5..=7 => Gear::Forward(6),
-        8 | 9 => Gear::Forward(1),
-        10 => Gear::Forward(2),
-        _ => Gear::Forward(3 + random.below(3) as u8),
+    /// The gear after this long.
+    fn hold(&mut self, position: Gear, speed_m_s: f32, ms: u32) -> Gear {
+        self.car.motion.speed_m_s = speed_m_s;
+        let mut gear = Gear::Neutral;
+        for _ in 0..ms / 100 {
+            let raw = lever_at(position);
+            gear = self.driver.hold(&mut self.shifter, &raw, &self.car).gear;
+            if let Some(gear) = gear.forward() {
+                self.car.drivetrain.gearbox.last_forward_gear = Some(gear);
+            }
+        }
+        gear
     }
 }
 
 #[test]
-fn the_lever_picks_the_same_gears() {
-    for strict_clutch in [false, true] {
-        let config = DrivetrainConfig {
-            strict_clutch,
-            ..DrivetrainConfig::default()
-        };
-        let mut h_shifter = HShifter::new(LeverConfig::default(), LEVER_GEARS);
-        let mut old_lever = OldLever::default();
+fn after_6th_the_lever_goes_on_from_1st() {
+    let mut lever = Lever::from_sixth();
+    assert_eq!(lever.hold(Gear::Neutral, 40.0, 100), Gear::Neutral);
+    assert_eq!(lever.hold(Gear::Forward(1), 40.0, 600), Gear::Forward(7));
+    // As long as it stays there, however slow.
+    assert_eq!(lever.hold(Gear::Forward(1), 10.0, 600), Gear::Forward(7));
+    assert_eq!(lever.hold(Gear::Forward(2), 44.0, 600), Gear::Forward(8));
+    assert_eq!(lever.hold(Gear::Forward(1), 44.0, 600), Gear::Forward(7));
+    assert_eq!(lever.hold(Gear::Forward(6), 39.0, 600), Gear::Forward(6));
+}
+
+#[test]
+fn a_high_gear_only_follows_the_one_next_to_it() {
+    let mut lever = Lever::from_sixth();
+    assert_eq!(lever.hold(Gear::Forward(2), 40.0, 100), Gear::Forward(2));
+
+    let mut lever = Lever::from_sixth();
+    lever.hold(Gear::Forward(5), 36.0, 600);
+    assert_eq!(lever.hold(Gear::Forward(1), 40.0, 100), Gear::Forward(1));
+}
+
+#[test]
+fn a_gear_only_brushed_past_is_not_the_last_one() {
+    let mut lever = Lever::from_sixth();
+    lever.hold(Gear::Forward(4), 40.0, 200);
+    assert_eq!(lever.hold(Gear::Forward(1), 40.0, 100), Gear::Forward(7));
+}
+
+#[test]
+fn a_gear_counts_as_the_last_one_after_400_ms() {
+    for (ms, gear) in [(390, 1), (410, 7)] {
+        let mut shifter = HShifter::new(LeverConfig::default(), LEVER_GEARS);
         let mut car = car();
-        let mut raw = RawControls::default();
-        let mut controls = Controls::default();
-        let mut raw_position = Gear::Neutral;
-        let mut random = Random::new();
+        car.motion.speed_m_s = 40.0;
+        let config = DrivetrainConfig::default();
+        let mut controls = controls_with_instant_lever();
         let start = Instant::now();
-        let (mut high_gears, mut was_high) = (0, false);
-
-        for tick in 0..500_000 {
-            let now = start + TICK * tick;
-            if random.below(30) == 0 {
-                raw_position = next_position(&mut random);
-            }
-            if random.below(20) == 0 {
-                car.motion.speed_m_s = random.below(560) as f32 / 10.0 - 4.0;
-            }
-            raw.shifter = gates_in(raw_position);
-
-            controls.update(&raw, now);
-            let selection = h_shifter.update(
-                &ShifterInput {
-                    controls: &controls,
-                    car: &car,
-                    config: &config,
-                    menu_open: false,
-                },
-                now,
-            );
-            let old_gear = old_lever
-                .update(raw_position, &car, &stall_speeds(&car, &controls), now)
-                .unwrap_or(Gear::Neutral);
-            assert_eq!(
-                selection.gear, old_gear,
-                "tick {tick}, lever at {raw_position:?}, {:?}, strict clutch {strict_clutch}",
-                car.motion
-            );
-
-            if let Gear::Forward(gear) = selection.gear {
-                car.drivetrain.gearbox.last_forward_gear = Some(gear);
-            }
-            let high = matches!(selection.gear, Gear::Forward(gear) if gear > LEVER_GEARS);
-            high_gears += u32::from(high && !was_high);
-            was_high = high;
-        }
-        println!("strict clutch {strict_clutch}: {high_gears} times into a high gear");
-        assert!(high_gears > 50);
-    }
-}
-
-/// Whether the old paddles' press changes the gear.
-fn press_shifts(gear: Gear, up: bool, clutch_in: bool, speed_m_s: f32, over_rev: &OverRev) -> bool {
-    match (gear, up) {
-        (Gear::Forward(gear), true) => i32::from(gear) < FORWARD,
-        (Gear::Forward(1), false) => clutch_in || speed_m_s.abs() < 4.0,
-        (Gear::Forward(_), false) => !old::downshift_waits(gear, speed_m_s, over_rev),
-        (Gear::Neutral, true) => speed_m_s >= -1.0,
-        (Gear::Neutral, false) => speed_m_s <= 1.0,
-        (Gear::Reverse, up) => up,
-    }
-}
-
-#[test]
-fn the_lever_and_the_paddles_work_together_as_before() {
-    let config = DrivetrainConfig::default();
-    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
-    let over_rev = OverRev {
-        max_speeds: &MAX_SPEEDS,
-        limiter_speeds: &limiter_speeds,
-        forward: FORWARD,
-        guard: false,
-    };
-
-    let mut paddles = both();
-    let mut old_lever = OldLever::default();
-    let mut old_paddles = Sequential::default();
-    let mut car = car();
-    let mut raw = RawControls::default();
-    let mut controls = Controls::default();
-    let mut raw_position = Gear::Neutral;
-    let mut random = Random::new();
-    let start = Instant::now();
-    let (mut from_lever, mut from_paddles, mut refused, mut stepped_down) = (0, 0, 0, 0);
-
-    for tick in 0..500_000 {
-        let now = start + TICK * tick;
-        if random.below(60) == 0 {
-            raw_position = next_position(&mut random);
-        }
-        if random.below(20) == 0 {
-            car.motion.speed_m_s = random.below(560) as f32 / 10.0 - 4.0;
-        }
-        if random.below(50) == 0 {
-            car.drivetrain.clutch.disengaged_by_pedal = random.below(2) == 0;
-        }
-        raw.shifter = gates_in(raw_position);
-        let (up_held, down_held) = (raw.paddle_up == 1, raw.paddle_down == 1);
-        // One at a time: both at once is a new rule.
-        match random.below(24) {
-            0 => raw.paddle_up = 1 - raw.paddle_up,
-            1 => raw.paddle_down = 1 - raw.paddle_down,
-            _ => {}
-        }
-        let (up, down) = (raw.paddle_up == 1, raw.paddle_down == 1);
-        let speed_m_s = car.motion.speed_m_s;
-        let clutch_in = car.drivetrain.clutch.disengaged_by_pedal;
-
-        controls.update(&raw, now);
-        let selection = paddles.update(
-            &ShifterInput {
+        let mut shift = |position, car: &Car, ms| {
+            let now = start + Duration::from_millis(ms);
+            controls.update(&lever_at(position), now);
+            let input = ShifterInput {
                 controls: &controls,
-                car: &car,
+                car,
                 config: &config,
                 menu_open: false,
-            },
-            now,
-        );
-
-        let stall_speeds = stall_speeds(&car, &controls);
-        let lever = old_lever.update(raw_position, &car, &stall_speeds, now);
-        old_paddles.clutch(clutch_in);
-        // The lever first, then a press if it shifts: a refused one changes nothing now.
-        old_paddles.update(up_held, down_held, lever, FORWARD, speed_m_s);
-        let pressed = (up && !up_held) || (down && !down_held);
-        if pressed
-            && !press_shifts(
-                old_paddles.gear(),
-                up && !up_held,
-                clutch_in,
-                speed_m_s,
-                &over_rev,
-            )
-        {
-            old_paddles.hold(up, down);
-            refused += 1;
-        } else {
-            old_paddles.update(up, down, lever, FORWARD, speed_m_s);
-        }
-        let picked = old_paddles.gear();
-        let old_gear = old_paddles.fit(&stall_speeds, speed_m_s);
-
-        let at = format!("tick {tick}, {:?}, {raw:?}", car.motion);
-        assert_eq!(selection.gear, old_gear, "{at}");
-        assert_eq!(
-            selection.source == Source::Lever,
-            old_paddles.from_lever(),
-            "{at}"
-        );
-        if let Gear::Forward(gear) = selection.gear {
-            car.drivetrain.gearbox.last_forward_gear = Some(gear);
-        }
-        from_lever += u32::from(selection.source == Source::Lever);
-        from_paddles += u32::from(selection.source == Source::Paddles);
-        stepped_down += u32::from(old_gear != picked);
+            };
+            shifter.update(&input, now).gear
+        };
+        shift(Gear::Forward(6), &car, 0);
+        car.drivetrain.gearbox.last_forward_gear = Some(6);
+        shift(Gear::Forward(6), &car, 1000);
+        let after = shift(Gear::Forward(1), &car, 1000 + ms);
+        assert_eq!(after, Gear::Forward(gear), "{ms} ms");
     }
-    println!(
-        "from the lever {from_lever}, the paddles {from_paddles}, refused {refused}, stepped down {stepped_down}"
+}
+
+#[test]
+fn the_gear_on_the_lever_comes_first_if_it_fits_the_speed() {
+    let mut lever = Lever::from_sixth();
+    assert_eq!(lever.hold(Gear::Forward(1), 13.9, 100), Gear::Forward(1));
+
+    // Neither fits: 7th stalls here.
+    let mut lever = Lever::from_sixth();
+    assert_eq!(lever.hold(Gear::Forward(1), 15.0, 100), Gear::Forward(1));
+}
+
+#[test]
+fn a_car_without_the_high_gear_gets_the_levers() {
+    let mut lever = Lever::from_sixth();
+    lever.car.drivetrain.gearbox.gears.truncate(6);
+    assert_eq!(lever.hold(Gear::Forward(1), 40.0, 100), Gear::Forward(1));
+}
+
+#[test]
+fn the_lever_is_ignored_until_it_moves() {
+    let mut shifter = HShifter::new(LeverConfig::default(), LEVER_GEARS);
+    let mut driver = Driver::new();
+    let car = car();
+    let mut gear = |position| driver.hold(&mut shifter, &lever_at(position), &car).gear;
+    assert_eq!(gear(Gear::Forward(1)), Gear::Neutral);
+    assert_eq!(gear(Gear::Forward(1)), Gear::Neutral);
+    assert_eq!(gear(Gear::Reverse), Gear::Reverse);
+    assert_eq!(gear(Gear::Forward(1)), Gear::Forward(1));
+}
+
+#[test]
+fn a_paddle_goes_on_from_the_levers_gear() {
+    let mut paddles = both();
+    let mut car = car();
+    car.motion.speed_m_s = 25.0;
+    let mut driver = Driver::new();
+    driver.hold(&mut paddles, &lever_at(Gear::Neutral), &car);
+    let mut raw = lever_at(Gear::Forward(3));
+    let mut hold = |raw: &RawControls| driver.hold(&mut paddles, raw, &car);
+    assert_eq!(hold(&raw), selection(3, Source::Lever));
+    raw.paddle_up = 1;
+    assert_eq!(hold(&raw), selection(4, Source::Paddles));
+    // The lever at rest changes nothing.
+    raw.paddle_up = 0;
+    assert_eq!(hold(&raw), selection(4, Source::Paddles));
+    assert_eq!(
+        hold(&lever_at(Gear::Forward(2))),
+        selection(2, Source::Lever)
     );
-    assert!(
-        [from_lever, from_paddles, refused, stepped_down]
-            .iter()
-            .all(|n| *n > 50)
-    );
+}
+
+#[test]
+fn only_a_paddle_gear_steps_down_when_too_slow() {
+    for (source, gear) in [(Source::Lever, 3), (Source::Paddles, 2)] {
+        let mut paddles = both();
+        let mut car = car();
+        car.motion.speed_m_s = 5.0;
+        paddles.restart(selection(3, source));
+        let raw = lever_at(Gear::Neutral);
+        assert_eq!(
+            Driver::new().hold(&mut paddles, &raw, &car),
+            selection(gear, source)
+        );
+    }
 }
 
 /// The paddles with an H-shifter.

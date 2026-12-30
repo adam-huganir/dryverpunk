@@ -5,9 +5,11 @@
 //! plugin builds the frame (`crates/plugin/src/tick/mod.rs`). Readers take the channels from the
 //! file, so nothing else changes.
 
+use crate::gearbox::engine::EngineState;
+use crate::gearbox::refusal::Refused;
+use crate::gearbox::stall::StallCause;
 use dryverpunk_core::clutch::Mode as ClutchMode;
 use dryverpunk_core::ffb::{Cue, CueLevels, Gate, Waveform};
-use dryverpunk_core::gearbox::{EngineState, Refused, StallCause};
 use dryverpunk_logic::car::{GEARS, gear_code};
 use dryverpunk_record::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 

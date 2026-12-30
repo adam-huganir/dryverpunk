@@ -1,58 +1,38 @@
-//! The clutch pulling the engine up to a gear, against the old gearbox.
+//! The clutch pulling the engine up to a gear.
 
-use dryverpunk_core::gearbox as old;
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::rev_match::ClutchPull;
 
 mod common;
-use common::Random;
-use common::avenger::{BANDS, RANGE, car};
+use common::avenger::{RANGE, car};
 
-const CLUTCH_CLOSED: f32 = 1.0;
+/// In 3rd at 24 m/s, with the engine at `rpm`.
+fn pulled_from(rpm: f32, dt: f32) -> Option<f32> {
+    let mut car = car();
+    car.drivetrain.gearbox.current_gear = Gear::Forward(3);
+    car.motion.speed_m_s = 24.0;
+    car.engine.rpm = Some(rpm);
+    ClutchPull::default().rpm(&car, dt)
+}
 
 #[test]
-fn pulls_as_before() {
-    let clutch_pull = ClutchPull::default();
-    let mut car = car();
-    let mut random = Random::new();
-    let (mut pulled, mut all_the_way, mut left_alone) = (0, 0, 0);
-
-    for _ in 0..500_000 {
-        let gear = random.below(7) as u8 + 1;
-        let speed_m_s = random.share() * 45.0;
-        let rpm = random.share() * 9000.0;
-        let dt = [0.0, 0.005, 0.016, 0.033, 0.3][random.below(5) as usize];
-        car.drivetrain.gearbox.current_gear = Gear::Forward(gear);
-        car.motion.speed_m_s = speed_m_s;
-        car.engine.rpm = Some(rpm);
-
-        let matched = old::matched_rpm(i32::from(gear), speed_m_s, &BANDS, RANGE)
-            .expect("the Avenger's gears are known");
-        let old = old::clutch_pull(
-            rpm,
-            matched,
-            old::REV_MATCH_MARGIN,
-            CLUTCH_CLOSED,
-            RANGE,
-            dt,
-        );
-        let new = clutch_pull.rpm(&car, dt);
-        let same = match (new, old) {
-            (Some(new), Some(old)) => (new - old).abs() < 0.01,
-            (new, old) => new == old,
-        };
-        assert!(
-            same,
-            "gear {gear} at {speed_m_s} m/s, {rpm} RPM: {new:?}, was {old:?}"
-        );
-        match new {
-            Some(new) if (new - matched).abs() < 0.01 => all_the_way += 1,
-            Some(_) => pulled += 1,
-            None => left_alone += 1,
-        }
+fn it_pulls_up_an_engine_well_below_the_gears_speed() {
+    // The gear needs 5,628 rpm. Within 365, 5% of the engine's range, it is left alone.
+    assert!(pulled_from(5250.0, 0.016).is_some());
+    for rpm in [5270.0, 5628.0, 7000.0] {
+        assert_eq!(pulled_from(rpm, 0.016), None, "{rpm} rpm");
     }
-    println!("pulled {pulled}, all the way {all_the_way}, left alone {left_alone}");
-    assert!([pulled, all_the_way, left_alone].iter().all(|n| *n > 1000));
+}
+
+#[test]
+fn it_pulls_five_engine_ranges_a_second_and_no_further_than_the_gear() {
+    let near = |rpm: Option<f32>, expected: f32| (rpm.unwrap() - expected).abs() < 1.0;
+    assert!(near(pulled_from(800.0, 0.0), 800.0));
+    assert!(near(pulled_from(800.0, 0.016), 1384.0));
+    // A longer tick is a hitch.
+    assert!(near(pulled_from(800.0, 0.1), 4450.0));
+    assert!(near(pulled_from(800.0, 0.3), 4450.0));
+    assert!(near(pulled_from(5200.0, 0.1), 5628.0));
 }
 
 #[test]

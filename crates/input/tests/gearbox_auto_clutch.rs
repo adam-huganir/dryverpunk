@@ -1,89 +1,84 @@
-//! The automatic clutch against the old gearbox's. The handbrake with the throttle released is
-//! new: it opens the clutch at any speed.
+//! When the automatic clutch opens.
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox::{self as old, Inputs};
-use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::{AutoClutch, ClutchConfig};
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 
 mod common;
-use common::Random;
+use common::{car_at, controls_with, pedal};
+
+/// Whether the clutch opens, without the handbrake.
+fn opens(
+    auto_clutch: &mut AutoClutch,
+    (throttle, brake): (f32, f32),
+    speed_m_s: f32,
+    stall_speed_m_s: Option<f32>,
+) -> bool {
+    let controls = controls_with(&RawControls {
+        throttle: pedal(throttle),
+        brake: pedal(brake),
+        ..RawControls::default()
+    });
+    let car = car_at(speed_m_s);
+    auto_clutch.update(&controls, &car, stall_speed_m_s, &ClutchConfig::default())
+}
 
 #[test]
-fn opens_as_before_and_for_handbrake_turns() {
-    let mut random = Random::new();
-    let config = ClutchConfig::default();
-    let mut auto_clutch = AutoClutch::default();
-    let mut old_latch = false;
-    let mut car = Car::default();
-    let mut controls = Controls::default();
-    let now = Instant::now();
-    let (mut opened, mut closed, mut handbrake_turns) = (0, 0, 0);
-
-    for tick in 0..500_000 {
-        let raw = RawControls {
-            brake: AxisRange::PEDAL.value_at(random.share()),
-            throttle: if random.below(2) == 0 {
-                0
-            } else {
-                AxisRange::PEDAL.value_at(random.share())
-            },
-            handbrake: i32::from(random.below(5) == 0),
-            ..RawControls::default()
-        };
-        controls.update(&raw, now);
-        car.motion.speed_m_s = random.below(601) as f32 / 10.0 - 20.0;
-        let stall_speed_m_s = (random.below(3) > 0).then(|| random.below(151) as f32 / 10.0);
-
-        let old = old::decide(
-            Gear::Forward(1),
-            1,
-            &mut 1,
-            &mut old_latch,
-            false,
-            false,
-            &Inputs {
-                shifter: Some(Gear::Forward(1)),
-                clutch_in: false,
-                slipping: false,
-                choked: false,
-                dead: false,
-                own_clutch: false,
-                was_stalled: false,
-                revving: false,
-                brake: controls.brake.position(),
-                throttle: controls.throttle.position(),
-                handbrake: raw.handbrake == 1,
-                speed: car.motion.speed_m_s,
-                forward_gears: Some(1),
-                min_speeds: &[0.0],
-                strict_clutch: false,
-                stall_speeds: &[stall_speed_m_s.unwrap_or(f32::NAN)],
-                refused: None,
-                hill_hold: false,
-                paddles: true,
-                blocked: false,
-                throttle_start: true,
-            },
-        )
-        .auto_clutch;
-        let handbrake_turn = raw.handbrake == 1 && controls.throttle.position() <= 0.1;
-
-        let open = auto_clutch.update(&controls, &car, stall_speed_m_s, &config);
+fn a_hard_brake_opens_it_anywhere_and_a_light_one_near_a_stop() {
+    for (brake, speed_m_s, stall_speed_m_s, open) in [
+        (0.65, 30.0, None, true),
+        (0.55, 30.0, None, false),
+        (0.2, 3.9, None, true),
+        (0.2, 4.1, None, false),
+        (0.2, -3.9, None, true),
+        (0.05, 0.0, None, false),
+        // In a gear that stalls sooner.
+        (0.2, 14.9, Some(15.0), true),
+        (0.2, 15.1, Some(15.0), false),
+        (0.2, 3.9, Some(2.0), true),
+    ] {
+        let auto_clutch = &mut AutoClutch::default();
         assert_eq!(
+            opens(auto_clutch, (0.0, brake), speed_m_s, stall_speed_m_s),
             open,
-            old || handbrake_turn,
-            "tick {tick} at {} m/s, stall speed {stall_speed_m_s:?}, {raw:?}",
-            car.motion.speed_m_s
+            "brake {brake} at {speed_m_s} m/s, stall speed {stall_speed_m_s:?}"
         );
-        opened += u32::from(open);
-        closed += u32::from(!open);
-        handbrake_turns += u32::from(handbrake_turn && !old);
     }
-    assert!([opened, closed, handbrake_turns].iter().all(|n| *n > 50));
+}
+
+#[test]
+fn after_a_hard_brake_it_stays_open_until_the_brake_is_released() {
+    let auto_clutch = &mut AutoClutch::default();
+    let brakes = [0.5, 0.7, 0.55, 0.65, 0.2, 0.05, 0.5];
+    assert_eq!(
+        brakes.map(|brake| opens(auto_clutch, (0.0, brake), 30.0, None)),
+        [false, true, true, true, true, false, false]
+    );
+}
+
+#[test]
+fn too_slow_for_the_gear_it_stays_open_until_the_throttle() {
+    let auto_clutch = &mut AutoClutch::default();
+    let mut opens = |pedals, speed_m_s| opens(auto_clutch, pedals, speed_m_s, Some(20.0));
+    assert!(!opens((0.0, 0.0), 19.0), "coasting doesn't open it");
+    assert!(opens((0.0, 0.2), 15.0));
+    assert!(opens((0.0, 0.0), 15.0));
+    assert!(!opens((0.4, 0.0), 15.0));
+    // Fast enough again.
+    assert!(opens((0.0, 0.2), 15.0));
+    assert!(!opens((0.0, 0.0), 21.0));
+}
+
+#[test]
+fn a_hard_brake_with_the_throttle_pressed_keeps_the_gear_in() {
+    let auto_clutch = &mut AutoClutch::default();
+    assert!(!opens(auto_clutch, (0.5, 0.8), 30.0, None));
+    assert!(opens(auto_clutch, (0.0, 0.8), 30.0, None));
+    assert!(opens(auto_clutch, (0.5, 0.8), 30.0, None));
+    assert!(!opens(auto_clutch, (0.5, 0.0), 30.0, None));
+    assert!(opens(auto_clutch, (0.5, 0.3), 2.0, None), "near a stop");
 }
 
 #[test]

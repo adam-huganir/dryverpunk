@@ -317,7 +317,7 @@ impl Driving {
 
     /// For recordings.
     pub fn engine_state_code(&self) -> u8 {
-        log::state_name(self.car.engine.simulated.state()) as u8
+        self.car.engine.simulated.state().code()
     }
 
     pub fn rolls_free(&self) -> bool {

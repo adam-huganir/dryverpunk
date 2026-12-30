@@ -1,123 +1,105 @@
-//! The lever moved without the clutch, against the old gearbox.
+//! The lever moved without the clutch.
 
-use std::time::{Duration, Instant};
-
-use dryverpunk_core::gearbox::{self as old, ClutchToShift};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::clutch::ClutchMode;
-use dryverpunk_input::gearbox::input::{AxisRange, RawControls};
-use dryverpunk_input::gearbox::refusal::{RefusalConfig, RefusalInput, Refusals, Refused};
-use dryverpunk_input::gearbox::shifter::{Selection, Source};
+use dryverpunk_input::gearbox::control::DrivetrainConfig;
+use dryverpunk_input::gearbox::refusal::{RefusalConfig, Refused};
+use dryverpunk_input::gearbox::shifter::Source;
 
 mod common;
-use common::avenger::{BANDS, MAX_SPEEDS, RANGE, car};
-use common::{Random, controls_with_instant_lever, gates_in};
+use common::Drive;
+use common::avenger::car;
 
-#[test]
-fn blocks_a_lever_move_without_the_clutch_as_before() {
-    let mut random = Random::new();
-    for (clutch_mode, lever_needs_clutch) in [
-        (ClutchMode::Strict, false),
-        (ClutchMode::Assisted, true),
-        (ClutchMode::Assisted, false),
-    ] {
-        let on = clutch_mode == ClutchMode::Strict || lever_needs_clutch;
-        let config = RefusalConfig {
+const THIRD: Gear = Gear::Forward(3);
+
+/// In neutral at a speed that 2nd to 4th fit.
+fn drive(lever_needs_clutch: bool) -> Drive {
+    let config = DrivetrainConfig {
+        refusal: RefusalConfig {
             lever_needs_clutch,
             ..RefusalConfig::default()
-        };
-        let mut refusals = Refusals::default();
-        let mut controls = controls_with_instant_lever();
-        let mut old_rule = ClutchToShift::default();
-        let mut car = car();
+        },
+        ..DrivetrainConfig::default()
+    };
+    let mut drive = Drive::without_rev_match(config, car());
+    drive.speed(24.0);
+    drive
+}
 
-        let start = Instant::now();
-        let mut gear = Gear::Neutral;
-        let (mut clutch_down, mut paddles) = (false, false);
-        let (mut blocked_ticks, mut revs_fitted, mut let_in) = (0, 0, 0);
-        for tick in 0..500_000_u32 {
-            let now = start + Duration::from_millis(10) * tick;
-            let moved = random.below(60) == 0;
-            if moved {
-                // A lever move takes over from the paddles.
-                paddles = false;
-                gear = random.gear();
-                // Under the speeds that refuse a gear by themselves.
-                let speed = match gear {
-                    Gear::Forward(n) => MAX_SPEEDS[usize::from(n) - 1],
-                    _ => 0.5,
-                };
-                car.motion.speed_m_s = speed * random.share();
-            }
-            if random.below(60) == 0 {
-                clutch_down = !clutch_down;
-            }
-            if !moved && random.below(200) == 0 {
-                paddles = true;
-            }
-            let matched = match gear {
-                Gear::Forward(n) => {
-                    old::matched_rpm(i32::from(n), car.motion.speed_m_s, &BANDS, RANGE)
-                }
-                _ => None,
-            };
-            // Often near the gear's, sometimes unknown.
-            car.engine.rpm = match random.below(10) {
-                0 => None,
-                1..=5 => matched.map(|rpm| rpm * (0.9 + 0.2 * random.share())),
-                _ => Some(800.0 + random.below(7300) as f32),
-            };
-            let raw = RawControls {
-                clutch: if clutch_down { AxisRange::PEDAL.max } else { 0 },
-                shifter: gates_in(gear),
-                ..RawControls::default()
-            };
-            controls.update(&raw, now);
+#[test]
+fn a_gear_stays_out_until_the_clutch_is_pressed() {
+    let mut drive = drive(true);
+    let decision = drive.lever(THIRD).tick();
+    assert_eq!(decision.refused, Some(Refused::NoClutch));
+    assert_eq!(decision.game_gear, None);
+    assert_eq!(drive.car.drivetrain.gearbox.current_gear, Gear::Neutral);
+    assert_eq!(drive.hold(5000).refused, Some(Refused::NoClutch));
 
-            let revs_fit = old::revs_fit(
-                gear,
-                car.engine.rpm.unwrap_or(f32::NAN),
-                car.motion.speed_m_s,
-                &BANDS,
-                RANGE,
-            );
-            let blocked = old_rule.update(gear, clutch_down, revs_fit, on, paddles, true, now);
-            let refused = refusals.update(
-                &RefusalInput {
-                    selection: Selection {
-                        gear,
-                        source: if paddles {
-                            Source::Paddles
-                        } else {
-                            Source::Lever
-                        },
-                    },
-                    clutch_mode: if paddles {
-                        ClutchMode::DualClutch
-                    } else {
-                        clutch_mode
-                    },
-                    controls: &controls,
-                },
-                &config,
-                &car,
-                now,
-            );
-            assert_eq!(
-                refused,
-                blocked.then_some(Refused::NoClutch),
-                "tick {tick}: {gear:?}, clutch {clutch_down}, paddles {paddles}, {clutch_mode:?}"
-            );
-            car.drivetrain.gearbox.current_gear = if blocked { Gear::Neutral } else { gear };
+    assert_eq!(drive.clutch(1.0).tick().refused, None);
+    let decision = drive.clutch(0.0).hold(1000);
+    assert_eq!((decision.refused, decision.game_gear), (None, Some(THIRD)));
+}
 
-            blocked_ticks += u32::from(blocked);
-            revs_fitted += u32::from(moved && revs_fit && !clutch_down && !blocked);
-            let_in += u32::from(moved && gear != Gear::Neutral && !blocked);
-        }
-        println!(
-            "{clutch_mode:?}: blocked {blocked_ticks}, revs fitted {revs_fitted}, let in {let_in}"
-        );
-        assert_eq!(blocked_ticks > 50, on);
-        assert!(revs_fitted > 50 && let_in > 50);
+#[test]
+fn neutral_or_a_paddle_ends_it() {
+    let mut drive = drive(true);
+    assert!(drive.lever(THIRD).tick().refused.is_some());
+    assert_eq!(drive.lever(Gear::Neutral).tick().refused, None);
+    assert!(drive.lever(THIRD).tick().refused.is_some());
+    assert_eq!(drive.source(Source::Paddles).tick().refused, None);
+}
+
+#[test]
+fn a_clutch_press_just_before_counts() {
+    for (ms, refused) in [(390, None), (410, Some(Refused::NoClutch))] {
+        let mut drive = drive(true);
+        drive.clutch(1.0).tick();
+        drive.clutch(0.0).hold(ms);
+        // The tick with the lever's move is one more.
+        assert_eq!(drive.lever(THIRD).tick().refused, refused, "{ms} ms");
     }
+}
+
+#[test]
+fn matched_revs_go_in_without_the_clutch() {
+    // 3rd needs 5,628 rpm at 24 m/s, 281 either way.
+    for (rpm, refused) in [
+        (Some(5628.0), None),
+        (Some(5900.0), None),
+        (Some(5355.0), None),
+        (Some(5920.0), Some(Refused::NoClutch)),
+        (Some(5335.0), Some(Refused::NoClutch)),
+        (None, Some(Refused::NoClutch)),
+    ] {
+        let mut drive = drive(true);
+        drive.car.engine.rpm = rpm;
+        assert_eq!(drive.lever(THIRD).tick().refused, refused, "{rpm:?}");
+    }
+}
+
+#[test]
+fn revs_never_fit_at_walking_pace_or_at_the_engines_limits() {
+    let config = RefusalConfig::default();
+    let fit = |gear, speed_m_s, rpm| {
+        let mut car = car();
+        car.motion.speed_m_s = speed_m_s;
+        car.engine.rpm = Some(rpm);
+        car.gearbox().gear(gear).unwrap().revs_fit(&config)
+    };
+    assert!(fit(1, 3.1, 1461.0));
+    assert!(!fit(1, 2.9, 1367.0));
+    assert!(!fit(3, 4.0, 800.0), "below idle");
+    assert!(!fit(1, 20.0, 8100.0), "over the limiter");
+}
+
+#[test]
+fn it_is_only_for_the_lever_and_by_setting_or_strict_clutch() {
+    let refused = |strict_clutch, lever_needs_clutch, source| {
+        let mut drive = drive(lever_needs_clutch);
+        drive.control.config.strict_clutch = strict_clutch;
+        drive.source(source).lever(THIRD).tick().refused
+    };
+    assert_eq!(refused(false, false, Source::Lever), None);
+    assert_eq!(refused(true, false, Source::Lever), Some(Refused::NoClutch));
+    assert_eq!(refused(false, true, Source::Lever), Some(Refused::NoClutch));
+    assert_eq!(refused(true, true, Source::Paddles), None);
 }

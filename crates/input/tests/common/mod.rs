@@ -5,15 +5,15 @@ pub mod avenger;
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::{self as old, GearBands};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
-use dryverpunk_input::gearbox::control::DrivetrainConfig;
+use dryverpunk_input::gearbox::clutch::ClutchMode;
+use dryverpunk_input::gearbox::control::{Decision, DrivetrainConfig, DrivetrainControl};
 use dryverpunk_input::gearbox::engine::EngineState;
-use dryverpunk_input::gearbox::input::{Controls, MAX_SHIFTER_GATES, RawControls};
+use dryverpunk_input::gearbox::input::{AxisRange, Controls, MAX_SHIFTER_GATES, RawControls};
 use dryverpunk_input::gearbox::lever::gear_in;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
-use dryverpunk_input::gearbox::stall::StallConfig;
+use dryverpunk_input::gearbox::stall::StallCause;
 use dryverpunk_logic::car::{EngineSpec, GearSpec};
 
 pub const TICK: Duration = Duration::from_millis(16);
@@ -50,35 +50,38 @@ impl Random {
     }
 }
 
+/// A forward gear, from its slowest to its fastest.
+pub const fn gear_spec(speeds_m_s: (f32, f32), rpms: (f32, f32)) -> GearSpec {
+    GearSpec {
+        min_speed_m_s: speeds_m_s.0,
+        max_speed_m_s: speeds_m_s.1,
+        min_rpm: rpms.0,
+        max_rpm: rpms.1,
+        torque_multiplier: 1.0,
+    }
+}
+
 /// Stopped, in neutral. `rpm_range`: idle and max.
-pub fn car_with(gears: &GearBands, rpm_range: (f32, f32)) -> Car {
+pub fn car_with(gears: &[GearSpec], rpm_range: (f32, f32)) -> Car {
     let mut car = Car::default();
     car.engine.spec = EngineSpec {
         idle_rpm: rpm_range.0,
         max_rpm: rpm_range.1,
         ..EngineSpec::default()
     };
-    car.drivetrain.gearbox.gears = (0..gears.min_speeds.len())
-        .map(|i| GearSpec {
-            min_speed_m_s: gears.min_speeds[i],
-            max_speed_m_s: gears.max_speeds[i],
-            min_rpm: gears.min_rpms[i],
-            max_rpm: gears.max_rpms[i],
-            torque_multiplier: 1.0,
-        })
-        .collect();
+    car.drivetrain.gearbox.gears = gears.to_vec();
     car
 }
 
-/// Each forward gear's, NaN for one that never stalls: the old rules take them as an input.
-pub fn stall_speeds(car: &Car, controls: &Controls) -> Vec<f32> {
-    (1..)
-        .map_while(|gear| car.gearbox().gear(gear))
-        .map(|gear| {
-            gear.stall_speed_for(controls, &StallConfig::default())
-                .unwrap_or(f32::NAN)
-        })
-        .collect()
+pub fn pedal(position: f32) -> i32 {
+    AxisRange::PEDAL.value_at(position)
+}
+
+/// The controls after one tick.
+pub fn controls_with(raw: &RawControls) -> Controls {
+    let mut controls = Controls::default();
+    controls.update(raw, Instant::now());
+    controls
 }
 
 /// No gears.
@@ -86,22 +89,6 @@ pub fn car_at(speed_m_s: f32) -> Car {
     let mut car = Car::default();
     car.motion.speed_m_s = speed_m_s;
     car
-}
-
-/// The old gearbox's, NaN where unknown.
-pub fn limiter_speeds(gears: &GearBands, rpm_range: (f32, f32)) -> Vec<f32> {
-    (1..=gears.min_speeds.len() as i32)
-        .map(|gear| old::limiter_speed(gear, gears, rpm_range).unwrap_or(f32::NAN))
-        .collect()
-}
-
-pub fn old_state(state: EngineState) -> old::EngineState {
-    match state {
-        EngineState::Running => old::EngineState::Running,
-        EngineState::Stalling { .. } => old::EngineState::Stalling,
-        EngineState::Off { .. } => old::EngineState::Off,
-        EngineState::Cranking { .. } => old::EngineState::Cranking,
-    }
 }
 
 /// The H-shifter's gates with the lever in `gear`.
@@ -187,5 +174,105 @@ impl Driver {
         };
         tick_after(Duration::ZERO);
         tick_after(Duration::from_millis(100))
+    }
+}
+
+/// A drive through the whole drivetrain. The lever counts at once, and its gear is the paddles'
+/// while the up paddle is held.
+pub struct Drive {
+    pub control: DrivetrainControl,
+    pub car: Car,
+    pub raw: RawControls,
+    controls: Controls,
+    now: Instant,
+}
+
+impl Drive {
+    pub const TICK: Duration = Duration::from_millis(10);
+
+    /// In neutral, everything released.
+    pub fn new(config: DrivetrainConfig, car: Car) -> Self {
+        let mut drive = Self {
+            control: DrivetrainControl::new(config, Box::new(LeverOrPaddle)),
+            car,
+            raw: lever_at(Gear::Neutral),
+            controls: controls_with_instant_lever(),
+            now: Instant::now(),
+        };
+        drive.tick();
+        drive
+    }
+
+    /// Gears go in without waiting for the engine.
+    pub fn without_rev_match(mut config: DrivetrainConfig, car: Car) -> Self {
+        config.rev_match.enabled = false;
+        Self::new(config, car)
+    }
+
+    pub fn lever(&mut self, gear: Gear) -> &mut Self {
+        self.raw.shifter = gates_in(gear);
+        self
+    }
+
+    pub fn clutch(&mut self, position: f32) -> &mut Self {
+        self.raw.clutch = pedal(position);
+        self
+    }
+
+    pub fn throttle(&mut self, position: f32) -> &mut Self {
+        self.raw.throttle = pedal(position);
+        self
+    }
+
+    pub fn brake(&mut self, position: f32) -> &mut Self {
+        self.raw.brake = pedal(position);
+        self
+    }
+
+    /// Whose gear it is from now on.
+    pub fn source(&mut self, source: Source) -> &mut Self {
+        self.raw.paddle_up = i32::from(source == Source::Paddles);
+        self
+    }
+
+    pub fn speed(&mut self, speed_m_s: f32) -> &mut Self {
+        self.car.motion.speed_m_s = speed_m_s;
+        self
+    }
+
+    pub fn tick(&mut self) -> Decision {
+        self.now += Self::TICK;
+        self.controls.update(&self.raw, self.now);
+        self.control
+            .update(&self.controls, &mut self.car, false, self.now)
+    }
+
+    /// The decision after this long.
+    pub fn hold(&mut self, ms: u64) -> Decision {
+        let ticks = Duration::from_millis(ms).div_duration_f32(Self::TICK) as u32;
+        (0..ticks)
+            .map(|_| self.tick())
+            .last()
+            .expect("at least a tick")
+    }
+
+    pub fn engine_state(&self) -> EngineState {
+        self.car.engine.simulated.state()
+    }
+
+    /// Long enough ago for a throttle start.
+    pub fn stall_engine(&mut self) {
+        for _ in 0..2 {
+            self.car.engine.simulated.update(
+                Some(StallCause::StoppedInGear),
+                false,
+                &Controls::default(),
+                false,
+                ClutchMode::Assisted,
+                self.now,
+            );
+            self.now += Duration::from_secs(2);
+        }
+        assert!(matches!(self.engine_state(), EngineState::Off { .. }));
     }
 }

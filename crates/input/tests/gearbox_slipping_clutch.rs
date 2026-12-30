@@ -1,21 +1,18 @@
-//! When the mod's own clutch works the gear, against the old gearbox, on random drives.
+//! When the mod's own clutch works the gear.
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox as old;
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::{ClutchConfig, SlipState};
-use dryverpunk_input::gearbox::control::{Decision, DrivetrainConfig, DrivetrainControl};
-use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
+use dryverpunk_input::gearbox::control::{DrivetrainConfig, DrivetrainControl};
+use dryverpunk_input::gearbox::input::{AxisRange, RawControls};
 use dryverpunk_input::gearbox::shifter::Source;
 
 mod common;
 use common::avenger::{RANGE, car};
-use common::{LeverOrPaddle, Random, TICK, controls_with_instant_lever, gates_in, lever_at};
+use common::{Drive, LeverOrPaddle, TICK, controls_with_instant_lever, lever_at};
 
-/// The old plugin's constant.
-const SLIP_OPEN: f32 = 0.02;
+const THIRD: Gear = Gear::Forward(3);
 
 fn control(slips: bool) -> DrivetrainControl {
     let config = DrivetrainConfig {
@@ -28,143 +25,111 @@ fn control(slips: bool) -> DrivetrainControl {
     DrivetrainControl::new(config, Box::new(LeverOrPaddle))
 }
 
-/// The clutch part of the old plugin's `write_gear`.
-#[derive(Default)]
-struct OldClutch {
-    last_engaged: Option<Gear>,
-    pedal_out: bool,
-    from_pedal: bool,
+/// In 3rd at 24 m/s with the clutch slipping.
+fn drive(source: Source) -> Drive {
+    let mut config = DrivetrainConfig::default();
+    config.clutch.slips = true;
+    let mut drive = Drive::without_rev_match(config, car());
+    drive.speed(24.0).source(source).lever(THIRD);
+    drive
 }
 
-impl OldClutch {
-    /// The engaged gear, and the engagement given to the hook.
-    fn update(
-        &mut self,
-        controls: &Controls,
-        car: &Car,
-        decision: &Decision,
-    ) -> (Option<Gear>, Option<f32>) {
-        let gear = car.drivetrain.gearbox.current_gear;
-        let clutch_in = controls.clutch.pressed();
-        let auto_clutch = car.drivetrain.clutch.disengaged_automatically;
-        let running = car.engine.simulated.running();
-        let mut engaged = Some(gear)
-            .filter(|gear| *gear != Gear::Neutral && running && !car.clutch().disengaged());
-        let waits = engaged.is_some() && decision.game_gear.is_none();
-        if waits {
-            engaged = None;
-        }
-        let share = old::clutch_share(
-            controls.clutch.position(),
-            controls.clutch.config.press_point,
-        );
-        let works = gear.forward().is_some()
-            && running
-            && !decision.holding
-            && !auto_clutch
-            && !waits
-            && (engaged.is_some() || clutch_in);
-        let mut hooked = None;
-        if works {
-            if share <= SLIP_OPEN {
-                engaged = None;
-            } else {
-                engaged = Some(gear);
-                if self.last_engaged != engaged {
-                    self.from_pedal = self.pedal_out;
-                }
-                self.from_pedal |= share < 1.0 || decision.selection.source == Source::Lever;
-                hooked = self.from_pedal.then_some(share);
-            }
-        }
-        self.pedal_out = clutch_in && engaged.is_none();
-        self.last_engaged = engaged;
-        (engaged, hooked)
+fn close(engagement: Option<f32>, expected: f32) -> bool {
+    engagement.is_some_and(|engagement| (engagement - expected).abs() < 1e-3)
+}
+
+#[test]
+fn the_pedal_decides_how_far_the_levers_gear_is_engaged() {
+    let mut drive = drive(Source::Lever);
+    for (pedal, engagement) in [(0.0, 1.0), (0.4, 0.75), (0.6, 0.25), (0.6915, 0.021)] {
+        let decision = drive.clutch(pedal).tick();
+        assert!(close(decision.clutch_engagement, engagement), "at {pedal}");
+        assert_eq!(decision.game_gear, Some(THIRD), "at {pedal}");
+    }
+    // Under 0.02 it is open.
+    for pedal in [0.6925, 1.0] {
+        let decision = drive.clutch(pedal).tick();
+        assert_eq!(decision.clutch_engagement, None, "at {pedal}");
+        assert_eq!(decision.game_gear, None, "at {pedal}");
     }
 }
 
 #[test]
-fn it_works_the_gears_as_before() {
-    let mut control = control(true);
-    let mut old_clutch = OldClutch::default();
-    let mut car = car();
-    let mut raw = lever_at(Gear::Neutral);
-    let mut controls = controls_with_instant_lever();
-    let mut random = Random::new();
-    let start = Instant::now();
-    let (mut target, mut acceleration) = (0.0_f32, 0.0_f32);
-    let mut pedal = 0.0_f32;
-    let (mut lever, mut paddles, mut in_while_pressed, mut game_clutch) = (0, 0, 0, 0);
-    let (mut held, mut waited) = (0, 0);
+fn a_paddle_gear_is_the_games_until_the_pedal_slips_it() {
+    let mut drive = drive(Source::Paddles);
+    let decision = drive.tick();
+    assert_eq!(decision.game_gear, Some(THIRD));
+    assert_eq!(decision.clutch_engagement, None);
 
-    for tick in 0..500_000 {
-        let now = start + TICK * tick;
-        if random.below(60) == 0 {
-            raw.shifter = gates_in(random.gear());
-        }
-        if random.below(200) == 0 {
-            raw.paddle_up = 1 - raw.paddle_up;
-        }
-        if random.below(30) == 0 {
-            target = [0.0, 1.0, random.share()][random.below(3) as usize];
-        }
-        // Slowly, or in one tick.
-        let step = if random.below(20) == 0 { 1.0 } else { 0.03 };
-        pedal += (target - pedal).clamp(-step, step);
-        raw.clutch = AxisRange::PEDAL.value_at(pedal);
-        if random.below(60) == 0 {
-            raw.throttle = AxisRange::PEDAL.value_at(random.below(2) as f32);
-        }
-        if random.below(80) == 0 {
-            raw.brake = AxisRange::PEDAL.value_at([0.0, 0.0, 0.3, 1.0][random.below(4) as usize]);
-        }
-        raw.start = i32::from(random.below(20) == 0);
-        if random.below(60) == 0 {
-            acceleration = random.share() * 0.4 - 0.2;
-        }
-        car.motion.speed_m_s = (car.motion.speed_m_s + acceleration).clamp(0.0, 30.0);
-        if random.below(30) == 0 {
-            car.engine.rpm = Some(RANGE.0 + random.share() * (RANGE.1 - RANGE.0));
-        }
-        car.drivetrain.clutch.slip_state = Some(SlipState {
-            slipping: random.below(2) == 0,
-            engine_near_stall: random.below(20) == 0,
-            stalled_engine: random.below(400) == 0,
-        });
-        controls.update(&raw, now);
+    assert!(close(drive.clutch(0.5).tick().clutch_engagement, 0.5));
+    // It keeps the gear, until the next one.
+    assert!(close(drive.clutch(0.0).hold(1000).clutch_engagement, 1.0));
+    let decision = drive.lever(Gear::Forward(4)).tick();
+    assert_eq!(decision.game_gear, Some(Gear::Forward(4)));
+    assert_eq!(decision.clutch_engagement, None);
+}
 
-        let decision = control.update(&controls, &mut car, false, now);
-        let (engaged, engagement) = old_clutch.update(&controls, &car, &decision);
-        let at = format!(
-            "tick {tick} at {} m/s, {:?}, {raw:?}",
-            car.motion.speed_m_s, decision.selection
-        );
-        assert_eq!(decision.game_gear, engaged, "{at}");
-        assert_eq!(
-            decision.clutch_engagement.is_some(),
-            engagement.is_some(),
-            "{at}"
-        );
-        if let (Some(new), Some(old)) = (decision.clutch_engagement, engagement) {
-            assert!((new - old).abs() < 1e-5, "{new}, was {old}, {at}");
-        }
+#[test]
+fn a_pedal_let_up_in_one_tick_still_engages_a_paddle_gear() {
+    let mut drive = drive(Source::Paddles);
+    drive.clutch(1.0).tick();
+    assert!(close(drive.clutch(0.0).tick().clutch_engagement, 1.0));
+}
 
-        let from_lever = decision.selection.source == Source::Lever;
-        lever += u32::from(engagement.is_some() && from_lever);
-        paddles += u32::from(engagement.is_some() && !from_lever);
-        in_while_pressed += u32::from(engaged.is_some() && controls.clutch.pressed());
-        game_clutch += u32::from(engaged.is_some() && engagement.is_none());
-        held += u32::from(decision.holding);
-        waited += u32::from(old_clutch.last_engaged.is_none() && decision.throttle > 0.0);
-    }
-    println!(
-        "lever {lever}, paddles {paddles}, in while pressed {in_while_pressed}, the game's {game_clutch}, held {held}, throttle with the gear out {waited}"
-    );
-    assert!(
-        [lever, paddles, in_while_pressed, game_clutch, held, waited]
-            .iter()
-            .all(|n| *n > 500)
-    );
+#[test]
+fn a_gear_counts_as_slipping_until_the_game_tells() {
+    let mut drive = drive(Source::Lever);
+    drive.tick();
+    assert!(drive.car.clutch().slipping());
+    // Closed.
+    drive.car.drivetrain.clutch.slip_state = Some(SlipState::default());
+    drive.tick();
+    assert!(!drive.car.clutch().slipping());
+}
+
+#[test]
+fn it_only_engages_a_gear_that_drives_the_car() {
+    let engaged = |change: fn(&mut Drive)| {
+        let mut drive = drive(Source::Lever);
+        drive.tick();
+        change(&mut drive);
+        drive.tick().clutch_engagement.is_some()
+    };
+    assert!(engaged(|_| {}));
+    assert!(!engaged(|drive| {
+        drive.lever(Gear::Neutral);
+    }));
+    assert!(!engaged(|drive| {
+        drive.speed(-3.0).lever(Gear::Reverse);
+    }));
+    assert!(!engaged(|drive| {
+        // Opened automatically.
+        drive.brake(1.0);
+    }));
+    assert!(!engaged(Drive::stall_engine));
+}
+
+#[test]
+fn a_held_car_stays_off_the_clutch() {
+    let mut drive = drive(Source::Lever);
+    drive.lever(Gear::Forward(1)).speed(0.0).brake(0.3);
+    let decision = drive.clutch(0.6).hold(100);
+    assert!(decision.holding);
+    assert_eq!(decision.clutch_engagement, None);
+}
+
+#[test]
+fn a_gear_waiting_for_the_engine_is_not_engaged() {
+    let mut config = DrivetrainConfig::default();
+    config.clutch.slips = true;
+    let mut drive = Drive::new(config, car());
+    drive.car.engine.rpm = Some(RANGE.0);
+    let decision = drive.speed(24.0).lever(THIRD).tick();
+    assert_eq!(decision.game_gear, None);
+    assert_eq!(decision.clutch_engagement, None);
+    let decision = drive.hold(500);
+    assert_eq!(decision.game_gear, Some(THIRD));
+    assert!(close(decision.clutch_engagement, 1.0));
 }
 
 /// Where the pedal is when 1st goes in, let up slowly from a stop.

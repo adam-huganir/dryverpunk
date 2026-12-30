@@ -1,115 +1,94 @@
-//! Gears refused for the car's speed, against the old gearbox, through `DrivetrainControl`.
+//! Gears refused for the car's speed.
 
-use std::time::Instant;
-
-use dryverpunk_core::gearbox::{self as old, OverRev, OverRevHold};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::control::{DrivetrainConfig, DrivetrainControl};
-use dryverpunk_input::gearbox::input::{AxisRange, RawControls};
+use dryverpunk_input::gearbox::control::DrivetrainConfig;
 use dryverpunk_input::gearbox::refusal::{RefusalConfig, Refused};
+use dryverpunk_input::gearbox::shifter::Source;
 
 mod common;
-use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, RANGE, car};
-use common::{LeverOrPaddle, Random, controls_with_instant_lever, gates_in, limiter_speeds};
+use common::Drive;
+use common::avenger::car;
+
+const FIRST: Gear = Gear::Forward(1);
+const SECOND: Gear = Gear::Forward(2);
+const THIRD: Gear = Gear::Forward(3);
+
+fn drive(over_rev_guard: bool) -> Drive {
+    let config = DrivetrainConfig {
+        refusal: RefusalConfig {
+            over_rev_guard,
+            ..RefusalConfig::default()
+        },
+        ..DrivetrainConfig::default()
+    };
+    Drive::without_rev_match(config, car())
+}
 
 #[test]
-fn refuses_for_speed_as_before() {
-    for guard in [false, true] {
-        drive(guard);
+fn a_lever_gear_waits_for_the_clutch_once_the_car_is_slower() {
+    let mut drive = drive(false);
+    let decision = drive.speed(24.0).lever(FIRST).tick();
+    assert_eq!(decision.refused, Some(Refused::OverRev));
+    assert_eq!(decision.game_gear, None);
+    assert_eq!(drive.car.drivetrain.gearbox.current_gear, Gear::Neutral);
+
+    assert_eq!(drive.speed(10.0).hold(1000).refused, Some(Refused::OverRev));
+    assert_eq!(drive.clutch(1.0).tick().refused, None);
+    let decision = drive.clutch(0.0).tick();
+    assert_eq!((decision.refused, decision.game_gear), (None, Some(FIRST)));
+}
+
+#[test]
+fn the_clutch_does_not_help_while_the_car_is_too_fast() {
+    let mut drive = drive(false);
+    let decision = drive.speed(24.0).clutch(1.0).lever(FIRST).hold(100);
+    assert_eq!(decision.refused, Some(Refused::OverRev));
+    assert_eq!(drive.clutch(0.0).tick().refused, Some(Refused::OverRev));
+}
+
+#[test]
+fn another_gear_goes_in_after_a_refused_one() {
+    let mut drive = drive(false);
+    assert!(drive.speed(24.0).lever(FIRST).tick().refused.is_some());
+    assert_eq!(drive.lever(THIRD).tick().game_gear, Some(THIRD));
+}
+
+#[test]
+fn a_paddle_gear_goes_in_once_the_car_is_slow_enough() {
+    let mut drive = drive(false);
+    drive.source(Source::Paddles).speed(24.0).lever(FIRST);
+    assert_eq!(drive.tick().refused, Some(Refused::OverRev));
+    assert_eq!(drive.speed(10.0).tick().game_gear, Some(FIRST));
+}
+
+#[test]
+fn a_gear_already_in_stays_in() {
+    let mut drive = drive(true);
+    assert_eq!(drive.speed(10.0).lever(FIRST).tick().refused, None);
+    let decision = drive.speed(30.0).tick();
+    assert_eq!((decision.refused, decision.game_gear), (None, Some(FIRST)));
+}
+
+#[test]
+fn the_guard_refuses_a_downshift_sooner_than_an_upshift() {
+    // 2nd ends at 22 m/s.
+    for (last_gear, refused) in [(THIRD, Some(Refused::OverRev)), (FIRST, None)] {
+        let mut drive = drive(true);
+        drive.speed(10.0).lever(last_gear).tick();
+        // Through neutral: the last gear counts.
+        drive.speed(25.0).lever(Gear::Neutral).tick();
+        assert_eq!(drive.lever(SECOND).tick().refused, refused, "{last_gear:?}");
     }
 }
 
-fn drive(guard: bool) {
-    let mut control = DrivetrainControl::new(
-        DrivetrainConfig {
-            refusal: RefusalConfig {
-                over_rev_guard: guard,
-                ..RefusalConfig::default()
-            },
-            ..DrivetrainConfig::default()
-        },
-        Box::new(LeverOrPaddle),
-    );
-    let mut car = car();
-
-    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
-    let over_rev = OverRev {
-        max_speeds: &MAX_SPEEDS,
-        limiter_speeds: &limiter_speeds,
-        forward: FORWARD,
-        guard,
-    };
-    let mut hold = OverRevHold::default();
-    let (mut gear_in, mut last_forward) = (Gear::Neutral, 0);
-
-    let mut random = Random::new();
-    let now = Instant::now();
-    let mut raw = RawControls::default();
-    let mut lever = Gear::Neutral;
-    let mut controls = controls_with_instant_lever();
-    let (mut speed_m_s, mut acceleration) = (0.0_f32, 0.0_f32);
-    let (mut over_revs, mut reverses, mut only_remembered, mut kept_in) = (0, 0, 0, 0);
-
-    for tick in 0..500_000 {
-        if random.below(60) == 0 {
-            acceleration = random.share() - 0.5;
-        }
-        speed_m_s = (speed_m_s + acceleration).clamp(-8.0, 55.0);
-        if random.below(40) == 0 {
-            lever = random.gear();
-            raw.shifter = gates_in(lever);
-        }
-        if random.below(30) == 0 {
-            raw.clutch = AxisRange::PEDAL.max * random.below(2) as i32;
-        }
-        if random.below(200) == 0 {
-            raw.paddle_up = 1 - raw.paddle_up;
-        }
-
-        let selected = Some(lever);
-        let written = Some(gear_in.into_game_int());
-        let too_fast = old::refuses_over_rev(selected, written, last_forward, speed_m_s, &over_rev)
-            || old::refuses_reverse(selected, written, speed_m_s);
-        let old_refused = hold
-            .update(too_fast, selected, raw.paddle_up == 0, raw.clutch > 0, now)
-            .then_some(if selected == Some(Gear::Reverse) {
-                Refused::RollingForward
-            } else {
-                Refused::OverRev
-            });
-        // In with the clutch pressed too.
-        gear_in = if old_refused.is_some() {
-            Gear::Neutral
-        } else {
-            lever
-        };
-        if let Gear::Forward(n) = gear_in {
-            last_forward = i32::from(n);
-        }
-
-        car.motion.speed_m_s = speed_m_s;
-        controls.update(&raw, now);
-        let decision = control.update(&controls, &mut car, false, now);
-        let at = format!("tick {tick} at {speed_m_s} m/s, guard {guard}, {raw:?}");
-        assert_eq!(decision.refused, old_refused, "{at}");
-        assert_eq!(car.drivetrain.gearbox.current_gear, gear_in, "{at}");
-        assert!(
-            old_refused.is_none() || decision.game_gear.is_none(),
-            "{at}"
-        );
-
-        over_revs += u32::from(old_refused == Some(Refused::OverRev));
-        reverses += u32::from(old_refused == Some(Refused::RollingForward));
-        only_remembered += u32::from(old_refused.is_some() && !too_fast);
-        kept_in += u32::from(matches!(gear_in, Gear::Forward(n)
-                if old::over_revs(i32::from(n), speed_m_s, &over_rev, false)));
+#[test]
+fn reverse_is_refused_while_rolling_forward() {
+    for (speed_m_s, refused) in [
+        (5.8, Some(Refused::RollingForward)),
+        (0.5, None),
+        (-5.8, None),
+    ] {
+        let decision = drive(false).speed(speed_m_s).lever(Gear::Reverse).tick();
+        assert_eq!(decision.refused, refused, "{speed_m_s} m/s");
     }
-    println!(
-        "over-revs {over_revs}, reverses {reverses}, only remembered {only_remembered}, kept in {kept_in}"
-    );
-    assert!(
-        [over_revs, reverses, only_remembered, kept_in]
-            .iter()
-            .all(|n| *n > 50)
-    );
 }

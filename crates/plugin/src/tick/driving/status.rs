@@ -1,9 +1,10 @@
 //! The gearbox in one line, for the overlay and the recordings.
 
-use dryverpunk_core::gearbox::{Refused, StallCause};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::control::Decision;
 use dryverpunk_input::gearbox::engine::EngineState;
+use dryverpunk_input::gearbox::refusal::Refused;
+use dryverpunk_input::gearbox::stall::StallCause;
 
 use super::{ActiveTransmission, Driving, Tick};
 use crate::game::{clutch_hook, gear_hook};

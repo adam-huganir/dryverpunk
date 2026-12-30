@@ -1,76 +1,15 @@
-//! The throttle cut between gears, against the old gearbox.
+//! The throttle cut between gears.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::ShiftLift;
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
+use dryverpunk_input::gearbox::input::{Controls, RawControls};
 use dryverpunk_input::gearbox::rev_match::ShiftThrottleCut;
 
 mod common;
-use common::{Random, TICK, car_at};
+use common::{TICK, car_at, pedal};
 
 const DRIVING_M_S: f32 = 20.0;
-
-#[test]
-fn cuts_as_before() {
-    let mut cut = ShiftThrottleCut::default();
-    let mut old_lift = ShiftLift::default();
-    let mut car = car_at(DRIVING_M_S);
-    let mut raw = RawControls::default();
-    let mut controls = Controls::default();
-    let mut gear = Gear::Neutral;
-    let mut random = Random::new();
-    let start = Instant::now();
-    let (mut cuts, mut timed_out, mut revved_up) = (0, 0, 0);
-    let (mut was_cut, mut last_throttle, mut last_speed_m_s) = (false, 0.0, 0.0);
-
-    for tick in 0..500_000 {
-        let now = start + TICK * tick;
-        if random.below(25) == 0 {
-            gear = if random.below(2) == 0 {
-                Gear::Neutral
-            } else {
-                random.gear()
-            };
-        }
-        if random.below(30) == 0 {
-            // Not 0.1 itself, where rounding decides.
-            let throttle = [0.0, 0.05, 0.12, 0.3, 0.4, 0.5, 0.6, 1.0][random.below(8) as usize];
-            raw.throttle = AxisRange::PEDAL.value_at(throttle);
-        }
-        if random.below(60) == 0 {
-            raw.clutch = AxisRange::PEDAL.value_at((random.below(4) / 3) as f32);
-        }
-        if random.below(60) == 0 {
-            car.motion.speed_m_s = random.below(300) as f32 / 10.0 - 5.0;
-        }
-        controls.update(&raw, now);
-
-        let throttle = controls.throttle.position();
-        let new = cut.update(gear, &controls, &car, now);
-        let old = old_lift.update(
-            gear.forward()
-                .map(i32::from)
-                .or((gear == Gear::Reverse).then_some(0)),
-            controls.clutch.pressed(),
-            throttle,
-            car.motion.speed_m_s,
-            now,
-        );
-        assert_eq!(new, old, "tick {tick}, {gear:?}, throttle {throttle}");
-
-        let speed_m_s = car.motion.speed_m_s;
-        if was_cut && !new && gear == Gear::Neutral && !controls.clutch.pressed() {
-            revved_up += u32::from(throttle > last_throttle && speed_m_s == last_speed_m_s);
-            timed_out += u32::from(throttle == last_throttle && speed_m_s == last_speed_m_s);
-        }
-        cuts += u32::from(new && !was_cut);
-        (was_cut, last_throttle, last_speed_m_s) = (new, throttle, speed_m_s);
-    }
-    println!("cuts {cuts}, timed out {timed_out}, revved up {revved_up}");
-    assert!([cuts, timed_out, revved_up].iter().all(|n| *n > 50));
-}
 
 /// Whether each tick cuts, driving in this gear with this throttle.
 fn cuts<const N: usize>(ticks: [(Gear, f32); N]) -> [bool; N] {
@@ -81,7 +20,7 @@ fn cuts<const N: usize>(ticks: [(Gear, f32); N]) -> [bool; N] {
     ticks.map(|(gear, throttle)| {
         now += TICK;
         let raw = RawControls {
-            throttle: AxisRange::PEDAL.value_at(throttle),
+            throttle: pedal(throttle),
             ..RawControls::default()
         };
         controls.update(&raw, now);
@@ -112,5 +51,62 @@ fn revving_up_before_a_downshift_is_never_cut() {
             (Gear::Forward(3), 0.6),
         ]),
         [false; 4]
+    );
+}
+
+/// Whether it still cuts this long after leaving `gear`, flat out.
+fn cuts_after(gear: Gear, speed_m_s: f32, clutch: f32, ms: u64) -> bool {
+    let mut cut = ShiftThrottleCut::default();
+    let mut controls = Controls::default();
+    let car = car_at(speed_m_s);
+    let raw = RawControls {
+        throttle: pedal(1.0),
+        clutch: pedal(clutch),
+        ..RawControls::default()
+    };
+    let left_at = Instant::now();
+    controls.update(&raw, left_at);
+    cut.update(gear, &controls, &car, left_at);
+    cut.update(Gear::Neutral, &controls, &car, left_at);
+    let later = left_at + Duration::from_millis(ms);
+    cut.update(Gear::Neutral, &controls, &car, later)
+}
+
+#[test]
+fn it_ends_after_half_a_second_in_neutral() {
+    assert!(cuts_after(Gear::Forward(2), DRIVING_M_S, 0.0, 490));
+    assert!(!cuts_after(Gear::Forward(2), DRIVING_M_S, 0.0, 500));
+}
+
+#[test]
+fn it_only_cuts_between_forward_gears_without_the_clutch_and_rolling() {
+    assert!(cuts_after(Gear::Forward(2), 3.1, 0.0, 10));
+    assert!(!cuts_after(Gear::Forward(2), 2.9, 0.0, 10));
+    assert!(!cuts_after(Gear::Forward(2), DRIVING_M_S, 1.0, 10));
+    assert!(!cuts_after(Gear::Reverse, -DRIVING_M_S, 0.0, 10));
+    assert!(!cuts_after(Gear::Neutral, DRIVING_M_S, 0.0, 10));
+}
+
+#[test]
+fn the_throttle_let_go_or_pressed_further_ends_it() {
+    let (second, neutral) = (Gear::Forward(2), Gear::Neutral);
+    assert_eq!(
+        cuts([
+            (second, 1.0),
+            (neutral, 1.0),
+            (neutral, 0.0),
+            (neutral, 0.8)
+        ]),
+        [false, true, false, false]
+    );
+    assert_eq!(
+        cuts([
+            (second, 0.5),
+            (neutral, 0.5),
+            (neutral, 0.64),
+            (neutral, 0.66),
+            (neutral, 0.5),
+        ]),
+        [false, true, true, false, false]
     );
 }

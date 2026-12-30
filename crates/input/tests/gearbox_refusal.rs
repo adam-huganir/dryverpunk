@@ -1,107 +1,93 @@
-//! Refused gears against the old gearbox's rules.
+//! Which speeds are too fast for a gear.
 
-use dryverpunk_core::gearbox::{self as old, GearBands, OverRev};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::car::Motion;
+use dryverpunk_input::gearbox::car::{Car, Motion};
 use dryverpunk_input::gearbox::refusal::RefusalConfig;
 
 mod common;
-use common::{car_with, limiter_speeds};
+use common::avenger::{RANGE, car};
+use common::{car_with, gear_spec};
 
-// The Type-66 Avenger, with an unknown top speed, engine speed and low end in the last four.
-const MIN_SPEEDS: [f32; 11] = [
-    0.0, 12.0, 21.0, 27.0, 32.0, 36.0, 39.0, 10.0, 10.0, 30.0, 0.0,
-];
-const MAX_SPEEDS: [f32; 11] = [
-    14.0,
-    22.0,
-    28.0,
-    33.0,
-    37.0,
-    40.0,
-    44.5,
-    f32::NAN,
-    30.0,
-    20.0,
-    50.0,
-];
-const MIN_RPMS: [f32; 11] = [
-    4488.0, 4620.0, 4824.0, 5168.0, 5382.0, 5600.0, 5832.0, 3000.0, 3000.0, 3000.0, 3000.0,
-];
-const MAX_RPMS: [f32; 11] = [
-    6600.0,
-    6600.0,
-    6700.0,
-    6800.0,
-    6900.0,
-    7000.0,
-    8100.0,
-    8000.0,
-    f32::NAN,
-    8000.0,
-    8000.0,
-];
-const RANGE: (f32, f32) = (800.0, 8100.0);
-const BANDS: GearBands = GearBands {
-    min_speeds: &MIN_SPEEDS,
-    max_speeds: &MAX_SPEEDS,
-    min_rpms: &MIN_RPMS,
-    max_rpms: &MAX_RPMS,
-};
-
-#[test]
-fn over_revs_as_in_the_old_gearbox() {
-    let forward = MIN_SPEEDS.len() as i32;
-    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
-
-    let mut car = car_with(&BANDS, RANGE);
-
-    let (mut refused, mut allowed) = (0, 0);
-    for guard in [false, true] {
-        let old_car = OverRev {
-            max_speeds: &MAX_SPEEDS,
-            limiter_speeds: &limiter_speeds,
-            forward,
-            guard,
-        };
-        let config = RefusalConfig {
-            over_rev_guard: guard,
-            ..RefusalConfig::default()
-        };
-        for step in -900..=900 {
-            // Off the round numbers, where rounding decides.
-            let speed_m_s = step as f32 / 10.0 + 0.013;
-            car.motion.speed_m_s = speed_m_s;
-            for gear in 0..=12 {
-                for downshift in [false, true] {
-                    let new = car
-                        .gearbox()
-                        .gear(gear)
-                        .is_some_and(|gear| gear.over_revs(downshift, &config));
-                    assert_eq!(
-                        new,
-                        old::over_revs(i32::from(gear), speed_m_s, &old_car, downshift),
-                        "gear {gear}, {speed_m_s} m/s, guard {guard}, downshift {downshift}"
-                    );
-                    *(if new { &mut refused } else { &mut allowed }) += 1;
-                }
-            }
-        }
-    }
-    assert!(refused > 1000 && allowed > 1000);
+fn over_revs(car: &mut Car, gear: u8, speed_m_s: f32, downshift: bool, guard: bool) -> bool {
+    let config = RefusalConfig {
+        over_rev_guard: guard,
+        ..RefusalConfig::default()
+    };
+    car.motion.speed_m_s = speed_m_s;
+    car.gearbox()
+        .gear(gear)
+        .is_some_and(|gear| gear.over_revs(downshift, &config))
 }
 
 #[test]
-fn reverse_is_allowed_as_in_the_old_gearbox() {
-    for speed in [-20.0, -1.0, 0.0, 0.99, 1.0, 1.01, 20.0, f32::NAN] {
+fn a_gear_is_refused_a_little_past_the_engines_limiter() {
+    let car = &mut car();
+    // The limiter at 17.18 m/s in 1st and 29.58 in 2nd.
+    for (gear, highest) in [(1, 18.04), (2, 31.05)] {
+        for downshift in [false, true] {
+            assert!(!over_revs(car, gear, highest - 0.05, downshift, false));
+            assert!(over_revs(car, gear, highest + 0.05, downshift, false));
+            assert!(over_revs(car, gear, -highest - 0.05, downshift, false));
+        }
+    }
+}
+
+#[test]
+fn the_guard_goes_by_the_gears_top_speed() {
+    let car = &mut car();
+    // 1st ends at 14 m/s.
+    for (downshift, highest) in [(false, 17.5), (true, 13.58)] {
+        assert!(!over_revs(car, 1, highest - 0.05, downshift, true));
+        assert!(over_revs(car, 1, highest + 0.05, downshift, true));
+    }
+}
+
+#[test]
+fn the_top_gear_and_gears_the_car_lacks_never_over_rev() {
+    let car = &mut car();
+    for gear in [0, 7, 8] {
+        for guard in [false, true] {
+            assert!(!over_revs(car, gear, 90.0, true, guard), "gear {gear}");
+        }
+    }
+}
+
+#[test]
+fn without_a_usable_limiter_speed_half_over_the_top_speed_is_too_fast() {
+    let top = gear_spec((20.0, 60.0), (3000.0, 8000.0));
+    for max_rpm in [f32::NAN, 8500.0] {
+        // Unknown, or past the engine's maximum before its top speed.
+        let gear = gear_spec((0.0, 30.0), (3000.0, max_rpm));
+        let car = &mut car_with(&[gear, top], RANGE);
+        assert!(!over_revs(car, 1, 44.9, false, false), "{max_rpm} rpm");
+        assert!(over_revs(car, 1, 45.1, false, false), "{max_rpm} rpm");
+    }
+    let unknown = gear_spec((0.0, f32::NAN), (3000.0, 8000.0));
+    let car = &mut car_with(&[unknown, top], RANGE);
+    assert!(!over_revs(car, 1, 90.0, false, false));
+}
+
+#[test]
+fn rolling_against_a_gear_is_too_fast_over_walking_pace() {
+    for (gear, speed_m_s, against) in [
+        (Gear::Reverse, 1.05, true),
+        (Gear::Reverse, 0.95, false),
+        (Gear::Reverse, -20.0, false),
+        (Gear::Reverse, f32::NAN, false),
+        (Gear::Forward(2), -1.05, true),
+        (Gear::Forward(2), -0.95, false),
+        (Gear::Forward(2), 20.0, false),
+        (Gear::Neutral, 20.0, false),
+        (Gear::Neutral, -20.0, false),
+    ] {
         let motion = Motion {
-            speed_m_s: speed,
+            speed_m_s,
             pitch_rad: None,
         };
         assert_eq!(
-            !motion.rolling_against(Gear::Reverse),
-            old::reverse_allowed(speed),
-            "{speed}"
+            motion.rolling_against(gear),
+            against,
+            "{gear:?}, {speed_m_s}"
         );
     }
 }

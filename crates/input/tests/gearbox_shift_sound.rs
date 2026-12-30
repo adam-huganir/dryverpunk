@@ -1,8 +1,7 @@
-//! The gear-change sounds against the old gearbox's.
+//! The gear-change sounds.
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::{self as old, StallCause};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchMode;
@@ -12,10 +11,11 @@ use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
 use dryverpunk_input::gearbox::shift_sound::{ShiftCue, ShiftCues};
 use dryverpunk_input::gearbox::shifter::{Selection, Source, Step};
+use dryverpunk_input::gearbox::stall::StallCause;
 use dryverpunk_logic::car::GearSpec;
 
 mod common;
-use common::{Random, TICK, car_at};
+use common::{TICK, car_at};
 
 const DRIVING_M_S: f32 = 10.0;
 
@@ -44,51 +44,33 @@ fn put_in(cues: &mut ShiftCues, gear: Gear, car: &mut Car) -> Option<ShiftCue> {
 }
 
 #[test]
-fn the_sounds_are_the_same() {
-    let mut cues = ShiftCues::new(Gear::Neutral);
-    let mut old_cues = old::ShiftCues::default();
-    old_cues.update(Some(-1));
-    let mut car = car_at(DRIVING_M_S);
-    let mut random = Random::new();
-    let (mut ups, mut downs, mut without_exhaust) = (0, 0, 0);
-
-    for tick in 0..500_000 {
-        if random.below(10) == 0 {
-            car.drivetrain.gearbox.current_gear = match random.below(10) {
-                0..=3 => Gear::Neutral,
-                4 => Gear::Reverse,
-                _ => Gear::Forward(1 + random.below(7) as u8),
-            };
-        }
-        if random.below(30) == 0 {
-            car.motion.speed_m_s = random.below(200) as f32 / 10.0 - 5.0;
-        }
-        let gear = car.drivetrain.gearbox.current_gear;
-        // New: neutral at a standstill starts over.
-        if gear == Gear::Neutral && car.motion.speed_m_s.abs() < 0.3 {
-            old_cues = old::ShiftCues::default();
-        }
-
-        let cue = cues.update(&car);
-        let old_cue = old_cues.update(Some(gear.into_game_int()));
-        assert_eq!(
-            cue.map(|cue| (
-                cue.direction == Step::Up,
-                cue.gear.into_game_int(),
-                cue.with_exhaust
-            )),
-            old_cue.map(|cue| (cue.up, cue.gear, cue.from_gear)),
-            "tick {tick}, {gear:?}, {:?}",
-            car.motion
-        );
-        if let Some(cue) = cue {
-            ups += u32::from(cue.direction == Step::Up);
-            downs += u32::from(cue.direction == Step::Down);
-            without_exhaust += u32::from(!cue.with_exhaust);
+fn a_gear_sounds_once_and_up_or_down_from_the_last_one() {
+    for (last_gear, gear, direction) in [
+        (Gear::Forward(1), Gear::Forward(2), Step::Up),
+        (Gear::Forward(5), Gear::Forward(7), Step::Up),
+        (Gear::Forward(4), Gear::Forward(3), Step::Down),
+        (Gear::Forward(1), Gear::Reverse, Step::Down),
+        (Gear::Reverse, Gear::Forward(1), Step::Up),
+    ] {
+        for through_neutral in [false, true] {
+            let mut cues = ShiftCues::new(last_gear);
+            let mut car = car_at(DRIVING_M_S);
+            if through_neutral {
+                assert_eq!(put_in(&mut cues, Gear::Neutral, &mut car), None);
+            }
+            let cue = put_in(&mut cues, gear, &mut car);
+            assert_eq!(
+                cue,
+                Some(ShiftCue {
+                    direction,
+                    gear,
+                    with_exhaust: true,
+                }),
+                "from {last_gear:?}, through neutral {through_neutral}"
+            );
+            assert_eq!(put_in(&mut cues, gear, &mut car), None);
         }
     }
-    println!("up {ups}, down {downs}, without the exhaust {without_exhaust}");
-    assert!([ups, downs, without_exhaust].iter().all(|n| *n > 50));
 }
 
 #[test]

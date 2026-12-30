@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_logic::car::EngineSpec;
 
 use super::clutch::ClutchMode;
 use super::input::Controls;
+use super::stall::StallCause;
 
 const DEFAULT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(1000);
 const DEFAULT_STRICT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(500);
@@ -44,6 +44,24 @@ pub enum EngineState {
     },
     #[default]
     Running,
+}
+
+impl EngineState {
+    /// In the recordings, by [`Self::code`].
+    pub const NAMES: [&'static str; 4] = ["running", "stalling", "off", "cranking"];
+
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Running => 0,
+            Self::Stalling { .. } => 1,
+            Self::Off { .. } => 2,
+            Self::Cranking { .. } => 3,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[usize::from(self.code())]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

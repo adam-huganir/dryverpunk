@@ -1,6 +1,5 @@
 //! What the gearbox writes to the plugin's log, for reports.
 
-use dryverpunk_core::gearbox::EngineState as StateName;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::engine::{EngineState, StartedBy};
 use dryverpunk_input::gearbox::parking_brake::ParkingBrakeChange;
@@ -33,7 +32,7 @@ impl GearboxLog {
     fn engine(&mut self, car: &Car) {
         let state = car.engine.simulated.state();
         let was = std::mem::replace(&mut self.engine_state, state);
-        let (was_name, name) = (state_name(was), state_name(state));
+        let (was_name, name) = (was.name(), state.name());
         if was_name == name {
             return;
         }
@@ -49,12 +48,7 @@ impl GearboxLog {
                 clutch_hook::status()
             ),
             EngineState::Off { stall_cause, .. } => {
-                info!(
-                    env,
-                    "engine {} -> off ({})",
-                    was_name.name(),
-                    stall_cause.name()
-                );
+                info!(env, "engine {} -> off ({})", was_name, stall_cause.name());
             }
             EngineState::Cranking { started_by, .. } => info!(
                 env,
@@ -64,7 +58,7 @@ impl GearboxLog {
                     StartedBy::Throttle => "throttle",
                 }
             ),
-            EngineState::Running => info!(env, "engine {} -> running", was_name.name()),
+            EngineState::Running => info!(env, "engine {} -> running", was_name),
         }
     }
 
@@ -99,15 +93,6 @@ impl GearboxLog {
             "clutch in gear {gear}: step {step_s:.4} s, engine torque parts {:?}, {drive:?}",
             clutch_hook::torque_parts()
         );
-    }
-}
-
-pub fn state_name(state: EngineState) -> StateName {
-    match state {
-        EngineState::Running => StateName::Running,
-        EngineState::Stalling { .. } => StateName::Stalling,
-        EngineState::Off { .. } => StateName::Off,
-        EngineState::Cranking { .. } => StateName::Cranking,
     }
 }
 

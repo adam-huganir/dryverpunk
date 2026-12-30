@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
-use dryverpunk_core::{ffb, gearbox, pad, profile};
+use dryverpunk_core::{ffb, pad, profile};
 use dryverpunk_input::gearbox::lever::gear_in;
+use dryverpunk_input::gearbox::refusal::Refused;
+use dryverpunk_input::gearbox::stall::StallCause;
 use dryverpunk_input::hardware;
 use dryverpunk_input::telemetry as export;
 use dryverpunk_logic::car::{Layout, gear_code};
@@ -1608,7 +1610,7 @@ impl Probe {
             gearbox_shifter: gear_code(t.input.as_ref().map(|_| lever_gear.into_game_int())),
             gearbox_selected: gear_code(decision.map(|d| d.selection.gear.into_game_int())),
             gearbox_stall_speed: self.driving.stall_speed(t).unwrap_or(f32::NAN),
-            gearbox_stall_cause: gearbox::StallCause::code(
+            gearbox_stall_cause: StallCause::code(
                 decision.and(self.driving.car.engine.simulated.stall_cause()),
             ),
             gearbox_hill_start: self.driving.hill_start_holds(),
@@ -1651,7 +1653,7 @@ impl Probe {
             gearbox_holding: decision.is_some_and(|d| d.holding),
             gearbox_shudder: self.driving.stall_shudders(),
             gearbox_engine: self.driving.engine_state_code(),
-            gearbox_refused: gearbox::Refused::code(decision.and_then(|d| d.refused)),
+            gearbox_refused: Refused::code(decision.and_then(|d| d.refused)),
             gearbox_last_forward: self
                 .driving
                 .car

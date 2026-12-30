@@ -115,7 +115,7 @@ fn the_handbrake_is_a_button_or_a_lever() {
     );
     let lever = AxisRange::PEDAL;
     assert_eq!(
-        [0.0, 0.2, 0.4, 1.0].map(|position| braking(lever, lever.value_at(position))),
+        [0.0, 0.29, 0.31, 1.0].map(|position| braking(lever, lever.value_at(position))),
         [false, false, true, true]
     );
 }
@@ -147,4 +147,32 @@ fn a_press_counts_for_a_while_after_it() {
     assert!(pressed_within_400_ms(1, 1000));
     assert!(pressed_within_400_ms(0, 1400));
     assert!(!pressed_within_400_ms(0, 1401));
+}
+
+/// Whether it stays pressed as the travel falls from all the way to each position.
+fn stays_pressed<const N: usize>(mut axis: Axis, positions: [f32; N]) -> [bool; N] {
+    axis.config.range = AxisRange::PEDAL;
+    let now = Instant::now();
+    positions.map(|position| {
+        axis.update(AxisRange::PEDAL.max, now);
+        axis.update(AxisRange::PEDAL.value_at(position), now);
+        axis.pressed()
+    })
+}
+
+#[test]
+fn the_clutch_and_the_handbrake_stay_pressed_a_little_below_their_press_point() {
+    let controls = Controls::default();
+    assert_eq!(
+        stays_pressed(controls.clutch, [0.425, 0.415]),
+        [true, false]
+    );
+    assert_eq!(
+        stays_pressed(controls.handbrake, [0.205, 0.195]),
+        [true, false]
+    );
+    // Half of a low press point at most.
+    let mut clutch = controls.clutch;
+    clutch.config.press_point = 0.1;
+    assert_eq!(stays_pressed(clutch, [0.052, 0.048]), [true, false]);
 }

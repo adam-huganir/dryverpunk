@@ -1,9 +1,7 @@
-//! Stalling and restarting with the lever, through `DrivetrainControl` and the old gearbox's
-//! parts.
+//! Stalling and restarting, through `DrivetrainControl`.
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::{self as old, Blocked, Inputs};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::{ClutchMode, SlipState};
@@ -16,10 +14,10 @@ use dryverpunk_input::gearbox::shifter::{Selection, Source};
 use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
-use common::avenger::{FORWARD, car};
+use common::avenger::car;
 use common::{
-    LeverOrPaddle, Random, TICK, car_with, controls_with_instant_lever, gates_in, lever_at,
-    old_state, stall_speeds,
+    Drive, LeverOrPaddle, TICK, car_with, controls_with_instant_lever, gates_in, gear_spec,
+    lever_at,
 };
 
 fn control(strict_clutch: bool) -> DrivetrainControl {
@@ -32,174 +30,92 @@ fn control(strict_clutch: bool) -> DrivetrainControl {
     DrivetrainControl::new(config, Box::new(LeverOrPaddle))
 }
 
+/// Everything released.
+fn driving(gear: Gear, speed_m_s: f32) -> Drive {
+    let mut drive = Drive::without_rev_match(DrivetrainConfig::default(), car());
+    drive.speed(speed_m_s).lever(gear);
+    drive
+}
+
 #[test]
-fn stalls_and_starts_as_before() {
-    for strict_clutch in [false, true] {
-        drive(strict_clutch);
+fn a_gear_too_high_stalls_unless_the_driver_saves_it() {
+    // At 5 m/s 3rd is too slow and 2nd isn't.
+    for (save, saved) in [
+        (None, false),
+        (Some((Gear::Forward(3), 1.0)), true),
+        (Some((Gear::Forward(2), 0.0)), true),
+        (Some((Gear::Neutral, 0.0)), true),
+    ] {
+        let mut drive = driving(Gear::Forward(3), 5.0);
+        let decision = drive.tick();
+        assert!(matches!(drive.engine_state(), EngineState::Stalling { .. }));
+        assert_eq!(decision.game_gear, None);
+        assert_eq!(drive.throttle(0.1).tick().throttle, 0.0);
+        drive.throttle(0.0).hold(900);
+        if let Some((gear, clutch)) = save {
+            drive.lever(gear).clutch(clutch);
+        }
+        drive.hold(200);
+        assert_eq!(drive.car.engine.simulated.running(), saved, "{save:?}");
     }
 }
 
-fn drive(strict_clutch: bool) {
-    let mut control = control(strict_clutch);
-    let mut car = car();
-    let mut lever = Gear::Neutral;
-    let mut raw = RawControls {
-        shifter: gates_in(lever),
-        ..RawControls::default()
-    };
-    let mut controls = controls_with_instant_lever();
-
-    let mut old_engine = old::Engine::default();
-    old_engine.strict_clutch = strict_clutch;
-    let mut blocked = Blocked::default();
-    let (mut old_last_gear, mut old_brake_latch) = (1, false);
-    let mut pedal_was_down = false;
-    let (mut push_starts, mut throttle_starts) = (0, 0);
-
-    let mut random = Random::new();
-    let start = Instant::now();
-    let (mut speed_m_s, mut acceleration) = (0.0_f32, 0.0_f32);
-    let (mut stalls, mut saves, mut dead, mut starts, mut driven) = (0, 0, 0, 0, 0);
-
-    for tick in 0..500_000 {
-        let now = start + TICK * tick;
-        if random.below(60) == 0 {
-            acceleration = random.share() - 0.5;
-        }
-        speed_m_s = (speed_m_s + acceleration).clamp(-4.0, 40.0);
-        if random.below(80) == 0 {
-            raw.throttle = AxisRange::PEDAL.value_at(random.below(2) as f32);
-        }
-        if random.below(60) == 0 {
-            raw.brake = AxisRange::PEDAL.value_at([0.0, 0.0, 0.3, 1.0][random.below(4) as usize]);
-        }
-        if random.below(40) == 0 {
-            raw.clutch = AxisRange::PEDAL.value_at(random.below(2) as f32);
-        }
-        if random.below(80) == 0 {
-            lever = random.gear();
-            raw.shifter = gates_in(lever);
-        }
-        raw.start = i32::from(random.below(30) == 0);
-
-        car.motion.speed_m_s = speed_m_s;
-        let was = car.engine.simulated.state();
-        controls.update(&raw, now);
-        let decision = control.update(&controls, &mut car, false, now);
-        let state = car.engine.simulated.state();
-
-        let selected = match lever {
-            Gear::Neutral => None,
-            Gear::Reverse => Some(0),
-            Gear::Forward(n) => Some(i32::from(n)),
-        };
-        let pedal_down = car.drivetrain.clutch.disengaged_by_pedal;
-        let stall_speeds = stall_speeds(&car, &controls);
-        let engine_off = old_engine.state() != old::EngineState::Running;
-        let old_decision = old::decide(
-            lever,
-            FORWARD,
-            &mut old_last_gear,
-            &mut old_brake_latch,
-            false,
-            engine_off,
-            &Inputs {
-                shifter: Some(lever),
-                clutch_in: pedal_down,
-                slipping: false,
-                choked: false,
-                dead: false,
-                own_clutch: false,
-                was_stalled: engine_off,
-                revving: false,
-                brake: controls.brake.position(),
-                throttle: controls.throttle.position(),
-                handbrake: false,
-                speed: speed_m_s,
-                forward_gears: Some(FORWARD),
-                min_speeds: &stall_speeds,
-                strict_clutch,
-                stall_speeds: &stall_speeds,
-                refused: decision.refused, // tested on their own
-                hill_hold: false,
-                paddles: false,
-                blocked: blocked.update(selected, pedal_down, speed_m_s, now),
-                throttle_start: true,
-            },
-        );
-        // A gear that is refused isn't in, and one that never stalls (NaN) always pulls: the old
-        // gearbox didn't start it.
-        let gear_in = selected.filter(|_| decision.refused.is_none());
-        let never_stalls = gear_in
-            .and_then(|gear| old::gear_value(gear, &stall_speeds))
-            .is_some_and(f32::is_nan);
-        let clutch_let_up = pedal_was_down && !pedal_down;
-        pedal_was_down = pedal_down;
-        let old_push_start = if never_stalls {
-            clutch_let_up && speed_m_s >= old::PUSH_START_SPEED
-        } else {
-            old::push_start(gear_in, clutch_let_up, speed_m_s, &stall_speeds)
-        };
-        if old_push_start && old_engine.push_start() {
-            push_starts += 1;
-        }
-        let pulling_gear = gear_in.filter(|_| !never_stalls);
-        let throttle_start = old::auto_start(
-            strict_clutch,
-            controls.throttle.position(),
-            pulling_gear,
-            speed_m_s,
-            &stall_speeds,
-        );
-        let old_started = old_engine.update(
-            old_decision.stall,
-            old_decision.clutch_in || selected.is_none(),
-            controls.start.just_pressed(),
-            throttle_start,
-            now,
-        );
-
-        let at = format!(
-            "tick {tick} at {speed_m_s} m/s, strict clutch {strict_clutch}, refused {:?}, {raw:?}",
-            decision.refused
-        );
-        assert_eq!(old_state(state), old_engine.state(), "{at}");
+#[test]
+fn letting_the_clutch_up_push_starts_a_rolling_car() {
+    let (lever, paddles) = (Source::Lever, Source::Paddles);
+    for (source, gear, speed_m_s, starts) in [
+        // From 10 mph.
+        (lever, Gear::Forward(1), 4.5, true),
+        (lever, Gear::Forward(1), 4.4, false),
+        // And from the gear's stall speed.
+        (lever, Gear::Forward(3), 7.4, true),
+        (lever, Gear::Forward(3), 7.3, false),
+        (lever, Gear::Neutral, 20.0, false),
+        (lever, Gear::Reverse, -20.0, false),
+        // Refused.
+        (lever, Gear::Forward(1), 24.0, false),
+        (paddles, Gear::Forward(3), 20.0, false),
+    ] {
+        let mut drive = driving(gear, speed_m_s);
+        drive.source(source).clutch(1.0).tick();
+        drive.stall_engine();
+        drive.tick();
+        assert!(!drive.car.engine.simulated.running());
+        drive.clutch(0.0).tick();
         assert_eq!(
-            car.engine.simulated.stall_cause(),
-            old_engine.cause(),
-            "{at}"
+            drive.car.engine.simulated.running(),
+            starts,
+            "{source:?}, {gear:?} at {speed_m_s} m/s"
         );
-        assert_eq!(
-            decision.started_by.map(|by| by == StartedBy::Throttle),
-            old_started,
-            "{at}"
-        );
-        let driving = state == EngineState::Running
-            && !old_decision.clutch_in
-            && decision.refused.is_none()
-            && lever != Gear::Neutral;
-        assert_eq!(decision.game_gear, driving.then_some(lever), "{at}");
-
-        match (was, state) {
-            (EngineState::Running, EngineState::Stalling { .. }) => stalls += 1,
-            (EngineState::Stalling { .. }, EngineState::Running) => saves += 1,
-            (EngineState::Stalling { .. }, EngineState::Off { .. }) => dead += 1,
-            (EngineState::Cranking { .. }, EngineState::Running) => starts += 1,
-            _ => {}
-        }
-        throttle_starts += u32::from(decision.started_by == Some(StartedBy::Throttle));
-        driven += u32::from(driving);
     }
-    println!(
-        "strict clutch {strict_clutch}: stalls {stalls}, saves {saves}, dead {dead}, starts {starts}, by the throttle {throttle_starts}, push {push_starts}, driven {driven}"
-    );
-    assert!(
-        [stalls, saves, dead, starts, driven]
-            .iter()
-            .all(|n| *n > 50)
-    );
-    assert!(push_starts > 5);
-    assert_eq!(throttle_starts > 50, !strict_clutch);
+}
+
+#[test]
+fn the_throttle_starts_the_engine_in_a_gear_that_pulls() {
+    let (lever, paddles) = (Source::Lever, Source::Paddles);
+    for (source, gear, speed_m_s, throttle, starts) in [
+        (lever, Gear::Neutral, 0.0, 0.105, true),
+        (lever, Gear::Neutral, 0.0, 0.095, false),
+        (lever, Gear::Forward(1), 0.0, 1.0, true),
+        (lever, Gear::Reverse, 0.0, 1.0, true),
+        (lever, Gear::Forward(3), 5.9, 1.0, false),
+        (lever, Gear::Forward(3), 6.1, 1.0, true),
+        // They step down by themselves.
+        (paddles, Gear::Forward(3), 0.0, 1.0, true),
+    ] {
+        for strict_clutch in [false, true] {
+            let mut drive = driving(gear, speed_m_s);
+            drive.control.config.strict_clutch = strict_clutch;
+            drive.source(source).stall_engine();
+            drive.throttle(throttle).tick();
+            assert_eq!(
+                matches!(drive.engine_state(), EngineState::Cranking { .. }),
+                starts && (!strict_clutch || source == Source::Paddles),
+                "{source:?}, {gear:?} at {speed_m_s} m/s, throttle {throttle}, \
+                 strict clutch {strict_clutch}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -367,12 +283,12 @@ fn holding_the_start_input_switches_the_engine_off() {
 
         // A stray press.
         raw.start = 1;
-        assert_eq!(hold(&raw, &mut car, 600), EngineState::Running);
+        assert_eq!(hold(&raw, &mut car, 680), EngineState::Running);
         raw.start = 0;
         assert_eq!(hold(&raw, &mut car, 1000), EngineState::Running);
 
         raw.start = 1;
-        hold(&raw, &mut car, 800);
+        hold(&raw, &mut car, 720);
         assert_eq!(
             car.engine.simulated.stall_cause(),
             Some(StallCause::SwitchedOff)
@@ -496,13 +412,9 @@ fn only_an_open_clutch_saves_an_engine_the_slipping_clutch_choked() {
 /// whether the engine keeps running with the revs falling to `later_rpm`.
 fn pulls_away(gear: u8, speed_m_s: f32, throttle: f32, rpm: f32, later_rpm: f32) -> bool {
     const TOP_SPEEDS: [f32; 4] = [12.0, 20.0, 28.0, 36.0];
-    let bands = old::GearBands {
-        min_speeds: &TOP_SPEEDS.map(|top_speed| top_speed / 2.0),
-        max_speeds: &TOP_SPEEDS,
-        min_rpms: &[4000.0; 4],
-        max_rpms: &[8000.0; 4],
-    };
-    let mut car = car_with(&bands, (800.0, 8000.0));
+    let gears =
+        TOP_SPEEDS.map(|top_speed| gear_spec((top_speed / 2.0, top_speed), (4000.0, 8000.0)));
+    let mut car = car_with(&gears, (800.0, 8000.0));
     car.motion.speed_m_s = speed_m_s;
     let mut control = control(true);
     let mut controls = controls_with_instant_lever();
@@ -513,6 +425,7 @@ fn pulls_away(gear: u8, speed_m_s: f32, throttle: f32, rpm: f32, later_rpm: f32)
         ..RawControls::default()
     };
     let start = Instant::now();
+    let mut kept_running = true;
     for tick in 0..20 {
         let clutch_up = tick >= 10;
         if clutch_up {
@@ -522,8 +435,9 @@ fn pulls_away(gear: u8, speed_m_s: f32, throttle: f32, rpm: f32, later_rpm: f32)
         let now = start + TICK * tick;
         controls.update(&raw, now);
         control.update(&controls, &mut car, false, now);
+        kept_running &= car.engine.simulated.running();
     }
-    car.engine.simulated.state() == EngineState::Running
+    kept_running
 }
 
 #[test]

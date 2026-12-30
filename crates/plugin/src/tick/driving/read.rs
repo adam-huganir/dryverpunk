@@ -2,13 +2,13 @@
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox::StallCause;
 use dryverpunk_core::input::{Gear, Shifter, State};
 use dryverpunk_core::pad;
 use dryverpunk_input::gearbox::car::Motion;
 use dryverpunk_input::gearbox::clutch::SlipState;
 use dryverpunk_input::gearbox::engine::EngineState;
 use dryverpunk_input::gearbox::input::{AxisRange, MAX_SHIFTER_GATES, RawControls};
+use dryverpunk_input::gearbox::stall::StallCause;
 use dryverpunk_logic::car::EngineSpec;
 
 use super::{Driving, Probe, Tick};
@@ -188,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn the_gates_are_the_gears_as_before() {
+    fn the_gates_are_the_gears() {
         for pressed in [
             &[][..],
             &[11],

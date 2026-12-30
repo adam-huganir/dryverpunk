@@ -1,208 +1,81 @@
-//! Random drives with the paddles and the pedals through `DrivetrainControl` and the old
-//! gearbox's parts: the same gears on every tick.
+//! `DrivetrainControl`: the shifter, the clutch and the rules together.
 
 use std::time::Instant;
 
-use dryverpunk_core::gearbox::{self as old, Inputs, OverRev, Sequential};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::control::{DrivetrainConfig, DrivetrainControl};
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
-use dryverpunk_input::gearbox::refusal::Refused;
 use dryverpunk_input::gearbox::shifter::{Selection, Shifter, ShifterInput, Source};
 use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
-use common::avenger::{BANDS, FORWARD, MAX_SPEEDS, MIN_SPEEDS, RANGE, car};
-use common::{
-    LeverOrPaddle, Random, controls_with_instant_lever, lever_at, limiter_speeds, stall_speeds,
-};
+use common::avenger::{RANGE, car};
+use common::{Drive, LeverOrPaddle, controls_with_instant_lever, lever_at};
 
 #[test]
-fn the_paddles_drive_the_gearbox_as_before() {
-    let mut config = DrivetrainConfig::default();
-    // A gear would wait for the engine.
-    config.rev_match.enabled = false;
-    let mut control = DrivetrainControl::new(
-        config,
-        Box::new(Paddles::new(PaddlesConfig::default(), None)),
-    );
-    let mut car = car();
-    let mut raw = RawControls::default();
-    let mut controls = Controls::default();
+fn the_clutch_disengages_the_gear_which_stays_in() {
+    let mut drive = Drive::without_rev_match(DrivetrainConfig::default(), car());
+    let third = Gear::Forward(3);
+    let decision = drive.speed(24.0).lever(third).tick();
+    assert_eq!(decision.game_gear, Some(third));
 
-    let limiter_speeds = limiter_speeds(&BANDS, RANGE);
-    let over_rev = OverRev {
-        max_speeds: &MAX_SPEEDS,
-        limiter_speeds: &limiter_speeds,
-        forward: FORWARD,
-        guard: config.refusal.over_rev_guard,
-    };
-    let mut old_paddles = Sequential::default();
-    let mut old_pedal = old::ClutchPedal::default();
-    let (mut old_last_gear, mut old_brake_latch) = (1, false);
-    let mut last_non_neutral_gear = Gear::Forward(1);
-    let mut last_forward_gear = None;
-    let mut gear_in = Gear::Neutral;
+    let decision = drive.clutch(1.0).tick();
+    assert_eq!(decision.game_gear, None);
+    assert_eq!(drive.car.drivetrain.gearbox.current_gear, third);
+    assert!(drive.car.drivetrain.clutch.disengaged_by_pedal);
+    assert!(decision.rolls_free(&drive.car));
 
-    let mut random = Random::new();
-    let now = Instant::now();
-    let (mut speed_m_s, mut acceleration) = (0.0_f32, 0.0_f32);
-    let (mut pedal_in_gear, mut neutral, mut reverse, mut driven) = (0, 0, 0, 0);
-    let (mut opened_automatically, mut refusals) = (0, 0);
+    let decision = drive.clutch(0.0).tick();
+    assert_eq!(decision.game_gear, Some(third));
+}
 
-    for tick in 0..500_000 {
-        if random.below(60) == 0 {
-            acceleration = random.share() - 0.5;
-        }
-        speed_m_s = (speed_m_s + acceleration).clamp(-8.0, 55.0);
-        if random.below(80) == 0 {
-            raw.throttle = AxisRange::PEDAL.value_at(random.below(2) as f32);
-        }
-        if random.below(20) == 0 {
-            raw.clutch = AxisRange::PEDAL.value_at(random.share());
-        }
-        if random.below(40) == 0 {
-            let position = if random.below(2) == 0 {
-                0.0
-            } else {
-                random.share()
-            };
-            raw.brake = AxisRange::PEDAL.value_at(position);
-        }
-        if random.below(80) == 0 {
-            raw.handbrake = i32::from(random.below(4) == 0);
-        }
-        // One at a time: both at once is a new rule.
-        let mut down_pressed = false;
-        match random.below(12) {
-            0 => raw.paddle_up = 1 - raw.paddle_up,
-            1 => {
-                raw.paddle_down = 1 - raw.paddle_down;
-                down_pressed = raw.paddle_down == 1;
-            }
-            _ => {}
-        }
-
-        controls.update(&raw, now);
-
-        let pedal_down = old_pedal.update(
-            controls.clutch.position(),
-            controls.clutch.config.press_point,
-        );
-        let (paddle_up, paddle_down) = (raw.paddle_up == 1, raw.paddle_down == 1);
-        if down_pressed && old::downshift_waits(old_paddles.gear(), speed_m_s, &over_rev) {
-            old_paddles.hold(paddle_up, paddle_down); // refused
-        } else {
-            old_paddles.clutch(pedal_down);
-            old_paddles.update(paddle_up, paddle_down, None, FORWARD, speed_m_s);
-        }
-        let stall_speeds = stall_speeds(&car, &controls);
-        let selected = old_paddles.fit(&stall_speeds, speed_m_s);
-        let written = Some(gear_in.into_game_int());
-        let refused = old::refuses_over_rev(
-            Some(selected),
-            written,
-            last_forward_gear.map_or(0, i32::from),
-            speed_m_s,
-            &over_rev,
-        );
-        let gear = if refused { Gear::Neutral } else { selected };
-        gear_in = gear;
-        if gear != Gear::Neutral {
-            last_non_neutral_gear = gear;
-        }
-        if let Gear::Forward(n) = gear {
-            last_forward_gear = Some(n);
-        }
-
-        let old_auto_clutch = old::decide(
-            gear,
-            FORWARD,
-            &mut old_last_gear,
-            &mut old_brake_latch,
-            false,
-            false,
-            &Inputs {
-                shifter: Some(gear),
-                clutch_in: pedal_down,
-                slipping: false,
-                choked: false,
-                dead: false,
-                own_clutch: false,
-                was_stalled: false,
-                revving: false,
-                brake: controls.brake.position(),
-                throttle: controls.throttle.position(),
-                handbrake: raw.handbrake == 1,
-                speed: speed_m_s,
-                forward_gears: Some(FORWARD),
-                min_speeds: &MIN_SPEEDS,
-                strict_clutch: false,
-                stall_speeds: &stall_speeds,
-                refused: None,
-                hill_hold: false,
-                paddles: true,
-                blocked: false,
-                throttle_start: true,
-            },
-        )
-        .auto_clutch;
-        // New: at any speed.
-        let handbrake_turn = raw.handbrake == 1 && controls.throttle.position() <= 0.1;
-        let auto_clutch = old_auto_clutch || handbrake_turn;
-
-        car.motion.speed_m_s = speed_m_s;
-        let decision = control.update(&controls, &mut car, false, now);
-
-        let at = format!("tick {tick} at {speed_m_s} m/s, {raw:?}");
-        assert_eq!(decision.selection.gear, selected, "{at}");
-        assert_eq!(
-            decision.refused,
-            refused.then_some(Refused::OverRev),
-            "{at}"
-        );
-        let gearbox = &car.drivetrain.gearbox;
-        // In with the clutch pressed too.
-        assert_eq!(gearbox.current_gear, gear, "{at}");
-        assert_eq!(gearbox.last_forward_gear, last_forward_gear, "{at}");
-        assert_eq!(
-            decision.last_non_neutral_gear, last_non_neutral_gear,
-            "{at}"
-        );
-        assert_eq!(
-            car.drivetrain.clutch.disengaged_automatically, auto_clutch,
-            "{at}"
-        );
-        assert_eq!(
-            car.drivetrain.clutch.disengaged_by_pedal, pedal_down,
-            "{at}"
-        );
-        let game_gear = (!pedal_down && !auto_clutch && gear != Gear::Neutral).then_some(gear);
-        assert_eq!(decision.game_gear, game_gear, "{at}");
-
-        pedal_in_gear += u32::from(pedal_down && gear != Gear::Neutral);
-        opened_automatically += u32::from(auto_clutch && !pedal_down && gear != Gear::Neutral);
-        refusals += u32::from(refused);
-        neutral += u32::from(gear == Gear::Neutral);
-        reverse += u32::from(gear == Gear::Reverse);
-        driven += u32::from(game_gear.is_some());
+#[test]
+fn neutral_and_a_refused_gear_keep_the_last_gears() {
+    let mut drive = Drive::without_rev_match(DrivetrainConfig::default(), car());
+    drive.speed(24.0).lever(Gear::Forward(3)).tick();
+    for gear in [Gear::Neutral, Gear::Forward(1), Gear::Reverse] {
+        let decision = drive.lever(gear).tick();
+        assert_eq!(decision.selection.gear, gear);
+        assert_eq!(decision.game_gear, None, "{gear:?}");
+        assert_eq!(decision.refused.is_some(), gear != Gear::Neutral);
+        assert_eq!(decision.last_non_neutral_gear, Gear::Forward(3));
+        let gearbox = &drive.car.drivetrain.gearbox;
+        assert_eq!(gearbox.current_gear, Gear::Neutral, "{gear:?}");
+        assert_eq!(gearbox.last_forward_gear, Some(3));
     }
-    println!(
-        "pedal in gear {pedal_in_gear}, opened automatically {opened_automatically}, refused {refusals}, neutral {neutral}, reverse {reverse}, driven {driven}"
-    );
-    assert!(
-        [
-            pedal_in_gear,
-            opened_automatically,
-            refusals,
-            neutral,
-            reverse,
-            driven
-        ]
-        .iter()
-        .all(|n| *n > 50)
-    );
+    drive.speed(-0.5).lever(Gear::Neutral).tick();
+    let decision = drive.lever(Gear::Reverse).tick();
+    assert_eq!(decision.last_non_neutral_gear, Gear::Reverse);
+    assert_eq!(drive.car.drivetrain.gearbox.last_forward_gear, Some(3));
+}
+
+#[test]
+fn a_car_out_of_gear_rolls_free_unless_held_or_dead() {
+    let rolls_free = |change: fn(&mut Drive)| {
+        let mut drive = Drive::without_rev_match(DrivetrainConfig::default(), car());
+        change(drive.speed(24.0).lever(Gear::Forward(3)));
+        let decision = drive.tick();
+        decision.rolls_free(&drive.car)
+    };
+    assert!(!rolls_free(|_| {}));
+    assert!(rolls_free(|drive| {
+        drive.clutch(1.0);
+    }));
+    assert!(rolls_free(|drive| {
+        drive.lever(Gear::Neutral);
+    }));
+    assert!(!rolls_free(|drive| {
+        // Held.
+        drive.lever(Gear::Neutral).speed(0.0).brake(1.0);
+    }));
+    assert!(!rolls_free(Drive::stall_engine));
+    assert!(rolls_free(|drive| {
+        drive.clutch(1.0).stall_engine();
+    }));
+    assert!(rolls_free(|drive| {
+        drive.lever(Gear::Neutral).stall_engine();
+    }));
 }
 
 #[test]

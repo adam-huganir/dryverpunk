@@ -71,32 +71,32 @@ About half of the core (~7.7k lines) and a third of the plugin (~5.5k lines) are
 
 # Gearbox: where it stands
 
-As of 2026-12-28, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game runs it since 2026-12-28, through `crates/plugin/src/tick/driving/` and `game/gear_writer.rs`, driven on 2026-12-29 with a few checks left ([In-game checks](../contributing/in-game-checks.md#the-new-gearbox)). The old one (`crates/core/src/gearbox.rs`) is only there for the comparison tests.
+As of 2026-12-29, on branch `v1/logic`. The new gearbox is `crates/input/src/gearbox/`. The game runs it since 2026-12-28, through `crates/plugin/src/tick/driving/` and `game/gear_writer.rs`, driven on 2026-12-29 with a few checks left ([In-game checks](../contributing/in-game-checks.md#the-new-gearbox)). Nothing uses the old one (`crates/core/src/gearbox.rs`) any more, tests included: it can be deleted.
 
-**How the work goes:** the files started as prototypes with `todo!()` bodies. The agent explains what the old code did, and the owner makes the open decisions. Then either of them fills it in: the agent reviews what the owner writes, and writes the comparison tests. Names and style follow `ADAMS_RUST_STYLE_RULES.md` in the repo root (untracked, newer than [Code style](../contributing/code-style.md)). The rules to port are in [Gearbox rules](../design/gearbox-rules.md), which uses the old code's names.
+**How the work goes:** the files started as prototypes with `todo!()` bodies. The agent explains what the old code did, and the owner makes the open decisions. Then either of them fills it in: the agent reviews what the owner writes, and writes the tests. Names and style follow `ADAMS_RUST_STYLE_RULES.md` in the repo root (untracked, newer than [Code style](../contributing/code-style.md)). The rules to port are in [Gearbox rules](../design/gearbox-rules.md), which uses the old code's names.
 
 | File | State |
 | --- | --- |
 | `car.rs` | Done (types only): `Car`, `Motion`, `Drivetrain`, `Gearbox`, and `InCar`, a part that can reach the rest of the car |
-| `engine.rs`, `gear_table.rs`, `pedals.rs`, `shifter.rs`, `paddles.rs` | Done, tested against the old gearbox (`crates/input/tests/gearbox_*.rs`) |
+| `engine.rs`, `gear_table.rs`, `pedals.rs`, `shifter.rs`, `paddles.rs` | Done and tested (`crates/input/tests/gearbox_*.rs`) |
 | `input.rs` | Done (types only): the driver's `Controls` |
-| `clutch.rs` | `AutoClutch` done and tested; `ClutchMode::new` done; `engagement` done, tested against the old gearbox, but nothing calls it yet: it goes in `car.drivetrain.clutch.engagement` with the clutch slip setting on |
-| `refusal.rs` | Done, tested against the old gearbox. `Decision::refusal_buzz` is for the wheel |
-| `stall.rs` | Done, tested against the old gearbox |
-| `lever.rs` | Done, tested against the old gearbox, alone and with the paddles |
+| `clutch.rs` | `AutoClutch` done and tested; `ClutchMode::new` done; `engagement` done and tested; `SlippingClutch`, when the mod's own clutch works the gear, done and tested |
+| `refusal.rs` | Done and tested. `Decision::refusal_buzz` is for the wheel |
+| `stall.rs` | Done and tested |
+| `lever.rs` | Done and tested, alone and with the paddles |
 | `control.rs` | `new`, `restart` and `update` (clutch pedal, shifter, current gear, automatic clutch, refusals, stalling, starting, hold, shift sounds, `Decision`) done and tested, the lever's rules with stand-in shifters |
-| `starter.rs`, `hold.rs` | Done, tested against the old gearbox |
-| `prnd.rs` | Done, tested against the old selector. Not part of `DrivetrainControl`: the plugin runs one or the other |
-| `shift_sound.rs` | Done, tested against the old gearbox. `Decision::shift_cue` is for the plugin to play, if `gearbox.shift_sound` is on |
+| `starter.rs`, `hold.rs` | Done and tested |
+| `prnd.rs` | Done and tested. Not part of `DrivetrainControl`: the plugin runs one or the other |
+| `shift_sound.rs` | Done and tested. `Decision::shift_cue` is for the plugin to play, if `gearbox.shift_sound` is on |
 | `rev_match/` | done, tested and connected: `RevMatch` runs the parts, and `Decision` gets the engine speeds to write and the throttle, already cut or raised. Decided (2026-12-28): strict clutch turns its parts off for the lever only, except `ClutchPull`, which does what a real clutch does; `ClutchPull` only works as a gear goes in, so without the mod's own clutch a half-pressed pedal is open or closed; strict clutch still writes the gear's engine speed, but no longer cuts the throttle just after a gear goes in; a gear after the automatic clutch waits for the engine also when it revs above the stall speed; the game's own gear change (`gearbox.game_shift`) isn't ported |
 
-**Helpers** (the owner's request, all done): what is worked out in several places becomes a method on the object that owns the data. Only a move: the comparison tests must still pass. The owner approved the shapes (2026-12-28). Done: the forward gear in its car, `car.gearbox().gear(n)`, a `ForwardGear` with `rpm_for`, `speed_for`, `rpm_error_for`, `top_speed`, `stall_speed_for`, `over_revs`, `fits_speed` and `revs_fit`. Each rule about it stays in its own file. Also done, the small ones:
+**Helpers** (the owner's request, all done): what is worked out in several places becomes a method on the object that owns the data. Only a move, with the same behavior. The owner approved the shapes (2026-12-28). Done: the forward gear in its car, `car.gearbox().gear(n)`, a `ForwardGear` with `rpm_for`, `speed_for`, `rpm_error_for`, `top_speed`, `stall_speed_for`, `over_revs`, `fits_speed` and `revs_fit`. Each rule about it stays in its own file. Also done, the small ones:
 
 - `car.motion`: `rolling_against(gear)` (over 1 m/s the wrong way) and `standing_still()` (under 0.3 m/s).
 - `car.engine`: `simulated.running()` and `spec.rpm_range()`. `rev_match/` can use the second.
 - `car.clutch()`: `slipping()`, `engine_near_stall()` and `stalled_engine()`, all false without the mod's own clutch.
 - `Gear::forward()`, the number of a forward gear, and `Selection::from_lever()`.
-- Tests: `crates/input/tests/common/` has the test car and its gear table (`avenger.rs`), `Random`, the stand-in shifter, the driver who holds the controls, and the conversion to the old gearbox's engine states.
+- Tests: `crates/input/tests/common/` has the test car and its gear table (`avenger.rs`), `Random`, the stand-in shifter, the driver who holds the controls, and `Drive`, a drive through the whole drivetrain.
 - `Gear::into_game_int()` and `Gear::from_game_int()`: the game's numbers, -1 neutral, 0 reverse, 1 and up the forward gears. The plugin uses them too.
 
 **Inputs that know what changed** (the owner's request, approved 2026-12-28, done): no rule remembers an input's last value itself. The plugin fills `RawControls`, and `Controls::update(&raw, now)` runs once per tick, before any rule and with the gearbox off too. What changed stays readable until the next tick, for every rule that asks.
@@ -125,7 +125,11 @@ As of 2026-12-28, on branch `v1/logic`. The new gearbox is `crates/input/src/gea
 
 **Stalling at idle** (the owner's request, 2026-12-29): the engine should stall only once its revs would drop to idle, in every gear, strict clutch or not. The game's lines don't allow it (2nd and 4th of the car driven never reach idle, 6th does at 30 mph), so first a test of real gear ratios (`debug.real_gear_ratios`). It drove well, so every gear now stalls at its idle speed, strict clutch or not: `StallConfig::strict_share_of_min_speed` and `gearbox.stall_share` are gone, and braking to a stop in gear and the lever's 1st or 7th use the same speed. Driven on 2026-12-29: real gear ratios are now how the manual gearbox works, without the setting, and 2nd pulls away under its stall speed with the throttle on and the engine a fifth of its range over idle, less the faster the car rolls (`StallConfig::pull_away_margin_over_idle`); 3rd and up still stall (the owner's decisions).
 
-**Before it is done:** support shifters with 7 forward gears (`controls.shifter` has the gates for them; `Shifter::n_forward_gears` in `crates/core/src/input.rs` is always 6: it needs a setting, and its value passed to `HShifter::new`), remove the `allow` at the top of `gearbox/mod.rs`, delete the old gearbox (the comparison tests need what they check written down some other way), and add the changelog lines.
+**Tests:** while the gearbox was ported, tests compared it with the old one on random drives. Since 2026-12-29 each test states a rule instead, with the numbers on both sides of its limit (3rd stalls at 7.3 m/s and not at 7.4), so they don't need the old gearbox. The old gearbox's own tests were gone through for rules the new ones missed. To check that they notice a mistake, each comparison, condition and constant in the gearbox was changed one at a time (constants by 10%): a test failed for 564 of the 570 changes that compiled. The other six are a margin of 0, which 10% doesn't change, the smoothing time for how fast the revs rise, and two defaults that the plugin always sets from the settings.
+
+The names in the recordings for why the engine stalled, why a gear was refused and the engine's state are on `StallCause`, `Refused` and `EngineState` in the new gearbox. The recordings are the same.
+
+**Before it is done:** support shifters with 7 forward gears (`controls.shifter` has the gates for them; `Shifter::n_forward_gears` in `crates/core/src/input.rs` is always 6: it needs a setting, and its value passed to `HShifter::new`), delete the old gearbox, the `allow` at the top of `gearbox/mod.rs` and the unused `log` dependency, and add the changelog lines.
 
 # Result
 

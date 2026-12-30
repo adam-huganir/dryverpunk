@@ -1,150 +1,135 @@
-//! The PRND selector against the old one.
+//! The PRND selector.
 
-use std::time::Instant;
-
-use dryverpunk_core::gearbox::{self as old, LeverStart};
 use dryverpunk_core::input::Gear;
-use dryverpunk_input::gearbox::car::Car;
-use dryverpunk_input::gearbox::control::DrivetrainConfig;
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::pedals::GamePedals;
 use dryverpunk_input::gearbox::prnd::{Prnd, PrndConfig, PrndSelector};
-use dryverpunk_input::gearbox::shifter::{Shifter, ShifterInput};
+use dryverpunk_input::gearbox::shifter::{Shifter, Step};
 
 mod common;
-use common::{Driver, Random, TICK, car_at, gates_in, lever_at};
+use common::{Driver, car_at, controls_with, lever_at, pedal};
 
 const CREEP_THROTTLE: f32 = 0.25;
 const TOO_FAST_M_S: f32 = 10.0;
 
-/// Released, pressed all the way, or in between.
-fn pedal(random: &mut Random) -> f32 {
-    match random.below(4) {
-        0 | 1 => 0.0,
-        2 => 1.0,
-        _ => random.share(),
-    }
+/// The position after pressing and releasing one paddle at this speed.
+fn tap(selector: &mut PrndSelector, driver: &mut Driver, step: Step, speed_m_s: f32) -> Prnd {
+    let raw = RawControls {
+        paddle_up: i32::from(step == Step::Up),
+        paddle_down: i32::from(step == Step::Down),
+        ..RawControls::default()
+    };
+    let car = car_at(speed_m_s);
+    let position = driver.hold(selector, &raw, &car);
+    driver.hold(selector, &RawControls::default(), &car);
+    position
 }
 
-fn from_old(position: old::Prnd) -> Prnd {
-    match position {
-        old::Prnd::P => Prnd::Park,
-        old::Prnd::R => Prnd::Reverse,
-        old::Prnd::N => Prnd::Neutral,
-        old::Prnd::D => Prnd::Drive,
+#[test]
+fn the_paddles_step_through_the_positions() {
+    let mut selector = PrndSelector::new(PrndConfig::default());
+    let mut driver = Driver::new();
+    for (step, speed_m_s, position) in [
+        (Step::Up, 0.0, Prnd::Drive),
+        (Step::Up, 10.0, Prnd::Drive),
+        (Step::Down, 10.0, Prnd::Neutral),
+        // Reverse not while rolling forward.
+        (Step::Down, 1.1, Prnd::Neutral),
+        (Step::Down, 0.9, Prnd::Reverse),
+        (Step::Up, -3.0, Prnd::Neutral),
+        (Step::Down, -3.0, Prnd::Reverse),
+        // Park only near a stop, either way, and out of it too.
+        (Step::Down, -1.05, Prnd::Reverse),
+        (Step::Down, -0.95, Prnd::Park),
+        (Step::Down, 0.0, Prnd::Park),
+        (Step::Up, 2.0, Prnd::Park),
+        (Step::Up, 0.0, Prnd::Reverse),
+    ] {
+        assert_eq!(
+            tap(&mut selector, &mut driver, step, speed_m_s),
+            position,
+            "{step:?} at {speed_m_s} m/s"
+        );
     }
 }
 
 #[test]
-fn positions_and_pedals_are_the_same() {
-    let config = DrivetrainConfig::default();
+fn the_lever_picks_reverse_neutral_and_drive() {
     let mut selector = PrndSelector::new(PrndConfig::default());
-    let mut old_selector = old::PrndSelector::default();
-    let mut old_lever = old::Lever::default();
-    let mut old_lever_start = LeverStart::default();
-    let mut car = Car::default();
-    let mut raw = RawControls::default();
-    let mut menu_open = false;
-    let mut controls = Controls::default();
-    let mut raw_position = Gear::Neutral;
-    let mut ticks_in_position = 0;
-    let mut random = Random::new();
-    let start = Instant::now();
-    let mut ticks_in = [0; 4];
-    let (mut waiting, mut creeping, mut menu_presses) = (0, 0, 0);
-
-    for tick in 0..500_000 {
-        let now = start + TICK * tick;
-        ticks_in_position += 1;
-        // The lever working in a menu is a new rule: it rests, and the car keeps its speed.
-        if !menu_open && random.below(60) == 0 {
-            raw_position = match random.below(4) {
-                0 => Gear::Neutral,
-                1 => Gear::Reverse,
-                _ => Gear::Forward(1 + random.below(6) as u8),
-            };
-            ticks_in_position = 0;
-        }
-        if !menu_open && random.below(20) == 0 {
-            car.motion.speed_m_s = match random.below(3) {
-                0 => 0.0,
-                1 => random.below(400) as f32 / 100.0 - 2.0,
-                _ => random.below(300) as f32 / 10.0 - 10.0,
-            };
-        }
-        if random.below(15) == 0 {
-            raw.throttle = AxisRange::PEDAL.value_at(pedal(&mut random));
-            raw.brake = AxisRange::PEDAL.value_at(pedal(&mut random));
-        }
-        if menu_open {
-            menu_open = random.below(20) != 0;
-        } else {
-            menu_open = ticks_in_position > 5 && random.below(200) == 0;
-        }
-        raw.shifter = gates_in(raw_position);
-        let (up_held, down_held) = (raw.paddle_up == 1, raw.paddle_down == 1);
-        // One at a time: both at once is a new rule.
-        match random.below(24) {
-            0 => raw.paddle_up = 1 - raw.paddle_up,
-            1 => raw.paddle_down = 1 - raw.paddle_down,
-            _ => {}
-        }
-        let (up, down) = (raw.paddle_up == 1, raw.paddle_down == 1);
-        let speed_m_s = car.motion.speed_m_s;
-
-        controls.update(&raw, now);
-        let position = selector.update(
-            &ShifterInput {
-                controls: &controls,
-                car: &car,
-                config: &config,
-                menu_open,
-            },
-            now,
-        );
-        let pedals = selector.game_pedals(&controls, &car);
-
-        let lever = old_lever_start.update(old_lever.update(raw_position, now));
-        let old_position = if menu_open {
-            old_selector.hold(up, down)
-        } else {
-            old_selector.update(up, down, lever, speed_m_s)
-        };
-        let old_pedals = old::prnd_pedals(
-            old_position,
-            controls.throttle.position(),
-            controls.brake.position(),
-            speed_m_s,
-            CREEP_THROTTLE,
-        );
-
-        let at = format!(
-            "tick {tick}, {:?}, {raw:?}, menu open {menu_open}",
-            car.motion
-        );
-        assert_eq!(position, from_old(old_position), "{at}");
+    let mut driver = Driver::new();
+    let car = car_at(0.0);
+    driver.hold(&mut selector, &lever_at(Gear::Neutral), &car);
+    for (gear, position) in [
+        (Gear::Forward(1), Prnd::Drive),
+        (Gear::Neutral, Prnd::Neutral),
+        (Gear::Forward(6), Prnd::Drive),
+        (Gear::Reverse, Prnd::Reverse),
+    ] {
         assert_eq!(
-            pedals,
-            GamePedals {
-                accelerate: old_pedals.accel,
-                decelerate: old_pedals.decel,
-            },
-            "{at}"
+            driver.hold(&mut selector, &lever_at(gear), &car),
+            position,
+            "{gear:?}"
         );
-        assert_eq!(selector.holds_handbrake(), old_pedals.hold, "{at}");
-
-        ticks_in[position as usize] += 1;
-        let pressed = (up && !up_held) || (down && !down_held);
-        menu_presses += u32::from(pressed && menu_open);
-        waiting += u32::from(raw_position == Gear::Reverse && position != Prnd::Reverse);
-        creeping +=
-            u32::from(pedals.accelerate.max(pedals.decelerate) > controls.throttle.position());
     }
-    println!(
-        "P, R, N, D {ticks_in:?}, waiting {waiting}, creeping {creeping}, presses in a menu {menu_presses}"
-    );
-    assert!(ticks_in.iter().all(|ticks| *ticks > 1000));
-    assert!([waiting, creeping, menu_presses].iter().all(|n| *n > 50));
+}
+
+/// The game's pedals (accelerate, decelerate) in this position.
+fn game_pedals(position: Prnd, speed_m_s: f32, (throttle, brake): (f32, f32)) -> (f32, f32) {
+    let mut selector = PrndSelector::new(PrndConfig::default());
+    selector.restart(position);
+    let controls = controls_with(&RawControls {
+        throttle: pedal(throttle),
+        brake: pedal(brake),
+        ..RawControls::default()
+    });
+    let pedals = selector.game_pedals(&controls, &car_at(speed_m_s));
+    (pedals.accelerate, pedals.decelerate)
+}
+
+#[test]
+fn each_position_uses_the_pedals_its_way() {
+    for (position, speed_m_s, driver_pedals, expected) in [
+        (Prnd::Drive, 5.0, (0.6, 0.0), (0.6, 0.0)),
+        (Prnd::Drive, 5.0, (0.0, 0.8), (0.0, 0.8)),
+        (Prnd::Drive, 0.0, (0.0, 0.8), (0.0, 0.0)),
+        (Prnd::Reverse, -5.0, (0.6, 0.0), (0.0, 0.6)),
+        (Prnd::Reverse, -5.0, (0.0, 0.5), (0.5, 0.0)),
+        // No throttle in neutral, and nothing in park.
+        (Prnd::Neutral, 5.0, (0.9, 0.4), (0.0, 0.4)),
+        (Prnd::Park, 0.0, (0.9, 0.9), (0.0, 0.0)),
+        // Creeping: 0.25 of throttle at a standstill, fading out at 1.5 m/s.
+        (Prnd::Drive, 0.0, (0.0, 0.0), (0.25, 0.0)),
+        (Prnd::Drive, 0.75, (0.0, 0.0), (0.125, 0.0)),
+        (Prnd::Drive, 1.6, (0.0, 0.0), (0.0, 0.0)),
+        (Prnd::Drive, -1.0, (0.0, 0.0), (0.25, 0.0)),
+        (Prnd::Reverse, 0.0, (0.0, 0.0), (0.0, 0.25)),
+        (Prnd::Reverse, -0.75, (0.0, 0.0), (0.0, 0.125)),
+        (Prnd::Drive, 0.0, (0.1, 0.0), (0.25, 0.0)),
+        (Prnd::Drive, 0.0, (0.0, 0.048), (0.25, 0.0)),
+        (Prnd::Drive, 0.0, (0.0, 0.052), (0.0, 0.0)),
+        (Prnd::Neutral, 0.0, (0.0, 0.0), (0.0, 0.0)),
+    ] {
+        let (accelerate, decelerate) = game_pedals(position, speed_m_s, driver_pedals);
+        let near = |value: f32, expected: f32| (value - expected).abs() < 1e-3;
+        assert!(
+            near(accelerate, expected.0) && near(decelerate, expected.1),
+            "{position:?} at {speed_m_s} m/s, {driver_pedals:?}: {accelerate}, {decelerate}"
+        );
+    }
+}
+
+#[test]
+fn only_park_holds_the_handbrake() {
+    let mut selector = PrndSelector::new(PrndConfig::default());
+    for (position, holds) in [
+        (Prnd::Park, true),
+        (Prnd::Reverse, false),
+        (Prnd::Neutral, false),
+        (Prnd::Drive, false),
+    ] {
+        selector.restart(position);
+        assert_eq!(selector.holds_handbrake(), holds, "{position:?}");
+    }
 }
 
 #[test]
@@ -200,12 +185,6 @@ fn a_reading_that_comes_back_is_not_a_lever_move() {
     assert_eq!(driver.hold(&mut selector, &in_gear, &car), Prnd::Neutral);
 }
 
-fn tracked(raw: &RawControls) -> Controls {
-    let mut controls = Controls::default();
-    controls.update(raw, Instant::now());
-    controls
-}
-
 #[test]
 fn the_handbrake_stops_the_creep() {
     let mut selector = PrndSelector::new(PrndConfig::default());
@@ -223,7 +202,7 @@ fn the_handbrake_stops_the_creep() {
             ..RawControls::default()
         };
         assert_eq!(
-            selector.game_pedals(&tracked(&handbrake), &car),
+            selector.game_pedals(&controls_with(&handbrake), &car),
             GamePedals::default(),
             "{position:?}"
         );
@@ -234,7 +213,10 @@ fn the_handbrake_stops_the_creep() {
         throttle: AxisRange::PEDAL.value_at(0.6),
         ..RawControls::default()
     };
-    assert_eq!(selector.game_pedals(&tracked(&both), &car).accelerate, 0.6);
+    assert_eq!(
+        selector.game_pedals(&controls_with(&both), &car).accelerate,
+        0.6
+    );
 }
 
 #[test]

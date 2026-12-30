@@ -10,7 +10,6 @@ use super::gear_table::ForwardGear;
 use super::input::Controls;
 use super::rev_match::REV_MATCH_MIN_SPEED_M_S;
 use super::shifter::Selection;
-pub use dryverpunk_core::gearbox::Refused;
 
 const UNGUARDED_MAX_SHARE_OF_LIMITER_SPEED: f32 = 1.05;
 const UNGUARDED_MAX_SHARE_OF_TOP_SPEED: f32 = 1.5;
@@ -21,6 +20,31 @@ const DEFAULT_CLUTCH_PRESS_VALID_FOR: Duration = Duration::from_millis(400);
 const DEFAULT_CLUTCH_WAIT_BEFORE_BUZZ: Duration = Duration::from_millis(200);
 const DEFAULT_REFUSAL_BUZZ_TIME: Duration = Duration::from_millis(350);
 const DEFAULT_CLUTCHLESS_REV_MATCH_TOLERANCE: f32 = 0.05;
+
+/// Why the selected gear stays out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Refused {
+    /// The car is too fast for it.
+    OverRev,
+    /// Reverse, while the car rolls forward.
+    RollingForward,
+    /// The lever moved into it without the clutch.
+    NoClutch,
+}
+
+impl Refused {
+    /// In the recordings, by [`Self::code`].
+    pub const NAMES: [&'static str; 4] = ["none", "over_rev", "no_clutch", "rolling_forward"];
+
+    pub fn code(refused: Option<Self>) -> u8 {
+        match refused {
+            None => 0,
+            Some(Self::OverRev) => 1,
+            Some(Self::NoClutch) => 2,
+            Some(Self::RollingForward) => 3,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct RefusalConfig {

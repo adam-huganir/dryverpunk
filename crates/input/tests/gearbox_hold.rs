@@ -1,162 +1,175 @@
-//! Holding a stopped car, against the old gearbox, on random stops.
+//! Holding a stopped car.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use dryverpunk_core::gearbox::{self as old, Hill, HillHold, Inputs};
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::car::Car;
-use dryverpunk_input::gearbox::clutch::ClutchMode;
 use dryverpunk_input::gearbox::control::{DrivetrainConfig, DrivetrainControl};
-use dryverpunk_input::gearbox::engine::EngineState;
 use dryverpunk_input::gearbox::hold::{HillStartConfig, StandstillHold};
 use dryverpunk_input::gearbox::input::{AxisRange, Controls, RawControls};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
-use dryverpunk_input::gearbox::stall::StallCause;
 
 mod common;
-use common::{Random, TICK};
+use common::{controls_with, pedal};
 
-#[test]
-fn holds_as_before() {
-    for enabled in [false, true] {
-        for own_clutch in [false, true] {
-            drive(enabled, own_clutch);
+/// A stopped car with its driver.
+struct Stop {
+    hold: StandstillHold,
+    car: Car,
+    raw: RawControls,
+    config: HillStartConfig,
+    start: Instant,
+}
+
+impl Stop {
+    /// Braked in 1st with the clutch pedal down, uphill.
+    fn on_a_hill(hill_start: bool) -> Self {
+        let mut car = Car::default();
+        car.motion.pitch_rad = Some(0.08);
+        car.drivetrain.gearbox.current_gear = Gear::Forward(1);
+        car.drivetrain.clutch.disengaged_by_pedal = true;
+        Self {
+            hold: StandstillHold::default(),
+            car,
+            raw: RawControls {
+                brake: pedal(0.5),
+                ..RawControls::default()
+            },
+            config: HillStartConfig {
+                enabled: hill_start,
+                ..HillStartConfig::default()
+            },
+            start: Instant::now(),
         }
+    }
+
+    fn held_at(&mut self, ms: u64) -> bool {
+        self.held_with(None, ms)
+    }
+
+    fn held_with(&mut self, game_gear: Option<Gear>, ms: u64) -> bool {
+        let controls = controls_with(&self.raw);
+        let now = self.start + Duration::from_millis(ms);
+        self.hold
+            .update(game_gear, &controls, &self.car, &self.config, now)
+    }
+
+    /// Hill start needs the car held already.
+    fn stopped_on_the_brake(hill_start: bool, change: impl Fn(&mut Self)) -> Self {
+        let mut stop = Self::on_a_hill(hill_start);
+        change(&mut stop);
+        assert!(stop.held_at(0) && stop.held_at(0));
+        stop
+    }
+
+    fn release_brake(&mut self) {
+        self.raw.brake = 0;
     }
 }
 
-fn drive(hill_start_enabled: bool, own_clutch: bool) {
-    let config = HillStartConfig {
-        enabled: hill_start_enabled,
-        ..HillStartConfig::default()
-    };
-    let mut standstill_hold = StandstillHold::default();
-    let mut car = Car::default();
-    let mut raw = RawControls::default();
-    let mut controls = Controls::default();
-
-    let mut old_hill_hold = HillHold::default();
-    let (mut old_last_gear, mut old_brake_latch) = (1, false);
-    let mut was_holding = false;
-
-    let mut random = Random::new();
-    let start = Instant::now();
-    let (mut held, mut held_uphill, mut held_by_engine, mut held_over_start_speed) = (0, 0, 0, 0);
-
-    for tick in 0..500_000 {
-        let now = start + TICK * tick;
-        if random.below(60) == 0 {
-            car.motion.speed_m_s = [0.0, 0.2, 0.4, 0.9, 1.1, -0.2, -0.9][random.below(7) as usize];
-        }
-        if random.below(200) == 0 {
-            car.motion.pitch_rad =
-                [None, Some(0.0), Some(0.1), Some(-0.1)][random.below(4) as usize];
-        }
-        if random.below(100) == 0 {
-            raw.brake = AxisRange::PEDAL.value_at([0.0, 0.1, 0.3, 1.0][random.below(4) as usize]);
-        }
-        if random.below(200) == 0 {
-            raw.handbrake = i32::from(random.below(4) == 0);
-        }
-        if random.below(200) == 0 {
-            car.drivetrain.clutch.disengaged_by_pedal = random.below(2) == 0;
-        }
-        if random.below(50) == 0 {
-            let engagement = [0.0, 0.05, 0.1, 0.5][random.below(4) as usize];
-            car.drivetrain.clutch.engagement = own_clutch.then_some(engagement);
-        }
-        // Neutral stands for a refused gear too: the old gearbox held the car for one with the
-        // engine dead.
-        if random.below(200) == 0 {
-            car.drivetrain.gearbox.current_gear =
-                [Gear::Neutral, Gear::Reverse, Gear::Forward(1)][random.below(3) as usize];
-        }
-        let stall_cause = (random.below(300) == 0).then_some(StallCause::StoppedInGear);
-        raw.start = i32::from(random.below(100) == 0);
-        controls.update(&raw, now);
-        car.engine.simulated.update(
-            stall_cause,
-            car.drivetrain.clutch.disengaged_by_pedal,
-            &controls,
-            false,
-            ClutchMode::Strict,
-            now,
-        );
-
-        let gear = car.drivetrain.gearbox.current_gear;
-        let pedal_down = car.drivetrain.clutch.disengaged_by_pedal;
-        let hill_hold = old_hill_hold.update(
-            &Hill {
-                held: hill_start_enabled && was_holding,
-                gear: Some(gear),
-                clutch_in: pedal_down,
-                share: car.drivetrain.clutch.engagement,
-                brake: controls.brake.position(),
-                handbrake: raw.handbrake == 1,
-                pitch: car.motion.pitch_rad.unwrap_or(f32::NAN),
-            },
-            now,
-        );
-        let engine_off = car.engine.simulated.state() != EngineState::Running;
-        let old_decision = old::decide(
-            gear,
-            7,
-            &mut old_last_gear,
-            &mut old_brake_latch,
-            was_holding,
-            engine_off,
-            &Inputs {
-                shifter: Some(gear),
-                clutch_in: pedal_down,
-                slipping: false,
-                choked: false,
-                dead: false,
-                own_clutch,
-                was_stalled: engine_off,
-                revving: false,
-                brake: controls.brake.position(),
-                throttle: controls.throttle.position(),
-                handbrake: raw.handbrake == 1,
-                speed: car.motion.speed_m_s,
-                forward_gears: Some(7),
-                min_speeds: &[],
-                strict_clutch: false,
-                stall_speeds: &[],
-                refused: None,
-                hill_hold,
-                paddles: true, // so that it finds no stalls of its own
-                blocked: false,
-                throttle_start: true,
-            },
-        );
-
-        car.drivetrain.clutch.disengaged_automatically = old_decision.auto_clutch;
-        let game_gear = (old_decision.engaged >= 0).then_some(gear);
-        let holding = standstill_hold.update(game_gear, &controls, &car, &config, now);
-        assert_eq!(
-            holding,
-            old_decision.holding,
-            "tick {tick}, {:?}, {gear:?}, {:?}, engine off {engine_off}, {raw:?}",
-            car.motion,
-            car.clutch().engagement
-        );
-
-        let braking = controls.brake.position() > 0.1 || raw.handbrake == 1;
-        held += u32::from(holding);
-        held_uphill += u32::from(holding && !braking && hill_hold);
-        held_by_engine += u32::from(holding && !braking && !hill_hold);
-        held_over_start_speed += u32::from(holding && car.motion.speed_m_s.abs() > 0.3);
-        was_holding = holding;
+#[test]
+fn a_brake_holds_from_a_standstill_until_the_car_moves() {
+    let mut stop = Stop::on_a_hill(false);
+    // Only under 0.3 m/s it starts, and under 1 m/s it goes on.
+    for (speed_m_s, held) in [
+        (0.32, false),
+        (0.28, true),
+        (-0.95, true),
+        (1.05, false),
+        (0.95, false),
+    ] {
+        stop.car.motion.speed_m_s = speed_m_s;
+        assert_eq!(stop.held_at(0), held, "{speed_m_s} m/s");
     }
-    println!(
-        "hill start {hill_start_enabled}, own clutch {own_clutch}: held {held}, uphill {held_uphill}, by the engine {held_by_engine}, over the start speed {held_over_start_speed}"
-    );
-    assert!(
-        [held, held_by_engine, held_over_start_speed]
-            .iter()
-            .all(|n| *n > 50)
-    );
-    assert_eq!(held_uphill > 50, hill_start_enabled);
+}
+
+#[test]
+fn it_ends_with_the_brakes_released_or_the_gear_driving() {
+    let mut stop = Stop::on_a_hill(false);
+    assert!(stop.held_at(0));
+    assert!(!stop.held_with(Some(Gear::Forward(1)), 10));
+    assert!(stop.held_at(20));
+    stop.release_brake();
+    assert!(!stop.held_at(30));
+    stop.raw.handbrake = 1;
+    assert!(stop.held_at(40));
+}
+
+#[test]
+fn a_dead_engine_holds_the_car_in_gear() {
+    let mut stop = Stop::on_a_hill(false);
+    stop.release_brake();
+    stop.car.drivetrain.clutch.disengaged_by_pedal = false;
+    assert!(!stop.held_at(0), "a running one doesn't");
+    stop.car.engine.simulated.switch_off(stop.start);
+    assert!(stop.held_at(10));
+
+    stop.car.drivetrain.clutch.disengaged_by_pedal = true;
+    assert!(!stop.held_at(20), "with the clutch pressed");
+    stop.car.drivetrain.clutch.disengaged_by_pedal = false;
+    assert!(stop.held_at(30));
+    stop.car.drivetrain.gearbox.current_gear = Gear::Neutral;
+    assert!(!stop.held_at(40), "in neutral");
+}
+
+#[test]
+fn hill_start_holds_for_two_seconds_after_the_brake() {
+    let mut stop = Stop::stopped_on_the_brake(true, |_| {});
+    assert!(stop.held_at(1000));
+    stop.release_brake();
+    assert!(stop.held_at(2990));
+    assert!(!stop.held_at(3000));
+
+    let mut stop = Stop::stopped_on_the_brake(false, |_| {});
+    stop.release_brake();
+    assert!(!stop.held_at(10), "switched off");
+}
+
+#[test]
+fn hill_start_lets_go_when_the_clutch_bites() {
+    let mut stop = Stop::stopped_on_the_brake(true, |_| {});
+    stop.release_brake();
+    for (engagement, held) in [(0.0, true), (0.095, true), (0.105, false), (0.0, false)] {
+        stop.car.drivetrain.clutch.engagement = Some(engagement);
+        assert_eq!(stop.held_at(10), held, "engagement {engagement}");
+    }
+}
+
+#[test]
+fn hill_start_only_uphill_in_gear_with_the_clutch_pressed() {
+    let held = |change: fn(&mut Stop)| {
+        let mut stop = Stop::stopped_on_the_brake(true, change);
+        stop.release_brake();
+        stop.held_at(10)
+    };
+    assert!(held(|_| {}));
+    assert!(!held(|stop| stop.car.motion.pitch_rad = Some(0.029)));
+    assert!(held(|stop| stop.car.motion.pitch_rad = Some(0.031)));
+    assert!(!held(|stop| stop.car.motion.pitch_rad = Some(-0.08)));
+    assert!(!held(|stop| stop.car.motion.pitch_rad = None));
+    assert!(!held(|stop| {
+        stop.car.drivetrain.gearbox.current_gear = Gear::Neutral;
+    }));
+    assert!(!held(|stop| {
+        stop.car.drivetrain.gearbox.current_gear = Gear::Reverse;
+    }));
+    assert!(held(|stop| {
+        stop.car.drivetrain.gearbox.current_gear = Gear::Reverse;
+        stop.car.motion.pitch_rad = Some(-0.08);
+    }));
+    assert!(!held(|stop| {
+        stop.car.drivetrain.clutch.disengaged_by_pedal = false;
+    }));
+}
+
+#[test]
+fn the_handbrake_takes_over_from_hill_start() {
+    let mut stop = Stop::stopped_on_the_brake(true, |_| {});
+    stop.raw.handbrake = 1;
+    assert!(stop.held_at(10));
+    stop.release_brake();
+    stop.raw.handbrake = 0;
+    assert!(!stop.held_at(20));
 }
 
 #[test]
