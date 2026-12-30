@@ -13,6 +13,7 @@ generated:
 
 `crates/input/src/cruise.rs`. The owner drove it on 2026-12-30 (game 2.51, `telemetry-1798646189.drvp`) with PRND and the manual gearbox and found it good: the button, the steps, the pedal over it, gear changes, the HUD, and the brake, clutch, handbrake and neutral switching it off. Not covered:
 
+- [ ] **The tighter values** (after that drive). Set while accelerating hard, it comes back to the speed soon after the pedal is let go, without a harsh lift. On hills it stays closer, and the throttle doesn't twitch on a bumpy road or a fast car.
 - [ ] **The game's automatic**, without PRND.
 - [ ] **A crash** switches it off with "impact".
 - [ ] **Menus and cars.** After a menu it goes on holding the speed. Another car, or getting out and in again, has no speed to resume.

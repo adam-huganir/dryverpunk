@@ -233,12 +233,22 @@ fn the_games_automatic_does_not_lug() {
 #[test]
 fn it_takes_over_the_throttle_without_a_jolt() {
     let mut drive = Drive::at_mph(50.0);
-    drive.raw.throttle = pedal(0.4);
+    drive.raw.throttle = pedal(0.25);
     drive.hold();
     drive.raw.throttle = 0;
     drive.tick();
     let throttle = drive.cruise.throttle().unwrap();
-    assert!((throttle - 0.4).abs() < 0.01, "{throttle}");
+    assert!((throttle - 0.25).abs() < 0.01, "{throttle}");
+}
+
+#[test]
+fn set_while_speeding_up_it_does_not_run_far_past_the_speed() {
+    let mut drive = Drive::at_mph(33.0);
+    drive.raw.throttle = pedal(0.93);
+    drive.hold();
+    drive.raw.throttle = 0;
+    let (_, fastest) = simulate(&mut drive, 0.0, Duration::from_secs(30));
+    assert!(fastest < 35.5, "{fastest}");
 }
 
 #[test]
@@ -293,7 +303,7 @@ fn it_holds_the_speed_on_the_flat_and_up_and_down_hills() {
     // Flat, a 10% climb, then flat again.
     for hill_m_s2 in [0.0, 1.0, 0.0] {
         let (slowest, fastest) = simulate(&mut drive, hill_m_s2, Duration::from_secs(60));
-        assert!(slowest > 45.0 && fastest < 55.0, "{slowest} to {fastest}");
+        assert!(slowest > 48.0 && fastest < 52.0, "{slowest} to {fastest}");
         let settled = SpeedUnit::Mph.from_m_s(drive.car.motion.speed_m_s);
         assert!((settled - 50.0).abs() < 0.2, "{settled}");
     }

@@ -24,8 +24,9 @@ const LUGGING_MAX_RPM_OVER_IDLE: f32 = 200.0;
 
 const DEFAULT_MIN_SPEED_M_S: f32 = SpeedUnit::KmH.to_m_s(30.0);
 const DEFAULT_TOO_SLOW_MARGIN_M_S: f32 = SpeedUnit::KmH.to_m_s(5.0);
-const DEFAULT_THROTTLE_PER_M_S: f32 = 0.12;
-const DEFAULT_THROTTLE_PER_M_S_PER_S: f32 = 0.05;
+const DEFAULT_THROTTLE_PER_M_S: f32 = 0.3;
+const DEFAULT_THROTTLE_PER_M_S_PER_S: f32 = 0.1;
+const DEFAULT_MAX_STARTING_THROTTLE: f32 = 0.3;
 
 /// A longer tick counts as this long.
 const MAX_TICK_S: f32 = 0.1;
@@ -42,6 +43,8 @@ pub struct CruiseConfig {
     pub throttle_per_m_s: f32,
     /// Added each second while the car lacks speed.
     pub throttle_per_m_s_per_s: f32,
+    /// The most it takes over from the pedal, which may be speeding the car up.
+    pub max_starting_throttle: f32,
 }
 
 impl Default for CruiseConfig {
@@ -52,6 +55,7 @@ impl Default for CruiseConfig {
             too_slow_margin_m_s: DEFAULT_TOO_SLOW_MARGIN_M_S,
             throttle_per_m_s: DEFAULT_THROTTLE_PER_M_S,
             throttle_per_m_s_per_s: DEFAULT_THROTTLE_PER_M_S_PER_S,
+            max_starting_throttle: DEFAULT_MAX_STARTING_THROTTLE,
         }
     }
 }
@@ -230,7 +234,10 @@ impl Cruise {
             return CruiseChange::Refused(block);
         }
         // From the throttle the car has now, so it doesn't jolt.
-        let steady_throttle = self.throttle.unwrap_or(controls.throttle.position());
+        let steady_throttle = self.throttle.unwrap_or_else(|| {
+            let driver = controls.throttle.position();
+            driver.min(self.config.max_starting_throttle)
+        });
         self.state = CruiseState::On { steady_throttle };
         self.set_speed_m_s = Some(self.settable(speed_m_s));
         CruiseChange::SpeedSet
