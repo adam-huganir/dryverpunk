@@ -1,5 +1,5 @@
 //! Reading and writing the player vehicle's native `Transmission` struct at
-//! `[vehicle + TRANSMISSION]` (docs/internals/memory-layout.md#transmission).
+//! `[vehicle + TRANSMISSION]` (docs/internals/memory-layout.md).
 //!
 //! [`read_state`] snapshots the inline `GearData[8]` table and live gear fields (`targetGear`,
 //! `engagedGear`, `prevGear`) after checking the back-pointer to `vehicle` and value ranges.

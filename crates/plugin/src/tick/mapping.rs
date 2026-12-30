@@ -1,5 +1,5 @@
 //! The wheel's mapping each tick: its profile (`dryverpunk_core::profile`) with the settings'
-//! overrides (docs/using/hardware/wheels.md), the pedals' values, and the steering range and
+//! overrides, the pedals' values, and the steering range and
 //! command, which change with CyberpunkVR Port's cabin lock.
 
 use dryverpunk_core::input::{AXIS_MAX, Gear, State};
@@ -85,7 +85,7 @@ fn profile_pad(p: &WheelProfile, bit: u16) -> Bind {
 const MIN_ROTATION_DEG: f32 = 90.0;
 
 /// The wheel's mapping this tick: its profile (`dryverpunk_core::profile`) with the settings'
-/// binds (docs/using/hardware/wheels.md), each read from the wheel or another device.
+/// binds, each read from the wheel or another device.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mapping {
     pub profile: &'static str,
@@ -123,13 +123,13 @@ pub struct Mapping {
     pub ffb_toggle: Trigger,
     pub gearbox_toggle: Trigger,
     pub hud_toggle: Trigger,
-    /// Cruise control (`dryverpunk_core::cruise`).
-    pub cruise: Trigger,
-    pub cruise_up: Trigger,
-    pub cruise_down: Trigger,
     pub strict_clutch_toggle: Trigger,
     /// Starts the engine, and held, switches it off (manual gearbox, `controls.engine_start`).
     pub engine_start: Trigger,
+    /// Cruise control's one button, and its speed.
+    pub cruise: Trigger,
+    pub cruise_faster: Trigger,
+    pub cruise_slower: Trigger,
     pub record: Trigger,
     pub mark: Trigger,
     /// The modifier (`controls.modifier`): while it's held, inputs with `Mod +` triggers act in
@@ -242,12 +242,12 @@ impl Mapping {
             seq_down: action(&s.bind_seq_down, None),
             ffb_toggle: action(&s.bind_ffb_toggle, p.ffb_toggle_button),
             gearbox_toggle: action(&s.bind_gearbox_toggle, p.gearbox_toggle_button),
+            cruise: action(&s.bind_cruise, None),
+            cruise_faster: action(&s.bind_cruise_faster, None),
+            cruise_slower: action(&s.bind_cruise_slower, None),
             record: action(&s.bind_record, None),
             mark: action(&s.bind_mark, None),
             hud_toggle: action(&s.bind_hud_toggle, None),
-            cruise: action(&s.bind_cruise, None),
-            cruise_up: action(&s.bind_cruise_up, None),
-            cruise_down: action(&s.bind_cruise_down, None),
             strict_clutch_toggle: action(&s.bind_strict_clutch_toggle, None),
             engine_start: action(&s.bind_engine_start, p.engine_start_button),
             modifier: device_bind(&s.bind_modifier, bind::accepts::MODIFIER),
@@ -405,11 +405,11 @@ impl Mapping {
             self.ffb_toggle,
             self.gearbox_toggle,
             self.hud_toggle,
-            self.cruise,
-            self.cruise_up,
-            self.cruise_down,
             self.strict_clutch_toggle,
             self.engine_start,
+            self.cruise,
+            self.cruise_faster,
+            self.cruise_slower,
             self.record,
             self.mark,
         ]

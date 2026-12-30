@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use dryverpunk_logic::units::SpeedUnit;
 use red4ext_rs::{PluginOps, call};
 
 use crate::Dryverpunk;
@@ -17,6 +18,12 @@ const LOGGED_STEPS: u8 = 48;
 pub fn shown_mph(speed_m_s: f32) -> Option<f32> {
     let multiplier = multiplier(speed_m_s.abs()).ok()?;
     Some(speed_m_s.abs() * multiplier)
+}
+
+/// The game's speedometer setting. `None` without the scripts.
+pub fn unit() -> Option<SpeedUnit> {
+    let mph = call!("DryverpunkVehicle_SpeedometerInMph;" () -> bool).ok()?;
+    Some(if mph { SpeedUnit::Mph } else { SpeedUnit::KmH })
 }
 
 /// The dash's mph per m/s.

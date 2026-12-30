@@ -1,6 +1,6 @@
 //! The vibration cues, played one at a time on the wheel's sine effect: slip
-//! (`docs/tasks/08-ffb/08.7-slip-effects.md`: a fine buzz near the front grip limit, a coarser
-//! rumble when the rear slides), engine and drivetrain (`08.8-engine-drivetrain.md`: engine buzz with RPM,
+//! (a fine buzz near the front grip limit, a coarser
+//! rumble when the rear slides), engine and drivetrain (engine buzz with RPM,
 //! shift kick, rev limiter, stall shudder), and the impact thump and road texture from their
 //! own modules.
 

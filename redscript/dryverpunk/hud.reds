@@ -1,4 +1,4 @@
-// Dryverpunk HUD (docs/tasks/11-hud-widgets.md): a stack in the bottom right of the screen, left
+// Dryverpunk HUD: a stack in the bottom right of the screen, left
 // of the weapon panel: the game's own autodrive steering wheel icon turned with the rim, with the
 // indicator lights and gear beside it, then the tachometer, the pedals and the force feedback
 // cue. Drawn with ink widgets on the HUD layer, or on a car-attached panel in VR. Values come
@@ -475,14 +475,11 @@ public class DryverpunkHudSystem extends ScriptableSystem {
         let engine = RoundF(Dryverpunk_Hud_Get(DryverpunkHudValue.Engine));
         let refused = RoundF(Dryverpunk_Hud_Get(DryverpunkHudValue.Refused));
         let strict = Dryverpunk_Hud_Get(DryverpunkHudValue.StrictClutch) > 0.5;
-        let label = Dryverpunk_Known(manual) ? DryverpunkGearLabel(engine, refused, manual > 0.5, strict) : "";
-        // Cruise control's set speed, km/h.
-        let cruise = Dryverpunk_Hud_Get(DryverpunkHudValue.Cruise);
-        if Dryverpunk_Known(cruise) && cruise > 0.5 {
-            label = label + "  CRUISE " + IntToString(RoundF(cruise));
-        }
+        let cruise = RoundF(Dryverpunk_Hud_Get(DryverpunkHudValue.Cruise));
+        let label = Dryverpunk_Known(manual) ? DryverpunkGearLabel(engine, refused, manual > 0.5, strict, cruise) : "";
         this.modeText.SetText(label);
         this.modeText.SetFontSize(DryverpunkGearLabelSize(label));
+        this.modeText.SetTintColor(cruise > 0 && engine == 0 && refused == 0 ? DryverpunkCyan() : DryverpunkWhite());
         if (bits & 8) != 0 {
             let cueValue = Dryverpunk_Hud_Get(DryverpunkHudValue.Cue);
             let cue = Dryverpunk_Known(cueValue) ? Cast<Int32>(cueValue) : 0;
@@ -518,4 +515,19 @@ public class DryverpunkHudSystem extends ScriptableSystem {
             }
         }
     }
+}
+
+// Shows `text` for `seconds` where the game warns the player, from the plugin (natives/hud.rs).
+// False without a HUD.
+public func DryverpunkMessage(text: String, seconds: Float) -> Bool {
+    let bb = GameInstance.GetBlackboardSystem(GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications);
+    if !IsDefined(bb) {
+        return false;
+    }
+    let msg: SimpleScreenMessage;
+    msg.isShown = true;
+    msg.duration = seconds;
+    msg.message = text;
+    bb.SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(msg), true);
+    return true;
 }

@@ -149,6 +149,14 @@ public class DryverpunkSettings extends ScriptableService {
     public let air_drag: Bool = false;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Car physics")
+    @runtimeProperty("ModSettings.category.order", "3")
+    @runtimeProperty("ModSettings.order", "1")
+    @runtimeProperty("ModSettings.displayName", "Game's uphill assist")
+    @runtimeProperty("ModSettings.description", "The game pushes cars up slopes of up to 20 degrees. Off, a slope slows a car going up and rolls it back, as in real life. It counts for every car, traffic too. Read when the game starts: restart the game after changing it.")
+    public let uphill_assist: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "HUD")
     @runtimeProperty("ModSettings.category.order", "4")
     @runtimeProperty("ModSettings.order", "0")
@@ -250,33 +258,6 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
     @runtimeProperty("ModSettings.order", "3")
-    @runtimeProperty("ModSettings.displayName", "Cruise control")
-    @runtimeProperty("ModSettings.description", "One button. Hold it for half a second: cruise holds the speed you have now, with the throttle only. Tap it: back to the last set speed, or off if cruise is on. The brake, clutch, handbrake, neutral, a stall or an impact switch it off. Unset by default. Click the row, then tap the input (the hold is built in, so don't hold it while binding); Apply to keep it. Click again to stop listening; middle click on it unsets it.")
-    @runtimeProperty("ModSettings.maxLength", "80")
-    public let bind_cruise: String = "Unset (Click to bind)";
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Controls")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "4")
-    @runtimeProperty("ModSettings.displayName", "Cruise speed +")
-    @runtimeProperty("ModSettings.description", "The cruise speed up by its step per press, 5 km/h at a time while held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).")
-    @runtimeProperty("ModSettings.maxLength", "80")
-    public let bind_cruise_up: String = "Unset (Click to bind)";
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Controls")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "5")
-    @runtimeProperty("ModSettings.displayName", "Cruise speed -")
-    @runtimeProperty("ModSettings.description", "The cruise speed down by its step per press, 5 km/h at a time while held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).")
-    @runtimeProperty("ModSettings.maxLength", "80")
-    public let bind_cruise_down: String = "Unset (Click to bind)";
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk")
-    @runtimeProperty("ModSettings.category", "Controls")
-    @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Strict clutch on/off")
     @runtimeProperty("ModSettings.description", "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -285,7 +266,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "7")
+    @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.displayName", "Handbrake")
     @runtimeProperty("ModSettings.description", "Holds the game's handbrake (the pad's A button), as well as an external handbrake lever and the H-shifter handbrake gate. Profile: the wheel profile's button. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -294,7 +275,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.order", "5")
     @runtimeProperty("ModSettings.displayName", "Upshift paddle")
     @runtimeProperty("ModSettings.description", "Shifts up with the manual gearbox, or toward D with the PRND automatic (Transmission: Shift with), otherwise the pad's right bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -303,7 +284,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "9")
+    @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Downshift paddle")
     @runtimeProperty("ModSettings.description", "Shifts down with the manual gearbox, or toward P with the PRND automatic (Transmission: Shift with), otherwise the pad's left bumper. Profile: the wheel profile's paddle. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
@@ -312,11 +293,38 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
     @runtimeProperty("ModSettings.category.order", "6")
-    @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Engine start")
     @runtimeProperty("ModSettings.description", "Manual gearbox, the ignition: a press starts the engine (clutch in or neutral) after a stall; held 0.7 s, it switches the engine off. So does the game's Engine bind. Profile: the dial press on the G29 and G923. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_engine_start: String = "Profile (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "8")
+    @runtimeProperty("ModSettings.displayName", "Cruise control")
+    @runtimeProperty("ModSettings.description", "One button. Hold it for half a second to hold the speed you have now, from 30 km/h (19 mph). Tap it to switch cruise off, or back on at the last speed. It works the throttle only and never brakes; press the throttle to go faster for a while. The brake, the clutch, the handbrake, neutral, a stall or a crash switches it off. Bind it with a short press, not a hold. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_cruise: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "9")
+    @runtimeProperty("ModSettings.displayName", "Cruise faster")
+    @runtimeProperty("ModSettings.description", "Raises the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer, up to the car's top speed. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_cruise_faster: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Controls")
+    @runtimeProperty("ModSettings.category.order", "6")
+    @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.displayName", "Cruise slower")
+    @runtimeProperty("ModSettings.description", "Lowers the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_cruise_slower: String = "Unset (Click to bind)";
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Controls")
@@ -944,6 +952,7 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "handbrake.park=" + ToString(this.park_brake) + "\n";
         text = text + "handbrake.gate=" + this.handbrake_gate + "\n";
         text = text + "physics.air_drag=" + ToString(this.air_drag) + "\n";
+        text = text + "physics.uphill_assist=" + ToString(this.uphill_assist) + "\n";
         text = text + "hud.wheel=" + ToString(this.hud_wheel) + "\n";
         text = text + "hud.scale=" + ToString(this.hud_scale) + "\n";
         text = text + "hud.tach=" + ToString(this.hud_tach) + "\n";
@@ -955,14 +964,14 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "controls.ffb_toggle=" + this.bind_ffb_toggle + "\n";
         text = text + "controls.gearbox_toggle=" + this.bind_gearbox_toggle + "\n";
         text = text + "controls.hud_toggle=" + this.bind_hud_toggle + "\n";
-        text = text + "cruise.toggle=" + this.bind_cruise + "\n";
-        text = text + "cruise.up=" + this.bind_cruise_up + "\n";
-        text = text + "cruise.down=" + this.bind_cruise_down + "\n";
         text = text + "controls.strict_clutch_toggle=" + this.bind_strict_clutch_toggle + "\n";
         text = text + "controls.handbrake=" + this.bind_handbrake + "\n";
         text = text + "controls.upshift=" + this.bind_upshift + "\n";
         text = text + "controls.downshift=" + this.bind_downshift + "\n";
         text = text + "controls.engine_start=" + this.bind_engine_start + "\n";
+        text = text + "controls.cruise=" + this.bind_cruise + "\n";
+        text = text + "controls.cruise_faster=" + this.bind_cruise_faster + "\n";
+        text = text + "controls.cruise_slower=" + this.bind_cruise_slower + "\n";
         text = text + "controls.seq_up=" + this.bind_seq_up + "\n";
         text = text + "controls.seq_down=" + this.bind_seq_down + "\n";
         text = text + "controls.modifier=" + this.bind_modifier + "\n";
@@ -1251,44 +1260,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
     @runtimeProperty("ModSettings.category.order", "1")
     @runtimeProperty("ModSettings.order", "12")
-    @runtimeProperty("ModSettings.displayName", "Cruise control lowest speed (km/h)")
-    @runtimeProperty("ModSettings.description", "Cruise control won't come on under this speed, and switches off 5 km/h under it.")
-    @runtimeProperty("ModSettings.min", "10")
-    @runtimeProperty("ModSettings.max", "150")
-    @runtimeProperty("ModSettings.step", "1")
-    public let cruise_min_kmh: Float = 30.0;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
-    @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "13")
-    @runtimeProperty("ModSettings.displayName", "Cruise step (km/h)")
-    @runtimeProperty("ModSettings.description", "How far one press of + or - moves the cruise speed. Held, it moves 5 km/h at a time.")
-    @runtimeProperty("ModSettings.min", "1")
-    @runtimeProperty("ModSettings.max", "10")
-    @runtimeProperty("ModSettings.step", "0.01")
-    public let cruise_step_kmh: Float = 1.0;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
-    @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "14")
-    @runtimeProperty("ModSettings.displayName", "Warn about other driving mods")
-    @runtimeProperty("ModSettings.description", "On entering a car whose driving setup another mod changes (Authentic Shift so far), the HUD says which mod and what of it overlaps with Dryverpunk, once a session per mod. The plugin log has a line for each car either way.")
-    public let other_mods_warning: Bool = true;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
-    @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "15")
-    @runtimeProperty("ModSettings.displayName", "Game's uphill assist")
-    @runtimeProperty("ModSettings.description", "The game pushes cars up slopes of up to 20 degrees (UphillDriveHelper; Authentic Shift's cars have it too). Off, a slope slows a car going up and rolls it back, as it does a real one. Read at game start: restart the game after changing it.")
-    public let uphill_assist: Bool = false;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Steering & gearbox tuning")
-    @runtimeProperty("ModSettings.category.order", "1")
-    @runtimeProperty("ModSettings.order", "16")
     @runtimeProperty("ModSettings.displayName", "H-shifter needs the clutch")
     @runtimeProperty("ModSettings.description", "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).")
     public let clutch_to_shift: Bool = false;
@@ -1693,10 +1664,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "gearbox.clutch_slip=" + ToString(this.clutch_slip) + "\n";
         text = text + "gearbox.clutch_pull=" + ToString(this.clutch_pull) + "\n";
         text = text + "gearbox.free_roll=" + ToString(this.free_roll) + "\n";
-        text = text + "cruise.min_kmh=" + ToString(this.cruise_min_kmh) + "\n";
-        text = text + "cruise.step_kmh=" + ToString(this.cruise_step_kmh) + "\n";
-        text = text + "physics.other_mods_warning=" + ToString(this.other_mods_warning) + "\n";
-        text = text + "physics.uphill_assist=" + ToString(this.uphill_assist) + "\n";
         text = text + "gearbox.clutch_to_shift=" + ToString(this.clutch_to_shift) + "\n";
         text = text + "ffb.fx.aligning=" + ToString(this.fx_aligning) + "\n";
         text = text + "ffb.fx.soft_lock=" + ToString(this.fx_soft_lock) + "\n";
@@ -1751,14 +1718,14 @@ public func DryverpunkBindPrompt(name: CName) -> String {
     if Equals(name, n"bind_ffb_toggle") { return "Press the FFB on/off input"; }
     if Equals(name, n"bind_gearbox_toggle") { return "Press the gearbox on/off input"; }
     if Equals(name, n"bind_hud_toggle") { return "Press the HUD on/off input"; }
-    if Equals(name, n"bind_cruise") { return "Press the cruise control input"; }
-    if Equals(name, n"bind_cruise_up") { return "Press the cruise + input"; }
-    if Equals(name, n"bind_cruise_down") { return "Press the cruise - input"; }
     if Equals(name, n"bind_strict_clutch_toggle") { return "Press the strict clutch on/off input"; }
     if Equals(name, n"bind_handbrake") { return "Press the handbrake input"; }
     if Equals(name, n"bind_upshift") { return "Press the upshift input"; }
     if Equals(name, n"bind_downshift") { return "Press the downshift input"; }
     if Equals(name, n"bind_engine_start") { return "Press the engine start input"; }
+    if Equals(name, n"bind_cruise") { return "Press the cruise control input"; }
+    if Equals(name, n"bind_cruise_faster") { return "Press the cruise faster input"; }
+    if Equals(name, n"bind_cruise_slower") { return "Press the cruise slower input"; }
     if Equals(name, n"bind_seq_up") { return "Push the sequential shifter up"; }
     if Equals(name, n"bind_seq_down") { return "Pull the sequential shifter down"; }
     if Equals(name, n"bind_modifier") { return "Press the modifier input"; }

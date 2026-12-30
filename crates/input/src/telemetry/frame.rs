@@ -163,11 +163,6 @@ dryverpunk_record::drvp_stream! {
         gearbox_refused: u8 = enumeration(&Refused::NAMES), "";
         /// The last forward gear engaged (0 none yet).
         gearbox_last_forward: i8 = Ty::I8, "";
-        /// Cruise control (`cruise::Mode`), its set speed and the throttle
-        /// it sends (the driver's pedal while off).
-        cruise_mode: u8 = enumeration(&["off", "cruise"]), "";
-        cruise_target: f32 = Ty::F32, "km/h";
-        cruise_throttle: f32 = q8(0.0, UNIT), "";
         /// The gearbox's status line.
         gearbox_status: String = Ty::Str, "";
         /// The selected gear's stall speed (NaN in neutral or without a gear table).
@@ -180,7 +175,8 @@ dryverpunk_record::drvp_stream! {
         gearbox_shift_rpm: f32 = Ty::F32, "rpm";
         /// The speed written to the engine itself, as the clutch pulls it up (NaN when none was).
         gearbox_engine_rpm: f32 = Ty::F32, "rpm";
-        /// The driver's throttle, cut or raised to match the revs (NaN without a decision).
+        /// The driver's throttle or cruise control's, cut or raised to match the revs (NaN without
+        /// a decision).
         gearbox_throttle: f32 = Ty::F32, "";
         /// The game's own neutral brake, taken off while the car rolls free (NaN otherwise).
         gearbox_neutral_brake: f32 = Ty::F32, "m/s^2";
@@ -222,6 +218,11 @@ dryverpunk_record::drvp_stream! {
         drive_gear_rpm_per_wheel_rpm: f32 = Ty::F32, "";
         /// The speed on the game's own dash, 1.06 to 2.06 times the true `speed` (NaN when unknown).
         dash_speed: f32 = Ty::F32, "mph";
+        /// Cruise control's set speed (NaN while off).
+        cruise_set_speed: f32 = Ty::F32, "m/s";
+        /// The throttle it gives in place of the pedal, or the pedal's if that is more (NaN while
+        /// off or in a menu).
+        cruise_throttle: f32 = Ty::F32, "";
         /// The game's handbrake is held through the pad (the wheel's button or the lever).
         handbrake_held: bool = Ty::Bool, "";
         /// The upshift and downshift paddles are held, whatever they do.
@@ -426,6 +427,8 @@ impl Frame {
             drive_gear_standstill_rpm: f32::NAN,
             drive_gear_rpm_per_wheel_rpm: f32::NAN,
             dash_speed: f32::NAN,
+            cruise_set_speed: f32::NAN,
+            cruise_throttle: f32::NAN,
             speed: s.speed,
             rpm: s.rpm,
             distance_m: s.distance_m,

@@ -160,6 +160,9 @@ settings! {
     Main air_drag: Bool = false,
         "physics.air_drag", "Car physics", "Air drag from the car's size (experimental)",
         "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.";
+    Main uphill_assist: Bool = true,
+        "physics.uphill_assist", "Car physics", "Game's uphill assist",
+        "The game pushes cars up slopes of up to 20 degrees. Off, a slope slows a car going up and rolls it back, as in real life. It counts for every car, traffic too. Read when the game starts: restart the game after changing it.";
 
     Main hud_wheel: Bool = true,
         "hud.wheel", "HUD", "Show the HUD",
@@ -196,15 +199,6 @@ settings! {
     Main bind_hud_toggle: Bind { ACTION, "Press the HUD on/off input" } = UNSET,
         "controls.hud_toggle", "Controls", "HUD on/off",
         "Each press shows or hides Dryverpunk's HUD (HUD: Show the HUD). A wheel button, a button or POV direction on any controller, or a key. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
-    Main bind_cruise: Bind { ACTION, "Press the cruise control input" } = UNSET,
-        "cruise.toggle", "Controls", "Cruise control",
-        "One button. Hold it for half a second: cruise holds the speed you have now, with the throttle only. Tap it: back to the last set speed, or off if cruise is on. The brake, clutch, handbrake, neutral, a stall or an impact switch it off. Unset by default. Click the row, then tap the input (the hold is built in, so don't hold it while binding); Apply to keep it. Click again to stop listening; middle click on it unsets it.";
-    Main bind_cruise_up: Bind { ACTION, "Press the cruise + input" } = UNSET,
-        "cruise.up", "Controls", "Cruise speed +",
-        "The cruise speed up by its step per press, 5 km/h at a time while held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
-    Main bind_cruise_down: Bind { ACTION, "Press the cruise - input" } = UNSET,
-        "cruise.down", "Controls", "Cruise speed -",
-        "The cruise speed down by its step per press, 5 km/h at a time while held. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer).";
     Main bind_strict_clutch_toggle: Bind { ACTION, "Press the strict clutch on/off input" } = UNSET,
         "controls.strict_clutch_toggle", "Controls", "Strict clutch on/off",
         "Each press turns Strict clutch (Transmission) on or off, while the manual gearbox is on. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
@@ -220,6 +214,15 @@ settings! {
     Main bind_engine_start: Bind { ACTION, "Press the engine start input" } = PROFILE,
         "controls.engine_start", "Controls", "Engine start",
         "Manual gearbox, the ignition: a press starts the engine (clutch in or neutral) after a stall; held 0.7 s, it switches the engine off. So does the game's Engine bind. Profile: the dial press on the G29 and G923. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise: Bind { ACTION, "Press the cruise control input" } = UNSET,
+        "controls.cruise", "Controls", "Cruise control",
+        "One button. Hold it for half a second to hold the speed you have now, from 30 km/h (19 mph). Tap it to switch cruise off, or back on at the last speed. It works the throttle only and never brakes; press the throttle to go faster for a while. The brake, the clutch, the handbrake, neutral, a stall or a crash switches it off. Bind it with a short press, not a hold. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise_faster: Bind { ACTION, "Press the cruise faster input" } = UNSET,
+        "controls.cruise_faster", "Controls", "Cruise faster",
+        "Raises the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer, up to the car's top speed. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_cruise_slower: Bind { ACTION, "Press the cruise slower input" } = UNSET,
+        "controls.cruise_slower", "Controls", "Cruise slower",
+        "Lowers the cruise speed by 1 a press, or by 5 every half second while held, in the unit of the game's speedometer. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
     Main bind_seq_up: Bind { ACTION, "Push the sequential shifter up" } = UNSET,
         "controls.seq_up", "Controls", "Sequential shifter up",
         "A sequential shifter on its own USB device (or any button): shifts up with the manual gearbox (toward D with the PRND automatic), like the upshift paddle, which keeps working. Click the row, then shift up; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Middle click on it unsets it.";
@@ -484,18 +487,6 @@ settings! {
     Advanced free_roll: Bool = true,
         "gearbox.free_roll", "Steering & gearbox tuning", "Roll freely out of gear",
         "Manual gearbox: in neutral or with the clutch in, the car rolls on and down a slope as a real one does, slowed by its tires. Off, the game brakes a car with no gear in and holds it on a slope. The brake or handbrake holds it at a stop either way.";
-    Advanced cruise_min_kmh: Float { 10.0, 150.0 } = 30.0,
-        "cruise.min_kmh", "Steering & gearbox tuning", "Cruise control lowest speed (km/h)",
-        "Cruise control won't come on under this speed, and switches off 5 km/h under it.";
-    Advanced cruise_step_kmh: Float { 1.0, 10.0 } = 1.0,
-        "cruise.step_kmh", "Steering & gearbox tuning", "Cruise step (km/h)",
-        "How far one press of + or - moves the cruise speed. Held, it moves 5 km/h at a time.";
-    Advanced other_mods_warning: Bool = true,
-        "physics.other_mods_warning", "Steering & gearbox tuning", "Warn about other driving mods",
-        "On entering a car whose driving setup another mod changes (Authentic Shift so far), the HUD says which mod and what of it overlaps with Dryverpunk, once a session per mod. The plugin log has a line for each car either way.";
-    Advanced uphill_assist: Bool = false,
-        "physics.uphill_assist", "Steering & gearbox tuning", "Game's uphill assist",
-        "The game pushes cars up slopes of up to 20 degrees (UphillDriveHelper; Authentic Shift's cars have it too). Off, a slope slows a car going up and rolls it back, as it does a real one. Read at game start: restart the game after changing it.";
     Advanced clutch_to_shift: Bool = false,
         "gearbox.clutch_to_shift", "Steering & gearbox tuning", "H-shifter needs the clutch",
         "Manual gearbox: a gear picked with the H-shifter only goes in if the clutch pedal is pressed past its bite point. Without it the rim buzzes and the gearbox stays in neutral until you press the clutch. The paddles never need the clutch. Only for wheels with a clutch pedal. With strict clutch on, the H-shifter always needs the clutch, and a gear without it stalls the engine. Either way a gear goes in without the clutch if the engine is within 5% of the speed it needs (rev matched with the throttle in neutral).";

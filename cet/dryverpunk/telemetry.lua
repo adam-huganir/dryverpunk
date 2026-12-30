@@ -1,4 +1,4 @@
--- Dryverpunk telemetry collector (docs/tasks/05-vehicle-telemetry.md).
+-- Dryverpunk telemetry collector.
 --
 -- Reads what vehicle state is available every tick, for the `cet` stream of the plugin's
 -- `.drvp` recordings and the export telemetry window (export_telemetry.lua):

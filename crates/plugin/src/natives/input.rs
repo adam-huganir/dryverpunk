@@ -174,7 +174,7 @@ pub fn vehicle_action(env: &SdkEnv, action: &str, down: bool) -> Option<String> 
 }
 
 /// Enhanced Vehicle System replaces many of the same car controls: noted in the log on the
-/// first Vehicle bind used (docs/using/input-mappings.md#vehicle-binds).
+/// first Vehicle bind used (docs/using/input-mappings.md).
 fn log_evs_once(env: &SdkEnv) {
     static CHECKED: AtomicBool = AtomicBool::new(false);
     if CHECKED.swap(true, Ordering::Relaxed) {

@@ -1,5 +1,5 @@
 //! Writes the new gearbox's decisions into the player's car
-//! (docs/internals/memory-layout.md#transmission).
+//! (docs/internals/memory-layout.md).
 
 use dryverpunk_core::input::Gear;
 use dryverpunk_input::gearbox::control::Decision;

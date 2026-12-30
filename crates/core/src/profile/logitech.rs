@@ -4,8 +4,8 @@
 use super::{Products, RevLights, Shifter, WheelProfile};
 use crate::pad;
 
-/// The G923's own buttons as the pad buttons they're labeled with
-/// (docs/using/hardware/g923.md). + 18 toggles FFB and − 19 the manual gearbox instead; the
+/// The G923's own buttons as the pad buttons they're labeled with.
+/// Its + (18) toggles FFB and its − (19) the manual gearbox instead; the
 /// accept button (the red dial press, 22) starts the engine after a stall, and the dial turns
 /// (20, 21) are free.
 const G923_PAD: [(usize, u16); 9] = [
@@ -22,7 +22,7 @@ const G923_PAD: [(usize, u16); 9] = [
     (10, pad::RIGHT_SHOULDER),
 ];
 
-/// Logitech G923 (Xbox and PC; docs/using/hardware/g923.md).
+/// Logitech G923 (Xbox and PC).
 pub const G923: WheelProfile = WheelProfile {
     name: "Logitech G923",
     vid: 0x046D,

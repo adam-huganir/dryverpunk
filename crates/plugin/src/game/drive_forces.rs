@@ -1,5 +1,5 @@
 //! What the game's engine does to the driven wheels, for recordings: shows whether the game holds
-//! a car back past a gear's top speed, and with what (docs/internals/memory-layout.md#the-engine-tick).
+//! a car back past a gear's top speed, and with what (docs/internals/memory-layout.md).
 //! Only reads.
 
 use super::mem::{f32_at, i32_at, ptr_at};

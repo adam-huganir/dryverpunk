@@ -1,5 +1,14 @@
 # Dryverpunk wiki log
 
+## 2026-12-30
+
+- **Result** Cruise control works in game with PRND and the manual gearbox; it never sets a speed above the car's top speed ([Settings](using/settings.md)).
+- **Result** The game's uphill assist carries about 40% of a slope's pull; `physics.uphill_assist` switches it off, on by default ([Settings](using/settings.md)).
+- **Result** The owner's recordings up to `telemetry-1798576566` were made with Authentic Shift on, those from `-1798578777` without it, so gears and torque may differ between them.
+- **Update** Other driving mods are only named in the plugin log, without a HUD message or setting ([Mods](references/mods.md#other-driving-mods-in-the-log)).
+- **Update** The wiki is cut to its core and has rules to keep it short ([What to write](contributing/wiki-conventions.md#what-to-write)); older entries here link to pages that are only in git history now.
+- **Result** Most of the old gearbox's checks pass on the new one; the over-rev guard with the lever is left ([In-game checks](contributing/in-game-checks.md)).
+
 ## 2026-12-29
 
 - **Update** The Nexus page and its credits text have a shorter AI disclosure, "AI was used to generate some code, docs, and tests for this mod." (the owner's request). The credits text is pasted in by hand.
@@ -154,8 +163,6 @@
 
 ## 2026-12-18
 
-- **Update** [Cruise control](using/cruise-control.md), Jaco's request: on the plugin's own throttle (`cruise::Cruise`, a PI controller), one Controls bind (held half a second it sets the speed, tapped it resumes or switches off; one button since 2026-12-20) with + and - binds, the cancels (brake, clutch, handbrake, neutral, stall, impact, lugging, too slow, leaving the car), the HUD's `CRUISE` text, 3 s messages on the game's warning line, and three recording fields. A speed limiter was tried with it and dropped. Ideas from "Drive Modes and Cruise Control" (no licence, no code taken). Driven 2026-12-20 (G29, game 2.50): it held 57.0 and 63.0 km/h on the flat, the hold set 47 km/h, and the brake switched it off.
-- **Update** [Other driving mods](using/other-mods.md), Jaco's request: the CET mod sends the player's car's record names on entry (`Dryverpunk_CarRecords`); `other_mods::detect` matches known mods by their record prefixes (Authentic Shift so far), the log has `other mod:` per car, and the HUD warns once a session per mod (`physics.other_mods_warning`, on). Not driven.
 - **Update** New setting `physics.uphill_assist` (Advanced, off): off, the CET mod's startup pass (`startup_tweaks.lua`) sets every drive helper's `slopeCompensationFactor` to 0 before any car spawns, so slopes slow a climbing car and roll it back. Each car's `car data:` line (2026-12-18) showed Authentic Shift's tuned drive models with the UphillDriveHelper at 0.5 up to 20°; it matches the climb resistance reading about 0 on 2% and below 0 on 5-6% (G29). The owner's call: off, in the plugin. Read at game start; the CET log's `startup tweaks:` line counts the flats set.
 - **Update** The plugin log has each car's drive helpers once per car (`car data: <record> drive model <record>: helpers ...`, from `vehicle_data.lua` through `Dryverpunk_NoteCar`): each helper's record and type, and the uphill helper's `slopeCompensationFactor` and `slopeCompensationMaxAngle`. Also in the debug window's Drive model section. For the climb resistance reading 0, without the CET console.
 - **Update** The G29 / G923 PlayStation profile is verified (`verified: true`) on a G29 with the Driving Force Shifter, as asked on [#31](https://github.com/adam-huganir/dryverpunk/issues/31); the G923 PlayStation edition is untested. [Wheels](using/hardware/wheels.md), [In-game checks](contributing/in-game-checks.md#wheel-profiles), README and the Nexus description say so.

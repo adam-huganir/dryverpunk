@@ -1,5 +1,4 @@
--- Drive-model changes applied from CET's onInit, before any save or car is loaded
--- (docs/tasks/04-xinput-steering-linearity.md).
+-- Drive-model changes applied from CET's onInit, before any save or car is loaded.
 --
 -- The game reads drive-model flats when a vehicle spawns, so writing them here covers
 -- every car from its first spawn. (A write while playing only affects cars spawned later.)
@@ -8,12 +7,6 @@
 local Plugin = require("plugin_bridge")
 
 local StartupTweaks = {}
-
--- The drive helpers' flats set to 0 unless `physics.uphill_assist` is on: the uphill helper's
--- push up a slope. Authentic Shift's tuned drive models carry it at 0.5 up to 20 degrees, and
--- it took the rolling resistance to about 0 on a 2% climb and below it on 5-6% (G29,
--- 2026-12-18).
-local HELPER_ZERO = { "slopeCompensationFactor" }
 
 -- flat -> function(original) returning the new value, applied to every vehicle's drive model.
 -- Steering pass-through for the wheel: the plugin's direct input already shapes steering,
@@ -54,47 +47,40 @@ local function setFlat(name, flatId, value)
     return nil, "read back " .. tostring(now)
 end
 
--- Each helper of the drive model `model` once (`seen`): its HELPER_ZERO flats to 0. Returns
--- the counts of flats found and set, and the first issue.
-local function zeroHelpers(model, seen)
-    local found, set, issue = 0, 0, nil
+-- Takes the push up a slope out of a drive model's helpers (`UphillDriveHelper`), each helper once
+-- (`seen`: models share them). Returns how many have one, how many are at 0 now, and the first
+-- issue.
+local function removeUphillAssist(model, seen)
     local helpers = try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".driveHelpers")) end)
-    if type(helpers) ~= "table" then return found, set, issue end
+    local found, removed, issue = 0, 0, nil
+    if type(helpers) ~= "table" then return found, removed, issue end
     for _, helper in ipairs(helpers) do
         local key = tostring(try(function() return helper.hash end) or helper)
-        if not seen[key] then
+        local flatId = TweakDBID.new(helper, ".slopeCompensationFactor")
+        local original = try(function() return TweakDB:GetFlat(flatId) end)
+        if not seen[key] and type(original) == "number" then
             seen[key] = true
+            found = found + 1
             local helperName = try(function() return TDBID.ToStringDEBUG(helper) end)
-            for _, flat in ipairs(HELPER_ZERO) do
-                local flatId = TweakDBID.new(helper, "." .. flat)
-                local original = try(function() return TweakDB:GetFlat(flatId) end)
-                if type(original) == "number" then
-                    found = found + 1
-                    if original == 0 then
-                        set = set + 1
-                    else
-                        local form, err = setFlat(helperName and (helperName .. "." .. flat), flatId, 0.0)
-                        if form then
-                            set = set + 1
-                        elseif issue == nil then
-                            issue =
-                                string.format("%s.%s: %s (was %s)", tostring(helperName), flat, err, tostring(original))
-                        end
-                    end
-                end
+            local name = helperName and (helperName .. ".slopeCompensationFactor")
+            local form, err = setFlat(name, flatId, 0.0)
+            if form then
+                removed = removed + 1
+            elseif issue == nil then
+                issue = string.format("%s: %s (was %s)", tostring(name), err, tostring(original))
             end
             try(function() return TweakDB:Update(helper) end)
         end
     end
-    return found, set, issue
+    return found, removed, issue
 end
 
 function StartupTweaks.apply()
-    -- Off unless the setting says on ("1"); unread (no plugin) counts as the default, off.
-    local zero = Plugin.setting("physics.uphill_assist") ~= "1"
-    local seenHelpers, helpersFound, helpersSet = {}, 0, 0
     local records = try(function() return TweakDB:GetRecords("gamedataVehicle_Record") end) or {}
     local seen, models, flats, originals, firstIssue, forms = {}, 0, 0, 0, nil, {}
+    -- Only when it is known to be off.
+    local uphillAssist = Plugin.setting("physics.uphill_assist")
+    local seenHelpers, uphillFound, uphillRemoved = {}, 0, 0
     for _, record in ipairs(records) do
         local id = try(function() return record:GetID() end)
         local model = id and try(function() return TweakDB:GetFlat(TweakDBID.new(id, ".vehDriveModelData")) end)
@@ -127,12 +113,12 @@ function StartupTweaks.apply()
                     firstIssue = string.format("%s: original is %s (%s)", flat, tostring(original), type(original))
                 end
             end
-            try(function() return TweakDB:Update(model) end)
-            if zero then
-                local found, set, issue = zeroHelpers(model, seenHelpers)
-                helpersFound, helpersSet = helpersFound + found, helpersSet + set
-                if firstIssue == nil then firstIssue = issue end
+            if uphillAssist == "0" then
+                local found, removed, issue = removeUphillAssist(model, seenHelpers)
+                uphillFound, uphillRemoved = uphillFound + found, uphillRemoved + removed
+                firstIssue = issue or firstIssue -- the steering ones are often harmless
             end
+            try(function() return TweakDB:Update(model) end)
         end
     end
     StartupTweaks.summary = string.format(
@@ -143,7 +129,8 @@ function StartupTweaks.apply()
         flats,
         forms.name or 0,
         forms.id or 0,
-        zero and string.format("off (%d of %d helper flats at 0)", helpersSet, helpersFound) or "on (the game's)",
+        uphillAssist == "0" and string.format("off (%d of %d helpers)", uphillRemoved, uphillFound)
+            or (uphillAssist == "1" and "on" or "on (setting unknown)"),
         firstIssue and ("; first issue: " .. firstIssue) or ""
     )
     print("[dryverpunk] " .. StartupTweaks.summary)

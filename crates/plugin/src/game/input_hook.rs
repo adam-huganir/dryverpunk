@@ -1,5 +1,5 @@
 //! Input injection: write the wheel and pedals straight into the player vehicle's per-tick
-//! driving inputs (docs/tasks/04-xinput-steering-linearity.md).
+//! driving inputs.
 //!
 //! The game writes `vehicle::BaseObject`'s driving inputs from its input actions, then
 //! calls `vehicle::BaseObject::UpdateVehicleCameraInput`, then the vehicle consumes them.

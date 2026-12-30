@@ -2,6 +2,17 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.15.0-alpha.0 — Cruise control, and hills without the game's help (2026-12-30)
+
+- **New: cruise control.** Bind **Cruise control** (Mod Settings, Dryverpunk, Controls; not bound by default). Hold it for half a second to hold your speed, from 30 km/h (19 mph); tap it to switch off, and again to go back to that speed. **Cruise faster** and **Cruise slower** change it by 1, or by 5 every half second while held, up to the car's top speed. It works with the manual gearbox and the automatic.
+  - It only uses the throttle, so the car can run faster than the set speed downhill. You can always press the throttle to go faster.
+  - The brake, clutch, handbrake, neutral, a stall or a crash switches it off, and a message says why. Another car starts without a set speed.
+  - The HUD shows the set speed under the gear (`SET 50`), in the unit of the game's speedometer. It is the car's true speed, which is lower than what the game's dash shows.
+- **New: Game's uphill assist** (Mod Settings, Dryverpunk, Car physics; on). The game pushes cars up slopes of up to 20 degrees, against about 40% of the slope's pull. Turn it off and hills slow the car as in real life. It counts for traffic too. Restart the game after changing it.
+- **For bug reports:** the plugin log says when your car uses Authentic Shift's data, and recordings have cruise control's set speed and throttle.
+- Cruise control and the uphill assist are based on javah88-dev's work ([#102](https://github.com/adam-huganir/dryverpunk/pull/102)).
+- Driven on a G923 with an H-shifter, game 2.51, with PRND and the manual gearbox. Not driven on other wheels, on game 2.50 or with the game's own automatic.
+
 ## v0.14.0-alpha.0 — Real gear ratios and a rewritten gearbox (2026-12-29)
 
 The manual gearbox and the PRND automatic are rewritten. Most of it drives as before; what is different is below.

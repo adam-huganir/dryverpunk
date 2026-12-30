@@ -1,5 +1,5 @@
 //! Car physics readout: the game's per-wheel runtime data and the rigid body, read from memory
-//! each tick for the FFB and `.drvp` recordings (the `phys` stream) (docs/tasks/10-wheel-physics.md).
+//! each tick for the FFB and `.drvp` recordings (the `phys` stream).
 //!
 //! The layout is based on the RED4ext SDK fork used by Let There Be Flight (jackhumbert, MIT);
 //! the offsets are in `offsets`, and how each was checked in docs/internals/memory-layout.md:
@@ -37,7 +37,7 @@ use super::steer_taper::taper_own_max;
 use crate::Dryverpunk;
 
 /// Where `locate` searches the vehicle for the rigid body pointer, as Direct Wheel's probe
-/// does (`rtti_offsets.cpp`, MIT; docs/references/direct-wheel-comparison.md).
+/// does (`rtti_offsets.cpp`, MIT; docs/references/credits.md).
 const SEARCH: std::ops::Range<usize> = 0x200..0x400;
 /// While nothing is found (physics not set up yet on mount, or the layout moved), search
 /// again only every this many ticks.
@@ -304,7 +304,7 @@ fn field_names() -> Vec<String> {
 pub fn schema() -> drvp::Schema {
     let mut s = drvp::Schema::rows(
         "phys",
-        "The car physics read from memory (docs/tasks/10-wheel-physics.md); field names ending in ? or starting with u are unconfirmed",
+        "The car physics read from memory; field names ending in ? or starting with u are unconfirmed",
     );
     for name in field_names() {
         s.add(&name, drvp::Ty::F32, "", "");

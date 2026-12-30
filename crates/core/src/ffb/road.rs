@@ -1,6 +1,5 @@
-//! The road (`docs/tasks/08-ffb/08.5-road-suspension.md`): a thump for each bump, from the
-//! dampers' force and the front suspension's speed, and a texture by the surface material
-//! ([`super::surfaces`]) under the front wheels.
+//! The road: a thump for each bump, from the dampers' force and the front suspension's speed,
+//! and a texture by the surface material ([`super::surfaces`]) under the front wheels.
 
 use super::by_speed;
 use super::surfaces::{SURFACE_UNKNOWN, TEXTURE_UNKNOWN, surface};

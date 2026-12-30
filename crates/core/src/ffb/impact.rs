@@ -1,4 +1,4 @@
-//! Impacts (`docs/tasks/08-ffb/08.6-impacts.md`): a jump in world velocity within one tick,
+//! Impacts: a jump in world velocity within one tick,
 //! or the game's collision force, jolts the wheel toward the side that was hit, plus a thump
 //! on hits and landings.
 

@@ -179,16 +179,14 @@ end
 function Plugin.setVehicleInfo(name, recordId, generation)
     return try(function() return Game.Dryverpunk_SetVehicleInfo(name, recordId, generation) end)
 end
--- A line for the plugin log about the current car (`car data: ...`).
-function Plugin.noteCar(text)
-    return try(function() return Game.Dryverpunk_NoteCar(text) end)
-end
--- The car's record names, one per line, for the plugin's other-mod check.
-function Plugin.carRecords(text)
-    return try(function() return Game.Dryverpunk_CarRecords(text) end)
-end
 function Plugin.vehicleGeneration()
     return try(function() return Game.Dryverpunk_VehicleGeneration() end)
+end
+
+-- The TweakDB records a car uses ("kind=name" lines) and values read from them, for the plugin
+-- log's line on other driving mods.
+function Plugin.carRecords(car, records, values)
+    return try(function() return Game.Dryverpunk_CarRecords(car, records, values) end)
 end
 
 -- The memory scan (docs/internals/memory-scan.md).
