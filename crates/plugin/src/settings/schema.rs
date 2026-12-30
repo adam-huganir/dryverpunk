@@ -315,6 +315,18 @@ settings! {
     Main bind_vehicle_siren: Bind { ACTION, "Press the input for Siren" } = UNSET,
         "vehicle.siren", "Vehicle", "Siren",
         "Turns the siren on or off, on police cars. The siren turns the police lights on with it. Acts on the car you're driving, while driving and out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; middle click on it puts back the default.";
+    Main bind_vehicle_look_left: Bind { ACTION, "Press the input for Look left" } = UNSET,
+        "vehicle.look_left", "Vehicle", "Look left",
+        "Turns your view 90 degrees to the left while held, and back to straight ahead on release. With Look up also held it is 45 degrees, with Look back 135. Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.";
+    Main bind_vehicle_look_right: Bind { ACTION, "Press the input for Look right" } = UNSET,
+        "vehicle.look_right", "Vehicle", "Look right",
+        "Turns your view 90 degrees to the right while held, and back to straight ahead on release. With Look up also held it is 45 degrees, with Look back 135. Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.";
+    Main bind_vehicle_look_up: Bind { ACTION, "Press the input for Look up" } = UNSET,
+        "vehicle.look_up", "Vehicle", "Look up",
+        "Tilts your view up 25 degrees while held (traffic lights), and back on release. Held with Look left or Look right it makes that a 45 degree glance. Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.";
+    Main bind_vehicle_look_back: Bind { ACTION, "Press the input for Look back" } = UNSET,
+        "vehicle.look_back", "Vehicle", "Look back",
+        "Turns your view straight back while held, and back to straight ahead on release. Held with Look left or Look right it looks over that shoulder (135 degrees). Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.";
     Main blinker_cancel: Bool = true,
         "vehicle.blinker_cancel", "Vehicle", "Blinkers cancel themselves",
         "A left or right blinker turned on by its bind goes off by itself once the wheel has turned its way and come back toward center, as in a real car. The hazards never do.";

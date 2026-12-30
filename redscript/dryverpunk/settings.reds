@@ -605,6 +605,42 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Vehicle")
     @runtimeProperty("ModSettings.category.order", "7")
     @runtimeProperty("ModSettings.order", "26")
+    @runtimeProperty("ModSettings.displayName", "Look left")
+    @runtimeProperty("ModSettings.description", "Turns your view 90 degrees to the left while held, and back to straight ahead on release. With Look up also held it is 45 degrees, with Look back 135. Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_look_left: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "27")
+    @runtimeProperty("ModSettings.displayName", "Look right")
+    @runtimeProperty("ModSettings.description", "Turns your view 90 degrees to the right while held, and back to straight ahead on release. With Look up also held it is 45 degrees, with Look back 135. Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_look_right: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "28")
+    @runtimeProperty("ModSettings.displayName", "Look up")
+    @runtimeProperty("ModSettings.description", "Tilts your view up 25 degrees while held (traffic lights), and back on release. Held with Look left or Look right it makes that a 45 degree glance. Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_look_up: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "29")
+    @runtimeProperty("ModSettings.displayName", "Look back")
+    @runtimeProperty("ModSettings.description", "Turns your view straight back while held, and back to straight ahead on release. Held with Look left or Look right it looks over that shoulder (135 degrees). Acts while you drive in first person, out of menus. Unset by default: wheel buttons reach the game as pad buttons (Game actions), so unset or move the Game actions row for a button bound here. Click the row, then press the input; Apply to keep it.")
+    @runtimeProperty("ModSettings.maxLength", "80")
+    public let bind_vehicle_look_back: String = "Unset (Click to bind)";
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk")
+    @runtimeProperty("ModSettings.category", "Vehicle")
+    @runtimeProperty("ModSettings.category.order", "7")
+    @runtimeProperty("ModSettings.order", "30")
     @runtimeProperty("ModSettings.displayName", "Blinkers cancel themselves")
     @runtimeProperty("ModSettings.description", "A left or right blinker turned on by its bind goes off by itself once the wheel has turned its way and come back toward center, as in a real car. The hazards never do.")
     public let blinker_cancel: Bool = true;
@@ -612,7 +648,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Vehicle")
     @runtimeProperty("ModSettings.category.order", "7")
-    @runtimeProperty("ModSettings.order", "27")
+    @runtimeProperty("ModSettings.order", "31")
     @runtimeProperty("ModSettings.dependency", "blinker_cancel")
     @runtimeProperty("ModSettings.displayName", "Blinker cancel: turn, degrees")
     @runtimeProperty("ModSettings.description", "How far the wheel (at the rim) has to turn the blinker's way before coming back cancels it.")
@@ -624,7 +660,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
     @runtimeProperty("ModSettings.category", "Vehicle")
     @runtimeProperty("ModSettings.category.order", "7")
-    @runtimeProperty("ModSettings.order", "28")
+    @runtimeProperty("ModSettings.order", "32")
     @runtimeProperty("ModSettings.dependency", "blinker_cancel")
     @runtimeProperty("ModSettings.displayName", "Blinker cancel: back to, degrees")
     @runtimeProperty("ModSettings.description", "How close to center the wheel (at the rim) has to come back for the blinker to cancel.")
@@ -958,6 +994,10 @@ public class DryverpunkSettings extends ScriptableService {
         text = text + "vehicle.crystal_coat_toggle=" + this.bind_vehicle_crystal_coat_toggle + "\n";
         text = text + "vehicle.police_lights=" + this.bind_vehicle_police_lights + "\n";
         text = text + "vehicle.siren=" + this.bind_vehicle_siren + "\n";
+        text = text + "vehicle.look_left=" + this.bind_vehicle_look_left + "\n";
+        text = text + "vehicle.look_right=" + this.bind_vehicle_look_right + "\n";
+        text = text + "vehicle.look_up=" + this.bind_vehicle_look_up + "\n";
+        text = text + "vehicle.look_back=" + this.bind_vehicle_look_back + "\n";
         text = text + "vehicle.blinker_cancel=" + ToString(this.blinker_cancel) + "\n";
         text = text + "vehicle.blinker_cancel_deg=" + ToString(this.blinker_cancel_deg) + "\n";
         text = text + "vehicle.blinker_center_deg=" + ToString(this.blinker_center_deg) + "\n";
@@ -1748,6 +1788,10 @@ public func DryverpunkBindPrompt(name: CName) -> String {
     if Equals(name, n"bind_vehicle_crystal_coat_toggle") { return "Press the input for Crystal Coat on/off"; }
     if Equals(name, n"bind_vehicle_police_lights") { return "Press the input for Police lights"; }
     if Equals(name, n"bind_vehicle_siren") { return "Press the input for Siren"; }
+    if Equals(name, n"bind_vehicle_look_left") { return "Press the input for Look left"; }
+    if Equals(name, n"bind_vehicle_look_right") { return "Press the input for Look right"; }
+    if Equals(name, n"bind_vehicle_look_up") { return "Press the input for Look up"; }
+    if Equals(name, n"bind_vehicle_look_back") { return "Press the input for Look back"; }
     if Equals(name, n"bind_pad_a") { return "Press the input for the pad's A button"; }
     if Equals(name, n"bind_pad_b") { return "Press the input for the pad's B button"; }
     if Equals(name, n"bind_pad_x") { return "Press the input for the pad's X button"; }
