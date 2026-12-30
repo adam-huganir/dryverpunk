@@ -43,7 +43,7 @@ Dryverpunk is MIT-licensed. Facts/API usage from GPL sources is permitted; never
 
 | Source | License | What we learned |
 | --- | --- | --- |
-| Hardwired ([javah88-dev](https://github.com/javah88-dev)) | Contributed | Wheel `+0xF8` lateral contact speed and 12°/22° front slip grip window |
+| Hardwired ([javah88-dev](https://github.com/javah88-dev)) | Contributed | Wheel `+0xF8` lateral contact speed and 12°/22° front slip grip window; glance views as a local rotation on the first-person camera (`vehicle_actions.reds`) |
 | [Immersive Driving](https://github.com/ArthurHub/Cyberpunk2077-Immersive-Driving) | GPL-3.0 | `UpdateVehicleCameraInput` hook (`501486464`) and `vehicle::BaseObject` input offsets |
 | [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-port) | MIT | Shared memory slots, cabin wheel range (±65° / ±162.5°), `useAlternativeTurnUpdate`, VR dash natives |
 | [Direct Wheel](https://github.com/natpoh/cp2077-wheel-mod-moza) / [upstream](https://github.com/clevergrant/cp2077-wheel-mod) | MIT | Separate USB pedals, per-pedal inversion, clutch-as-brake, physics back-pointer probe |
@@ -57,6 +57,7 @@ Dryverpunk is MIT-licensed. Facts/API usage from GPL sources is permitted; never
 | [OpenFFBoard](https://github.com/Ultrawipf/OpenFFBoard) | MIT | Endstop wall pattern, idle spring/damper/friction filtering |
 | [irFFB wiki](https://github.com/nlp80/irFFB), [BeamNG docs](https://documentation.beamng.com/support/hardware/steering_wheel_setup), SimHub forums, Moza blog | Various (docs only) | Telemetry upsampling, low-speed force reduction, slip/impact/road vibration heuristics |
 | Gäfvert & Svendenius 2003; Bhardwaj et al. 2020; Wikipedia | Academic / CC BY-SA | Tire brush model, pneumatic trail, slip angle, aligning torque formulas |
+| [Corsapunk](https://www.nexusmods.com/cyberpunk2077/mods/42340) (Immersive Steering Wheel) and Assetto Corsa Content Manager | MIT and GPL-3.0 parts / public format | The idea of an optional force curve file, and its `input\|output` table format (`crates/core/src/ffb/curve.rs`) |
 | Forza Data Out UDP spec | Public spec | 232 / 311 / 324-byte UDP telemetry packet layouts |
 | Wheel ID tables ([librecorsa](https://docs.librecorsa.org/porting/wheel-hardware/), Linux `hid-ids.h`, PCGamingWiki, `usb.ids`, [MOZA directInput_demo](https://github.com/MOZA-Racing/directInput_demo)) | Various (facts only) | Vendor VID:PIDs, DirectInput axis/button layouts, Moza `1STPERSON` device type |
 | DirectInput [`DICONDITION`](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416601(v=vs.85)) docs | Microsoft | Condition/periodic effect field ranges and formulas |
