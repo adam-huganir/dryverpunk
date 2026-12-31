@@ -13,7 +13,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - A HUD with the gear, a tachometer, the indicators and what the engine is doing (stalled, starting, off), and the rev lights of Logitech wheels.
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
-**Status: alpha (`0.16.0-alpha.0`).** Expect rough edges and changes between versions. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
+**Status: alpha (`0.16.1-alpha.0`).** Expect rough edges and changes between versions. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
 
 ## Requirements
 

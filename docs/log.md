@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-31
+
+- **Decision** `general.enabled` off leaves the game, the wheel and the game's code alone, so `.drvp` can record the unmodified game ([Recording the unmodified game](using/reporting-a-bug.md#recording-the-unmodified-game)).
+
 ## 2026-12-30
 
 - **Breaking** No wheel's `+` and `−` toggle FFB or the gearbox by default any more; they are pad RB and LB ([Input mappings](using/input-mappings.md#g923-default-button-map-0-based)).

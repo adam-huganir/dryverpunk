@@ -17,9 +17,16 @@ generated:
    - *Manual paths (under the Cyberpunk 2077 install folder):* `.drvp` in `bin\x64\plugins\cyber_engine_tweaks\mods\dryverpunk\`, log in `red4ext\logs\dryverpunk_plugin-*.log`. Zip the `.drvp` before uploading (GitHub rejects raw `.drvp`).
 4. **Submit on GitHub:** Open a [Bug report](https://github.com/adam-huganir/dryverpunk/issues/new?template=bug.yaml):
    - Describe what happened, expected behavior, and approximate timestamps.
-   - Include the **Dryverpunk version** from the CET **Dryverpunk** window (for example `0.16.0-alpha.0`), game version, wheel/pedals, VR status, changed settings, and the tail of the plugin log.
+   - Include the **Dryverpunk version** from the CET **Dryverpunk** window (for example `0.16.1-alpha.0`), game version, wheel/pedals, VR status, changed settings, and the tail of the plugin log.
    - Drag `dryverpunk-report-<unix>.zip` into the description box.
 5. **Clean up:** Turn **Record telemetry binary per drive** (or **Debug tools**) back off so normal drives don't keep saving `.drvp` files.
+
+# Recording the unmodified game
+
+1. In Mod Settings, turn **Enable Dryverpunk** off, and **Debug tools** and **Record telemetry binary per drive** on.
+2. Restart the game, and drive with the keyboard or a gamepad.
+
+The recording has the car, its physics and the game's own inputs, but no wheel, pedal or `device` rows. `ffb_model` holds what the force feedback would have asked for; none of it is sent. In the `cet` stream, `turnUpdateInputFastChangeSpeed` is 100 if the steering changes were still in (no restart). Other mods still count.
 
 # Privacy (what's inside `.drvp`)
 

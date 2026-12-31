@@ -2,6 +2,13 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.16.1-alpha.0 — Off means off (2026-12-31)
+
+- **Enable Dryverpunk off now leaves the game and the wheel alone.** Before, the steering changes to every car, **Air drag from the car's size** and **Game's uphill assist** off still counted, and the wheel was still opened and lost its own centering. Restart the game after changing the switch: the changes to the cars are made at game start.
+- **Other mods:** started with Dryverpunk off, it no longer hooks into the game's code, so it's easier to tell whether it gets in another mod's way. With the debug tools on it keeps one hook, for recordings.
+- **Recording the game without Dryverpunk:** `.drvp` recordings work with it off, for comparing how a car drives by itself. You drive with the keyboard or a gamepad then.
+- Not checked in game yet.
+
 ## v0.16.0-alpha.0 — A force feedback switch you can see, and free + and − buttons (2026-12-30)
 
 - **Pause shows what it does:** pressing it, or the button you bind to **Force feedback on/off**, shows a message each time and is logged. If the force is off, turning **Enable force feedback** off and on always brings it back. Before, it could stay off while the setting said on, for example after you unbound the button.

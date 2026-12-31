@@ -114,7 +114,7 @@ settings! {
 
     Main enabled: Bool = true,
         "general.enabled", "General", "Enable Dryverpunk",
-        "Master switch. Off, Dryverpunk does nothing to the game: no force feedback, no wheel input (the game's own controls apply), no wheel buttons, no manual gearbox (the automatic is unblocked), no HUD, no rev lights, no handbrake lever or separate pedals, and no UDP telemetry. Your other settings are kept.";
+        "Master switch. Off, Dryverpunk does nothing to the game: no force feedback, no wheel input (the game's own controls apply), no wheel buttons, no manual gearbox (the automatic is unblocked), no HUD, no rev lights, no handbrake lever or separate pedals, no UDP telemetry, and the wheel isn't opened. Restart the game after changing it: the steering and uphill assist changes to the cars, and the hooks in the game's code, are made at game start. Your other settings are kept.";
 
     Main ffb_on: Bool = true,
         "ffb.enabled", "Driving", "Enable force feedback",

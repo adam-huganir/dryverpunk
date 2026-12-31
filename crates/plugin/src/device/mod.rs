@@ -117,6 +117,8 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
+/// The wheel should be open; let go of while it isn't.
+static WANTED: AtomicBool = AtomicBool::new(false);
 /// No force: by the kill switch or the setting (`tick/ffb_switch.rs`).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
@@ -174,6 +176,10 @@ pub fn snapshot() -> Snapshot {
     snapshot
 }
 
+pub fn set_wanted(wanted: bool) {
+    WANTED.store(wanted, Ordering::Relaxed);
+}
+
 pub fn set_killed(killed: bool) {
     KILLED.store(killed, Ordering::Relaxed);
 }
@@ -200,7 +206,20 @@ fn run(window: HWND) {
     while RUN.load(Ordering::SeqCst) {
         let now = Instant::now();
         let tick_gap = last_tick.replace(now).map(|t| now - t);
-        if wheel.is_none() && last_open.is_none_or(|t| now - t >= RETRY_OPEN_EVERY) {
+        let wanted = WANTED.load(Ordering::Relaxed);
+        if !wanted {
+            if let Some(mut w) = wheel.take() {
+                if leds.due(None, now).is_some() {
+                    let _ = w.play_leds(0.0, rev_lights::START, rev_lights::FULL); // dark
+                }
+                drop(w);
+                shared().snapshot.device = None;
+                info!(env, "let go of the wheel: Dryverpunk is off");
+            }
+            last_open = None;
+            error = None;
+        }
+        if wanted && wheel.is_none() && last_open.is_none_or(|t| now - t >= RETRY_OPEN_EVERY) {
             last_open = Some(now);
             match Wheel::open(window) {
                 Ok(w) => {

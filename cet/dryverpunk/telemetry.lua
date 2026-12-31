@@ -295,6 +295,8 @@ function Telemetry.update(dt, debug)
     -- Steering values are set at CET onInit (startup_tweaks.lua).
     -- Numbers identify the car in recordings too: its full lock.
     put("max wheel turn deg", VehicleData.maxWheelTurnDeg(), "deg")
+    -- Whether the startup tweaks are in, which switching Dryverpunk off leaves until a restart.
+    put("turnUpdateInputFastChangeSpeed", VehicleData.turnInputSpeed())
     readVehicle(vehicle)
     readMotion(vehicle, dt)
     if state.showBlackboard and bb then readAllBlackboard(bb, defs) end

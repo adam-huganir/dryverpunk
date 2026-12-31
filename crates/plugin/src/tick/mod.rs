@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::hooks::{self, Hooks};
 use crate::log::{info, warn};
 use dryverpunk_core::directinput::DeviceInfo;
 use dryverpunk_core::input::{Gear, State};
@@ -597,6 +598,8 @@ impl Probe {
 
     fn tick_body(&mut self, env: &SdkEnv) {
         let settings = settings::get();
+        hooks::install(env, Hooks::from(&settings));
+        device::set_wanted(settings.enabled);
         self.ticks += 1;
         self.ticks_since_report += 1;
         if self.window.is_none() {

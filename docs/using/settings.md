@@ -32,7 +32,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 
 | Group | Key | Default | Meaning |
 | --- | --- | --- | --- |
-| General | `general.enabled` | on | Master switch for input, FFB, gearbox, HUD, rev lights, VR, and UDP telemetry. |
+| General | `general.enabled` | on | Master switch for input, FFB, gearbox, HUD, rev lights, VR, UDP telemetry, car physics and steering changes. Off, the wheel isn't opened. Restart the game after changing it: car changes and hooks are made at game start. |
 | Driving | `ffb.enabled` | on | Enables FFB (steering/pedals still work without it). Off and on again clears the kill switch ([Safety](../design/ffb/safety.md)). |
 | Driving | `ffb.gain` | 0.8 | Master FFB gain (excludes soft-lock wall and impact jolts). |
 | Driving | `steer.range_deg` | 540 | Lock-to-lock wheel degrees for full steering lock and soft-lock placement. |

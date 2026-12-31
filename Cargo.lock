@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "clap",
  "dryverpunk-logic",
@@ -312,11 +312,11 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk-feel"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 
 [[package]]
 name = "dryverpunk-ffb"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "dryverpunk",
  "dryverpunk-logic",
@@ -325,11 +325,11 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk-game"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 
 [[package]]
 name = "dryverpunk-input"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "bytemuck",
  "clap",
@@ -342,18 +342,18 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk-link"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 
 [[package]]
 name = "dryverpunk-logic"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dryverpunk-overlay"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "clap",
  "dryverpunk-input",
@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk-plugin"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "atomic_float",
  "dryverpunk",
@@ -388,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk-plumbing"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "semver",
  "serde",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "dryverpunk-record"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 dependencies = [
  "dryverpunk-logic",
  "flate2",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "input-binds"
-version = "0.16.0-alpha.0"
+version = "0.16.1-alpha.0"
 
 [[package]]
 name = "is_terminal_polyfill"
