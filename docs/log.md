@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- **Breaking** No wheel's `+` and `−` toggle FFB or the gearbox by default any more; they are pad RB and LB ([Input mappings](using/input-mappings.md#g923-default-button-map-0-based)).
 - **Result** Cruise control works in game with PRND and the manual gearbox; it never sets a speed above the car's top speed ([Settings](using/settings.md)).
 - **Result** The game's uphill assist carries about 40% of a slope's pull; `physics.uphill_assist` switches it off, on by default ([Settings](using/settings.md)).
 - **Result** The owner's recordings up to `telemetry-1798576566` were made with Authentic Shift on, those from `-1798578777` without it, so gears and torque may differ between them.

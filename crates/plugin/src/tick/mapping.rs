@@ -236,8 +236,8 @@ impl Mapping {
             downshift: action(&s.bind_downshift, p.downshift_button),
             seq_up: action(&s.bind_seq_up, None),
             seq_down: action(&s.bind_seq_down, None),
-            ffb_toggle: action(&s.bind_ffb_toggle, p.ffb_toggle_button),
-            gearbox_toggle: action(&s.bind_gearbox_toggle, p.gearbox_toggle_button),
+            ffb_toggle: action(&s.bind_ffb_toggle, None),
+            gearbox_toggle: action(&s.bind_gearbox_toggle, None),
             cruise: action(&s.bind_cruise, None),
             cruise_faster: action(&s.bind_cruise_faster, None),
             cruise_slower: action(&s.bind_cruise_slower, None),
@@ -374,6 +374,24 @@ impl Mapping {
                 Some((Trigger { input, ..row }, bit))
             });
         self.pad.iter().copied().chain(table)
+    }
+
+    /// Whether a bind of ours takes exactly this press, so the car shouldn't get it as a pad
+    /// button too.
+    pub fn takes_from_pad(&self, trigger: Trigger) -> bool {
+        trigger.input != Bind::Unset
+            && [
+                self.ffb_toggle,
+                self.gearbox_toggle,
+                self.hud_toggle,
+                self.strict_clutch_toggle,
+                self.cruise,
+                self.cruise_faster,
+                self.cruise_slower,
+                self.record,
+                self.mark,
+            ]
+            .contains(&trigger)
     }
 
     /// The engine start bind or the game's Engine bind is set.
@@ -622,7 +640,14 @@ mod tests {
         assert_eq!(pad_row(&map, pad::A), wheel(0));
         assert_eq!(pad_row(&map, pad::X), wheel(2));
         assert_eq!(pad_row(&map, pad::RIGHT_SHOULDER), wheel(10));
-        assert_eq!(pad_row(&map, pad::LEFT_SHOULDER), Bind::Unset);
+        assert_eq!(pad_row(&map, pad::LEFT_SHOULDER), wheel(19));
+        // + is RB as well as the Xbox button, and toggles nothing.
+        assert!(
+            map.pad_inputs()
+                .any(|(t, bit)| bit == pad::RIGHT_SHOULDER && t.input == wheel(18))
+        );
+        assert_eq!(map.ffb_toggle.input, Bind::Unset);
+        assert_eq!(map.gearbox_toggle.input, Bind::Unset);
         assert_eq!(
             pad_row(&map, pad::DPAD_LEFT),
             Bind::Button(Source::Primary, Input::Pov(pad::DPAD_LEFT))
@@ -641,6 +666,27 @@ mod tests {
         // No profile buttons: only the D-pad.
         let map = Mapping::resolve(&profile::GENERIC, &Settings::default(), None);
         assert_eq!(pad_row(&map, pad::X), Bind::Unset);
+    }
+
+    #[test]
+    fn a_button_bound_to_cruise_is_no_pad_button_while_driving() {
+        let taken = |bind_cruise_faster: &str| {
+            let s = Settings {
+                bind_cruise_faster: bind_cruise_faster.into(),
+                ..Settings::default()
+            };
+            let map = Mapping::resolve(&profile::G923, &s, Some(G923));
+            map.pad_inputs()
+                .filter(|&(trigger, _)| map.takes_from_pad(trigger))
+                .map(|(trigger, _)| trigger.input)
+                .collect::<Vec<_>>()
+        };
+        let plus = Bind::Button(Source::Primary, Input::Button(18));
+        let text = Trigger::press(plus).text(&WORDS);
+        assert_eq!(taken(&text), [plus]);
+        // Held for cruise, a tap still goes to the game.
+        assert_eq!(taken(&format!("Hold: {text}")), []);
+        assert_eq!(taken(bind::UNSET), []);
     }
 
     #[test]

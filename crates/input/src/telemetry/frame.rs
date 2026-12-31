@@ -362,10 +362,9 @@ dryverpunk_record::drvp_stream! {
     }
 }
 
-impl Frame {
-    /// A frame with `sample`'s values; the caller sets the rest. Suspension reads 0 for a
-    /// wheel off the ground.
-    pub fn from_sample(s: &Sample) -> Self {
+/// The caller sets what a `Sample` doesn't have. Suspension reads 0 for a wheel off the ground.
+impl From<&Sample> for Frame {
+    fn from(s: &Sample) -> Self {
         let suspension = std::array::from_fn(|i| {
             if s.contact[i] && !s.in_air {
                 s.suspension_compression[i]
@@ -511,8 +510,8 @@ mod tests {
     }
 
     #[test]
-    fn from_sample_zeroes_suspension_off_the_ground() {
-        let f = Frame::from_sample(&Sample {
+    fn a_frame_from_a_sample_zeroes_suspension_off_the_ground() {
+        let f = Frame::from(&Sample {
             contact: [true, false, true, true],
             suspension_compression: [0.1, 0.2, 0.3, 0.4],
             gear: 300,

@@ -73,10 +73,6 @@ pub struct WheelProfile {
     /// bumpers.
     pub upshift_button: Option<usize>,
     pub downshift_button: Option<usize>,
-    /// Toggles force feedback (the plugin's kill switch, like F8).
-    pub ffb_toggle_button: Option<usize>,
-    /// Toggles the manual gearbox (the `gearbox.manual` setting).
-    pub gearbox_toggle_button: Option<usize>,
     /// Starts the engine after a stall with the manual gearbox (with the clutch in or in
     /// neutral): the Profile value of the `controls.engine_start` bind.
     pub engine_start_button: Option<usize>,
@@ -110,8 +106,6 @@ pub const GENERIC: WheelProfile = WheelProfile {
     handbrake_button: None,
     upshift_button: None,
     downshift_button: None,
-    ffb_toggle_button: None,
-    gearbox_toggle_button: None,
     engine_start_button: None,
     pad_buttons: &[],
     rev_lights: RevLights::None,

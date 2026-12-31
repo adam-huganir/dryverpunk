@@ -65,8 +65,6 @@ pub struct Frame {
     /// VR headset session is active and `vr.allow_unfocused` is enabled, so the FFB gate
     /// stays open even if the desktop mirror window loses focus.
     pub vr_focused: bool,
-    /// Force feedback is on (`ffb.enabled`); off works like the kill switch.
-    pub ffb_on: bool,
 }
 
 /// Device ticks per second for an `ffb.device_rate` choice.
@@ -119,7 +117,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
 static RUN: AtomicBool = AtomicBool::new(false);
 /// The thread is running (it clears this once the wheel is dropped).
 static ALIVE: AtomicBool = AtomicBool::new(false);
-/// The FFB kill switch (its key, Pause, or the FFB on/off bind).
+/// No force: by the kill switch or the setting (`tick/ffb_switch.rs`).
 static KILLED: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
@@ -176,8 +174,8 @@ pub fn snapshot() -> Snapshot {
     snapshot
 }
 
-pub fn toggle_kill() {
-    KILLED.fetch_xor(true, Ordering::Relaxed);
+pub fn set_killed(killed: bool) {
+    KILLED.store(killed, Ordering::Relaxed);
 }
 
 fn run(window: HWND) {
@@ -243,7 +241,7 @@ fn run(window: HWND) {
         }
         let focused =
             unsafe { GetForegroundWindow() } == window || frame.is_some_and(|f| f.vr_focused);
-        shaper.set_killed(KILLED.load(Ordering::Relaxed) || frame.is_some_and(|f| !f.ffb_on));
+        shaper.set_killed(KILLED.load(Ordering::Relaxed));
         let mut input = None;
         let mut shaped = Shaped::closed(if wheel.is_some() {
             Gate::NotDriving

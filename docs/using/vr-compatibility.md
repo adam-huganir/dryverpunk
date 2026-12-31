@@ -21,7 +21,7 @@ Dryverpunk detects [CyberpunkVR Port](https://github.com/dariulone/cyberpunk-vr-
 
 | Mechanism | Behavior | Setting |
 | --- | --- | --- |
-| **Unfocused desktop** | Uses OpenXR `kHandsSeqlock` heartbeat (500 ms) so wheel/FFB work when the desktop mirror loses focus; desktop hotkeys (`Pause`, `F6`) still need desktop focus. | `vr.allow_unfocused` (on) |
+| **Unfocused desktop** | Uses OpenXR `kHandsSeqlock` heartbeat (500 ms) so wheel/FFB work when the desktop mirror loses focus; `Pause` works without desktop focus, other keys (`F6`) still need it. | `vr.allow_unfocused` (on) |
 | **VR menu gate** | `kMenuOpen` closes the FFB [safety gate](../design/ffb/safety.md) and pauses direct input. | `vr.enabled` (on) |
 | **Road-curve suppression** | Writes `0` to `CyberpunkVR_WheelRoadCurve` while wheel + VR stereo are active (restored on disable/unload) and holds `TurnX` at center unless a weapon is drawn (`kWeaponFlag`). | `vr.suppress_hand_steering` (on) |
 | **325° cabin lock match** | Overrides `steer.range_deg` to 325° (±162.5°) on cars and inverts VR Port's cubic (`112.375·n + 50.125·n³`) for 1:1 cabin wheel tracking. | `vr.match_cabin_lock` (off) |

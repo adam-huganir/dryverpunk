@@ -46,11 +46,13 @@ Action rows (`controls.*`, `vehicle.*`, `pad.*`, `debug.record`/`mark`) support 
 | 0 A / 1 B / 2 X / 3 Y | Pad A (handbrake), B (hold: exit), X (horn), Y (weapon) |
 | 4 / 5 Paddles | Manual gears or PRND (`gearbox.shift_mode`), else Pad RB / LB |
 | 6 Menu / 7 View / 8 RSB / 9 LSB | Pad Start (hub/map), Back (pause), RS (reverse cam), LS (autodrive) |
-| 10 Xbox | Pad RB (radio; disable Windows Game Bar shortcut if it intercepts) |
+| 10 Xbox / 18 `+` | Pad RB (radio; disable Windows Game Bar shortcut if it intercepts) |
 | 11 / 12–17 Shifter | Reverse / Gears 1–6 (or handbrake gate if `handbrake.gate` set) |
-| 18 `+` / 19 `−` | `controls.ffb_toggle` / `controls.gearbox_toggle` |
+| 19 `−` | Pad LB (aim) |
 | 20 / 21 Dial CW/CCW | Unassigned (brief pulses are latched) |
 | 22 Dial press | `controls.engine_start` (ignition; hold 0.7 s to shut off) |
 | POV Hat 0 (D-pad) | Pad D-pad (L: lights/siren — remapped to Radio in VR; R: cam; U: heal; D: phone) |
+
+While driving, a button bound to cruise control, a toggle, Record or Mark isn't also its pad button; a `Hold:` or `Double:` bind leaves the tap to the pad.
 
 Other Logitech wheels map equivalent positions (e.g. G29: shifter R is 18, dial press 23, `+`/`−` 19/20, PS 24).

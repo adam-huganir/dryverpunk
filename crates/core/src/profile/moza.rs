@@ -38,8 +38,6 @@ pub const MOZA: WheelProfile = WheelProfile {
     // ES wheel paddles.
     upshift_button: Some(12),
     downshift_button: Some(13),
-    ffb_toggle_button: None,
-    gearbox_toggle_button: None,
     engine_start_button: None,
     pad_buttons: &[],
     rev_lights: RevLights::None,
