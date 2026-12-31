@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
-use dryverpunk_logic::car::{Chassis, Motion};
+use dryverpunk_logic::car::{Chassis, Motion, Wheel};
 
 /// The vibration cue playing (one at a time), for the HUD: its number is exported.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,11 +134,13 @@ pub enum Category {
     Centering,
     /// The brake buzz and the lock-up pulse.
     Brake,
+    /// A flat tire's wobble and pull.
+    FlatTire,
 }
 
 impl Category {
     /// Each category's name, by bit, for recordings.
-    pub const NAMES: [&'static str; 17] = [
+    pub const NAMES: [&'static str; 18] = [
         "aligning",
         "soft_lock",
         "impact",
@@ -156,15 +158,21 @@ impl Category {
         "limiter",
         "centering",
         "brake",
+        "flat_tire",
     ];
 
     /// Every category on (the settings' default; checked by tests).
-    pub const ALL_ON: u32 = (1 << (Category::Brake as u32 + 1)) - 1;
+    pub const ALL_ON: u32 = (1 << (Category::FlatTire as u32 + 1)) - 1;
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
-    /// corners) doesn't fit a bike. The braking cues aren't tuned for one.
-    pub const BIKE_OFF: [Category; 3] = [Category::Aligning, Category::FrontBuzz, Category::Brake];
+    /// corners) doesn't fit a bike. The braking cues and the flat tire aren't tuned for one.
+    pub const BIKE_OFF: [Category; 4] = [
+        Category::Aligning,
+        Category::FrontBuzz,
+        Category::Brake,
+        Category::FlatTire,
+    ];
 
     /// This category's bit in a mask.
     pub const fn bit(self) -> u32 {
@@ -258,6 +266,10 @@ pub struct Conditions {
 }
 
 impl Conditions {
+    pub(super) fn is_flat(&self, wheel: Wheel) -> bool {
+        self.flat_tires & (1 << wheel.index()) != 0
+    }
+
     pub(super) fn gate_inputs(&self) -> GateInputs {
         GateInputs {
             driving: self.driving,
@@ -362,12 +374,17 @@ impl CueLevels {
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
-    /// Total requested force: aligning torque plus any extra request (tests).
+    /// Total requested force: aligning torque, the pull and wobble below, plus any extra request
+    /// (tests).
     pub requested: f32,
     /// Front slip angle estimate, degrees (NaN when not computed).
     pub slip_angle: f32,
     /// Aligning torque part of `requested`.
     pub aligning: f32,
+    /// Parts of `requested`, right positive: the pull toward a flat front tire, and a flat
+    /// tire's wobble.
+    pub pull: f32,
+    pub wobble: f32,
     /// Grip in use, 0..1, from the front tires' slip angle against the grip window's peak
     /// (0 without wheel data).
     pub grip_use: f32,
@@ -442,6 +459,8 @@ impl From<Shaped> for Output {
             requested: 0.0,
             slip_angle: f32::NAN,
             aligning: 0.0,
+            pull: 0.0,
+            wobble: 0.0,
             grip_use: 0.0,
             rear_slip: f32::NAN,
             oversteer: 0.0,
@@ -515,7 +534,7 @@ impl Output {
 /// thread shapes the latest one against the wheel's position at its own rate.
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
-    /// Total requested force (aligning torque plus any extra request), full scale ±1, unclamped.
+    /// Total requested force ([`Output::requested`]), full scale ±1, unclamped.
     pub requested: f32,
     pub gain: f32,
     pub min_force: f32,

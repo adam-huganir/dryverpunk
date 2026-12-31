@@ -341,6 +341,8 @@ def _peak(values: list[float]) -> float:
 
 FFB_EFFECTS = (
     "aligning",
+    "pull",
+    "wobble",
     "soft_lock",
     "impact",
     "centering",

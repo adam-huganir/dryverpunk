@@ -1727,6 +1727,8 @@ impl Probe {
             ffb_surface: ffb_out.surface,
             ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
+            ffb_pull: ffb_out.pull,
+            ffb_wobble: ffb_out.wobble,
             ffb_impact: ffb_out.impact,
             ffb_soft_lock: ffb_out.soft_lock,
             ffb_centering: ffb_out.centering,

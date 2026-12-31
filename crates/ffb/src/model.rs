@@ -222,8 +222,8 @@ mod tests {
 
     #[test]
     fn category_names_cover_every_bit() {
-        assert_eq!(Category::NAMES.len(), Category::Brake as usize + 1);
-        assert_eq!(Category::NAMES[Category::Brake as usize], "brake");
+        assert_eq!(Category::NAMES.len(), Category::FlatTire as usize + 1);
+        assert_eq!(Category::NAMES[Category::FlatTire as usize], "flat_tire");
     }
 
     #[test]

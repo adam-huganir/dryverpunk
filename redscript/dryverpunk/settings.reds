@@ -1308,6 +1308,14 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "10")
+    @runtimeProperty("ModSettings.displayName", "Flat tire wobble and pull")
+    @runtimeProperty("ModSettings.description", "A wobble once per turn of a flat tire, and a pull toward a flat front one, stronger with speed and under the brake. Not on motorcycles.")
+    public let fx_flat_tire: Bool = true;
+
+    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
+    @runtimeProperty("ModSettings.category", "Force feedback effects")
+    @runtimeProperty("ModSettings.category.order", "2")
+    @runtimeProperty("ModSettings.order", "11")
     @runtimeProperty("ModSettings.displayName", "Impact thump")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_thump: Bool = true;
@@ -1315,7 +1323,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "11")
+    @runtimeProperty("ModSettings.order", "12")
     @runtimeProperty("ModSettings.displayName", "Road texture")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_road: Bool = true;
@@ -1323,7 +1331,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "12")
+    @runtimeProperty("ModSettings.order", "13")
     @runtimeProperty("ModSettings.displayName", "Stall shudder and starter")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time. Also the starter's crank after a stall.")
     public let fx_stall: Bool = true;
@@ -1331,7 +1339,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "13")
+    @runtimeProperty("ModSettings.order", "14")
     @runtimeProperty("ModSettings.displayName", "Engine buzz")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_engine: Bool = true;
@@ -1339,7 +1347,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "14")
+    @runtimeProperty("ModSettings.order", "15")
     @runtimeProperty("ModSettings.displayName", "Gear shift kick")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_shift: Bool = true;
@@ -1347,7 +1355,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "15")
+    @runtimeProperty("ModSettings.order", "16")
     @runtimeProperty("ModSettings.displayName", "Rev limiter shudder")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_limiter: Bool = true;
@@ -1355,7 +1363,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "16")
+    @runtimeProperty("ModSettings.order", "17")
     @runtimeProperty("ModSettings.displayName", "High-speed centering")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_centering: Bool = true;
@@ -1595,6 +1603,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.fx.rear_rumble=" + ToString(this.fx_rear_rumble) + "\n";
         text = text + "ffb.fx.wheelspin=" + ToString(this.fx_wheelspin) + "\n";
         text = text + "ffb.fx.brake=" + ToString(this.fx_brake) + "\n";
+        text = text + "ffb.fx.flat_tire=" + ToString(this.fx_flat_tire) + "\n";
         text = text + "ffb.fx.thump=" + ToString(this.fx_thump) + "\n";
         text = text + "ffb.fx.road=" + ToString(this.fx_road) + "\n";
         text = text + "ffb.fx.stall=" + ToString(this.fx_stall) + "\n";

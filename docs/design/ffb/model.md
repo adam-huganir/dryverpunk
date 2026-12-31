@@ -24,6 +24,7 @@ generated:
 | Vibrations | Periodic effects (one active cue prioritized at a time): 30 Hz front-damper road texture + surface floor, front understeer buzz, rear slide rumble, RPM engine buzz, shift kick, rev limiter, stall/crank shudder. |
 | Braking | Front wheels' slip ratio under the brake pedal: a 22 Hz buzz from 0.10 (half strength) to 0.30 (full), fading out from 8 to 3 m/s; a 12.5 Hz pulse past 0.8 with over 4 m/s of slip. Off on bikes. |
 | Wheelspin | With the throttle over 0.2, the largest slip ratio of the wheels on the ground: a 45 Hz buzz from 0.2 (half strength) to 1.0 (full). |
+| Flat tire | One wobble per turn of the flat wheel, up to 12 Hz: 0.12 front, 0.06 rear. A flat front tire also pulls toward its side: 0.08 at 10 m/s, up to 2.5× at 55 m/s, doubled by a full brake, at most 0.3. Both 30% when crawling; off on bikes. |
 | Impacts & landings | Decaying directional jolts from per-tick velocity jumps; light steering while airborne + landing thump. |
 
 # Output shaping

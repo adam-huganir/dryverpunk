@@ -8,7 +8,8 @@
 //!
 //! Effects, one [`Category`] switch each (see the effect pages under `docs/tasks/08-ffb/`):
 //! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), road texture (`road.rs`),
-//! braking (`braking.rs`), wheelspin (`wheelspin.rs`),
+//! braking (`braking.rs`), wheelspin (`wheelspin.rs`), flat tires
+//! (`flat_tire.rs`),
 //! the vibration cues (`vibration.rs`), and the base effects (`base.rs`): the wheel firmware's
 //! spring, damper and friction, and the device stage's soft lock, high-speed centering and
 //! damper.
@@ -21,6 +22,7 @@
 mod aligning;
 mod base;
 mod braking;
+mod flat_tire;
 mod impact;
 mod road;
 mod safety;
@@ -41,9 +43,10 @@ pub use types::{Category, Conditions, Cue, CueLevels, Output, Side, Target, Wave
 
 use aligning::{TireWeight, YawRate};
 use braking::BrakingFeel;
+use flat_tire::FlatTire;
 use impact::Impacts;
 use road::Road;
-use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, STALL_VIB, ShiftKick};
+use vibration::{CRANK_VIB, Cues, REAR_VIB, ROAD_VIB, STALL_VIB, ShiftKick};
 use wheelspin::{SPIN_VIB, wheelspin};
 
 #[cfg(any(doc, test))]
@@ -106,6 +109,7 @@ pub struct Ffb {
     road: Road,
     shift: ShiftKick,
     tire_weight: TireWeight,
+    flat_tire: FlatTire,
 }
 
 impl Default for Ffb {
@@ -123,6 +127,7 @@ impl Ffb {
             road: Road::default(),
             shift: ShiftKick::default(),
             tire_weight: TireWeight::default(),
+            flat_tire: FlatTire::default(),
         }
     }
 
@@ -154,8 +159,7 @@ impl Ffb {
         let shift_raw = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt) * c.shift_kick;
         let shift = shift_raw * level(Category::Shift);
         let (bumps, surface) = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
-        let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
-        let road = bumps.max(surface) * noise;
+        let road = bumps.max(surface);
 
         let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
         let tire = self.tire_weight.update(tire_slip, c.tire_window, dt);
@@ -173,7 +177,10 @@ impl Ffb {
         } else {
             0.0
         };
-        let requested = requested + aligning;
+        let flat_tire = self.flat_tire.update(c, dt);
+        let pull = flat_tire.pull * level(Category::FlatTire);
+        let wobble = flat_tire.wobble * level(Category::FlatTire);
+        let requested = requested + aligning + pull + wobble;
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.skid);
         let wheelspin = wheelspin(c);
@@ -183,7 +190,7 @@ impl Ffb {
         let cue_raw = CueLevels {
             front_buzz: vibration::front_buzz(corner.grip_use),
             rear_rumble: REAR_VIB * corner.oversteer.abs(),
-            wheelspin: SPIN_VIB * wheelspin * noise,
+            wheelspin: SPIN_VIB * wheelspin,
             thump: self.impacts.thump,
             road: ROAD_VIB * road,
             stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
@@ -272,6 +279,8 @@ impl Ffb {
             requested,
             slip_angle: corner.slip_angle.map_or(f32::NAN, f32::to_degrees),
             aligning,
+            pull,
+            wobble,
             grip_use: corner.grip_use,
             rear_slip: corner.rear_slip,
             oversteer: corner.oversteer * level(Category::RearRumble),
@@ -303,7 +312,7 @@ mod tests {
     use super::test_chassis as chassis;
     use super::vibration::{LIMITER_HZ, LIMITER_VIB};
     use super::*;
-    use dryverpunk_logic::car::{Axes, Motion, PerWheel, Vec3};
+    use dryverpunk_logic::car::PerWheel;
 
     /// Both stages at once, with the device's view of the wheel fixed: [`Ffb::effects`], then
     /// the shaper on the frame's target.
@@ -379,13 +388,16 @@ mod tests {
     }
 
     #[test]
-    fn bike_turns_off_aligning_front_buzz_and_braking_only() {
+    fn bike_turns_off_the_car_only_effects() {
         let all = Category::ALL_ON;
         assert_eq!(Category::for_vehicle(all, false), all);
         let bike = Category::for_vehicle(all, true);
         assert_eq!(
             bike,
-            all & !Category::Aligning.bit() & !Category::FrontBuzz.bit() & !Category::Brake.bit()
+            all & !Category::Aligning.bit()
+                & !Category::FrontBuzz.bit()
+                & !Category::Brake.bit()
+                & !Category::FlatTire.bit()
         );
         // A category the settings turned off stays off.
         let no_road = all & !Category::Road.bit();
@@ -774,26 +786,23 @@ mod tests {
     }
 
     #[test]
-    fn flat_tires_make_the_road_and_wheelspin_noisier() {
-        let mut c = engine_conditions(2);
-        c.speed = 20.0;
-        c.throttle = 1.0;
-        c.motion = Some(Motion {
-            forward_speed_m_s: 20.0,
-            world_velocity_m_s: Vec3::new(20.0, 0.0, 0.0),
-            flat_forward: [1.0, 0.0],
-            axes: Axes::flat([1.0, 0.0]),
-            ..Motion::default()
-        });
-        c.chassis = Some(Chassis {
-            wheels: PerWheel([3.0; 4].map(|slip| rolling_wheel(20.0, slip))),
-            ..Chassis::default()
-        });
-        let (_, plain) = Ffb::new().effects(0.0, &c);
-        c.flat_tires = 0b0001;
-        let (_, flat) = Ffb::new().effects(0.0, &c);
-        assert_eq!(plain.cue, Cue::Wheelspin);
-        assert!((flat.vibration / plain.vibration - FLAT_NOISE).abs() < 1e-3);
+    fn a_flat_tire_adds_its_forces_and_has_a_switch() {
+        let c = |enabled| Conditions {
+            enabled,
+            speed: 20.0,
+            flat_tires: 0b0010,
+            chassis: Some(Chassis {
+                wheels: PerWheel([rolling_wheel(20.0, 0.0); 4]),
+                ..Chassis::default()
+            }),
+            ..engine_conditions(2)
+        };
+        let (on, _) = Ffb::new().effects(0.0, &c(Category::ALL_ON));
+        assert!(on.pull > 0.0);
+        assert_eq!(on.requested, on.aligning + on.pull + on.wobble);
+        let (off, _) = Ffb::new().effects(0.0, &c(Category::ALL_ON & !Category::FlatTire.bit()));
+        assert_eq!((off.pull, off.wobble), (0.0, 0.0));
+        assert_eq!(off.requested, off.aligning);
     }
 
     #[test]

@@ -306,6 +306,10 @@ dryverpunk_record::drvp_stream! {
         /// Rim speed the high-speed damper worked from, right positive.
         ffb_rim_speed: f32 = Ty::F32, "deg/s";
         ffb_aligning: f32 = qs16(UNIT), "";
+        /// Pull toward a flat front tire.
+        ffb_pull: f32 = qs16(UNIT), "";
+        /// Flat tire wobble.
+        ffb_wobble: f32 = qs16(UNIT), "";
         /// Impact jolt.
         ffb_impact: f32 = qs16(UNIT), "";
         ffb_soft_lock: f32 = qs16(UNIT), "";

@@ -509,6 +509,9 @@ settings! {
     Advanced fx_brake: Bool = true,
         "ffb.fx.brake", "Force feedback effects", "Brake slip buzz and lock-up pulse",
         "A buzz when the front tires get close to their grip limit under the brake, and a slower pulse once a front wheel is close to locked. Not on motorcycles.";
+    Advanced fx_flat_tire: Bool = true,
+        "ffb.fx.flat_tire", "Force feedback effects", "Flat tire wobble and pull",
+        "A wobble once per turn of a flat tire, and a pull toward a flat front one, stronger with speed and under the brake. Not on motorcycles.";
     Advanced fx_thump: Bool = true,
         "ffb.fx.thump", "Force feedback effects", "Impact thump",
         "On/off, for testing effects one at a time.";

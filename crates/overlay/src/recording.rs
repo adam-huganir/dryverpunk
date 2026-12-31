@@ -67,6 +67,7 @@ pub struct Forces {
     pub aligning: f32,
     pub counter_steer: f32,
     pub pull: f32,
+    pub wobble: f32,
     pub heave: f32,
     pub torque_steer: f32,
     /// High-speed centering.
@@ -213,6 +214,7 @@ impl Forces {
             aligning: lerp(self.aligning, b.aligning, u),
             counter_steer: lerp(self.counter_steer, b.counter_steer, u),
             pull: lerp(self.pull, b.pull, u),
+            wobble: lerp(self.wobble, b.wobble, u),
             heave: lerp(self.heave, b.heave, u),
             torque_steer: lerp(self.torque_steer, b.torque_steer, u),
             centering: lerp(self.centering, b.centering, u),

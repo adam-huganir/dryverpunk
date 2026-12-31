@@ -197,6 +197,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         aligning,
         counter,
         pull,
+        wobble,
         heave,
         torque_steer,
         centering,
@@ -207,6 +208,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         "ffb_aligning",
         "ffb_counter_steer",
         "ffb_pull",
+        "ffb_wobble",
         "ffb_heave",
         "ffb_torque_steer",
         "ffb_centering",
@@ -256,6 +258,7 @@ fn read(bytes: &[u8]) -> Result<Recording, String> {
         fo.aligning = aligning(row);
         fo.counter_steer = counter(row);
         fo.pull = pull(row);
+        fo.wobble = wobble(row);
         fo.heave = heave(row);
         fo.torque_steer = torque_steer(row);
         fo.centering = centering(row);

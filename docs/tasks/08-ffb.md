@@ -26,7 +26,7 @@ Tracks implementation status of each FFB effect defined in [FFB model](../design
 | 08.8 | Engine & drivetrain | Built (unverified) | RPM engine buzz, shift kick, rev-limiter shudder. |
 | 08.9 | Output shaping | Built | Master gain, minimum force ramp, clipping, smoothing. |
 | 08.10 | Safety gate | Pass | Zero force outside active driving, fade-in, watchdog, Pause kill switch. |
-| 08.11 | Damage feel | Open | Flat-tire noise boost (1.4×) exists via native `isFlat`; full health/damage wobble & flat-tire pull not yet built. |
+| 08.11 | Damage feel | Open | Flat tire wobble and pull via native `isFlat`; health/damage wobble not yet built. |
 
 # Special cases
 

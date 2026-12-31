@@ -19,9 +19,6 @@ const REAR_VIB_HZ: f32 = 15.0;
 /// frequency.
 pub(super) const ROAD_VIB: f32 = 0.12;
 const ROAD_HZ: f32 = 30.0;
-/// Flat tires are noisier: the road texture and wheelspin vibrations are this much stronger
-/// with any tire flat.
-pub(super) const FLAT_NOISE: f32 = 1.4;
 /// Stalled engine (manual gearbox): a slow sawtooth shudder as it dies, and the starter's
 /// faster, lighter one while it cranks (both [`Cue::waveform`] saw).
 pub(super) const STALL_VIB: f32 = 0.3;
@@ -90,7 +87,7 @@ pub(super) fn cue_hz(rpm_fraction: Option<f32>) -> CueLevels {
     }
 }
 
-/// The cue strengths this frame, each after its switch (and the flat-tire noise).
+/// The cue strengths this frame, each after its switch.
 pub(super) struct Cues {
     pub front: f32,
     pub rear: f32,

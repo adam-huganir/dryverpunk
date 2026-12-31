@@ -219,6 +219,7 @@ impl Settings {
             (self.fx_limiter, C::Limiter),
             (self.fx_centering, C::Centering),
             (self.fx_brake, C::Brake),
+            (self.fx_flat_tire, C::FlatTire),
         ]
         .iter()
         .filter(|(on, _)| *on)
@@ -384,6 +385,7 @@ mod tests {
             ("ffb.fx.limiter", C::Limiter),
             ("ffb.fx.centering", C::Centering),
             ("ffb.fx.brake", C::Brake),
+            ("ffb.fx.flat_tire", C::FlatTire),
         ];
         assert_eq!(Settings::default().ffb_enabled(), C::ALL_ON);
         assert_eq!(switches.len() as u32, C::ALL_ON.count_ones());
