@@ -378,6 +378,13 @@ impl Tick {
         bind.held(&self.inputs(&key))
     }
 
+    /// The wheel's pedals and steering go to the car. Direct writes bypass the game's input
+    /// contexts, so only while the game (or VR headset session) has focus and no VR menu/world map
+    /// is open.
+    fn wheel_drives(&self) -> bool {
+        self.pedals.is_some() && self.focused && !self.vr.menu_open
+    }
+
     /// The H-shifter is in its handbrake gate, while driving and out of menus.
     fn handbrake_gate(&self) -> bool {
         self.held(self.map.gate) && !self.menu && game::player_vehicle::driving()
@@ -1236,13 +1243,14 @@ impl Probe {
         // `game::resistance`'s.
         let free = settings.free_roll && self.driving.rolls_free();
         self.resistance.update(t.vehicle, settings.air_drag, free);
-        // Blocked for as long as manual or PRND is on, not only on ticks the gearbox writes:
-        // on a tick manual skips (unfocused, no wheel, gear table unreadable) the automatic
-        // would shift; in PRND, braking near a stop would otherwise shift into the opposite gear.
+        // Blocked for as long as manual is on, not only on ticks the gearbox writes: on a tick it
+        // skips (unfocused, no wheel, gear table unreadable) the automatic would shift. In PRND,
+        // braking near a stop would otherwise shift into the opposite gear; without the wheel
+        // driving, the pad or keyboard does, and couldn't move the selector out of neutral.
         let gear_filter = if t.manual {
             game::gear_hook::Filter::BlockAll
         } else {
-            match self.driving.prnd() {
+            match self.driving.prnd().filter(|_| t.wheel_drives()) {
                 Some(Prnd::Drive) => game::gear_hook::Filter::AllowForward,
                 Some(Prnd::Reverse) => game::gear_hook::Filter::AllowReverse,
                 Some(Prnd::Neutral | Prnd::Park) => game::gear_hook::Filter::AllowNeutralOnly,
@@ -1250,6 +1258,10 @@ impl Probe {
             }
         };
         game::gear_hook::set_filter(gear_filter);
+        let gear_engaged = t.transmission.is_some_and(|state| state.engaged_gear >= 0);
+        if gear_filter == game::gear_hook::Filter::AllowNeutralOnly && gear_engaged {
+            game::gear_hook::shift_to_neutral();
+        }
     }
 
     /// The game's engine follows the manual gearbox's: off while it is off after a stall, also
@@ -1846,9 +1858,7 @@ impl Probe {
         let rev_throttle = injected.and_then(|injected| injected.rev_throttle);
         game::clutch_hook::rev(rev_throttle.filter(|_| t.focused && !t.force_braking));
         match (injected, t.mode) {
-            // Direct writes bypass the game's input contexts, so only while the game (or VR
-            // headset session) has focus and no VR menu/world map is open.
-            (Some(injected), InputMode::Direct) if t.focused && !t.vr.menu_open => {
+            (Some(injected), InputMode::Direct) if t.wheel_drives() => {
                 let wheel = t.input.as_ref().map_or(0.0, |s| map.steer(s));
                 let hold_center = t.vr.stereo_active
                     && settings.vr_enabled

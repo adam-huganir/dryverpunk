@@ -74,7 +74,7 @@ Validated by `[+0x00] == vehicle`, `gears[0].isReverse == 1`, `gearCount` in `2.
 | `+0x1C4`, `+0x1C8`, `+0x1CC`, `+0x1D0` | i32×3, f32 | Target gear (-1 N, 0 R, 1..), engaged gear (-1 N/shifting), previous gear, post-shift RPM. | Confirmed |
 
 - **Crash rule:** Never write `targetGear (+0x1C4) = -1` while `engagedGear != -1` or `shiftTimer > 0` (`Engine_Update` indexes `gears[targetGear]` out of bounds). Safe only when `engagedGear == -1 && shiftTimer <= 0`.
-- **Hook:** `Transmission::ChangeGear` (`2988707990`) filters shifts for `PLAYER_TRANSMISSION`: blocks all while manual is on; in PRND blocks reverse (`0`) in D, forward (`1..`) in R, and all gears (`0..`) in N/P.
+- **Hook:** `Transmission::ChangeGear` (`2988707990`) filters shifts for `PLAYER_TRANSMISSION`: blocks all while manual is on; in PRND, with the wheel driving, passes on neutral (`-1`) for reverse (`0`) in D, forward (`1..`) in R, and any gear (`0..`) in N/P. `ChangeGear(-1, instant)` sets both gears to `-1` and clears `shiftTimer`, so it is a safe way to neutral at any speed.
 - **Dash speed:** True speed is ~1 m/s per unit; the HUD multiplies it via `vehicle_ui/speed_to_multiplier` (1.06× near 0 up to 2.06× ≥100 mph).
 
 # `Engine` (`[vehicle+0xBD0]`)

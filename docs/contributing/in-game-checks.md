@@ -16,7 +16,7 @@ Remove items once verified in game.
 - [ ] **Shared logic crate:** Direct steering + `steer.curve`, autodrive rim follow, VR cabin match, car `Spec` (car & bike), FFB + `.drvp` decode (`car.spec`), and `memscan` gear ranking.
 - [ ] **New gearbox:** Car switch & toggling manual off restores automatic; 5-gear car (shifter 6th = 5th); paddle over-rev refusal; strict-clutch throttle start (no start bind) & `vehicle.engine` ignition; HUD states (`STALLED`/`STARTING`/`OFF`/`STRICT`/`CLUTCH`/`SPEED`/`ROLLING` + "Gear refused" cue); parking brake latch/hill hold/release; hill start assist; clutch slip pull-away/choke; PRND handbrake stops creep; alt-tab/menu/autodrive handoff; `dash_speed` matches speedometer; saved settings migration on first start.
 - [ ] **Over-rev guard** (`gearbox.over_rev_guard` on; off by default): the lever into 1st at motorway speed is refused.
-- [ ] **Game forced braking & PRND brake/creep:** Dogtown border scan and El Capitan drop-off stop cleanly with no surge-and-slam fight (`game_force_braking` flips true in `.drvp`); PRND D/R low-speed braking never shifts into the opposite gear; engine shut-off stops PRND creep.
+- [ ] **Game forced braking & PRND brake/creep:** Dogtown border scan and El Capitan drop-off stop cleanly with no surge-and-slam fight (`game_force_braking` flips true in `.drvp`); PRND D/R low-speed braking never shifts into the opposite gear, and the car stops without 1st pushing against the brake; N at speed coasts freely, and D with throttle picks the right gear again; a pad or keyboard drives normally with no wheel connected; engine shut-off stops PRND creep.
 
 # Game builds & plumbing
 
