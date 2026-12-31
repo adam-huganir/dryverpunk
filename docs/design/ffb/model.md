@@ -21,8 +21,9 @@ generated:
 | Aligning torque | Constant force from lateral acceleration × front-tire slip grip window (`ffb.tire_peak_deg` 12° → `ffb.tire_fade_deg` 22°, 30% floor). Mass-weighted by $`(m/1500)^p`$ (0.7–1.4); off on bikes. |
 | Centering, damping, friction | DirectInput spring/damper/friction by speed (`ffb.parking_weight` at standstill) + high-speed (>10 m/s) centering & damper (`ffb.centering*`). |
 | Soft lock | Linear wall + damper past `steer.range_deg` (profile ramp 10° Logitech / 20° others), added at device rate, scaled by `ffb.soft_lock` (unscaled by `ffb.gain`). |
-| Vibrations | Periodic effects (one active cue prioritized at a time): 30 Hz front-damper road texture + surface floor, front understeer buzz, rear slide rumble, wheelspin, RPM engine buzz, shift kick, rev limiter, stall/crank shudder. |
+| Vibrations | Periodic effects (one active cue prioritized at a time): 30 Hz front-damper road texture + surface floor, front understeer buzz, rear slide rumble, RPM engine buzz, shift kick, rev limiter, stall/crank shudder. |
 | Braking | Front wheels' slip ratio under the brake pedal: a 22 Hz buzz from 0.10 (half strength) to 0.30 (full), fading out from 8 to 3 m/s; a 12.5 Hz pulse past 0.8 with over 4 m/s of slip. Off on bikes. |
+| Wheelspin | With the throttle over 0.2, the largest slip ratio of the wheels on the ground: a 45 Hz buzz from 0.2 (half strength) to 1.0 (full). |
 | Impacts & landings | Decaying directional jolts from per-tick velocity jumps; light steering while airborne + landing thump. |
 
 # Output shaping

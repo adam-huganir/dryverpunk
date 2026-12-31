@@ -111,7 +111,7 @@ dryverpunk_record::drvp_stream! {
         out_road: f32 = Ty::F32, "";
         /// Impact thump strength.
         out_thump: f32 = Ty::F32, "";
-        /// How much of the game's wheel slip counts as wheelspin.
+        /// The wheelspin buzz's share of its full strength.
         out_wheelspin: f32 = Ty::F32, "";
         /// The model's yaw rate, right positive.
         out_yaw_rate: f32 = Ty::F32, "deg/s";

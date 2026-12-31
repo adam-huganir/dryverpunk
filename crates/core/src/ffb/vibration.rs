@@ -1,12 +1,12 @@
-//! The vibration cues, played one at a time on the wheel's sine effect: slip
-//! (a fine buzz near the front grip limit, a coarser
-//! rumble when the rear slides, a wheelspin buzz from the game's wheel slip), engine and drivetrain (engine buzz with RPM,
-//! shift kick, rev limiter, stall shudder), and the impact thump, road texture and
-//! braking cues from their own modules.
+//! The vibration cues, played one at a time on the wheel's sine effect: slip (a fine buzz near
+//! the front grip limit, a coarser rumble when the rear slides), engine and drivetrain (engine
+//! buzz with RPM, shift kick, rev limiter, stall shudder), and the impact thump, road texture,
+//! braking and wheelspin cues from their own modules.
 
 use super::braking::{BUZZ_HZ, LOCK_HZ};
 use super::impact::THUMP_HZ;
 use super::types::{Cue, CueLevels};
+use super::wheelspin::SPIN_HZ;
 
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
 /// frequency; the rear rumble's strength and frequency.
@@ -15,14 +15,6 @@ const FRONT_VIB: f32 = 0.15;
 pub(super) const FRONT_VIB_HZ: f32 = 40.0;
 pub(super) const REAR_VIB: f32 = 0.25;
 const REAR_VIB_HZ: f32 = 15.0;
-/// Wheelspin: the game's wheel slip level where the vibration starts and is full (part
-/// throttle reads 0.2-0.5, launches 0.75-1.0, real spin up to 5), the least throttle, and
-/// the vibration's strength and frequency.
-const SPIN_START: f32 = 1.5;
-const SPIN_FULL: f32 = 5.0;
-const SPIN_THROTTLE: f32 = 0.3;
-pub(super) const SPIN_VIB: f32 = 0.2;
-const SPIN_HZ: f32 = 25.0;
 /// The road texture's strongest buzz (it only plays when no slip cue is active) and its
 /// frequency.
 pub(super) const ROAD_VIB: f32 = 0.12;
@@ -59,16 +51,6 @@ pub(super) const CUE_FLOOR: f32 = 1e-3;
 /// The front buzz, 0..`FRONT_VIB`, from the grip in use.
 pub(super) fn front_buzz(grip_use: f32) -> f32 {
     FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0)
-}
-
-/// How much of the game's wheel slip counts as wheelspin, 0..1: only on the throttle and on
-/// the ground.
-pub(super) fn wheelspin(wheel_slip: f32, throttle: f32, in_air: bool) -> f32 {
-    if throttle > SPIN_THROTTLE && !in_air {
-        ((wheel_slip - SPIN_START) / (SPIN_FULL - SPIN_START)).clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
 }
 
 /// The rev limiter's shudder at `rpm_fraction`, before its switch; none when stalled.

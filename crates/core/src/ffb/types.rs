@@ -400,7 +400,7 @@ pub struct Output {
     pub shift: f32,
     /// Rev limiter shudder strength (after its switch).
     pub limiter: f32,
-    /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
+    /// The game's wheel slip level (telemetry only), and the wheelspin buzz's share (0..1).
     pub wheel_slip: f32,
     pub wheelspin: f32,
     /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).

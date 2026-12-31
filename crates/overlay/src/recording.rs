@@ -153,7 +153,7 @@ impl Cue {
         match self {
             Cue::FrontSlip => 40.0,
             Cue::RearSlide => 15.0,
-            Cue::Wheelspin => 25.0,
+            Cue::Wheelspin => 45.0,
             Cue::Thump => 10.0,
             Cue::Road => 30.0,
             Cue::Stall => 5.0,

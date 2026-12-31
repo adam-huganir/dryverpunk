@@ -8,7 +8,7 @@
 //!
 //! Effects, one [`Category`] switch each (see the effect pages under `docs/tasks/08-ffb/`):
 //! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), road texture (`road.rs`),
-//! braking (`braking.rs`),
+//! braking (`braking.rs`), wheelspin (`wheelspin.rs`),
 //! the vibration cues (`vibration.rs`), and the base effects (`base.rs`): the wheel firmware's
 //! spring, damper and friction, and the device stage's soft lock, high-speed centering and
 //! damper.
@@ -28,6 +28,7 @@ mod shaper;
 mod surfaces;
 mod types;
 mod vibration;
+mod wheelspin;
 
 use std::time::Instant;
 
@@ -42,7 +43,8 @@ use aligning::{TireWeight, YawRate};
 use braking::BrakingFeel;
 use impact::Impacts;
 use road::Road;
-use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
+use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, STALL_VIB, ShiftKick};
+use wheelspin::{SPIN_VIB, wheelspin};
 
 #[cfg(any(doc, test))]
 use dryverpunk_logic::car::Chassis;
@@ -66,6 +68,27 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
         ]),
         ..Chassis::default()
     }
+}
+
+/// A wheel on the ground at `speed_m_s` with this slip ratio.
+#[cfg(test)]
+fn rolling_wheel(speed_m_s: f32, slip_ratio: f32) -> dryverpunk_logic::car::WheelState {
+    const TIRE_RADIUS_M: f32 = 0.34;
+    dryverpunk_logic::car::WheelState {
+        contact: true,
+        ground_speed_m_s: [speed_m_s, 0.0],
+        tire_radius_m: TIRE_RADIUS_M,
+        angular_velocity_rad_s: speed_m_s * (1.0 + slip_ratio) / TIRE_RADIUS_M,
+        ..Default::default()
+    }
+}
+
+/// 0 below `start`, then from a half up to 1 at `full`: a cue that begins clearly.
+fn from_half(value: f32, (start, full): (f32, f32)) -> f32 {
+    if value < start {
+        return 0.0;
+    }
+    0.5 + 0.5 * ((value - start) / (full - start)).min(1.0)
 }
 
 /// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
@@ -153,7 +176,7 @@ impl Ffb {
         let requested = requested + aligning;
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.skid);
-        let wheelspin = vibration::wheelspin(wheel_slip, c.throttle, in_air);
+        let wheelspin = wheelspin(c);
         let braking = BrakingFeel::from(c);
         // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
         // with the switch.
@@ -280,7 +303,7 @@ mod tests {
     use super::test_chassis as chassis;
     use super::vibration::{LIMITER_HZ, LIMITER_VIB};
     use super::*;
-    use dryverpunk_logic::car::{Axes, Motion, Vec3};
+    use dryverpunk_logic::car::{Axes, Motion, PerWheel, Vec3};
 
     /// Both stages at once, with the device's view of the wheel fixed: [`Ffb::effects`], then
     /// the shaper on the frame's target.
@@ -760,13 +783,16 @@ mod tests {
             world_velocity_m_s: Vec3::new(20.0, 0.0, 0.0),
             flat_forward: [1.0, 0.0],
             axes: Axes::flat([1.0, 0.0]),
-            skid: 5.0,
             ..Motion::default()
+        });
+        c.chassis = Some(Chassis {
+            wheels: PerWheel([3.0; 4].map(|slip| rolling_wheel(20.0, slip))),
+            ..Chassis::default()
         });
         let (_, plain) = Ffb::new().effects(0.0, &c);
         c.flat_tires = 0b0001;
         let (_, flat) = Ffb::new().effects(0.0, &c);
-        assert!(plain.vibration > 0.0);
+        assert_eq!(plain.cue, Cue::Wheelspin);
         assert!((flat.vibration / plain.vibration - FLAT_NOISE).abs() < 1e-3);
     }
 

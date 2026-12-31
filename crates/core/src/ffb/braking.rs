@@ -1,15 +1,14 @@
 //! Braking: a buzz near the front tires' grip limit, and a slower pulse once a front wheel is
 //! close to locked.
 
-use super::by_speed;
 use super::types::Conditions;
+use super::{by_speed, from_half};
 
 /// The brake pedal above which front slip counts as braking.
 const BRAKE_PEDAL_MIN: f32 = 0.1;
-/// The front slip (0 rolling .. 1 locked) where the buzz starts, at `BUZZ_START_SHARE` of its
+/// The front slip (0 rolling .. 1 locked) where the buzz starts, at half its
 /// strength, and where it is full.
 const BUZZ_SLIP: (f32, f32) = (0.10, 0.30);
-const BUZZ_START_SHARE: f32 = 0.5;
 /// The speeds (m/s) over which the buzz fades in, so a stop doesn't end in a step.
 const BUZZ_SPEEDS: (f32, f32) = (3.0, 8.0);
 const BUZZ_VIB: f32 = 0.15;
@@ -41,7 +40,9 @@ impl From<&Conditions> for BrakingFeel {
             .map(|ratio| (-ratio).clamp(0.0, 1.0))
             .fold(0.0, f32::max);
         Self {
-            buzz: BUZZ_VIB * buzz_share(slip) * by_speed(c.speed, (0.0, 1.0), BUZZ_SPEEDS),
+            buzz: BUZZ_VIB
+                * from_half(slip, BUZZ_SLIP)
+                * by_speed(c.speed, (0.0, 1.0), BUZZ_SPEEDS),
             lock_pulse: if slip > LOCK_SLIP && slip * c.speed.abs() > LOCK_SLIP_SPEED_M_S {
                 LOCK_VIB
             } else {
@@ -51,33 +52,16 @@ impl From<&Conditions> for BrakingFeel {
     }
 }
 
-/// The buzz's share of its full strength at `slip`.
-fn buzz_share(slip: f32) -> f32 {
-    let (start, full) = BUZZ_SLIP;
-    if slip < start {
-        return 0.0;
-    }
-    let toward_full = ((slip - start) / (full - start)).min(1.0);
-    BUZZ_START_SHARE + (1.0 - BUZZ_START_SHARE) * toward_full
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::rolling_wheel;
     use super::super::tests::engine_conditions;
     use super::*;
-    use dryverpunk_logic::car::{Chassis, PerWheel, Wheel, WheelState};
-
-    const TIRE_RADIUS_M: f32 = 0.34;
+    use dryverpunk_logic::car::{Chassis, PerWheel, Wheel};
 
     /// Braking at `speed` with the front wheels at `front_slip` and the rear ones rolling.
     fn braking(speed: f32, front_slip: [f32; 2]) -> Conditions {
-        let wheel = |slip: f32| WheelState {
-            contact: true,
-            ground_speed_m_s: [speed, 0.0],
-            tire_radius_m: TIRE_RADIUS_M,
-            angular_velocity_rad_s: speed * (1.0 - slip) / TIRE_RADIUS_M,
-            ..WheelState::default()
-        };
+        let wheel = |slip: f32| rolling_wheel(speed, -slip);
         Conditions {
             speed,
             brake: 0.5,
