@@ -103,6 +103,8 @@ dryverpunk_record::drvp_stream! {
         target_vibration_hz: f32 = Ty::F32, "Hz";
         target_cue: u8 = enumeration(&Cue::NAMES), "";
         target_waveform: u8 = enumeration(&Waveform::NAMES), "";
+        /// Device-stage target: a hit's rattle before the fade.
+        target_rattle: f32 = Ty::F32, "";
         /// Device-stage target: condition strengths before the fade.
         target_spring: f32 = Ty::F32, "";
         target_damper: f32 = Ty::F32, "";
@@ -201,6 +203,7 @@ impl Model {
             target_vibration_hz: t.vibration_hz,
             target_cue: t.cue as u8,
             target_waveform: t.cue.waveform() as u8,
+            target_rattle: t.rattle,
             target_spring: t.spring,
             target_damper: t.damper,
             target_friction: t.friction,

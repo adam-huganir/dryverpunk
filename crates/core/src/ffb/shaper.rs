@@ -10,9 +10,9 @@
 
 use std::time::{Duration, Instant};
 
-use super::impact::THUMP_HZ;
+use super::impact::{RATTLE_HZ, THUMP_HZ};
 use super::safety::{Gate, Safety};
-use super::types::{Cue, Target, Waveform};
+use super::types::{Cue, Side, Target, Waveform};
 use super::vibration::FRONT_VIB_HZ;
 use super::wave::Wave;
 
@@ -48,6 +48,10 @@ pub(super) const FOLLOW_MAX: f32 = 0.75;
 const FOLLOW_DAMPER: f32 = 0.0015;
 /// Smoothing of the rim speed from the device positions, s.
 const RIM_SPEED_TAU: f32 = 0.015;
+
+/// The firmware's friction eases while a thump or rattle plays, and is gone at this strength: the friction
+/// of a slow or stopped car would swallow the thump of a curb, or of the crash that stopped it.
+const THUMP_WITHOUT_FRICTION: f32 = 0.2;
 
 /// The minimum-force curve on a request `t` in -1..=1: past `MIN_FORCE_RAMP`,
 /// `m + (1 - m)|t|` (small forces lifted past the weak zone, full scale unchanged); below
@@ -120,13 +124,15 @@ pub struct Shaped {
     pub waveform: Waveform,
     /// The thump's strength; it plays along with the vibration.
     pub thump: f32,
+    /// The strength of a hit's rattle.
+    pub rattle: f32,
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
 }
 
 impl Shaped {
-    /// Set the vibration and the thump from `t`: at this result's fade, so none while the gate
+    /// Set the vibration, the thump and the rattle from `t`: at this result's fade, so none while the gate
     /// is closed (fade 0).
     pub fn play(&mut self, t: &Target) {
         self.vibration = t.vibration * self.fade;
@@ -138,6 +144,7 @@ impl Shaped {
         };
         self.waveform = t.cue.waveform();
         self.thump = t.thump * self.fade;
+        self.rattle = t.rattle * self.fade;
     }
 
     /// Zero everything, with `gate` saying why.
@@ -160,6 +167,7 @@ impl Shaped {
             cue: Cue::None,
             waveform: Waveform::Sine,
             thump: 0.0,
+            rattle: 0.0,
             spring: 0.0,
             damper: 0.0,
             friction: 0.0,
@@ -179,6 +187,7 @@ pub struct Shaper {
     rim_speed: f32,
     vibration: Wave,
     thump: Wave,
+    rattle: Wave,
 }
 
 impl Default for Shaper {
@@ -198,6 +207,7 @@ impl Shaper {
             rim_speed: 0.0,
             vibration: Wave::default(),
             thump: Wave::default(),
+            rattle: Wave::default(),
         }
     }
 
@@ -216,13 +226,30 @@ impl Shaper {
         self.rim_speed
     }
 
-    /// Play `t`'s vibration and thump on top of `shaped`'s force.
+    /// Play `t`'s vibrations on top of `shaped`'s force.
     fn vibrate(&mut self, mut shaped: Shaped, t: &Target, dt: f32) -> Shaped {
         shaped.play(t);
-        let waves = self
-            .vibration
-            .update(shaped.vibration, shaped.vibration_hz, shaped.cue, dt)
-            + self.thump.update(shaped.thump, THUMP_HZ, Cue::Thump, dt);
+        shaped.friction *= 1.0 - ((shaped.thump + shaped.rattle) / THUMP_WITHOUT_FRICTION).min(1.0);
+        let vibration = self.vibration.update(
+            shaped.vibration,
+            shaped.vibration_hz,
+            shaped.waveform,
+            shaped.cue.first_pull(),
+            dt,
+        );
+        // With the jolt: against it, the two would cancel out.
+        let side = if shaped.impact < 0.0 {
+            Side::Left
+        } else {
+            Cue::Thump.first_pull()
+        };
+        let thump = self
+            .thump
+            .update(shaped.thump, THUMP_HZ, Cue::Thump.waveform(), side, dt);
+        let rattle = self
+            .rattle
+            .update(shaped.rattle, RATTLE_HZ, Waveform::Square, side, dt);
+        let waves = vibration + thump + rattle;
         shaped.sent = (shaped.force + waves).clamp(-1.0, 1.0);
         shaped
     }

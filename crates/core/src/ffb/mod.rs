@@ -196,7 +196,7 @@ impl Ffb {
             front_buzz: vibration::front_buzz(corner.grip_use),
             rear_rumble: REAR_VIB * corner.oversteer.abs(),
             wheelspin: SPIN_VIB * wheelspin,
-            thump: self.impacts.thump.max(bump),
+            thump: self.impacts.thump().max(bump),
             road: ROAD_VIB * road,
             stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
             engine: if c.stalled {
@@ -236,13 +236,18 @@ impl Ffb {
             shift,
             brake: cue_levels.brake,
         };
-        let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
+        let rattle = self.impacts.rattle * level(Category::Thump);
+        let ((mut vibration, vibration_hz, mut cue), mut engine) = vibration::with_engine(
             cues.strongest(),
             c.stalled,
             c.rpm_fraction,
             c.engine_buzz,
             level(Category::Engine),
         );
+        // A hit has the whole motor.
+        if rattle > 0.0 {
+            (vibration, cue, engine) = (0.0, Cue::None, 0.0);
+        }
 
         let target = Target {
             requested,
@@ -266,6 +271,7 @@ impl Ffb {
             vibration_hz,
             cue,
             thump: cue_levels.thump,
+            rattle,
             spring: base::spring(c.speed, in_air) * c.mass_weight * level(Category::Spring),
             damper: base::damper(c.speed, c.parking_weight)
                 * c.mass_weight
@@ -560,6 +566,60 @@ mod tests {
             (played.limiter, played.thump),
             (LIMITER_VIB, out.played_thump)
         );
+    }
+
+    #[test]
+    fn a_hit_silences_the_other_vibrations_until_its_rattle_ends() {
+        let mut rig = Rig::faded_in();
+        let driving = |speed| {
+            Some(Motion {
+                world_velocity_m_s: Vec3::new(speed, 0.0, 0.0),
+                axes: Axes::flat([1.0, 0.0]),
+                ..Motion::default()
+            })
+        };
+        rig.ffb.impacts.update(driving(20.0), false, 0.016);
+        rig.ffb.impacts.update(driving(0.0), false, 0.016);
+        let stopped = Conditions {
+            rpm_fraction: Some(1.0),
+            motion: driving(0.0),
+            ..engine_conditions(2)
+        };
+        let (_, target) = rig.ffb.effects(0.0, &stopped);
+        assert!(target.rattle > 0.0 && target.thump > 0.0);
+        assert_eq!((target.vibration, target.cue), (0.0, Cue::None));
+        rig.ffb.impacts.update(driving(0.0), false, 2.0);
+        let (_, target) = rig.ffb.effects(0.0, &stopped);
+        assert_eq!((target.rattle, target.cue), (0.0, Cue::Limiter));
+    }
+
+    #[test]
+    fn a_crash_thumps_the_way_it_jolts_and_frees_the_rim() {
+        let parked = Conditions {
+            speed: 0.0,
+            rpm_fraction: None,
+            ..engine_conditions(2)
+        };
+        for jolt in [-0.2, 0.2] {
+            let mut rig = Rig::faded_in();
+            let (_, target) = rig.ffb.effects(0.0, &parked);
+            let mut shape = |thump, ticks: u64| {
+                let now = target.at + Duration::from_millis(2 * ticks);
+                let target = Target {
+                    impact: jolt,
+                    thump,
+                    at: now,
+                    ..target
+                };
+                rig.shaper.shape(&target, None, true, true, now)
+            };
+            let calm = shape(0.0, 1);
+            shape(0.4, 2);
+            let hit = shape(0.4, 14);
+            assert!(hit.sent.abs() > 0.5 && hit.sent.signum() == jolt.signum());
+            assert!(calm.friction > 0.3 && hit.friction == 0.0);
+            assert!(shape(0.1, 15).friction > 0.0);
+        }
     }
 
     #[test]

@@ -12,9 +12,9 @@ use super::wheelspin::SPIN_HZ;
 /// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
 /// frequency; the rear rumble's strength and frequency.
 pub(super) const FRONT_VIB_START: f32 = 0.85;
-const FRONT_VIB: f32 = 0.15;
+const FRONT_VIB: f32 = 0.2;
 pub(super) const FRONT_VIB_HZ: f32 = 40.0;
-pub(super) const REAR_VIB: f32 = 0.25;
+pub(super) const REAR_VIB: f32 = 0.3;
 const REAR_VIB_HZ: f32 = 15.0;
 /// Stalled engine (manual gearbox): a slow sawtooth shudder as it dies, and the starter's
 /// faster, lighter one while it cranks (both [`Cue::waveform`] saw).
@@ -34,7 +34,7 @@ const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
 /// Shift kick: least speed (m/s; selecting a gear at a standstill gives none), the pulse's
 /// strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
 const SHIFT_MIN_SPEED: f32 = 1.0;
-pub(super) const SHIFT_VIB: f32 = 0.3;
+pub(super) const SHIFT_VIB: f32 = 0.4;
 const SHIFT_HZ: f32 = 12.0;
 const SHIFT_TAU: f32 = 0.06;
 /// Vibration below this counts as none: the engine buzz plays under it, and the decaying

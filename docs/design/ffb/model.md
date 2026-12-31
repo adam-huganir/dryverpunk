@@ -25,8 +25,8 @@ generated:
 | Braking | Front wheels' slip ratio under the brake pedal: a 22 Hz buzz from 0.10 (half strength) to 0.30 (full), fading out from 8 to 3 m/s. Off on bikes. The game brakes just short of locking a wheel, so there is no lock-up cue. |
 | Wheelspin | With the throttle over 0.2, the largest slip ratio of the wheels on the ground: a 45 Hz buzz from 0.2 (half strength) to 1.0 (full). |
 | Flat tire | One wobble per turn of the flat wheel, up to 12 Hz: 0.12 front, 0.06 rear. A flat front tire also pulls toward its side: 0.08 at 10 m/s, up to 2.5× at 55 m/s, doubled by a full brake, at most 0.3. Both 30% when crawling; off on bikes. |
-| Bumps | 10 Hz thump from the larger of two readings: a wheel's damper force against its 0.05 s average (starts at 2 kN, clear at 8 kN) and the front suspension's speed (0.15, 1.5 m/s; half on the way out). 0.1 for a clear bump, toward 0.2 for harder ones, dying away over 0.15 s. Shares `ffb.fx.thump`. |
-| Impacts & landings | Decaying directional jolts from per-tick velocity jumps; a car on its side or roof is hit like one on its wheels; light steering while airborne + landing thump. The thump is 0.2 at a 6 m/s hit or fall, and up to 0.35 for harder ones (20 m/s hit, 14 m/s fall). |
+| Bumps | 6 Hz thump from the larger of two readings: a wheel's damper force against its 0.05 s average (starts at 2 kN, clear at 8 kN) and the front suspension's speed (0.15, 1.5 m/s; half on the way out). 0.2 for a clear bump, toward 0.4 for harder ones, dying away over 0.15 s. Shares `ffb.fx.thump`. |
+| Impacts & landings | Decaying directional jolts from per-tick velocity jumps; a car on its side or roof is hit like one on its wheels; light steering while airborne + landing thump. A hit has a 12 Hz square rattle (55%, dying away over 0.26 s) and a 6 Hz thump (45%, 0.35 s): 0.6 in all at 6 m/s, up to full force at 20 m/s, first pulling the way the jolt does, and no other vibration plays until the rattle ends. A landing's thump is 0.4 at a 6 m/s fall, up to 0.7 at 14 m/s. The device friction eases while any of them plays (gone at 0.2). |
 
 # Output shaping
 

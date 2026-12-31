@@ -5,40 +5,70 @@
 
 use std::f32::consts::TAU;
 
-use super::types::{Cue, Side, Waveform};
+use super::types::{Side, Waveform};
 
-/// One vibration's place in its wave. It starts at zero force on its cue's side, and the
-/// strength, the frequency and the cue can change while it plays without starting it over.
+/// One vibration's place in its wave. The strength, the frequency and the shape can change while
+/// it plays without starting it over.
 #[derive(Default)]
 pub(super) struct Wave {
-    /// How far through the wave it is, 0..1; `None` while silent.
-    turn: Option<f32>,
+    playing: Option<Playing>,
+}
+
+struct Playing {
+    /// How far through the wave it is, 0..1.
+    turn: f32,
+    first_pull: Side,
 }
 
 impl Wave {
-    /// The force this device tick, `dt` seconds after the last one.
-    pub(super) fn update(&mut self, strength: f32, hz: f32, cue: Cue, dt: f32) -> f32 {
+    /// The force this device tick, `dt` seconds after the last one. From silence, the wave
+    /// starts over and pulls to `first_pull`.
+    pub(super) fn update(
+        &mut self,
+        strength: f32,
+        hz: f32,
+        waveform: Waveform,
+        first_pull: Side,
+        dt: f32,
+    ) -> f32 {
         if strength <= 0.0 {
-            self.turn = None;
+            self.playing = None;
             return 0.0;
         }
-        let turn = self.turn.map_or(0.0, |turn| (turn + hz * dt).fract());
-        self.turn = Some(turn);
-        let side = match cue.first_pull() {
+        let playing = match self.playing.take() {
+            Some(playing) => Playing {
+                turn: (playing.turn + hz * dt).fract(),
+                ..playing
+            },
+            None => Playing {
+                turn: 0.0,
+                first_pull,
+            },
+        };
+        let side = match playing.first_pull {
             Side::Left => -1.0,
             Side::Right => 1.0,
         };
-        side * strength * cue.waveform().at(turn)
+        let force = side * strength * waveform.at(playing.turn);
+        self.playing = Some(playing);
+        force
     }
 }
 
 impl Waveform {
-    /// The wave's height, -1..1, `turn` (0..1) of the way through. Every wave starts at 0 and
-    /// rises.
+    /// The wave's height, -1..1, `turn` (0..1) of the way through. Every wave first goes
+    /// up; only the square starts at its full height.
     fn at(self, turn: f32) -> f32 {
         match self {
             Waveform::Sine => (TAU * turn).sin(),
             Waveform::SawUp => 2.0 * (turn + 0.5).fract() - 1.0,
+            Waveform::Square => {
+                if turn < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
         }
     }
 }
@@ -50,10 +80,10 @@ mod tests {
     const DT: f32 = 0.002;
 
     /// The forces over `seconds` of a wave whose strength follows `strength` of the time.
-    fn play(cue: Cue, hz: f32, seconds: f32, strength: impl Fn(f32) -> f32) -> Vec<f32> {
+    fn play(waveform: Waveform, hz: f32, seconds: f32, strength: impl Fn(f32) -> f32) -> Vec<f32> {
         let mut wave = Wave::default();
         (0..(seconds / DT).round() as u32)
-            .map(|tick| wave.update(strength(tick as f32 * DT), hz, cue, DT))
+            .map(|tick| wave.update(strength(tick as f32 * DT), hz, waveform, Side::Right, DT))
             .collect()
     }
 
@@ -67,17 +97,25 @@ mod tests {
 
     #[test]
     fn a_wave_starts_at_zero_and_first_pulls_right() {
-        for cue in [Cue::Thump, Cue::Limiter] {
-            let forces = play(cue, 10.0, 0.02, |_| 0.2);
+        for waveform in [Waveform::Sine, Waveform::SawUp] {
+            let forces = play(waveform, 10.0, 0.02, |_| 0.2);
             assert_eq!(forces[0], 0.0);
             assert!(forces[1..].iter().all(|&force| force > 0.0), "{forces:?}");
         }
     }
 
     #[test]
+    fn the_first_pull_is_kept_until_it_ends() {
+        let mut wave = Wave::default();
+        wave.update(0.2, 10.0, Waveform::Sine, Side::Left, DT);
+        assert!(wave.update(0.2, 10.0, Waveform::Sine, Side::Left, DT) < 0.0);
+        assert!(wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT) < 0.0);
+    }
+
+    #[test]
     fn a_changing_strength_still_swings_both_ways() {
         // A new strength every game frame, like a cue that follows the car.
-        let forces = play(Cue::Wheelspin, 10.0, 0.5, |t| {
+        let forces = play(Waveform::Sine, 10.0, 0.5, |t| {
             if ((t / 0.016) as u32).is_multiple_of(2) {
                 0.2
             } else {
@@ -91,29 +129,29 @@ mod tests {
 
     #[test]
     fn every_wave_uses_its_full_strength() {
-        for cue in [Cue::Road, Cue::Limiter] {
-            let forces = play(cue, 18.0, 0.5, |_| 0.2);
+        for waveform in [Waveform::Sine, Waveform::SawUp, Waveform::Square] {
+            let forces = play(waveform, 18.0, 0.5, |_| 0.2);
             assert!(highest(&forces) > 0.18 && highest(&forces) <= 0.2);
             assert!(lowest(&forces) < -0.18 && lowest(&forces) >= -0.2);
         }
     }
 
     #[test]
-    fn another_cue_takes_over_without_starting_over() {
+    fn another_shape_takes_over_without_starting_over() {
         let mut wave = Wave::default();
         for _ in 0..10 {
-            wave.update(0.2, 10.0, Cue::Wheelspin, DT);
+            wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT);
         }
-        assert!(wave.update(0.2, 10.0, Cue::RearRumble, DT) > 0.1);
+        assert!(wave.update(0.2, 10.0, Waveform::SawUp, Side::Right, DT) > 0.05);
     }
 
     #[test]
     fn silence_starts_it_over() {
         let mut wave = Wave::default();
         for _ in 0..10 {
-            wave.update(0.2, 10.0, Cue::Thump, DT);
+            wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT);
         }
-        assert_eq!(wave.update(0.0, 10.0, Cue::Thump, DT), 0.0);
-        assert_eq!(wave.update(0.2, 10.0, Cue::Thump, DT), 0.0);
+        assert_eq!(wave.update(0.0, 10.0, Waveform::Sine, Side::Right, DT), 0.0);
+        assert_eq!(wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT), 0.0);
     }
 }

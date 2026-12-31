@@ -10,7 +10,7 @@ const BRAKE_PEDAL_MIN: f32 = 0.1;
 const BUZZ_SLIP: (f32, f32) = (0.10, 0.30);
 /// The speeds (m/s) over which the buzz fades in, so a stop doesn't end in a step.
 const BUZZ_SPEEDS: (f32, f32) = (3.0, 8.0);
-const BUZZ_VIB: f32 = 0.15;
+const BUZZ_VIB: f32 = 0.2;
 pub(super) const BUZZ_HZ: f32 = 22.0;
 
 /// The buzz's strength, from the front wheel closest to locking.

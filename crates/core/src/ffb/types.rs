@@ -52,11 +52,13 @@ pub enum Waveform {
     Sine = 0,
     /// A rising sawtooth: a ramp, then a drop, each period.
     SawUp = 1,
+    /// Full force to one side, then the other.
+    Square = 2,
 }
 
 impl Waveform {
     /// Each shape's name, by number, for recordings.
-    pub const NAMES: [&'static str; 2] = ["sine", "saw_up"];
+    pub const NAMES: [&'static str; 3] = ["sine", "saw_up", "square"];
 }
 
 /// The side a vibration's first swing pulls the rim to, in our force convention (positive
@@ -568,8 +570,9 @@ pub struct Target {
     pub vibration: f32,
     pub vibration_hz: f32,
     pub cue: Cue,
-    /// The thump's strength, before the fade.
+    /// The thump's strength, and a hit's rattle, before the fade.
     pub thump: f32,
+    pub rattle: f32,
     /// Device effect strengths before the fade.
     pub spring: f32,
     pub damper: f32,
