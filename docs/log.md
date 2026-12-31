@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- **Breaking** A standing car is parked when the driver gets in, and where autodrive arrives: PRND in P, otherwise the parking brake ([Gearbox rules](design/gearbox-rules.md#gear-selection--prnd)).
 - **Result** The G923 starts a periodic effect's wave over whenever it changes, so vibrations are sent as constant force instead ([FFB model](design/ffb/model.md)).
 
 ## 2026-12-30

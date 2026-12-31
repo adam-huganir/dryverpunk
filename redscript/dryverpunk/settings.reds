@@ -128,7 +128,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Parking brake")
-    @runtimeProperty("ModSettings.description", "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed.")
+    @runtimeProperty("ModSettings.description", "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops; the PRND automatic goes to P there instead, also with this off.")
     public let park_brake: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")

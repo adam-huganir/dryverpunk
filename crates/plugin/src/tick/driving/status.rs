@@ -8,7 +8,7 @@ use dryverpunk_input::gearbox::stall::StallCause;
 
 use super::{ActiveTransmission, Driving, Tick};
 use crate::game::{clutch_hook, gear_hook};
-use crate::natives::hud::{self, EngineShown, RefusalShown};
+use crate::natives::hud::{EngineShown, RefusalShown};
 
 impl Driving {
     /// Running when the gears weren't written this tick.
@@ -45,7 +45,7 @@ impl Driving {
             if !gear_hook::installed() {
                 return "off (gear hook not installed)".into();
             }
-            if hud::autodrive() == Some(true) {
+            if t.autodrive {
                 return "off (autodrive)".into();
             }
         }

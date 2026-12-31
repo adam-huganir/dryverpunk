@@ -663,7 +663,10 @@ impl Probe {
             self.injected(&i, &map)
         });
 
-        let autodrive = hud::autodrive() == Some(true);
+        self.driving
+            .autodrive
+            .observe(hud::autodrive() == Some(true), hud::take_autodrive_stops());
+        let autodrive = self.driving.autodrive.drives();
         let manual = settings.enabled
             && settings.gearbox_manual
             && game::gear_hook::installed()

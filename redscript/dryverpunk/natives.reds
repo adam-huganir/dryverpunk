@@ -4,6 +4,8 @@
 native func Dryverpunk_Hud(index: Int32) -> Float;
 // Tells the plugin whether the game's autodrive is driving (it turns the rim to follow the tires).
 native func Dryverpunk_SetAutodrive(on: Bool) -> Void;
+// Tells the plugin that autodrive begins to brake the car to a stop.
+native func Dryverpunk_AutodriveStops() -> Void;
 // Tells the plugin which tires are flat (bit 0 front left, 1 front right, 2 rear right, 3 rear
 // left), for the steering pull.
 native func Dryverpunk_SetFlatTires(mask: Int32) -> Void;

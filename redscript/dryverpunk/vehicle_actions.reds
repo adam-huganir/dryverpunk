@@ -554,3 +554,33 @@ public func DryverpunkVehicle_SpeedometerInMph() -> Bool {
     let units = settings.GetVar(n"/interface", n"SpeedometerUnits") as ConfigVarListString;
     return IsDefined(units) && units.GetIndex() == 1;
 }
+
+// Switches the game's autodrive off, as its own HUD does for a pad's pedals (autodrive.swift,
+// OnAction). Not on a Delamain ride. Returns whether it was on.
+public func DryverpunkVehicle_StopAutodrive() -> Bool {
+    let systems = GameInstance.GetScriptableSystemsContainer(GetGameInstance());
+    let autodrive = systems.Get(n"AutoDriveSystem") as AutoDriveSystem;
+    if !IsDefined(autodrive) || !autodrive.GetAutodriveEnabled() || autodrive.GetAutodriveIsDelamain() {
+        return false;
+    }
+    autodrive.QueueRequest(new DisableAutoDriveRequest());
+    return true;
+}
+
+// Ends the braking autodrive stops the car with, as the game does for a pad's pedals
+// (autoDriveSystem.swift, OnAction).
+public func DryverpunkVehicle_EndForcedBraking() -> Bool {
+    let vehicle = GetMountedVehicle(GetPlayer(GetGameInstance()));
+    if !IsDefined(vehicle) { return false; }
+    vehicle.ForceBrakesUntilStoppedOrFor(0.0);
+    return true;
+}
+
+// Autodrive brakes the car to a stop where it ends by itself, and is off before the car stands.
+@wrapMethod(AutoDriveSystem)
+private final func StopPlayerVehicle() -> Void {
+    wrappedMethod();
+    if !this.GetAutodriveIsDelamain() {
+        Dryverpunk_AutodriveStops();
+    }
+}

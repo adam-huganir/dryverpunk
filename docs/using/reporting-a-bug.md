@@ -17,7 +17,7 @@ generated:
    - *Manual paths (under the Cyberpunk 2077 install folder):* `.drvp` in `bin\x64\plugins\cyber_engine_tweaks\mods\dryverpunk\`, log in `red4ext\logs\dryverpunk_plugin-*.log`. Zip the `.drvp` before uploading (GitHub rejects raw `.drvp`).
 4. **Submit on GitHub:** Open a [Bug report](https://github.com/adam-huganir/dryverpunk/issues/new?template=bug.yaml):
    - Describe what happened, expected behavior, and approximate timestamps.
-   - Include the **Dryverpunk version** from the CET **Dryverpunk** window (for example `0.17.0-alpha.0`), game version, wheel/pedals, VR status, changed settings, and the tail of the plugin log.
+   - Include the **Dryverpunk version** from the CET **Dryverpunk** window (for example `0.18.0-alpha.0`), game version, wheel/pedals, VR status, changed settings, and the tail of the plugin log.
    - Drag `dryverpunk-report-<unix>.zip` into the description box.
 5. **Clean up:** Turn **Record telemetry binary per drive** (or **Debug tools**) back off so normal drives don't keep saving `.drvp` files.
 

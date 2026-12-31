@@ -43,7 +43,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | Transmission | `gearbox.strict_clutch` | off | Disables H-shifter clutch assists (auto-clutch, rev-match assists); paddles stay dual-clutch. |
 | Transmission | `gearbox.hill_start` | off | Holds car up to 2 s on ≥3% uphill after releasing brake until clutch bites. |
 | Transmission | `gearbox.throttle_start` | off | Allows throttle to restart a stalled engine (always active if no start bind is set). |
-| Transmission | `handbrake.park` | on | Hold handbrake button 1 s while stopped (<0.5 m/s) to latch parking brake; tap or drive off to release. |
+| Transmission | `handbrake.park` | on | Hold handbrake button 1 s while stopped (<0.5 m/s) to latch parking brake; tap or drive off to release. With a wheel it is also on in a standing car you get into and where autodrive arrives (PRND goes to P instead, whatever this is set to). |
 | Transmission | `handbrake.gate` | Unset | Bind an H-shifter gate as a handbrake (switches `shift_mode` to `paddles` while set). |
 | Car physics | `physics.air_drag` | off | Scales air drag (`+0xC90`) from vehicle bounding box + applies rolling resistance in gear. |
 | Car physics | `physics.uphill_assist` | on | The game's push up slopes of up to 20°, about 40% of the slope's pull. Off sets every drive helper's `slopeCompensationFactor` to 0 at game start, for traffic too (restart the game after changing it). |

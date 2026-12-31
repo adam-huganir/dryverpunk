@@ -156,6 +156,11 @@ pub fn take_game_input() -> Option<(f32, f32, f32)> {
     })
 }
 
+/// A pad's or the keyboard's throttle, as the game last read it.
+pub fn game_throttle() -> f32 {
+    GAME_ACCEL.load(Ordering::Relaxed)
+}
+
 unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn(*mut c_void)) {
     unsafe { original(vehicle) };
     if vehicle.is_null() || vehicle as usize != PLAYER_VEHICLE.load(Ordering::Acquire) {

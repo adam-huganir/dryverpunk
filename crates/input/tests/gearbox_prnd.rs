@@ -250,4 +250,7 @@ fn it_starts_the_way_the_car_rolls() {
     assert_eq!(Prnd::starting_at(-1.0), Prnd::Neutral);
     assert_eq!(Prnd::starting_at(1.1), Prnd::Drive);
     assert_eq!(Prnd::starting_at(-1.1), Prnd::Reverse);
+    assert_eq!(Prnd::after_autodrive(0.0), Prnd::Drive);
+    assert_eq!(Prnd::after_autodrive(20.0), Prnd::Drive);
+    assert_eq!(Prnd::after_autodrive(-1.1), Prnd::Reverse);
 }

@@ -18,6 +18,10 @@ Remove items once verified in game.
 - [ ] **Over-rev guard** (`gearbox.over_rev_guard` on; off by default): the lever into 1st at motorway speed is refused.
 - [ ] **Game forced braking & PRND brake/creep:** Dogtown border scan and El Capitan drop-off stop cleanly with no surge-and-slam fight (`game_force_braking` flips true in `.drvp`); PRND D/R low-speed braking never shifts into the opposite gear, and the car stops without 1st pushing against the brake; N at speed coasts freely, and D with throttle picks the right gear again; a pad or keyboard drives normally with no wheel connected; engine shut-off stops PRND creep.
 
+- [ ] **Autodrive takeover:** Gas, brake and handbrake each switch it off, PRND goes on in D and manual in the game's gear; it never switches off by itself; a pedal held since before it started doesn't; the arrival braking ends on a pedal; a Delamain ride is untouched.
+- [ ] **Autodrive arrival:** The car ends in P (PRND), neutral with the parking brake (manual) or with the parking brake (the game's automatic), engine running, no stall with strict clutch; switching autodrive off yourself at a red light doesn't park; starting it from a parked car works.
+- [ ] **Getting into a standing car:** It is parked on a slope, also a motorcycle and with the lever resting in a gear; a pad's or the keyboard's throttle releases the parking brake; a rolling car isn't parked; leaving the car lets go of the handbrake.
+
 # Game builds & plumbing
 
 - [ ] **Game 2.50 & unknown patch:** Confirm 2.50 still matches (`game code matches 2.50`) and an unknown build disables cleanly.

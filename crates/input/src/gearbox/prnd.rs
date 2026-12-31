@@ -49,6 +49,14 @@ impl Prnd {
         }
     }
 
+    /// Where to start when the driver takes the car over from autodrive: ready to go on.
+    pub fn after_autodrive(speed_m_s: f32) -> Self {
+        match Self::starting_at(speed_m_s) {
+            Self::Reverse => Self::Reverse,
+            Self::Park | Self::Neutral | Self::Drive => Self::Drive,
+        }
+    }
+
     /// The H-shifter has no park.
     fn from_lever(position: Gear) -> Self {
         match position {
