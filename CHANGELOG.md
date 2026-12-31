@@ -2,6 +2,16 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.16.0-alpha.0 — A force feedback switch you can see, and free + and − buttons (2026-12-30)
+
+- **Pause shows what it does:** pressing it, or the button you bind to **Force feedback on/off**, shows a message each time and is logged. If the force is off, turning **Enable force feedback** off and on always brings it back. Before, it could stay off while the setting said on, for example after you unbound the button.
+- **Pause works in any window** while the game runs, so also in VR when the desktop window isn't in front.
+- **Breaking, + and − on the G923 and G29:** they no longer switch force feedback and the manual gearbox, which was easy to do by accident. By default they are the gamepad's RB and LB: next and previous tab in menus, radio and aim in the car. To get the switches back, bind **Force feedback on/off** and **Manual gearbox on/off** (Mod Settings, Dryverpunk, Controls).
+- **Binding a wheel button** to cruise control, one of the on/off switches, Record or Mark takes it off the gamepad while you drive, so + as **Cruise faster** doesn't turn on the radio too.
+- **Delete unsets a bind:** click the row, press Delete, then Apply. A middle click still puts back the default.
+- These are based on javah88-dev's work ([#103](https://github.com/adam-huganir/dryverpunk/pull/103)).
+- Driven on a G923 with an H-shifter, game 2.51. Not driven on other wheels, in VR or on game 2.50.
+
 ## v0.15.0-alpha.0 — Cruise control, and hills without the game's help (2026-12-30)
 
 - **New: cruise control.** Bind **Cruise control** (Mod Settings, Dryverpunk, Controls; not bound by default). Hold it for half a second to hold your speed, from 30 km/h (19 mph); tap it to switch off, and again to go back to that speed. **Cruise faster** and **Cruise slower** change it by 1, or by 5 every half second while held, up to the car's top speed. It works with the manual gearbox and the automatic.

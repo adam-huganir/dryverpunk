@@ -37,7 +37,7 @@ Dryverpunk is MIT-licensed. Facts/API usage from GPL sources is permitted; never
 
 | Contributor | License | What |
 | --- | --- | --- |
-| [javah88-dev](https://github.com/javah88-dev) ([#102](https://github.com/adam-huganir/dryverpunk/pull/102)) | MIT | Adapted: cruise control (`crates/input/src/cruise.rs`), switching off the game's uphill assist (`startup_tweaks.lua`), finding other driving mods by their record names (`other_mods.rs`) |
+| [javah88-dev](https://github.com/javah88-dev) ([#102](https://github.com/adam-huganir/dryverpunk/pull/102), [#103](https://github.com/adam-huganir/dryverpunk/pull/103)) | MIT | Adapted: the kill switch's messages and clearing it from the settings (`ffb_switch.rs`), Delete to unset a bind, cruise control (`crates/input/src/cruise.rs`), switching off the game's uphill assist (`startup_tweaks.lua`), finding other driving mods by their record names (`other_mods.rs`) |
 
 # Facts, offsets, and ideas (no code copied)
 

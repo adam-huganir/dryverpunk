@@ -13,7 +13,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 - A HUD with the gear, a tachometer, the indicators and what the engine is doing (stalled, starting, off), and the rev lights of Logitech wheels.
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
-**Status: alpha (`0.15.0-alpha.0`).** Expect rough edges and changes between versions. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
+**Status: alpha (`0.16.0-alpha.0`).** Expect rough edges and changes between versions. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitec
 
 Download the zip from [Releases](https://github.com/adam-huganir/dryverpunk/releases) and extract it into the Cyberpunk 2077 folder. It holds `red4ext/plugins/dryverpunk/`, the scripts under `r6/scripts/dryverpunk/` and the CET mod under `bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk/`.
 
-Settings are in the game menu under Mod Settings → Dryverpunk ([Settings](docs/using/settings.md)). The Dryverpunk window shows while the CET overlay is open. **Pause** always turns force feedback off and on, and so does the wheel button under Controls → Force feedback on/off (the G923's **+** by default). With Debug tools on, **F6** starts and stops a recording for a [bug report](docs/using/reporting-a-bug.md); it can be changed under Debug → Record (debug tools).
+Settings are in the game menu under Mod Settings → Dryverpunk ([Settings](docs/using/settings.md)). The Dryverpunk window shows while the CET overlay is open. **Pause** always turns force feedback off and on, and so does the button you bind under Controls → Force feedback on/off. With Debug tools on, **F6** starts and stops a recording for a [bug report](docs/using/reporting-a-bug.md); it can be changed under Debug → Record (debug tools).
 
 ## Build
 

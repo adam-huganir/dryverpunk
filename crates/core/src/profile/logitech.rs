@@ -5,10 +5,10 @@ use super::{Products, RevLights, Shifter, WheelProfile};
 use crate::pad;
 
 /// The G923's own buttons as the pad buttons they're labeled with.
-/// Its + (18) toggles FFB and its − (19) the manual gearbox instead; the
-/// accept button (the red dial press, 22) starts the engine after a stall, and the dial turns
-/// (20, 21) are free.
-const G923_PAD: [(usize, u16); 9] = [
+/// The + (18) and − (19) match no pad button's label, so they are RB and LB, the next and
+/// previous tab. The accept button (the red dial press, 22) starts the engine after a stall, and
+/// the dial turns (20, 21) are free.
+const G923_PAD: [(usize, u16); 11] = [
     (0, pad::A),
     (1, pad::B),
     (2, pad::X),
@@ -20,6 +20,8 @@ const G923_PAD: [(usize, u16); 9] = [
     // Xbox button as RB: the game's pad radio in the car (`VehicleInsideWheel_Button`), so
     // the radio still works while the paddles shift gears.
     (10, pad::RIGHT_SHOULDER),
+    (18, pad::RIGHT_SHOULDER),
+    (19, pad::LEFT_SHOULDER),
 ];
 
 /// Logitech G923 (Xbox and PC).
@@ -49,8 +51,6 @@ pub const G923: WheelProfile = WheelProfile {
     // Right paddle up, left paddle down.
     upshift_button: Some(4),
     downshift_button: Some(5),
-    ffb_toggle_button: Some(18),
-    gearbox_toggle_button: Some(19),
     // The accept button, the red dial press: it reads as a start button.
     engine_start_button: Some(22),
     pad_buttons: &G923_PAD,
@@ -72,23 +72,21 @@ const G920_PAD: [(usize, u16); 9] = [
 ];
 
 /// Logitech G920 (Xbox and PC, PC mode `C262`): the G923 Xbox layout without the + / − buttons
-/// and the dial, so no handbrake or toggle buttons. Unverified.
+/// and the dial, so no handbrake button. Unverified.
 pub const G920: WheelProfile = WheelProfile {
     name: "Logitech G920",
     products: Products::Only(&[0xC262]),
     verified: false,
     handbrake_button: None,
-    ffb_toggle_button: None,
-    gearbox_toggle_button: None,
     engine_start_button: None,
     pad_buttons: &G920_PAD,
     ..G923
 };
 
 /// The PlayStation layout's buttons as the Xbox buttons in the same places: Cross A, Circle B,
-/// Square X, Triangle Y, Options Start, Share Back, R3 / L3 and PS as RB (the radio). The dial
+/// Square X, Triangle Y, Options Start, Share Back, R3 / L3, PS and + as RB (the radio) and − as LB. The dial
 /// press (Enter, 23) starts the engine, as the G923's accept does.
-const PLAYSTATION_PAD: [(usize, u16); 9] = [
+const PLAYSTATION_PAD: [(usize, u16); 11] = [
     (0, pad::A),
     (2, pad::B),
     (1, pad::X),
@@ -98,6 +96,8 @@ const PLAYSTATION_PAD: [(usize, u16); 9] = [
     (10, pad::RIGHT_THUMB),
     (11, pad::LEFT_THUMB),
     (24, pad::RIGHT_SHOULDER),
+    (19, pad::RIGHT_SHOULDER),
+    (20, pad::LEFT_SHOULDER),
 ];
 
 /// Logitech G29 (PC `C24F`, PS4 switch position `C260`) and the G923 PlayStation edition
@@ -115,9 +115,6 @@ pub const G29: WheelProfile = WheelProfile {
     }),
     // Cross, the game's own handbrake button.
     handbrake_button: Some(0),
-    // + and −.
-    ffb_toggle_button: Some(19),
-    gearbox_toggle_button: Some(20),
     // The dial press (Enter): it reads as a start button.
     engine_start_button: Some(23),
     pad_buttons: &PLAYSTATION_PAD,
@@ -134,8 +131,6 @@ pub const G25_G27: WheelProfile = WheelProfile {
     clutch_axis: Some(7),
     shifter: None,
     handbrake_button: None,
-    ffb_toggle_button: None,
-    gearbox_toggle_button: None,
     engine_start_button: None,
     pad_buttons: &[],
     ..G923
