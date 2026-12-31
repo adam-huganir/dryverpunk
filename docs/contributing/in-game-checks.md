@@ -33,6 +33,7 @@ Remove items once verified in game.
 - [ ] **FFB & direct drive:** G923 soft-lock damper (`ffb.soft_lock` 1 vs 0.5), `ffb.parking_weight` (0/1/2), direct-drive base (no center notch/lock snap), tire-grip v4 understeer lightening (`ffb.tire_peak_deg`/`fade_deg`), light wall/pole brushes, wheel load check under high downforce (Semimaru) & landings.
 - [ ] **Lock-up pulse:** Plays when a front wheel locks; on asphalt a full pedal doesn't lock one, so try dirt or a wet road.
 - [ ] **Wheelspin buzz:** On a motorcycle.
+- [ ] **Bumps:** A curb, a pothole and a joint thump by size, also at walking pace and from a rear wheel; a smooth road stays quiet, and no bump beats a crash.
 - [ ] **Flat tire:** A flat front right alone pulls right.
 - [ ] **`steer.linear_lock` off:** Speed-taper stays inactive; verify crash behavior on affected systems; toggling `general.enabled` cleanly restores vanilla steering.
 - [ ] **VR:** Mid-drive wheel unplug/replug; `vr.match_cabin_lock` with autodrive handoff; leaving car despawns dash HUD; release build hides numpad editor; unlisted motorcycle fallback position; 600-frame flat HUD fallback.

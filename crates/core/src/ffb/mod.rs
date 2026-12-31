@@ -7,7 +7,7 @@
 //!   rim position read that tick (`shaper.rs`, with the gate in `safety.rs`).
 //!
 //! Effects, one [`Category`] switch each (see the effect pages under `docs/tasks/08-ffb/`):
-//! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), road texture (`road.rs`),
+//! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), bumps (`bumps.rs`), road texture (`road.rs`),
 //! braking (`braking.rs`), wheelspin (`wheelspin.rs`), flat tires
 //! (`flat_tire.rs`),
 //! the vibration cues (`vibration.rs`), and the base effects (`base.rs`): the wheel firmware's
@@ -22,6 +22,7 @@
 mod aligning;
 mod base;
 mod braking;
+mod bumps;
 mod flat_tire;
 mod impact;
 mod road;
@@ -43,6 +44,7 @@ pub use types::{Category, Conditions, Cue, CueLevels, Output, Side, Target, Wave
 
 use aligning::{TireWeight, YawRate};
 use braking::BrakingFeel;
+use bumps::Bumps;
 use flat_tire::FlatTire;
 use impact::Impacts;
 use road::Road;
@@ -106,6 +108,7 @@ pub struct Ffb {
     last_tick: Instant,
     yaw: YawRate,
     impacts: Impacts,
+    bumps: Bumps,
     road: Road,
     shift: ShiftKick,
     tire_weight: TireWeight,
@@ -124,6 +127,7 @@ impl Ffb {
             last_tick: Instant::now(),
             yaw: YawRate::default(),
             impacts: Impacts::default(),
+            bumps: Bumps::default(),
             road: Road::default(),
             shift: ShiftKick::default(),
             tire_weight: TireWeight::default(),
@@ -158,8 +162,8 @@ impl Ffb {
         // Before its switch, like every cue's raw level below.
         let shift_raw = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt) * c.shift_kick;
         let shift = shift_raw * level(Category::Shift);
-        let (bumps, surface) = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
-        let road = bumps.max(surface);
+        let bump = self.bumps.update(c, dt);
+        let road = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
 
         let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
         let tire = self.tire_weight.update(tire_slip, c.tire_window, dt);
@@ -191,7 +195,7 @@ impl Ffb {
             front_buzz: vibration::front_buzz(corner.grip_use),
             rear_rumble: REAR_VIB * corner.oversteer.abs(),
             wheelspin: SPIN_VIB * wheelspin,
-            thump: self.impacts.thump,
+            thump: self.impacts.thump.max(bump),
             road: ROAD_VIB * road,
             stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
             engine: if c.stalled {
@@ -285,8 +289,9 @@ impl Ffb {
             rear_slip: corner.rear_slip,
             oversteer: corner.oversteer * level(Category::RearRumble),
             road: road * level(Category::Road),
-            surface: surface * level(Category::Road),
-            thump: self.impacts.thump * level(Category::Thump),
+            surface: road * level(Category::Road),
+            thump: cue_levels.thump,
+            bump: bump * level(Category::Thump),
             in_air,
             engine,
             shift,

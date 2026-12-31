@@ -1316,8 +1316,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "11")
-    @runtimeProperty("ModSettings.displayName", "Impact thump")
-    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
+    @runtimeProperty("ModSettings.displayName", "Thump (hits, landings, bumps)")
+    @runtimeProperty("ModSettings.description", "A thump for a crash, a landing, and a bump in the road such as a curb or a pothole, stronger for a harder one.")
     public let fx_thump: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

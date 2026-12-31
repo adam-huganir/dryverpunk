@@ -109,8 +109,9 @@ dryverpunk_record::drvp_stream! {
         target_friction: f32 = Ty::F32, "";
         /// Road texture cue strength, of its own full scale.
         out_road: f32 = Ty::F32, "";
-        /// Impact thump strength.
+        /// Thump strength, and the part of it from bumps.
         out_thump: f32 = Ty::F32, "";
+        out_bump: f32 = Ty::F32, "";
         /// The wheelspin buzz's share of its full strength.
         out_wheelspin: f32 = Ty::F32, "";
         /// The model's yaw rate, right positive.
@@ -205,6 +206,7 @@ impl Model {
             target_friction: t.friction,
             out_road: out.road,
             out_thump: out.thump,
+            out_bump: out.bump,
             out_wheelspin: out.wheelspin,
             out_yaw_rate: out.yaw_rate,
             out_engine: out.engine,

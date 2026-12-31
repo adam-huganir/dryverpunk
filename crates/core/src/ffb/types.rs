@@ -404,11 +404,13 @@ pub struct Output {
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
-    /// The surface texture floor part of `road` (before the bumps are added in).
+    /// The same as `road`.
     pub surface: f32,
-    /// Impact jolt part of `force` (after the fade), and the thump strength.
+    /// Impact jolt part of `force` (after the fade).
     pub impact: f32,
+    /// The thump's strength, and the part of it from bumps.
     pub thump: f32,
+    pub bump: f32,
     /// The car is in the air.
     pub in_air: bool,
     /// Engine buzz and shift kick strengths, after their settings and switches (the engine
@@ -473,6 +475,7 @@ impl From<Shaped> for Output {
             surface: 0.0,
             impact: 0.0,
             thump: 0.0,
+            bump: 0.0,
             in_air: false,
             engine: 0.0,
             shift: 0.0,

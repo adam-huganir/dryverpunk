@@ -513,8 +513,8 @@ settings! {
         "ffb.fx.flat_tire", "Force feedback effects", "Flat tire wobble and pull",
         "A wobble once per turn of a flat tire, and a pull toward a flat front one, stronger with speed and under the brake. Not on motorcycles.";
     Advanced fx_thump: Bool = true,
-        "ffb.fx.thump", "Force feedback effects", "Impact thump",
-        "On/off, for testing effects one at a time.";
+        "ffb.fx.thump", "Force feedback effects", "Thump (hits, landings, bumps)",
+        "A thump for a crash, a landing, and a bump in the road such as a curb or a pothole, stronger for a harder one.";
     Advanced fx_road: Bool = true,
         "ffb.fx.road", "Force feedback effects", "Road texture",
         "On/off, for testing effects one at a time.";
