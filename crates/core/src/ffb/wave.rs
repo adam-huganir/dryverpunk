@@ -31,7 +31,9 @@ impl Wave {
         first_pull: Side,
         dt: f32,
     ) -> f32 {
-        if strength <= 0.0 {
+        // A bad reading is silent too: added to the steering force it would cancel that.
+        let audible = strength > 0.0 && hz.is_finite();
+        if !audible {
             self.playing = None;
             return 0.0;
         }
@@ -143,6 +145,18 @@ mod tests {
             wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT);
         }
         assert!(wave.update(0.2, 10.0, Waveform::SawUp, Side::Right, DT) > 0.05);
+    }
+
+    #[test]
+    fn a_bad_reading_is_silent() {
+        let mut wave = Wave::default();
+        for (strength, hz) in [(f32::NAN, 10.0), (0.2, f32::NAN)] {
+            wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT);
+            let force = wave.update(strength, hz, Waveform::Sine, Side::Right, DT);
+            assert_eq!(force, 0.0);
+        }
+        wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT);
+        assert!(wave.update(0.2, 10.0, Waveform::Sine, Side::Right, DT) > 0.0);
     }
 
     #[test]

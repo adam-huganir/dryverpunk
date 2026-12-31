@@ -32,6 +32,8 @@ const USABLE_DT: std::ops::Range<f32> = 0.001..0.1;
 #[derive(Clone, Copy, Default)]
 struct WheelTrack {
     average_force_n: Option<f32>,
+    /// It was off the ground and hasn't come down as hard as it stood before.
+    lifted: bool,
     compression_m: Option<f32>,
 }
 
@@ -44,13 +46,17 @@ pub(super) struct Bumps {
 impl Bumps {
     /// The thump's strength.
     pub(super) fn update(&mut self, c: &Conditions, dt: f32) -> f32 {
-        // Landing with every wheel is the landing thump's.
-        let Some(chassis) = c.chassis.filter(|chassis| !chassis.airborne()) else {
+        let Some(chassis) = c.chassis else {
             *self = Self::default();
             return 0.0;
         };
+        if chassis.airborne() {
+            // Landing with every wheel is the landing thump's. The bump that threw the car up
+            // still dies away.
+            self.tracks = PerWheel::default();
+        }
         let mut bump = 0.0_f32;
-        for (wheel, state) in chassis.each() {
+        for (wheel, state) in chassis.each().filter(|_| !chassis.airborne()) {
             let track = &mut self.tracks[wheel];
             bump = bump.max(level(track.force_jump(state, dt), FORCE_BUMP_N));
             if chassis.layout.front().contains(&wheel) {
@@ -75,14 +81,20 @@ impl WheelTrack {
         let force_n = wheel.damper_force_n;
         if !force_n.is_finite() || dt >= USABLE_DT.end {
             self.average_force_n = None;
+            self.lifted = false;
         }
-        if !force_n.is_finite() || !wheel.contact {
+        if !force_n.is_finite() {
+            return 0.0;
+        }
+        if !wheel.contact {
+            self.lifted = true;
             return 0.0;
         }
         let average_n = self.average_force_n.get_or_insert(force_n);
         let jump_n = force_n - *average_n;
         *average_n += jump_n * dt / (FORCE_AVERAGE_S + dt);
-        jump_n.abs()
+        self.lifted &= jump_n < 0.0;
+        if self.lifted { 0.0 } else { jump_n.abs() }
     }
 
     /// How fast the suspension moves, m/s, less on the way out.
@@ -243,8 +255,25 @@ mod tests {
             assert_eq!(bumps.update(&lifted, DT), 0.0);
         }
         assert_eq!(bumps.update(&force(Wheel::FrontLeft, REST_N), DT), 0.0);
+        // Touching down softly.
+        bumps.update(&lifted, DT);
+        assert_eq!(bumps.update(&force(Wheel::FrontLeft, 500.0), DT), 0.0);
         bumps.update(&lifted, DT);
         assert!(bumps.update(&force(Wheel::FrontLeft, 16_000.0), DT) > 0.0);
+    }
+
+    #[test]
+    fn a_bump_that_throws_the_car_up_still_dies_away() {
+        let mut bumps = Bumps::default();
+        bumps.update(&force(Wheel::FrontLeft, REST_N), DT);
+        let hit = bumps.update(&force(Wheel::FrontLeft, 15_000.0), DT);
+        let in_the_air = on(test_chassis([0.0; 2], false));
+        let next = bumps.update(&in_the_air, DT);
+        assert!(next < hit && next > 0.5 * hit, "{hit} {next}");
+        for _ in 0..60 {
+            bumps.update(&in_the_air, DT);
+        }
+        assert_eq!(bumps.update(&in_the_air, DT), 0.0);
     }
 
     #[test]

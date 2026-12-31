@@ -21,13 +21,14 @@ const SLIP_RATIO_MIN_SPEED_M_S: f32 = 2.0;
 
 impl WheelState {
     /// How much faster than the road the wheel turns, as a share of the road's speed: -1
-    /// locked, 0 rolling, above 0 spinning. `None` off the ground or unreadable.
+    /// locked, 0 rolling, above 0 spinning. Which way each goes doesn't matter: a car rolling
+    /// back with its wheels spinning forward spins them too. `None` off the ground or unreadable.
     pub fn slip_ratio(&self) -> Option<f32> {
         let [along_m_s, _] = self.ground_speed_m_s;
         if !self.contact || self.tire_radius_m <= 0.0 {
             return None;
         }
-        let tread_m_s = self.angular_velocity_rad_s * self.tire_radius_m * along_m_s.signum();
+        let tread_m_s = self.angular_velocity_rad_s.abs() * self.tire_radius_m;
         let ground_m_s = along_m_s.abs();
         let ratio = (tread_m_s - ground_m_s) / ground_m_s.max(SLIP_RATIO_MIN_SPEED_M_S);
         ratio.is_finite().then_some(ratio)
@@ -93,6 +94,12 @@ mod tests {
         // The same backwards.
         assert_eq!(wheel(-20.0, -10.0).slip_ratio(), Some(0.0));
         assert_eq!(wheel(0.0, -10.0).slip_ratio(), Some(-1.0));
+        // Spinning forward while rolling back, and from a stop either way.
+        assert_eq!(wheel(40.0, -10.0).slip_ratio(), Some(1.0));
+        assert_eq!(wheel(20.0, -0.0).slip_ratio(), Some(5.0));
+        assert_eq!(wheel(-20.0, 0.0).slip_ratio(), Some(5.0));
+        // A locked wheel that trembles is still locked.
+        assert!(wheel(-0.1, 10.0).slip_ratio().unwrap() < -0.9);
         // Nearly stopped it stays small.
         assert_eq!(wheel(0.0, 0.2).slip_ratio(), Some(-0.1));
 
