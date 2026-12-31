@@ -329,16 +329,18 @@ dryverpunk_record::drvp_stream! {
         ffb_shift: f32 = q16(0.0, UNIT), "";
         ffb_limiter: f32 = q16(0.0, UNIT), "";
         ffb_crank: f32 = q16(0.0, UNIT), "";
+        ffb_brake: f32 = q16(0.0, UNIT), "";
+        ffb_lockup: f32 = q16(0.0, UNIT), "";
         /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
         /// channels read 0 for a switched-off cue).
-        ffb_raw: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_raw: [f32; 12] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// What each vibration cue played after the arbitration and the fade: the playing
         /// cue's strength, zero for the others.
-        ffb_played: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_played: [f32; 12] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
-        ffb_hz: [f32; 10] = q16_step(0.1), "Hz", CueLevels::NAMES;
+        ffb_hz: [f32; 12] = q16_step(0.1), "Hz", CueLevels::NAMES;
         /// Each vibration cue's wave.
-        ffb_wave: [u8; 10] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
+        ffb_wave: [u8; 12] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.
@@ -468,7 +470,7 @@ mod tests {
 
     #[test]
     fn name_tables_cover_every_value() {
-        assert_eq!(Cue::Crank as usize + 1, Cue::NAMES.len());
+        assert_eq!(Cue::Lockup as usize + 1, Cue::NAMES.len());
         assert_eq!(Gate::Paused as usize + 1, Gate::NAMES.len());
     }
 
@@ -486,8 +488,11 @@ mod tests {
         );
         // Only the playing cue reads its level.
         let played = CueLevels::playing(Cue::Thump, 0.3).to_array();
-        assert_eq!(played, [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 10]);
+        assert_eq!(
+            played,
+            [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        );
+        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 12]);
         let s = Frame::schema();
         for cue in CueLevels::NAMES {
             for prefix in ["ffb_played_", "ffb_hz_", "ffb_wave_"] {

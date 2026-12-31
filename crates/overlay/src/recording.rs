@@ -110,6 +110,8 @@ pub struct Vibrations {
     pub limiter: Vibration,
     pub shift: Vibration,
     pub crank: Vibration,
+    pub brake: Vibration,
+    pub lockup: Vibration,
 }
 
 /// A vibration cue, for looping over [`Vibrations`].
@@ -125,10 +127,12 @@ pub enum Cue {
     Limiter,
     Shift,
     Crank,
+    Brake,
+    Lockup,
 }
 
 impl Cue {
-    pub const ALL: [Cue; 10] = [
+    pub const ALL: [Cue; 12] = [
         Cue::FrontSlip,
         Cue::RearSlide,
         Cue::Wheelspin,
@@ -139,6 +143,8 @@ impl Cue {
         Cue::Limiter,
         Cue::Shift,
         Cue::Crank,
+        Cue::Brake,
+        Cue::Lockup,
     ];
 
     /// The cue's frequency before a recording has played it: the model's fixed frequencies, or
@@ -155,6 +161,8 @@ impl Cue {
             Cue::Limiter => 18.0,
             Cue::Shift => 12.0,
             Cue::Crank => 8.0,
+            Cue::Brake => 22.0,
+            Cue::Lockup => 12.5,
         }
     }
 }
@@ -172,6 +180,8 @@ impl Vibrations {
             Cue::Limiter => &self.limiter,
             Cue::Shift => &self.shift,
             Cue::Crank => &self.crank,
+            Cue::Brake => &self.brake,
+            Cue::Lockup => &self.lockup,
         }
     }
 
@@ -187,6 +197,8 @@ impl Vibrations {
             Cue::Limiter => &mut self.limiter,
             Cue::Shift => &mut self.shift,
             Cue::Crank => &mut self.crank,
+            Cue::Brake => &mut self.brake,
+            Cue::Lockup => &mut self.lockup,
         }
     }
 }

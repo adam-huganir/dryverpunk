@@ -22,6 +22,7 @@ generated:
 | Centering, damping, friction | DirectInput spring/damper/friction by speed (`ffb.parking_weight` at standstill) + high-speed (>10 m/s) centering & damper (`ffb.centering*`). |
 | Soft lock | Linear wall + damper past `steer.range_deg` (profile ramp 10° Logitech / 20° others), added at device rate, scaled by `ffb.soft_lock` (unscaled by `ffb.gain`). |
 | Vibrations | Periodic effects (one active cue prioritized at a time): 30 Hz front-damper road texture + surface floor, front understeer buzz, rear slide rumble, wheelspin, RPM engine buzz, shift kick, rev limiter, stall/crank shudder. |
+| Braking | Front wheels' slip ratio under the brake pedal: a 22 Hz buzz from 0.10 (half strength) to 0.30 (full), fading out from 8 to 3 m/s; a 12.5 Hz pulse past 0.8 with over 4 m/s of slip. Off on bikes. |
 | Impacts & landings | Decaying directional jolts from per-tick velocity jumps; light steering while airborne + landing thump. |
 
 # Output shaping

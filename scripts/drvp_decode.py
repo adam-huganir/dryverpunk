@@ -357,6 +357,8 @@ FFB_EFFECTS = (
     "engine",
     "shift",
     "limiter",
+    "brake",
+    "lockup",
 )
 
 

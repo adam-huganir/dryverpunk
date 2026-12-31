@@ -1062,6 +1062,7 @@ impl Probe {
                 .cruise_throttle()
                 .or(t.pedals.map(|p| p.throttle))
                 .unwrap_or(0.0),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (
@@ -1745,6 +1746,8 @@ impl Probe {
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_crank: ffb_out.cue_levels.crank,
+            ffb_brake: ffb_out.cue_levels.brake,
+            ffb_lockup: ffb_out.cue_levels.lockup,
             ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
             ffb_raw: ffb_out.cue_raw.to_array(),

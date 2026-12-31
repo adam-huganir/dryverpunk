@@ -8,6 +8,7 @@
 //!
 //! Effects, one [`Category`] switch each (see the effect pages under `docs/tasks/08-ffb/`):
 //! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), road texture (`road.rs`),
+//! braking (`braking.rs`),
 //! the vibration cues (`vibration.rs`), and the base effects (`base.rs`): the wheel firmware's
 //! spring, damper and friction, and the device stage's soft lock, high-speed centering and
 //! damper.
@@ -19,6 +20,7 @@
 
 mod aligning;
 mod base;
+mod braking;
 mod impact;
 mod road;
 mod safety;
@@ -37,6 +39,7 @@ pub use surfaces::{SURFACE_UNKNOWN, SURFACES};
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Side, Target, Waveform};
 
 use aligning::{TireWeight, YawRate};
+use braking::BrakingFeel;
 use impact::Impacts;
 use road::Road;
 use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
@@ -151,6 +154,7 @@ impl Ffb {
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.skid);
         let wheelspin = vibration::wheelspin(wheel_slip, c.throttle, in_air);
+        let braking = BrakingFeel::from(c);
         // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
         // with the switch.
         let cue_raw = CueLevels {
@@ -169,6 +173,8 @@ impl Ffb {
             shift: shift_raw,
             limiter: vibration::limiter(c.stalled, c.rpm_fraction),
             crank: if c.crank { CRANK_VIB } else { 0.0 },
+            brake: braking.buzz,
+            lockup: braking.lock_pulse,
         };
         let cue_levels = CueLevels {
             front_buzz: cue_raw.front_buzz * level(Category::FrontBuzz),
@@ -182,6 +188,8 @@ impl Ffb {
             limiter: cue_raw.limiter * level(Category::Limiter),
             // The starter is part of the stall's switch.
             crank: cue_raw.crank * level(Category::Stall),
+            brake: cue_raw.brake * level(Category::Brake),
+            lockup: cue_raw.lockup * level(Category::Brake),
         };
         let cues = Cues {
             front: cue_levels.front_buzz,
@@ -193,6 +201,8 @@ impl Ffb {
             limiter: cue_levels.limiter,
             road: cue_levels.road,
             shift,
+            brake: cue_levels.brake,
+            lockup: cue_levels.lockup,
         };
         let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
             cues.strongest(),
@@ -308,7 +318,7 @@ mod tests {
         }
     }
 
-    fn engine_conditions(gear: i32) -> Conditions {
+    pub(super) fn engine_conditions(gear: i32) -> Conditions {
         Conditions {
             enabled: Category::ALL_ON,
             gain: 0.8,
@@ -322,6 +332,7 @@ mod tests {
             lock: None,
             motion: None,
             throttle: 0.0,
+            brake: 0.0,
             road_wheel: None,
             chassis: None,
             flat_tires: 0,
@@ -345,13 +356,13 @@ mod tests {
     }
 
     #[test]
-    fn bike_turns_off_aligning_and_front_buzz_only() {
+    fn bike_turns_off_aligning_front_buzz_and_braking_only() {
         let all = Category::ALL_ON;
         assert_eq!(Category::for_vehicle(all, false), all);
         let bike = Category::for_vehicle(all, true);
         assert_eq!(
             bike,
-            all & !Category::Aligning.bit() & !Category::FrontBuzz.bit()
+            all & !Category::Aligning.bit() & !Category::FrontBuzz.bit() & !Category::Brake.bit()
         );
         // A category the settings turned off stays off.
         let no_road = all & !Category::Road.bit();
@@ -583,6 +594,31 @@ mod tests {
         // Switched on, the two agree.
         let (on, _) = Ffb::new().effects(0.0, &engine_conditions(2));
         assert_eq!(on.cue_levels.engine, on.cue_raw.engine);
+    }
+
+    #[test]
+    fn braking_cues_play_over_the_road_and_have_one_switch() {
+        let mut locked = chassis([0.0; 2], true);
+        for wheel in locked.wheels.0.iter_mut() {
+            wheel.ground_speed_m_s = [20.0, 0.0];
+            wheel.tire_radius_m = 0.34;
+        }
+        let braking = |enabled| Conditions {
+            enabled,
+            speed: 20.0,
+            brake: 1.0,
+            chassis: Some(locked),
+            surfaces: ["sand.physmat".into(), "sand.physmat".into()],
+            ..engine_conditions(2)
+        };
+        let (on, target) = Ffb::new().effects(0.0, &braking(Category::ALL_ON));
+        assert!(on.cue_levels.brake > 0.0);
+        assert_eq!(target.cue, Cue::Lockup);
+        let (off, target) =
+            Ffb::new().effects(0.0, &braking(Category::ALL_ON & !Category::Brake.bit()));
+        assert_eq!((off.cue_levels.brake, off.cue_levels.lockup), (0.0, 0.0));
+        assert_eq!(off.cue_raw.lockup, on.cue_raw.lockup);
+        assert!(target.cue != Cue::Brake && target.cue != Cue::Lockup);
     }
 
     #[test]

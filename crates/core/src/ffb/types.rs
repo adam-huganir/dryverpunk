@@ -21,11 +21,15 @@ pub enum Cue {
     Engine,
     /// The starter turning a stalled engine (manual gearbox).
     Crank,
+    /// The front tires near their grip limit under the brake, and a front wheel close to
+    /// locked (`braking.rs`).
+    Brake,
+    Lockup,
 }
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 13] = [
         "none",
         "front_buzz",
         "rear_rumble",
@@ -37,6 +41,8 @@ impl Cue {
         "shift",
         "engine",
         "crank",
+        "brake",
+        "lockup",
     ];
 }
 
@@ -79,7 +85,9 @@ impl Cue {
             | Cue::Thump
             | Cue::Road
             | Cue::Shift
-            | Cue::Engine => Waveform::Sine,
+            | Cue::Engine
+            | Cue::Brake
+            | Cue::Lockup => Waveform::Sine,
             Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
         }
     }
@@ -97,7 +105,9 @@ impl Cue {
             | Cue::Road
             | Cue::Shift
             | Cue::Engine
-            | Cue::Crank => Side::Right,
+            | Cue::Crank
+            | Cue::Brake
+            | Cue::Lockup => Side::Right,
         }
     }
 }
@@ -122,11 +132,13 @@ pub enum Category {
     Shift,
     Limiter,
     Centering,
+    /// The brake buzz and the lock-up pulse.
+    Brake,
 }
 
 impl Category {
     /// Each category's name, by bit, for recordings.
-    pub const NAMES: [&'static str; 16] = [
+    pub const NAMES: [&'static str; 17] = [
         "aligning",
         "soft_lock",
         "impact",
@@ -143,15 +155,16 @@ impl Category {
         "shift",
         "limiter",
         "centering",
+        "brake",
     ];
 
     /// Every category on (the settings' default; checked by tests).
-    pub const ALL_ON: u32 = (1 << (Category::Centering as u32 + 1)) - 1;
+    pub const ALL_ON: u32 = (1 << (Category::Brake as u32 + 1)) - 1;
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
-    /// corners) doesn't fit a bike.
-    pub const BIKE_OFF: [Category; 2] = [Category::Aligning, Category::FrontBuzz];
+    /// corners) doesn't fit a bike. The braking cues aren't tuned for one.
+    pub const BIKE_OFF: [Category; 3] = [Category::Aligning, Category::FrontBuzz, Category::Brake];
 
     /// This category's bit in a mask.
     pub const fn bit(self) -> u32 {
@@ -195,6 +208,8 @@ pub struct Conditions {
     pub motion: Option<Motion>,
     /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
     pub throttle: f32,
+    /// Brake pedal, 0..1 (the wheel's pedal), for the braking cues.
+    pub brake: f32,
     /// The front road-wheel angle, rad, right positive: the engine's when `chassis` is read,
     /// else what the game is commanded to. `None` skips the front slip angle, a CSV
     /// diagnostic (unknown car lock, or not in direct mode).
@@ -268,11 +283,13 @@ pub struct CueLevels {
     pub shift: f32,
     pub limiter: f32,
     pub crank: f32,
+    pub brake: f32,
+    pub lockup: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 10] = [
+    pub const CUES: [Cue; 12] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -283,9 +300,11 @@ impl CueLevels {
         Cue::Shift,
         Cue::Limiter,
         Cue::Crank,
+        Cue::Brake,
+        Cue::Lockup,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 10] = [
+    pub const NAMES: [&'static str; 12] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -296,9 +315,11 @@ impl CueLevels {
         "shift",
         "limiter",
         "crank",
+        "brake",
+        "lockup",
     ];
 
-    pub fn to_array(&self) -> [f32; 10] {
+    pub fn to_array(&self) -> [f32; 12] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -310,6 +331,8 @@ impl CueLevels {
             self.shift,
             self.limiter,
             self.crank,
+            self.brake,
+            self.lockup,
         ]
     }
 
@@ -328,6 +351,8 @@ impl CueLevels {
             Cue::Shift => &mut out.shift,
             Cue::Engine => &mut out.engine,
             Cue::Crank => &mut out.crank,
+            Cue::Brake => &mut out.brake,
+            Cue::Lockup => &mut out.lockup,
         };
         *slot = level;
         out

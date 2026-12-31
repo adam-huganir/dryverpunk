@@ -506,6 +506,9 @@ settings! {
     Advanced fx_wheelspin: Bool = true,
         "ffb.fx.wheelspin", "Force feedback effects", "Wheelspin buzz",
         "On/off, for testing effects one at a time.";
+    Advanced fx_brake: Bool = true,
+        "ffb.fx.brake", "Force feedback effects", "Brake slip buzz and lock-up pulse",
+        "A buzz when the front tires get close to their grip limit under the brake, and a slower pulse once a front wheel is close to locked. Not on motorcycles.";
     Advanced fx_thump: Bool = true,
         "ffb.fx.thump", "Force feedback effects", "Impact thump",
         "On/off, for testing effects one at a time.";

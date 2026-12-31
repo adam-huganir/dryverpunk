@@ -218,6 +218,7 @@ impl Settings {
             (self.fx_shift, C::Shift),
             (self.fx_limiter, C::Limiter),
             (self.fx_centering, C::Centering),
+            (self.fx_brake, C::Brake),
         ]
         .iter()
         .filter(|(on, _)| *on)
@@ -382,6 +383,7 @@ mod tests {
             ("ffb.fx.shift", C::Shift),
             ("ffb.fx.limiter", C::Limiter),
             ("ffb.fx.centering", C::Centering),
+            ("ffb.fx.brake", C::Brake),
         ];
         assert_eq!(Settings::default().ffb_enabled(), C::ALL_ON);
         assert_eq!(switches.len() as u32, C::ALL_ON.count_ones());

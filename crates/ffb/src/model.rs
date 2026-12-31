@@ -32,6 +32,8 @@ dryverpunk_record::drvp_stream! {
         lock: f32 = Ty::F32, "";
         /// Throttle pedal the wheelspin cue reads.
         throttle: f32 = Ty::F32, "";
+        /// Brake pedal the braking cues read.
+        brake: f32 = Ty::F32, "";
         /// Front road-wheel angle, right positive (NaN when unknown).
         road_wheel_deg: f32 = Ty::F32, "deg";
         flat_tires: u8 = Ty::U8, "";
@@ -81,6 +83,8 @@ dryverpunk_record::drvp_stream! {
             "rl_along", "rl_across", "rr_along", "rr_across",
         ];
         chassis_load: [f32; 4] = Ty::F32, "N", drvp::WHEELS;
+        chassis_wheel_speed: [f32; 4] = Ty::F32, "rad/s", drvp::WHEELS;
+        chassis_tire_radius: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
         chassis_spring_compression: [f32; 4] = Ty::F32, "m", drvp::WHEELS;
         chassis_position: [f32; 3] = Ty::F32, "m", drvp::XYZ;
         /// Center of mass to the front and rear axle (NaN until known).
@@ -137,6 +141,7 @@ impl Model {
             speed: c.speed,
             lock: opt(c.lock),
             throttle: c.throttle,
+            brake: c.brake,
             road_wheel_deg: opt(c.road_wheel.map(f32::to_degrees)),
             flat_tires: c.flat_tires,
             follow: opt(c.follow),
@@ -181,6 +186,8 @@ impl Model {
                     .unwrap()
             }),
             chassis_load: c4(|c| c.wheels.map(|w| w.load_n).0),
+            chassis_wheel_speed: c4(|c| c.wheels.map(|w| w.angular_velocity_rad_s).0),
+            chassis_tire_radius: c4(|c| c.wheels.map(|w| w.tire_radius_m).0),
             chassis_spring_compression: c4(|c| c.wheels.map(|w| w.spring_compression_m).0),
             chassis_position: ch.map_or([NAN; 3], |c| c.position.into()),
             chassis_axles: ch.and_then(|c| c.axles_m).map_or([NAN; 2], |(f, r)| [f, r]),
@@ -215,8 +222,8 @@ mod tests {
 
     #[test]
     fn category_names_cover_every_bit() {
-        assert_eq!(Category::NAMES.len(), Category::Centering as usize + 1);
-        assert_eq!(Category::NAMES[Category::Centering as usize], "centering");
+        assert_eq!(Category::NAMES.len(), Category::Brake as usize + 1);
+        assert_eq!(Category::NAMES[Category::Brake as usize], "brake");
     }
 
     #[test]

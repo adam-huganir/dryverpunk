@@ -11,7 +11,27 @@ pub struct WheelState {
     /// `[along, across]` the wheel at the contact patch; stale while off the ground.
     pub ground_speed_m_s: [f32; 2],
     pub spring_compression_m: f32,
+    /// NaN if unreadable: 0 would read as a locked wheel.
     pub angular_velocity_rad_s: f32,
+    pub tire_radius_m: f32,
+}
+
+/// The least ground speed a slip ratio is taken against: near a stop the ratio means little.
+const SLIP_RATIO_MIN_SPEED_M_S: f32 = 2.0;
+
+impl WheelState {
+    /// How much faster than the road the wheel turns, as a share of the road's speed: -1
+    /// locked, 0 rolling, above 0 spinning. `None` off the ground or unreadable.
+    pub fn slip_ratio(&self) -> Option<f32> {
+        let [along_m_s, _] = self.ground_speed_m_s;
+        if !self.contact || self.tire_radius_m <= 0.0 {
+            return None;
+        }
+        let tread_m_s = self.angular_velocity_rad_s * self.tire_radius_m * along_m_s.signum();
+        let ground_m_s = along_m_s.abs();
+        let ratio = (tread_m_s - ground_m_s) / ground_m_s.max(SLIP_RATIO_MIN_SPEED_M_S);
+        ratio.is_finite().then_some(ratio)
+    }
 }
 
 /// The car's state, from the engine's physics.
@@ -51,5 +71,42 @@ impl Chassis {
     pub fn road_wheel_rad(&self) -> f32 {
         let front = self.layout.front();
         -self.front().map(|w| w.steer_deg).sum::<f32>().to_radians() / front.len() as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slip_ratio_from_locked_to_spinning() {
+        let wheel = |angular_velocity_rad_s, along_m_s| WheelState {
+            contact: true,
+            ground_speed_m_s: [along_m_s, 0.0],
+            tire_radius_m: 0.5,
+            angular_velocity_rad_s,
+            ..WheelState::default()
+        };
+        assert_eq!(wheel(0.0, 10.0).slip_ratio(), Some(-1.0));
+        assert_eq!(wheel(20.0, 10.0).slip_ratio(), Some(0.0));
+        assert_eq!(wheel(40.0, 10.0).slip_ratio(), Some(1.0));
+        // The same backwards.
+        assert_eq!(wheel(-20.0, -10.0).slip_ratio(), Some(0.0));
+        assert_eq!(wheel(0.0, -10.0).slip_ratio(), Some(-1.0));
+        // Nearly stopped it stays small.
+        assert_eq!(wheel(0.0, 0.2).slip_ratio(), Some(-0.1));
+
+        assert_eq!(wheel(f32::NAN, 10.0).slip_ratio(), None);
+        assert_eq!(wheel(20.0, f32::NAN).slip_ratio(), None);
+        let off_the_ground = WheelState {
+            contact: false,
+            ..wheel(0.0, 10.0)
+        };
+        assert_eq!(off_the_ground.slip_ratio(), None);
+        let unknown_radius = WheelState {
+            tire_radius_m: 0.0,
+            ..wheel(0.0, 10.0)
+        };
+        assert_eq!(unknown_radius.slip_ratio(), None);
     }
 }

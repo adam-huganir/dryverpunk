@@ -1,10 +1,10 @@
 //! The vibration cues, played one at a time on the wheel's sine effect: slip
 //! (a fine buzz near the front grip limit, a coarser
-//! rumble when the rear slides, a wheelspin buzz from the game's wheel slip; lock-up isn't
-//! detectable), engine and drivetrain (engine buzz with RPM,
-//! shift kick, rev limiter, stall shudder), and the impact thump and road texture from their
-//! own modules.
+//! rumble when the rear slides, a wheelspin buzz from the game's wheel slip), engine and drivetrain (engine buzz with RPM,
+//! shift kick, rev limiter, stall shudder), and the impact thump, road texture and
+//! braking cues from their own modules.
 
+use super::braking::{BUZZ_HZ, LOCK_HZ};
 use super::impact::THUMP_HZ;
 use super::types::{Cue, CueLevels};
 
@@ -103,6 +103,8 @@ pub(super) fn cue_hz(rpm_fraction: Option<f32>) -> CueLevels {
         shift: SHIFT_HZ,
         limiter: LIMITER_HZ,
         crank: CRANK_HZ,
+        brake: BUZZ_HZ,
+        lockup: LOCK_HZ,
     }
 }
 
@@ -117,6 +119,8 @@ pub(super) struct Cues {
     pub limiter: f32,
     pub road: f32,
     pub shift: f32,
+    pub brake: f32,
+    pub lockup: f32,
 }
 
 /// The cue playing: its strength, frequency and kind.
@@ -126,7 +130,9 @@ impl Cues {
     /// The strongest cue (one vibration at a time). The road texture only plays when no slip
     /// cue is active, so it can't hide their onsets.
     pub(super) fn strongest(&self) -> Playing {
-        let slipping = self.front > 0.0 || self.rear > 0.0 || self.spin > 0.0;
+        let slipping = [self.front, self.rear, self.spin, self.brake, self.lockup]
+            .iter()
+            .any(|&level| level > 0.0);
         [
             (self.front, FRONT_VIB_HZ, Cue::FrontBuzz),
             (self.rear, REAR_VIB_HZ, Cue::RearRumble),
@@ -137,6 +143,8 @@ impl Cues {
             (self.limiter, LIMITER_HZ, Cue::Limiter),
             (if slipping { 0.0 } else { self.road }, ROAD_HZ, Cue::Road),
             (self.shift, SHIFT_HZ, Cue::Shift),
+            (self.brake, BUZZ_HZ, Cue::Brake),
+            (self.lockup, LOCK_HZ, Cue::Lockup),
         ]
         .into_iter()
         .fold((0.0, FRONT_VIB_HZ, Cue::None), |best, cue| {
