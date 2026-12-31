@@ -18,6 +18,8 @@ pub struct Car {
     pub motion: Motion,
     pub engine: Engine,
     pub drivetrain: Drivetrain,
+    /// Held by the game, e.g. at a checkpoint or drop-off.
+    pub force_braking: bool,
 }
 
 impl Car {

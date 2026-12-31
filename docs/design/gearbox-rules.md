@@ -15,7 +15,7 @@ Rules implemented in `crates/input/src/gearbox/` (`DrivetrainControl`, `PrndSele
 
 - **H-shifter:** Gate settles after 40 ms (neutral is immediate). Ignored on entering a car or enabling manual until moved. On cars with >6 gears (or >7 with `wheel.shifter_gears = 7`), gate 1 after top gear selects the extra gear (400 ms settle).
 - **Paddles / sequential:** Step `R ↔ N ↔ 1..top` (ignored in menus). `1 → N` requires slow speed (<4 m/s) or clutch in; `N ↔ R` and `N → 1` require not rolling the opposite way (<1 m/s). Auto-downshifts if a gear would lug; over-revving downshifts are refused.
-- **PRND (`PrndSelector`):** Steps `P ↔ R ↔ N ↔ D` (into P/R only <1 m/s). D/R creep with brake and handbrake released (`gearbox.prnd_creep`, fading out by 1.5 m/s). Brake never reverses; P holds handbrake.
+- **PRND (`PrndSelector`):** Steps `P ↔ R ↔ N ↔ D` (into P/R only <1 m/s). D/R creep with engine on, not force-braked, and brake and handbrake released (`gearbox.prnd_creep`, fading out by 1.5 m/s). `gear_hook` blocks reverse in D, forward in R, and all gears in N/P so brake never reverses; P holds handbrake.
 
 # Gear refusals (first match wins)
 
@@ -39,5 +39,5 @@ Rules implemented in `crates/input/src/gearbox/` (`DrivetrainControl`, `PrndSele
 # Holding, pedals & rev matching
 
 - **Hold:** Out of gear while braking/handbraking <0.3 m/s (releases >1 m/s), or stalled in gear with clutch out. `gearbox.hill_start` extends hold up to 2 s on ≥3% uphill until clutch bites. `handbrake.park` latches parking brake after 1 s held <0.5 m/s.
-- **Pedals:** Throttle maps to decelerate in R; brake acts against travel direction (0 below 0.05 m/s); throttle suppressed when it would brake.
+- **Pedals:** Throttle maps to decelerate in R; brake acts against travel direction (0 below 0.05 m/s in the gear's direction, and below 0.4 m/s against the gear so suspension rebound does not flip brake into throttle); throttle suppressed when it would brake; `input_hook` leaves the game's zeroed pedals alone while `PedalController` force-braking is active.
 - **Rev matching (`gearbox.rev_match`, disabled on H-shifter by `strict_clutch` except engine-speed write & `ClutchPull`):** Throttle lift between clutchless H-shifter shifts (≤500 ms), blip & seat wait for paddles/clutchless/auto-clutch, post-shift throttle cut (`gearbox.rev_match_ms`, 150 ms), `ClutchPull` pulling slow engines up on engage, and optional `gearbox.free_rev`.

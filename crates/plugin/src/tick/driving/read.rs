@@ -120,6 +120,8 @@ impl Driving {
                 .unwrap_or_default()
         };
         car.engine.rpm = t.rpm().filter(|rpm| rpm.is_finite());
+        car.engine.on = t.engine.is_none_or(|engine| engine.engine_on);
+        car.force_braking = t.force_braking;
         car.drivetrain.gearbox.gears = t
             .transmission
             .as_ref()

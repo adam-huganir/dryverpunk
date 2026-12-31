@@ -1,16 +1,16 @@
-//! Per-vehicle automatic-gearbox suppression for the manual gearbox.
+//! Per-vehicle automatic-gearbox filter for the manual gearbox and the PRND selector.
 //!
 //! Detours `Transmission::ChangeGear` (`bool (Transmission*, int requestedGear, bool instant,
 //! bool force)`), the sole reader of the global `Vehicle/BlockChangeGear` game option, and
-//! returns `0` (false) only when the call targets the player's currently driven vehicle while
-//! the manual gearbox is actively writing gears.
+//! returns `0` (false) only when the call targets the player's currently driven vehicle with a
+//! gear the active [`Filter`] disallows (`-1` neutral, `0` reverse, `1..` forward).
 //!
 //! NPC vehicles (races, traffic, chases) have different transmission pointers and pass straight
 //! through to the original function; passenger scenes and on-foot play clear
 //! `PLAYER_TRANSMISSION` to `0`, so they also pass through untouched.
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use crate::log::{error, info};
 use red4ext_rs::{SdkEnv, addr_hashes, hooks};
@@ -27,8 +27,47 @@ hooks! {
     ) -> u8;
 }
 
+/// Which automatic gear changes to block on the player's driven vehicle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Filter {
+    /// Pass every automatic shift through.
+    #[default]
+    Off = 0,
+    /// Block every automatic shift (manual gearbox).
+    BlockAll = 1,
+    /// Allow neutral (`-1`) and forward gears (`1..`); block reverse (`0`).
+    AllowForward = 2,
+    /// Allow neutral (`-1`) and reverse (`0`); block forward gears (`1..`).
+    AllowReverse = 3,
+    /// Allow only neutral (`-1`); block reverse and forward gears (`0..`).
+    AllowNeutralOnly = 4,
+}
+
+impl Filter {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::BlockAll,
+            2 => Self::AllowForward,
+            3 => Self::AllowReverse,
+            4 => Self::AllowNeutralOnly,
+            _ => Self::Off,
+        }
+    }
+
+    fn blocks(self, requested_gear: i32) -> bool {
+        match self {
+            Self::Off => false,
+            Self::BlockAll => true,
+            Self::AllowForward => requested_gear == 0,
+            Self::AllowReverse => requested_gear > 0,
+            Self::AllowNeutralOnly => requested_gear >= 0,
+        }
+    }
+}
+
 static INSTALLED: AtomicBool = AtomicBool::new(false);
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+static FILTER: AtomicU8 = AtomicU8::new(Filter::Off as u8);
 static BLOCKED: AtomicU32 = AtomicU32::new(0);
 
 /// Attach the `Transmission::ChangeGear` detour. Call once from `on_load` on known game builds.
@@ -51,14 +90,14 @@ pub fn installed() -> bool {
     INSTALLED.load(Ordering::Acquire)
 }
 
-/// Enable or disable blocking automatic shifts on the player's driven vehicle.
-pub fn set_active(on: bool) {
-    ACTIVE.store(on, Ordering::Release);
+/// Set which automatic shifts to block on the player's driven vehicle.
+pub fn set_filter(filter: Filter) {
+    FILTER.store(filter as u8, Ordering::Release);
 }
 
 /// Stop blocking; every vehicle's automatic gear changes pass through.
 pub fn deactivate() {
-    ACTIVE.store(false, Ordering::Release);
+    set_filter(Filter::Off);
 }
 
 /// One short status segment for the debug overlay.
@@ -70,10 +109,10 @@ pub fn status() -> String {
     )
 }
 
-/// Whether this `Transmission::ChangeGear` call belongs to the player's driven vehicle while
-/// manual suppression is active.
-fn should_block(active: bool, player_trans: usize, trans: usize) -> bool {
-    active && player_trans != 0 && trans == player_trans
+/// Whether this `Transmission::ChangeGear` call belongs to the player's driven vehicle and asks
+/// for a gear the active filter disallows.
+fn should_block(filter: Filter, player_trans: usize, trans: usize, requested_gear: i32) -> bool {
+    player_trans != 0 && trans == player_trans && filter.blocks(requested_gear)
 }
 
 unsafe extern "C" fn detour(
@@ -83,10 +122,12 @@ unsafe extern "C" fn detour(
     force: u8,
     original: unsafe extern "C" fn(*mut c_void, i32, u8, u8) -> u8,
 ) -> u8 {
+    let filter = Filter::from_u8(FILTER.load(Ordering::Acquire));
     if should_block(
-        ACTIVE.load(Ordering::Acquire),
+        filter,
         PLAYER_TRANSMISSION.load(Ordering::Acquire),
         trans as usize,
+        requested_gear,
     ) {
         BLOCKED.fetch_add(1, Ordering::Relaxed);
         return 0;
@@ -96,17 +137,37 @@ unsafe extern "C" fn detour(
 
 #[cfg(test)]
 mod tests {
-    use super::should_block;
+    use super::{Filter, should_block};
 
     #[test]
-    fn blocks_only_player_transmission_when_active() {
+    fn blocks_only_player_transmission_for_disallowed_gears() {
         let player = 0x1234_5678;
         let npc = 0x8765_4321;
 
-        assert!(should_block(true, player, player));
-        assert!(!should_block(false, player, player));
-        assert!(!should_block(true, player, npc));
-        assert!(!should_block(true, 0, player));
-        assert!(!should_block(true, 0, 0));
+        for gear in [-1, 0, 1, 2, 6] {
+            assert!(!should_block(Filter::Off, player, player, gear));
+            assert!(should_block(Filter::BlockAll, player, player, gear));
+            assert!(!should_block(Filter::BlockAll, player, npc, gear));
+            assert!(!should_block(Filter::BlockAll, 0, player, gear));
+            assert!(!should_block(Filter::BlockAll, 0, 0, gear));
+        }
+
+        // Drive: allows neutral and forward, blocks reverse.
+        assert!(!should_block(Filter::AllowForward, player, player, -1));
+        assert!(should_block(Filter::AllowForward, player, player, 0));
+        assert!(!should_block(Filter::AllowForward, player, player, 1));
+        assert!(!should_block(Filter::AllowForward, player, player, 6));
+
+        // Reverse: allows neutral and reverse, blocks forward.
+        assert!(!should_block(Filter::AllowReverse, player, player, -1));
+        assert!(!should_block(Filter::AllowReverse, player, player, 0));
+        assert!(should_block(Filter::AllowReverse, player, player, 1));
+        assert!(should_block(Filter::AllowReverse, player, player, 6));
+
+        // Neutral / Park: allows only neutral, blocks reverse and forward.
+        assert!(!should_block(Filter::AllowNeutralOnly, player, player, -1));
+        assert!(should_block(Filter::AllowNeutralOnly, player, player, 0));
+        assert!(should_block(Filter::AllowNeutralOnly, player, player, 1));
+        assert!(should_block(Filter::AllowNeutralOnly, player, player, 6));
     }
 }

@@ -122,6 +122,27 @@ fn resolve_turn(wheel: f32, game_turn: f32, hold_center: bool) -> f32 {
     }
 }
 
+/// Combine the wheel's pedals with the game's own inputs. While the game is force-braking, leave
+/// the game's zeroed pedal inputs untouched so throttle, creep or brake rebound cannot fight it.
+fn resolve_pedals(
+    accel: f32,
+    decel: f32,
+    forward: f32,
+    throttle: f32,
+    brake: f32,
+    force_braking: bool,
+) -> (f32, f32, f32) {
+    if force_braking {
+        return (accel, decel, forward);
+    }
+    let accel_out = accel.max(throttle);
+    let decel_out = decel.max(brake);
+    // Keep the combined axis consistent with the pedals, preserving whatever else the game
+    // mixed in; clamped so our own write can't fail the range check next tick.
+    let forward_out = (forward + (accel_out - accel) - (decel_out - decel)).clamp(-1.0, 1.0);
+    (accel_out, decel_out, forward_out)
+}
+
 /// The game's own `(accelerate, decelerate, turn)` for the player's vehicle, as it wrote them
 /// before the wheel's values went in: keyboard or pad input that reached the game. `None` when
 /// the detour hasn't read valid values since the last call.
@@ -171,16 +192,22 @@ unsafe extern "C" fn detour(vehicle: *mut c_void, original: unsafe extern "C" fn
 
     let wheel = STEER.load(Ordering::Relaxed);
     let turn_out = resolve_turn(wheel, turn, HOLD_CENTER.load(Ordering::Relaxed));
-    let accel_out = accel.max(THROTTLE.load(Ordering::Relaxed));
-    let decel_out = decel.max(BRAKE.load(Ordering::Relaxed));
-    // Keep the combined axis consistent with the pedals, preserving whatever else the game
-    // mixed in; clamped so our own write can't fail the range check next tick.
-    let forward_out = (forward + (accel_out - accel) - (decel_out - decel)).clamp(-1.0, 1.0);
+    let force_braking = super::pedal_controller::force_braking(vehicle as usize);
+    let (accel_out, decel_out, forward_out) = resolve_pedals(
+        accel,
+        decel,
+        forward,
+        THROTTLE.load(Ordering::Relaxed),
+        BRAKE.load(Ordering::Relaxed),
+        force_braking,
+    );
 
     unsafe {
-        field(ACCELERATE).write_unaligned(accel_out);
-        field(DECELERATE).write_unaligned(decel_out);
-        field(FORWARD_AXIS).write_unaligned(forward_out);
+        if !force_braking {
+            field(ACCELERATE).write_unaligned(accel_out);
+            field(DECELERATE).write_unaligned(decel_out);
+            field(FORWARD_AXIS).write_unaligned(forward_out);
+        }
         field(TURN_X).write_unaligned(turn_out);
     }
     WRITES.fetch_add(1, Ordering::Relaxed);
@@ -201,5 +228,17 @@ mod tests {
         assert_eq!(resolve_turn(0.0, 0.4, true), 0.0);
         assert_eq!(resolve_turn(0.001, -0.3, true), 0.001);
         assert_eq!(resolve_turn(-0.5, 0.4, true), -0.5);
+    }
+
+    #[test]
+    fn resolve_pedals_leaves_game_pedals_alone_while_force_braking() {
+        assert_eq!(
+            resolve_pedals(0.0, 0.0, 0.0, 0.75, 0.25, false),
+            (0.75, 0.25, 0.5)
+        );
+        assert_eq!(
+            resolve_pedals(0.0, 0.0, 0.0, 0.75, 0.25, true),
+            (0.0, 0.0, 0.0)
+        );
     }
 }

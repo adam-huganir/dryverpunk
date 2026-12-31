@@ -42,12 +42,24 @@ The marks are for 2.50. On 2.51 the fields the plugin uses are at the same offse
 | Offset | Type | Meaning | Status |
 | --- | --- | --- | --- |
 | `+0x264`, `+0x268`, `+0x270`, `+0x278` | f32 | Accelerate (0..1), Decelerate (0..1), Forward axis (-1..1), TurnX (-1..1, right +). Written in `UpdateVehicleCameraInput`. | Confirmed |
-| `+0x2B4` | f32 | Engine throttle input (0..1). | Driven |
+| `+0x2B0`, `+0x2B4` | f32 | `throttleCap` (default `1.0`), `throttleApplied` (0..1 engine throttle input). | `+0x2B0` Exe; `+0x2B4` Driven |
+| `+0x2B8`, `+0x2BC`, `+0x2C0`, `+0x2C4` | f32 | `handbrakeOverride`, `brakeOverride`, `brakeApplied`, `brakeTarget`. | Exe |
 | `+0x2D0`, `+0x2D8` | ptr | `WheeledPhysics` and `PhysicsData` (rigid body). `wheel_phys::locate` verifies `[+0x2D8]+0x180 == vehicle`, scanning `+0x200..+0x400` as fallback. | Confirmed |
-| `+0x2E0`, `+0x5F0` | ptr | Steering curves getter; `VehicleState` kinematics. | Confirmed |
+| `+0x2E0`, `+0x538`, `+0x5F0` | ptr | Steering curves getter; secondary object checked by `IsForceBraking` (`+0x68` bit 2); `VehicleState` kinematics. | `+0x2E0`, `+0x5F0` Confirmed; `+0x538` Exe |
 | `+0x5F8`, `+0x608` | ptr | Entity/exhaust effect object (do not use for transmission); car audio object. | Driven |
-| `+0x6C5`, `+0xBE0`, `+0xBE4` | u8 | `isPlayerVehicle`, `canFlattenTires`, `ignoreFlatTires`. | Exe |
-| `+0xBC8`, `+0xBD0` | ptr | `Transmission` and `Engine` state. | Confirmed |
+| `+0x6C5`, `+0x6F0`, `+0x6F1`, `+0xBE0`, `+0xBE4` | u8 | `isPlayerVehicle`, `isForceBrakesQuickhackActive`, `isAccelerateQuickhackActive`, `canFlattenTires`, `ignoreFlatTires`. | Exe |
+| `+0xBC0`, `+0xBC8`, `+0xBD0` | ptr | `PedalController`, `Transmission`, and `Engine` state. | `+0xBC0` Exe; `+0xBC8`, `+0xBD0` Confirmed |
+
+# `PedalController` (`[vehicle+0xBC0]`)
+
+Validated by `[+0x00] == vehicle` and `+0x20` in `0..=1`. `WheeledObject::IsForceBraking` returns true when `+0x20 != 0` or `[vehicle+0x538]+0x68` bit 2 is set; `input_hook.rs` leaves the game's zeroed pedal inputs untouched while active.
+
+| Offset | Type | Meaning | Status |
+| --- | --- | --- | --- |
+| `+0x00` | ptr | Back-pointer to `vehicle::BaseObject`. | Exe |
+| `+0x08`, `+0x0C` | u8 / f32 | `stopWhenStill` (`1` for `ForceBrakesUntilStoppedOrFor`), remaining duration (s). | Exe |
+| `+0x10` | `Handle` | `vehicleForceBrakesCallbackListener` handle (16 bytes). | Exe |
+| `+0x20` | u8 | `forceBrakesActive` (`0` inactive, `1` active). | Exe |
 
 # `Transmission` (`[vehicle+0xBC8]`)
 
@@ -62,7 +74,7 @@ Validated by `[+0x00] == vehicle`, `gears[0].isReverse == 1`, `gearCount` in `2.
 | `+0x1C4`, `+0x1C8`, `+0x1CC`, `+0x1D0` | i32×3, f32 | Target gear (-1 N, 0 R, 1..), engaged gear (-1 N/shifting), previous gear, post-shift RPM. | Confirmed |
 
 - **Crash rule:** Never write `targetGear (+0x1C4) = -1` while `engagedGear != -1` or `shiftTimer > 0` (`Engine_Update` indexes `gears[targetGear]` out of bounds). Safe only when `engagedGear == -1 && shiftTimer <= 0`.
-- **Hook:** `Transmission::ChangeGear` (`2988707990`) returns `false` only for `PLAYER_TRANSMISSION` while manual is on.
+- **Hook:** `Transmission::ChangeGear` (`2988707990`) filters shifts for `PLAYER_TRANSMISSION`: blocks all while manual is on; in PRND blocks reverse (`0`) in D, forward (`1..`) in R, and all gears (`0..`) in N/P.
 - **Dash speed:** True speed is ~1 m/s per unit; the HUD multiplies it via `vehicle_ui/speed_to_multiplier` (1.06× near 0 up to 2.06× ≥100 mph).
 
 # `Engine` (`[vehicle+0xBD0]`)

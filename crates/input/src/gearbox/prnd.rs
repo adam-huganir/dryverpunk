@@ -128,19 +128,23 @@ impl PrndSelector {
             Prnd::Reverse => controls
                 .throttle
                 .position()
-                .max(self.creep_throttle(controls, -speed_m_s)),
+                .max(self.creep_throttle(controls, car, -speed_m_s)),
             Prnd::Drive => controls
                 .throttle
                 .position()
-                .max(self.creep_throttle(controls, speed_m_s)),
+                .max(self.creep_throttle(controls, car, speed_m_s)),
         };
         let in_reverse = self.position == Prnd::Reverse;
         GamePedals::from_pedals(throttle, controls.brake.position(), in_reverse, speed_m_s)
     }
 
     /// Like a torque converter's: all of it rolling against the gear.
-    fn creep_throttle(&self, controls: &Controls, speed_along_gear_m_s: f32) -> f32 {
-        if controls.handbrake.pressed() || controls.brake.position() > self.config.creep_max_brake {
+    fn creep_throttle(&self, controls: &Controls, car: &Car, speed_along_gear_m_s: f32) -> f32 {
+        if !car.engine.on
+            || car.force_braking
+            || controls.handbrake.pressed()
+            || controls.brake.position() > self.config.creep_max_brake
+        {
             return 0.0;
         }
         let share_of_max_speed = speed_along_gear_m_s / self.config.creep_max_speed_m_s;
