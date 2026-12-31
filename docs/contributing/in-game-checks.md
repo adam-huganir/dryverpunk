@@ -31,12 +31,11 @@ Remove items once verified in game.
 - [ ] **Car controls:** Crystal dome (armored car), police lights/siren, reverse lights in manual R, and EVS coexistence.
 - [ ] **Binds & gestures:** Rebinding/unsetting `pad.*`, HUD/strict-clutch toggles, `vehicle.*` actions, dial click latching, multi-device binds (unplug/replug), sequential shifter, timeout/page close without freezing.
 - [ ] **FFB & direct drive:** G923 soft-lock damper (`ffb.soft_lock` 1 vs 0.5), `ffb.parking_weight` (0/1/2), direct-drive base (no center notch/lock snap), tire-grip v4 understeer lightening (`ffb.tire_peak_deg`/`fade_deg`), light wall/pole brushes, wheel load check under high downforce (Semimaru) & landings.
-- [ ] **Lock-up pulse:** Plays when a front wheel locks; on asphalt a full pedal doesn't lock one, so try dirt or a wet road.
 - [ ] **Wheelspin buzz:** On a motorcycle.
 - [ ] **Bumps:** A curb, a pothole and a joint thump by size, also at walking pace and from a rear wheel; a smooth road stays quiet, and no bump beats a crash.
 - [ ] **Road texture:** Dirt, grass and sand buzz clearly, higher in pitch the faster you go; asphalt leaves the engine buzz alone, and bumps still come through on dirt.
+- [ ] **Hits on the roof:** Sliding into something on the roof or side thumps.
 - [ ] **Big hits:** A high-speed crash and a long fall thump harder than a slow hit or a small jump.
-- [ ] **Flat tire:** A flat front right alone pulls right.
 - [ ] **`steer.linear_lock` off:** Speed-taper stays inactive; verify crash behavior on affected systems; toggling `general.enabled` cleanly restores vanilla steering.
 - [ ] **VR:** Mid-drive wheel unplug/replug; `vr.match_cabin_lock` with autodrive handoff; leaving car despawns dash HUD; release build hides numpad editor; unlisted motorcycle fallback position; 600-frame flat HUD fallback.
 - [ ] **Hardware:** 7-gear H-shifter (`wheel.shifter_gears = 7`), Moza base force sign/axes/paddles, separate USB pedals.

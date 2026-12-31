@@ -360,7 +360,6 @@ FFB_EFFECTS = (
     "shift",
     "limiter",
     "brake",
-    "lockup",
 )
 
 

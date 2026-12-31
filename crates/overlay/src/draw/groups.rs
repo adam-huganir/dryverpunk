@@ -47,13 +47,7 @@ pub const VIB_GROUPS: [VibGroup; 5] = [
     VibGroup {
         name: "Slip",
         color: "#ff5ccd",
-        cues: &[
-            Cue::FrontSlip,
-            Cue::RearSlide,
-            Cue::Wheelspin,
-            Cue::Brake,
-            Cue::Lockup,
-        ],
+        cues: &[Cue::FrontSlip, Cue::RearSlide, Cue::Wheelspin, Cue::Brake],
     },
     VibGroup {
         name: "Thump",

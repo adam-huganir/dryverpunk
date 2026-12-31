@@ -1,5 +1,4 @@
-//! Braking: a buzz near the front tires' grip limit, and a slower pulse once a front wheel is
-//! close to locked.
+//! Braking: a buzz near the front tires' grip limit.
 
 use super::types::Conditions;
 use super::{by_speed, from_half};
@@ -13,43 +12,18 @@ const BUZZ_SLIP: (f32, f32) = (0.10, 0.30);
 const BUZZ_SPEEDS: (f32, f32) = (3.0, 8.0);
 const BUZZ_VIB: f32 = 0.15;
 pub(super) const BUZZ_HZ: f32 = 22.0;
-/// The front slip that counts as close to locked, and how much slower than the road the wheel
-/// must also turn (m/s): the game brakes at a steady slip speed, so near a stop the slip alone
-/// climbs on every wheel.
-const LOCK_SLIP: f32 = 0.8;
-const LOCK_SLIP_SPEED_M_S: f32 = 4.0;
-const LOCK_VIB: f32 = 0.2;
-pub(super) const LOCK_HZ: f32 = 12.5;
 
-/// The braking cues' strengths this frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct BrakingFeel {
-    pub buzz: f32,
-    pub lock_pulse: f32,
-}
-
-impl From<&Conditions> for BrakingFeel {
-    fn from(c: &Conditions) -> Self {
-        let Some(chassis) = c.chassis.filter(|_| c.brake > BRAKE_PEDAL_MIN) else {
-            return Self::default();
-        };
-        // The front wheel closest to locking.
-        let slip = chassis
-            .front()
-            .filter_map(|wheel| wheel.slip_ratio())
-            .map(|ratio| (-ratio).clamp(0.0, 1.0))
-            .fold(0.0, f32::max);
-        Self {
-            buzz: BUZZ_VIB
-                * from_half(slip, BUZZ_SLIP)
-                * by_speed(c.speed, (0.0, 1.0), BUZZ_SPEEDS),
-            lock_pulse: if slip > LOCK_SLIP && slip * c.speed.abs() > LOCK_SLIP_SPEED_M_S {
-                LOCK_VIB
-            } else {
-                0.0
-            },
-        }
-    }
+/// The buzz's strength, from the front wheel closest to locking.
+pub(super) fn brake_buzz(c: &Conditions) -> f32 {
+    let Some(chassis) = c.chassis.filter(|_| c.brake > BRAKE_PEDAL_MIN) else {
+        return 0.0;
+    };
+    let slip = chassis
+        .front()
+        .filter_map(|wheel| wheel.slip_ratio())
+        .map(|ratio| (-ratio).clamp(0.0, 1.0))
+        .fold(0.0, f32::max);
+    BUZZ_VIB * from_half(slip, BUZZ_SLIP) * by_speed(c.speed, (0.0, 1.0), BUZZ_SPEEDS)
 }
 
 #[cfg(test)]
@@ -78,29 +52,25 @@ mod tests {
         }
     }
 
-    fn feel(c: &Conditions) -> BrakingFeel {
-        BrakingFeel::from(c)
-    }
-
     #[test]
     fn buzz_starts_at_half_strength_near_the_grip_limit() {
-        assert_eq!(feel(&braking(20.0, [0.08; 2])), BrakingFeel::default());
-        let start = feel(&braking(20.0, [0.101; 2])).buzz;
+        assert_eq!(brake_buzz(&braking(20.0, [0.08; 2])), 0.0);
+        let start = brake_buzz(&braking(20.0, [0.101; 2]));
         assert!((start - 0.5 * BUZZ_VIB).abs() < 0.001, "{start}");
-        let middle = feel(&braking(20.0, [0.2; 2])).buzz;
+        let middle = brake_buzz(&braking(20.0, [0.2; 2]));
         assert!((middle - 0.75 * BUZZ_VIB).abs() < 0.001, "{middle}");
-        let full = feel(&braking(20.0, [0.4; 2])).buzz;
+        let full = brake_buzz(&braking(20.0, [0.4; 2]));
         assert!((full - BUZZ_VIB).abs() < 1e-6, "{full}");
     }
 
     #[test]
     fn the_front_wheel_closest_to_locking_counts() {
-        let one = feel(&braking(20.0, [0.0, 0.4]));
-        assert_eq!(one, feel(&braking(20.0, [0.4; 2])));
+        let one = brake_buzz(&braking(20.0, [0.0, 0.4]));
+        assert_eq!(one, brake_buzz(&braking(20.0, [0.4; 2])));
         // Off the ground it doesn't.
         let mut c = braking(20.0, [0.0, 0.4]);
         c.chassis.as_mut().unwrap().wheels[Wheel::FrontRight].contact = false;
-        assert_eq!(feel(&c), BrakingFeel::default());
+        assert_eq!(brake_buzz(&c), 0.0);
     }
 
     #[test]
@@ -114,29 +84,15 @@ mod tests {
             chassis: None,
             ..braking(20.0, [1.0; 2])
         };
-        assert!(feel(&locked).lock_pulse > 0.0);
-        assert_eq!(feel(&coasting), BrakingFeel::default());
-        assert_eq!(feel(&unreadable), BrakingFeel::default());
+        assert!(brake_buzz(&locked) > 0.0);
+        assert_eq!(brake_buzz(&coasting), 0.0);
+        assert_eq!(brake_buzz(&unreadable), 0.0);
     }
 
     #[test]
     fn buzz_fades_out_toward_a_stop() {
-        let at = |speed| feel(&braking(speed, [0.4; 2])).buzz;
+        let at = |speed| brake_buzz(&braking(speed, [0.4; 2]));
         assert!(at(8.0) > at(5.0) && at(5.0) > at(3.5));
         assert_eq!(at(3.0), 0.0);
-    }
-
-    #[test]
-    fn lock_pulse_holds_while_locked_until_nearly_stopped() {
-        let at = |speed, slip| feel(&braking(speed, [slip; 2])).lock_pulse;
-        for speed in [40.0, 12.0, 9.0, 5.0] {
-            assert_eq!(at(speed, 1.0), LOCK_VIB, "{speed} m/s");
-        }
-        assert_eq!(at(3.5, 1.0), 0.0);
-        assert_eq!(at(20.0, 0.7), 0.0);
-        // The end of a plain hard stop: 2.9 m/s of slip.
-        assert_eq!(at(3.5, 2.9 / 3.5), 0.0);
-        // In reverse too.
-        assert_eq!(at(-6.0, 1.0), LOCK_VIB);
     }
 }

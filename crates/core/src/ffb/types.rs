@@ -21,15 +21,13 @@ pub enum Cue {
     Engine,
     /// The starter turning a stalled engine (manual gearbox).
     Crank,
-    /// The front tires near their grip limit under the brake, and a front wheel close to
-    /// locked (`braking.rs`).
+    /// The front tires near their grip limit under the brake (`braking.rs`).
     Brake,
-    Lockup,
 }
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 13] = [
+    pub const NAMES: [&'static str; 12] = [
         "none",
         "front_buzz",
         "rear_rumble",
@@ -42,7 +40,6 @@ impl Cue {
         "engine",
         "crank",
         "brake",
-        "lockup",
     ];
 }
 
@@ -86,8 +83,7 @@ impl Cue {
             | Cue::Road
             | Cue::Shift
             | Cue::Engine
-            | Cue::Brake
-            | Cue::Lockup => Waveform::Sine,
+            | Cue::Brake => Waveform::Sine,
             Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
         }
     }
@@ -106,8 +102,7 @@ impl Cue {
             | Cue::Shift
             | Cue::Engine
             | Cue::Crank
-            | Cue::Brake
-            | Cue::Lockup => Side::Right,
+            | Cue::Brake => Side::Right,
         }
     }
 }
@@ -132,7 +127,7 @@ pub enum Category {
     Shift,
     Limiter,
     Centering,
-    /// The brake buzz and the lock-up pulse.
+    /// The brake buzz.
     Brake,
     /// A flat tire's wobble and pull.
     FlatTire,
@@ -296,12 +291,11 @@ pub struct CueLevels {
     pub limiter: f32,
     pub crank: f32,
     pub brake: f32,
-    pub lockup: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 12] = [
+    pub const CUES: [Cue; 11] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -313,10 +307,9 @@ impl CueLevels {
         Cue::Limiter,
         Cue::Crank,
         Cue::Brake,
-        Cue::Lockup,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 12] = [
+    pub const NAMES: [&'static str; 11] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -328,10 +321,9 @@ impl CueLevels {
         "limiter",
         "crank",
         "brake",
-        "lockup",
     ];
 
-    pub fn to_array(&self) -> [f32; 12] {
+    pub fn to_array(&self) -> [f32; 11] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -344,7 +336,6 @@ impl CueLevels {
             self.limiter,
             self.crank,
             self.brake,
-            self.lockup,
         ]
     }
 
@@ -364,7 +355,6 @@ impl CueLevels {
             Cue::Engine => &mut out.engine,
             Cue::Crank => &mut out.crank,
             Cue::Brake => &mut out.brake,
-            Cue::Lockup => &mut out.lockup,
         };
         *slot = level;
         out

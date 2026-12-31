@@ -48,6 +48,11 @@ tasks:
     cmds:
       - cargo run --release --example ffb_latency
 
+  probe:thump:
+    desc: "Vibration probe: measures how far the rim swings when a vibration is steady, updated every frame, or drawn with the constant force (game closed, hands off the wheel)"
+    cmds:
+      - cargo run --release --example ffb_thump
+
   release:
     desc: "Check main is ready to release Cargo.toml's version (version bumps, CHANGELOG, Nexus description, CI); merging a bump releases by itself, and -- --push tags it by hand as a fallback (-- --watch follows the run)"
     cmds:

@@ -3,7 +3,7 @@
 //! buzz with RPM, shift kick, rev limiter, stall shudder), and the impact thump, road texture,
 //! braking and wheelspin cues from their own modules.
 
-use super::braking::{BUZZ_HZ, LOCK_HZ};
+use super::braking::BUZZ_HZ;
 use super::impact::THUMP_HZ;
 use super::types::{Cue, CueLevels};
 use super::wheelspin::SPIN_HZ;
@@ -79,7 +79,6 @@ pub(super) fn cue_hz(rpm_fraction: Option<f32>, road_hz: f32) -> CueLevels {
         limiter: LIMITER_HZ,
         crank: CRANK_HZ,
         brake: BUZZ_HZ,
-        lockup: LOCK_HZ,
     }
 }
 
@@ -96,7 +95,6 @@ pub(super) struct Cues {
     pub road_hz: f32,
     pub shift: f32,
     pub brake: f32,
-    pub lockup: f32,
 }
 
 /// The cue playing: its strength, frequency and kind.
@@ -106,7 +104,7 @@ impl Cues {
     /// The strongest cue (one vibration at a time). The road texture only plays when no slip
     /// cue is active, so it can't hide their onsets.
     pub(super) fn strongest(&self) -> Playing {
-        let slipping = [self.front, self.rear, self.spin, self.brake, self.lockup]
+        let slipping = [self.front, self.rear, self.spin, self.brake]
             .iter()
             .any(|&level| level > 0.0);
         [
@@ -124,7 +122,6 @@ impl Cues {
             ),
             (self.shift, SHIFT_HZ, Cue::Shift),
             (self.brake, BUZZ_HZ, Cue::Brake),
-            (self.lockup, LOCK_HZ, Cue::Lockup),
         ]
         .into_iter()
         .fold((0.0, FRONT_VIB_HZ, Cue::None), |best, cue| {

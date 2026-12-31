@@ -1300,8 +1300,8 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "9")
-    @runtimeProperty("ModSettings.displayName", "Brake slip buzz and lock-up pulse")
-    @runtimeProperty("ModSettings.description", "A buzz when the front tires get close to their grip limit under the brake, and a slower pulse once a front wheel is close to locked. Not on motorcycles.")
+    @runtimeProperty("ModSettings.displayName", "Brake slip buzz")
+    @runtimeProperty("ModSettings.description", "A buzz when the front tires get close to their grip limit under the brake. Not on motorcycles.")
     public let fx_brake: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")

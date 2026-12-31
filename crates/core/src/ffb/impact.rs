@@ -33,6 +33,9 @@ const IMPACT_DV_BIG: f32 = 20.0;
 const THUMP_HIT_FLOOR: f32 = 0.5;
 pub(super) const THUMP_HZ: f32 = 10.0;
 const THUMP_TAU: f32 = 0.12;
+/// The car's up axis points up by less than this (1 level, 0 on its side) when it has rolled
+/// over. It then has no wheel on the ground, but it isn't in the air.
+const ROLLED_OVER_UP: f32 = 0.5;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
@@ -75,7 +78,8 @@ impl Impacts {
             };
             let touch = cx.hypot(cy);
             let jump_hit = jump > IMPACT_DV_MIN;
-            if !in_air && (jump_hit || touch > COLLISION_MIN) {
+            let rolled_over = m.axes.up.z < ROLLED_OVER_UP;
+            if (!in_air || rolled_over) && (jump_hit || touch > COLLISION_MIN) {
                 let size = if jump_hit { jump.max(touch) } else { touch };
                 // The larger sideways push of the two readings.
                 let side = [rightward(dx, dy), rightward(cx, cy)]
@@ -151,6 +155,23 @@ mod tests {
             "{}",
             impacts.thump
         );
+    }
+
+    #[test]
+    fn a_hit_on_the_roof_counts() {
+        let on_the_roof = |speed| {
+            moving(speed).map(|motion| Motion {
+                axes: Axes {
+                    up: Vec3::new(0.0, 0.0, -1.0),
+                    ..motion.axes
+                },
+                ..motion
+            })
+        };
+        let mut impacts = Impacts::default();
+        impacts.update(on_the_roof(10.0), true, 0.016);
+        impacts.update(on_the_roof(6.0), true, 0.016);
+        assert!(impacts.thump > 0.0);
     }
 
     #[test]

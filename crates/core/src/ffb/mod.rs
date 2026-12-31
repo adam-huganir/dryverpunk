@@ -43,7 +43,7 @@ pub use surfaces::{SURFACE_UNKNOWN, SURFACES};
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Side, Target, Waveform};
 
 use aligning::{TireWeight, YawRate};
-use braking::BrakingFeel;
+use braking::brake_buzz;
 use bumps::Bumps;
 use flat_tire::FlatTire;
 use impact::Impacts;
@@ -189,7 +189,6 @@ impl Ffb {
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.skid);
         let wheelspin = wheelspin(c);
-        let braking = BrakingFeel::from(c);
         // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
         // with the switch.
         let cue_raw = CueLevels {
@@ -208,8 +207,7 @@ impl Ffb {
             shift: shift_raw,
             limiter: vibration::limiter(c.stalled, c.rpm_fraction),
             crank: if c.crank { CRANK_VIB } else { 0.0 },
-            brake: braking.buzz,
-            lockup: braking.lock_pulse,
+            brake: brake_buzz(c),
         };
         let cue_levels = CueLevels {
             front_buzz: cue_raw.front_buzz * level(Category::FrontBuzz),
@@ -224,7 +222,6 @@ impl Ffb {
             // The starter is part of the stall's switch.
             crank: cue_raw.crank * level(Category::Stall),
             brake: cue_raw.brake * level(Category::Brake),
-            lockup: cue_raw.lockup * level(Category::Brake),
         };
         let cues = Cues {
             front: cue_levels.front_buzz,
@@ -238,7 +235,6 @@ impl Ffb {
             road_hz,
             shift,
             brake: cue_levels.brake,
-            lockup: cue_levels.lockup,
         };
         let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
             cues.strongest(),
@@ -646,7 +642,7 @@ mod tests {
     }
 
     #[test]
-    fn braking_cues_play_over_the_road_and_have_one_switch() {
+    fn the_brake_buzz_plays_over_the_road_and_has_a_switch() {
         let mut locked = chassis([0.0; 2], true);
         for wheel in locked.wheels.0.iter_mut() {
             wheel.ground_speed_m_s = [20.0, 0.0];
@@ -662,12 +658,12 @@ mod tests {
         };
         let (on, target) = Ffb::new().effects(0.0, &braking(Category::ALL_ON));
         assert!(on.cue_levels.brake > 0.0);
-        assert_eq!(target.cue, Cue::Lockup);
+        assert_eq!(target.cue, Cue::Brake);
         let (off, target) =
             Ffb::new().effects(0.0, &braking(Category::ALL_ON & !Category::Brake.bit()));
-        assert_eq!((off.cue_levels.brake, off.cue_levels.lockup), (0.0, 0.0));
-        assert_eq!(off.cue_raw.lockup, on.cue_raw.lockup);
-        assert!(target.cue != Cue::Brake && target.cue != Cue::Lockup);
+        assert_eq!(off.cue_levels.brake, 0.0);
+        assert_eq!(off.cue_raw.brake, on.cue_raw.brake);
+        assert_ne!(target.cue, Cue::Brake);
     }
 
     #[test]
