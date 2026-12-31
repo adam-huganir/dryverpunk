@@ -15,10 +15,6 @@ const FRONT_VIB: f32 = 0.15;
 pub(super) const FRONT_VIB_HZ: f32 = 40.0;
 pub(super) const REAR_VIB: f32 = 0.25;
 const REAR_VIB_HZ: f32 = 15.0;
-/// The road texture's strongest buzz (it only plays when no slip cue is active) and its
-/// frequency.
-pub(super) const ROAD_VIB: f32 = 0.12;
-const ROAD_HZ: f32 = 30.0;
 /// Stalled engine (manual gearbox): a slow sawtooth shudder as it dies, and the starter's
 /// faster, lighter one while it cranks (both [`Cue::waveform`] saw).
 pub(super) const STALL_VIB: f32 = 0.3;
@@ -70,13 +66,13 @@ pub(super) fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
 }
 
 /// Each cue's frequency, Hz; the engine buzz's follows `rpm_fraction` (idle without one).
-pub(super) fn cue_hz(rpm_fraction: Option<f32>) -> CueLevels {
+pub(super) fn cue_hz(rpm_fraction: Option<f32>, road_hz: f32) -> CueLevels {
     CueLevels {
         front_buzz: FRONT_VIB_HZ,
         rear_rumble: REAR_VIB_HZ,
         wheelspin: SPIN_HZ,
         thump: THUMP_HZ,
-        road: ROAD_HZ,
+        road: road_hz,
         stall: STALL_HZ,
         engine: engine_buzz(rpm_fraction.unwrap_or(0.0)).1,
         shift: SHIFT_HZ,
@@ -97,6 +93,7 @@ pub(super) struct Cues {
     pub crank: f32,
     pub limiter: f32,
     pub road: f32,
+    pub road_hz: f32,
     pub shift: f32,
     pub brake: f32,
     pub lockup: f32,
@@ -120,7 +117,11 @@ impl Cues {
             (self.stall, STALL_HZ, Cue::Stall),
             (self.crank, CRANK_HZ, Cue::Crank),
             (self.limiter, LIMITER_HZ, Cue::Limiter),
-            (if slipping { 0.0 } else { self.road }, ROAD_HZ, Cue::Road),
+            (
+                if slipping { 0.0 } else { self.road },
+                self.road_hz,
+                Cue::Road,
+            ),
             (self.shift, SHIFT_HZ, Cue::Shift),
             (self.brake, BUZZ_HZ, Cue::Brake),
             (self.lockup, LOCK_HZ, Cue::Lockup),

@@ -47,8 +47,8 @@ use braking::BrakingFeel;
 use bumps::Bumps;
 use flat_tire::FlatTire;
 use impact::Impacts;
-use road::Road;
-use vibration::{CRANK_VIB, Cues, REAR_VIB, ROAD_VIB, STALL_VIB, ShiftKick};
+use road::{ROAD_VIB, Road};
+use vibration::{CRANK_VIB, Cues, REAR_VIB, STALL_VIB, ShiftKick};
 use wheelspin::{SPIN_VIB, wheelspin};
 
 #[cfg(any(doc, test))]
@@ -164,6 +164,7 @@ impl Ffb {
         let shift = shift_raw * level(Category::Shift);
         let bump = self.bumps.update(c, dt);
         let road = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
+        let road_hz = road::ripple_hz(c.speed);
 
         let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
         let tire = self.tire_weight.update(tire_slip, c.tire_window, dt);
@@ -234,6 +235,7 @@ impl Ffb {
             crank: cue_levels.crank,
             limiter: cue_levels.limiter,
             road: cue_levels.road,
+            road_hz,
             shift,
             brake: cue_levels.brake,
             lockup: cue_levels.lockup,
@@ -301,7 +303,7 @@ impl Ffb {
             yaw_rate: yaw_rate.to_degrees(),
             cue_levels,
             cue_raw,
-            cue_hz: vibration::cue_hz(c.rpm_fraction),
+            cue_hz: vibration::cue_hz(c.rpm_fraction, road_hz),
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
         };
@@ -468,8 +470,15 @@ mod tests {
         // Smooth asphalt's floor (0.08 of the road cue) is under the buzz: the buzz plays.
         let mut rig = Rig::faded_in();
         rig.ffb.road.surface_level = 0.08;
-        let out = rig.update(0.0, &on_road("asphalt"));
-        assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
+        // At idle too, where the buzz is weakest.
+        for rpm_fraction in [0.0, 0.5] {
+            let on_asphalt = Conditions {
+                rpm_fraction: Some(rpm_fraction),
+                ..on_road("asphalt")
+            };
+            let out = rig.update(0.0, &on_asphalt);
+            assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
+        }
         // Sand's texture is stronger than the buzz: the road plays.
         let mut rig = Rig::faded_in();
         rig.ffb.road.surface_level = 0.55;

@@ -1,11 +1,19 @@
-//! Road texture, by the surface material (`surfaces::SURFACES`) under the front wheels.
+//! Road texture: a buzz by the surface material (`surfaces::SURFACES`) under the front wheels,
+//! its pitch rising with speed.
 
 use super::by_speed;
 use super::surfaces::{SURFACE_UNKNOWN, texture as surface_texture};
 use dryverpunk_logic::car::Chassis;
 
+/// The buzz on a surface of roughness 1. Asphalt's stays under the engine buzz, and loose
+/// ground's under a clear bump, so neither is covered up.
+pub(super) const ROAD_VIB: f32 = 0.25;
 /// Speed range (m/s) over which the texture fades in.
-const SURFACE_SPEEDS: (f32, f32) = (2.0, 15.0);
+const SURFACE_SPEEDS: (f32, f32) = (2.0, 12.0);
+/// The road has one ripple in this distance (m).
+const RIPPLE_M: f32 = 0.5;
+/// The periods (ms) the buzz can have, so its pitch changes in steps instead of all the time.
+const RIPPLE_PERIODS_MS: [f32; 8] = [70.0, 56.0, 45.0, 35.0, 28.0, 22.0, 18.0, 14.0];
 /// The texture eases to a new surface over this time (s).
 const SURFACE_EASE_S: f32 = 0.1;
 
@@ -54,6 +62,17 @@ fn front_surface(surfaces: &[String; 2], chassis: Option<Chassis>) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// The buzz's frequency (Hz) at `speed`: the longest period that keeps up with the ripples.
+pub(super) fn ripple_hz(speed: f32) -> f32 {
+    let [.., shortest_ms] = RIPPLE_PERIODS_MS;
+    let ripple_ms = 1000.0 * RIPPLE_M / speed.abs();
+    let period_ms = RIPPLE_PERIODS_MS
+        .into_iter()
+        .find(|&period_ms| period_ms <= ripple_ms)
+        .unwrap_or(shortest_ms);
+    1000.0 / period_ms
+}
+
 #[derive(Default)]
 pub(super) struct Road {
     pub(super) surface_level: f32,
@@ -88,6 +107,44 @@ mod tests {
         };
         let surfaces = ["asphalt.physmat".to_string(), "sand.physmat".to_string()];
         assert_eq!(front_surface(&surfaces, Some(bike([0.0; 2]))), 0.08);
+    }
+
+    #[test]
+    fn the_pitch_rises_with_speed_in_steps() {
+        let slowest = 1000.0 / RIPPLE_PERIODS_MS[0];
+        assert_eq!(ripple_hz(0.0), slowest);
+        // 10 m/s passes 20 ripples a second: the next step up, 45 ms.
+        assert!((ripple_hz(10.0) - 22.2).abs() < 0.1);
+        assert_eq!(ripple_hz(10.0), ripple_hz(10.5));
+        assert_eq!(ripple_hz(-10.0), ripple_hz(10.0));
+        let mut last = 0.0;
+        for speed in 0..80 {
+            let hz = ripple_hz(speed as f32);
+            assert!(hz >= last, "{speed} m/s: {hz} after {last}");
+            last = hz;
+        }
+        assert!((last - 71.4).abs() < 0.1, "{last}");
+    }
+
+    #[test]
+    fn fades_in_with_speed_and_eases_to_a_new_surface() {
+        let on = |surface: &str| [format!("{surface}.physmat"), format!("{surface}.physmat")];
+        let car = Some(chassis([0.0; 2], true));
+        let settled = |speed| {
+            let mut road = Road::default();
+            for _ in 0..200 {
+                road.update(&on("dirt"), car, speed, 0.016);
+            }
+            road
+        };
+        assert_eq!(settled(1.0).surface_level, 0.0);
+        let half = settled(7.0).surface_level;
+        let mut full = settled(12.0);
+        assert!(half > 0.0 && half < full.surface_level, "{half}");
+        assert!((full.surface_level - 0.45).abs() < 1e-3);
+
+        let onto_asphalt = full.update(&on("asphalt"), car, 12.0, 0.016);
+        assert!(onto_asphalt < 0.45 && onto_asphalt > 0.3, "{onto_asphalt}");
     }
 
     #[test]
