@@ -136,7 +136,7 @@ fn main() {
         let sample = synthetic_sample(elapsed.as_secs_f32(), exporter.timestamp_ms(now));
         exporter.send(config, &sample, now);
         if let Some(recording) = &mut recording {
-            let frame = Frame::from_sample(&sample);
+            let frame = Frame::from(&sample);
             let step = recording.tick(Tick {
                 enabled: true,
                 drive: 1,

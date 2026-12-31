@@ -72,7 +72,7 @@ static FFB_VALUES: [AtomicF32; FfbValue::COUNT] = [const { AtomicF32::new(0.0) }
 pub fn set_ffb_values(out: &ffb::Output) {
     use FfbValue as F;
     let flag = |b: bool| b as i32 as f32;
-    Hud::Cue.set(out.cue as i32 as f32);
+    Hud::Cue.set(out.strongest_cue() as i32 as f32);
     F::Requested.set(out.requested);
     F::Output.set(out.force);
     F::Gate.set(out.gate as i32 as f32);

@@ -5,6 +5,7 @@
 
 mod blinker;
 mod driving;
+mod ffb_switch;
 mod mapping;
 mod recording;
 
@@ -36,6 +37,7 @@ use crate::natives::status::{pedal, set_pedals, set_status, set_steer};
 use crate::natives::{car, status, telemetry};
 use crate::settings::{self, Settings};
 use crate::{Dryverpunk, device, game, input, natives, rev_lights, triage, vr, window};
+use ffb_switch::FfbSwitch;
 use input::bind::{
     Accepts, Axis, Bind, DeviceId, Input, Inputs, ShifterBind, Source, Trigger, WORDS,
 };
@@ -61,6 +63,10 @@ pub fn strict_without_clutch() -> Option<&'static str> {
 
 /// The FFB kill switch's key, which no setting can unbind (docs/design/ffb/safety.md).
 const KILL_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x13);
+/// How long the kill switch's message shows.
+const KILL_MESSAGE_S: f32 = 4.0;
+/// Unsets the bind row that listens.
+const DELETE_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0x2E);
 /// The middle mouse button: a middle click on a bind's row puts back its default.
 const MIDDLE_BUTTON: VIRTUAL_KEY = VIRTUAL_KEY(0x04);
 
@@ -127,6 +133,7 @@ struct Probe {
     device: device::Snapshot,
     /// The actions held last tick (they act on a press): [`Action`].
     actions_held: [bool; ACTIONS],
+    ffb_switch: FfbSwitch,
     /// The Vehicle binds held last tick (`mapping::VEHICLE_ACTIONS`).
     vehicle_held: [bool; mapping::VEHICLE_ACTIONS.len()],
     /// How each action's input acts: tap, hold, double tap and the modifier's layer
@@ -495,6 +502,7 @@ impl Probe {
             rate: 0.0,
             device: device::snapshot(),
             actions_held: [false; ACTIONS],
+            ffb_switch: FfbSwitch::default(),
             vehicle_held: [false; mapping::VEHICLE_ACTIONS.len()],
             gestures: input::gesture::Gestures::default(),
             capture: input::gesture::Capture::default(),
@@ -753,7 +761,7 @@ impl Probe {
         self.report(&t, &ffb_out, pad);
     }
 
-    /// The actions, on each press: the kill switch (its fixed key, game window in front), the
+    /// The actions, on each press: the kill switch (its fixed key, in any window), the
     /// debug tools' record (a `.drvp` recording of this drive, with the memory scan) and mark,
     /// and while Dryverpunk is on, force feedback on/off (the kill switch too) and the manual
     /// gearbox on/off (the gearbox.manual setting). Each leaves a
@@ -761,7 +769,7 @@ impl Probe {
     fn actions(&mut self, env: &SdkEnv, t: &Tick) {
         let (settings, map) = (&t.settings, &t.map);
         let held = [
-            t.window_focused && window::down(KILL_KEY),
+            window::down(KILL_KEY),
             settings.debug && self.gestures.held(map.record),
             settings.debug && self.gestures.held(map.mark),
             settings.enabled && self.gestures.held(map.ffb_toggle),
@@ -790,9 +798,12 @@ impl Probe {
         if on(Action::Record) {
             natives::recording::request_record_toggle();
         }
-        if on(Action::Kill) || on(Action::FfbToggle) {
-            device::toggle_kill();
-        }
+        let kill_input = if on(Action::Kill) {
+            Some("Pause".to_owned())
+        } else {
+            on(Action::FfbToggle).then(|| map.ffb_toggle.text(&WORDS))
+        };
+        self.switch_ffb(env, settings, kill_input);
         if on(Action::GearboxToggle) {
             let manual = !settings.gearbox_manual;
             settings::apply(&format!("gearbox.manual={}", u8::from(manual)));
@@ -815,6 +826,24 @@ impl Probe {
                 if strict { "on" } else { "off" },
                 map.strict_clutch_toggle.text(&WORDS)
             );
+        }
+    }
+
+    /// `kill_input`: what pressed the kill switch, if anything did.
+    fn switch_ffb(&mut self, env: &SdkEnv, settings: &Settings, kill_input: Option<String>) {
+        let before = self.ffb_switch;
+        self.ffb_switch = before.next(settings.ffb_on, kill_input.is_some());
+        device::set_killed(self.ffb_switch != FfbSwitch::On);
+        let message = self.ffb_switch.message();
+        if let Some(input) = kill_input {
+            info!(env, "{message} (kill switch: {input})");
+            if settings.enabled
+                && let Err(error) = natives::hud::show_message(message, KILL_MESSAGE_S)
+            {
+                warn!(env, "kill switch message not shown: {error}");
+            }
+        } else if self.ffb_switch != before {
+            info!(env, "{message} (setting)");
         }
     }
 
@@ -873,8 +902,8 @@ impl Probe {
     }
 
     /// A bind's row listening on the Mod Settings page: the input pressed or moved goes into the
-    /// row, and a middle click on a row puts back its default. Driving out of menus the page is
-    /// gone, so a row left listening or under the pointer is forgotten.
+    /// row, Delete unsets it, and a middle click on a row puts back its default. Driving out of
+    /// menus the page is gone, so a row left listening or under the pointer is forgotten.
     fn listen(&mut self, env: &SdkEnv, t: &Tick) {
         if !t.menu && game::player_vehicle::driving() {
             natives::input::end_bind_row();
@@ -911,7 +940,10 @@ impl Probe {
         };
         natives::input::end_timed_out_listen(env);
         let middle = t.window_focused && window::down(MIDDLE_BUTTON);
-        if middle && !self.middle_held && natives::input::bind_hovered() {
+        if t.listening.is_some() && t.window_focused && window::down(DELETE_KEY) {
+            self.capture.reset();
+            natives::input::set_bind(env, input::bind::UNSET);
+        } else if middle && !self.middle_held && natives::input::bind_hovered() {
             natives::input::reset_hovered_bind(env);
         } else if let Some(trigger) = captured {
             let name = match trigger.input.source() {
@@ -1042,6 +1074,7 @@ impl Probe {
                 .cruise_throttle()
                 .or(t.pedals.map(|p| p.throttle))
                 .unwrap_or(0.0),
+            brake: t.pedals.map_or(0.0, |p| p.brake),
             // The engine's front wheel angles; else, in direct mode, the commanded angle:
             // steer_command(wheel) as TurnX, applied as that fraction of the car's full lock.
             road_wheel: match (
@@ -1117,7 +1150,6 @@ impl Probe {
             steer_sign: if map.steer.positive { 1.0 } else { -1.0 },
             rate: settings.ffb_device_rate,
             vr_focused: t.vr_focused,
-            ffb_on: settings.ffb_on,
         });
         if let Some(shaped) = &self.device.shaped {
             // The device thread's latest result was shaped from the last frame's target. Its
@@ -1170,18 +1202,19 @@ impl Probe {
         pad
     }
 
-    /// The pad buttons of the Game actions binds held. Driving with the manual gearbox, the
-    /// engine start input isn't one of them.
+    /// The pad buttons of the Game actions binds held. Driving, a press our own binds take isn't
+    /// one of them, and with the manual gearbox neither is the engine start input.
     fn pad_actions(&self, t: &Tick) -> u16 {
         if !t.settings.pad_buttons {
             return 0;
         }
-        let start_input = Some(t.map.engine_start.input).filter(|input| {
-            *input != Bind::Unset && t.manual && !t.menu && game::player_vehicle::driving()
-        });
+        let driving = !t.menu && game::player_vehicle::driving();
+        let start_input = Some(t.map.engine_start.input)
+            .filter(|input| *input != Bind::Unset && t.manual && driving);
         t.map
             .pad_inputs()
             .filter(|(trigger, _)| Some(trigger.input) != start_input)
+            .filter(|&(trigger, _)| !(driving && t.map.takes_from_pad(trigger)))
             .filter(|&(trigger, _)| self.gestures.held(trigger))
             .fold(0, |bits, (_, bit)| bits | bit)
     }
@@ -1722,6 +1755,8 @@ impl Probe {
             ffb_surface: ffb_out.surface,
             ffb_rim_speed: ffb_out.rim_speed,
             ffb_aligning: ffb_out.aligning,
+            ffb_pull: ffb_out.pull,
+            ffb_wobble: ffb_out.wobble,
             ffb_impact: ffb_out.impact,
             ffb_soft_lock: ffb_out.soft_lock,
             ffb_centering: ffb_out.centering,
@@ -1741,7 +1776,8 @@ impl Probe {
             ffb_shift: ffb_out.cue_levels.shift,
             ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_crank: ffb_out.cue_levels.crank,
-            ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
+            ffb_brake: ffb_out.cue_levels.brake,
+            ffb_played: ffb_out.played().to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
             ffb_raw: ffb_out.cue_raw.to_array(),
             ffb_wave: ffb::CueLevels::CUES.map(|c| c.waveform() as u8),
@@ -1764,7 +1800,7 @@ impl Probe {
             game_decelerate,
             game_turn,
             game_actions,
-            ..export::Frame::from_sample(&sample)
+            ..export::Frame::from(&sample)
         };
 
         let dump_rate_hz = t.settings.telemetry_rate_hz.clamp(10, 120) as u16;

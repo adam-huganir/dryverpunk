@@ -417,12 +417,11 @@ pub fn update(vehicle: usize, bike: bool) {
                 let angular_vel = [0, 1, 2, 3].map(|w| {
                     if two_wheels && w >= 2 {
                         0.0
-                    } else if raw_angular_vel[w].is_finite() {
-                        raw_angular_vel[w]
                     } else {
-                        0.0
+                        raw_angular_vel[w]
                     }
                 });
+                let tire_radius = super::spec::tire_radii_m(vehicle);
                 let wheels = std::array::from_fn(|w| {
                     let compression = spring_compression[w];
                     WheelState {
@@ -437,6 +436,7 @@ pub fn update(vehicle: usize, bike: bool) {
                             0.0
                         },
                         angular_velocity_rad_s: angular_vel[w],
+                        tire_radius_m: tire_radius[w],
                     }
                 });
                 chassis = Some(Chassis {

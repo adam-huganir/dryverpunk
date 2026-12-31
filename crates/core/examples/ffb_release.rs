@@ -12,7 +12,7 @@
 //!   −0.00072·(rim speed), capped at 0.64, lifted past the weak zone like `ffb::shape`
 //!   (minimum force 0.04);
 //! - the device's spring 0.15, damper 0.30 and friction 0.05;
-//! - the vibration, a 0.04 sine at 50 Hz.
+//! - the vibration, a 0.04 sine at 50 Hz added to the constant force.
 //!
 //! Options: `--rev-lights` (and `--rev-lights-every MS`, default 50) writes the rev lights
 //! meanwhile, as the plugin does: through the Logitech driver, as a DirectInput escape on
@@ -26,6 +26,7 @@
 
 mod common;
 
+use std::f32::consts::TAU;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::sync::atomic::Ordering;
@@ -33,7 +34,7 @@ use std::time::{Duration, Instant};
 
 use clap::Parser;
 use dryverpunk::directinput::{Condition, Wheel};
-use dryverpunk::ffb::{Side, Waveform, shape};
+use dryverpunk::ffb::shape;
 use dryverpunk::input::AXIS_MAX;
 use windows::core::Result;
 
@@ -48,6 +49,8 @@ const CENTER_SAT_DEG: f32 = 40.0;
 const SPEED_DAMPER: f32 = 0.00072;
 const SPEED_DAMPER_MAX: f32 = 0.64;
 const MIN_FORCE: f32 = 0.04;
+const VIBRATION: f32 = 0.04;
+const VIBRATION_HZ: f32 = 50.0;
 
 #[derive(Clone, Copy)]
 struct Case {
@@ -166,17 +169,15 @@ impl Rig {
         }
     }
 
-    fn effects(&mut self, spring: f32, damper: f32, friction: f32, vibration: f32) -> Result<()> {
+    fn effects(&mut self, spring: f32, damper: f32, friction: f32) -> Result<()> {
         self.wheel.set_condition(Condition::Spring, spring)?;
         self.wheel.set_condition(Condition::Damper, damper)?;
-        self.wheel.set_condition(Condition::Friction, friction)?;
-        self.wheel
-            .set_vibration(vibration, 50.0, Waveform::Sine, Side::Right)
+        self.wheel.set_condition(Condition::Friction, friction)
     }
 
     /// Hold the rim at `target` with no device effects.
     fn hold(&mut self, target: f32) -> Result<bool> {
-        self.effects(0.0, 0.0, 0.0, 0.0)?;
+        self.effects(0.0, 0.0, 0.0)?;
         let start = Instant::now();
         while start.elapsed() < HOLD_MAX {
             if common::quit() {
@@ -200,7 +201,7 @@ impl Rig {
     /// rim's travel, degrees (positive: it went right, so the force sign is right).
     fn sign_check(&mut self) -> Result<f32> {
         self.hold(0.0)?;
-        self.effects(0.0, 0.0, 0.0, 0.0)?;
+        self.effects(0.0, 0.0, 0.0)?;
         let from = self.read()?;
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(200) && !common::quit() {
@@ -219,12 +220,7 @@ impl Rig {
         } else {
             (0.0, 0.0, 0.0)
         };
-        self.effects(
-            spring,
-            damper,
-            friction,
-            if case.vibration { 0.04 } else { 0.0 },
-        )?;
+        self.effects(spring, damper, friction)?;
         let start = Instant::now();
         let mut out = Vec::new();
         while start.elapsed() < RECORD {
@@ -248,8 +244,13 @@ impl Rig {
             } else {
                 shape(sum.clamp(-1.0, 1.0), MIN_FORCE)
             };
-            self.wheel.set_force(force)?;
             let t = start.elapsed().as_secs_f32();
+            let vibration = if case.vibration {
+                VIBRATION * (TAU * VIBRATION_HZ * t).sin()
+            } else {
+                0.0
+            };
+            self.wheel.set_force(force + vibration)?;
             out.push((t, self.rim));
             writeln!(
                 self.csv,
@@ -378,7 +379,7 @@ fn main() -> Result<()> {
         }
     }
     rig.wheel.set_force(0.0)?;
-    rig.effects(0.0, 0.0, 0.0, 0.0)?;
+    rig.effects(0.0, 0.0, 0.0)?;
     if rig.driver_leds.is_some() {
         let _ = rig.wheel.play_leds(0.0, 0.1, 0.9);
     }

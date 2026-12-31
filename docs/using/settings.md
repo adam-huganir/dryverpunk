@@ -20,7 +20,7 @@ Settings live on two [Mod Settings](../references/credits.md) pages in the game 
 
 # Binds
 
-Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`): click a row and press a button, POV direction, key, or move an axis ≥25%. Middle-click resets to default (`Profile` or `Unset`). Non-wheel devices open non-exclusively on a background thread by VID:PID (rescanned every 5 s); brief pulses (e.g. G923 dial) are latched between ticks.
+Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`): click a row and press a button, POV direction, key, or move an axis ≥25%. Delete unsets the listening row, so Delete itself can't be bound this way; middle-click resets to default (`Profile` or `Unset`). Non-wheel devices open non-exclusively on a background thread by VID:PID (rescanned every 5 s); brief pulses (e.g. G923 dial) are latched between ticks.
 
 - `Profile (Click to bind)` / `Unset (Click to bind)`
 - `D-input: <name> (<VID>:<PID>) button <n>` or `POV up|right|down|left`
@@ -33,8 +33,8 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | Group | Key | Default | Meaning |
 | --- | --- | --- | --- |
 | General | `general.enabled` | on | Master switch for input, FFB, gearbox, HUD, rev lights, VR, and UDP telemetry. |
-| Driving | `ffb.enabled` | on | Enables FFB (off acts like Pause kill switch; steering/pedals still work). |
-| Driving | `ffb.gain` | 0.8 | Master FFB gain (excludes soft-lock wall and impact jolts). |
+| Driving | `ffb.enabled` | on | Enables FFB (steering/pedals still work without it). Off and on again clears the kill switch ([Safety](../design/ffb/safety.md)). |
+| Driving | `ffb.gain` | 0.8 | Master FFB gain: steering force, crashes and landings (not the soft-lock wall, bumps or other vibrations). |
 | Driving | `steer.range_deg` | 540 | Lock-to-lock wheel degrees for full steering lock and soft-lock placement. |
 | Driving | `wheel.rev_lights` | off | Logitech rev LEDs via driver escape (requires G HUB). |
 | Transmission | `gearbox.manual` | off | Manual gearbox (H-shifter/paddles) blocking automatic per vehicle via hook. |
@@ -53,7 +53,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | Wheel prefs | `wheel.clutch_as_brake` | off | Clutch pedal also brakes (`max(brake, clutch)`); hides clutch from manual gearbox. |
 | Wheel prefs | `input.pad_buttons` | on | Send `pad.*` binds as Xbox controller 0 buttons (handbrake always works). |
 | Wheel prefs | `input.game_rumble` | off | Pass game XInput rumble to controller 0 (off avoids G923 torque spikes). |
-| Controls | `controls.ffb_toggle`, `gearbox_toggle`, `hud_toggle`, `strict_clutch_toggle` | Profile / Unset | Toggle FFB (`Pause` always kills FFB), manual gearbox, HUD, or strict clutch. |
+| Controls | `controls.ffb_toggle`, `gearbox_toggle`, `hud_toggle`, `strict_clutch_toggle` | Unset | Toggle FFB (as `Pause` always does), manual gearbox, HUD, or strict clutch. |
 | Controls | `controls.handbrake`, `upshift`, `downshift`, `seq_up`, `seq_down`, `engine_start` | Profile / Unset | Handbrake, paddles, sequential shifter, and ignition/starter (hold 0.7 s to shut off). |
 | Controls | `controls.cruise`, `cruise_faster`, `cruise_slower` | Unset | Cruise control, throttle only, in the speedometer's unit but at the true speed. Hold 0.5 s to set (from 30 km/h), tap to switch off or resume; faster/slower steps 1, or 5 every 0.5 s held, up to the car's top speed. Brake, clutch, handbrake, neutral, a stall or a crash cancels it; a menu pauses it; another car forgets the speed. The HUD shows `SET 50` under the gear and says why it switched off. |
 | Controls | `controls.modifier`, `hold_ms`, `double_tap_ms` | Unset / 400 / 250 | Shift-layer modifier bind and gesture windows (ms). |
@@ -78,7 +78,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | Steering & gearbox | `gearbox.clutch_bite`, `prnd_creep` | 0.5 / 0.25 | Clutch disengage point; PRND idle creep throttle (fades to 0 at 1.5 m/s). |
 | Steering & gearbox | `gearbox.rev_match`, `rev_match_ms`, `free_rev`, `clutch_pull` | on / 150 / off / on | Rev matching, post-shift throttle cut window (ms), clutch-in free rev, and engine pull-up. |
 | Steering & gearbox | `gearbox.over_rev_guard`, `clutch_to_shift`, `clutch_slip`, `shift_sound`, `free_roll` | off / off / off / on / on | Over-rev refusal, require clutch on H-shifter, torque-limited slipping clutch, shift audio, neutral free-roll (0.012 g rolling resistance). |
-| FFB effects | `ffb.fx.*` (`aligning`, `soft_lock`, `impact`, `spring`, `damper`, `friction`, `front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`, `centering`) | on | Per-effect enable toggles (`ffb::Category`). |
+| FFB effects | `ffb.fx.*` (`aligning`, `soft_lock`, `impact`, `spring`, `damper`, `friction`, `front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`, `centering`, `brake`, `flat_tire`) | on | Per-effect enable toggles (`ffb::Category`). |
 | Wheel overrides | `wheel.rotation_deg`, `invert_force`, `custom_min_force`, `min_force` | 0 / off / off / 0 | Override driver rotation, force sign, and deadband min-force lift (Logitech profile default 0.04, others 0). |
 | Wheel overrides | `wheel.steer`, `throttle`, `brake`, `clutch`, `shifter_reverse`, `shifter_first_gear`, `shifter_gears` | Profile / 6 | Axis and H-shifter gate overrides (supports separate USB devices and 6–7 forward gears). |
 | Handbrake | `handbrake.lever`, `handbrake.on_at` | Unset / 0.3 | Standalone USB handbrake lever bind and trigger threshold (releases 0.1 lower). |

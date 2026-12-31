@@ -7,6 +7,16 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.17.0-alpha.0": >-
+  Vibrations now play properly. Crashes rattle and thump, and curbs, flat tires and brakes near
+  their limit can be felt. Keep your thumbs outside the rim, and on a direct-drive wheel start
+  with a low Master gain.
+
+"0.16.0-alpha.0": >-
+  Pause (force feedback off/on) shows a message and works in any window. The G923's and G29's +
+  and - are RB and LB now instead of switching force feedback and the gearbox; bind those
+  yourself. Delete unsets a bind.
+
 "0.15.0-alpha.0": >-
   New: cruise control on a button of your choice, with binds for faster and slower and the set
   speed on the HUD, and a switch that turns off the game's uphill assist, so hills slow the car

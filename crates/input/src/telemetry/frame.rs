@@ -308,6 +308,10 @@ dryverpunk_record::drvp_stream! {
         /// Rim speed the high-speed damper worked from, right positive.
         ffb_rim_speed: f32 = Ty::F32, "deg/s";
         ffb_aligning: f32 = qs16(UNIT), "";
+        /// Pull toward a flat front tire.
+        ffb_pull: f32 = qs16(UNIT), "";
+        /// Flat tire wobble.
+        ffb_wobble: f32 = qs16(UNIT), "";
         /// Impact jolt.
         ffb_impact: f32 = qs16(UNIT), "";
         ffb_soft_lock: f32 = qs16(UNIT), "";
@@ -331,16 +335,17 @@ dryverpunk_record::drvp_stream! {
         ffb_shift: f32 = q16(0.0, UNIT), "";
         ffb_limiter: f32 = q16(0.0, UNIT), "";
         ffb_crank: f32 = q16(0.0, UNIT), "";
+        ffb_brake: f32 = q16(0.0, UNIT), "";
         /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
         /// channels read 0 for a switched-off cue).
-        ffb_raw: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
-        /// What each vibration cue played after the arbitration and the fade: the playing
-        /// cue's strength, zero for the others.
-        ffb_played: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_raw: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        /// What each vibration cue played after the arbitration and the fade: the strengths of
+        /// the playing cue and the thump, zero for the others.
+        ffb_played: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
-        ffb_hz: [f32; 10] = q16_step(0.1), "Hz", CueLevels::NAMES;
+        ffb_hz: [f32; 11] = q16_step(0.1), "Hz", CueLevels::NAMES;
         /// Each vibration cue's wave.
-        ffb_wave: [u8; 10] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
+        ffb_wave: [u8; 11] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.
@@ -364,10 +369,9 @@ dryverpunk_record::drvp_stream! {
     }
 }
 
-impl Frame {
-    /// A frame with `sample`'s values; the caller sets the rest. Suspension reads 0 for a
-    /// wheel off the ground.
-    pub fn from_sample(s: &Sample) -> Self {
+/// The caller sets what a `Sample` doesn't have. Suspension reads 0 for a wheel off the ground.
+impl From<&Sample> for Frame {
+    fn from(s: &Sample) -> Self {
         let suspension = std::array::from_fn(|i| {
             if s.contact[i] && !s.in_air {
                 s.suspension_compression[i]
@@ -471,7 +475,7 @@ mod tests {
 
     #[test]
     fn name_tables_cover_every_value() {
-        assert_eq!(Cue::Crank as usize + 1, Cue::NAMES.len());
+        assert_eq!(Cue::Brake as usize + 1, Cue::NAMES.len());
         assert_eq!(Gate::Paused as usize + 1, Gate::NAMES.len());
     }
 
@@ -489,8 +493,11 @@ mod tests {
         );
         // Only the playing cue reads its level.
         let played = CueLevels::playing(Cue::Thump, 0.3).to_array();
-        assert_eq!(played, [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 10]);
+        assert_eq!(
+            played,
+            [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        );
+        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 11]);
         let s = Frame::schema();
         for cue in CueLevels::NAMES {
             for prefix in ["ffb_played_", "ffb_hz_", "ffb_wave_"] {
@@ -513,8 +520,8 @@ mod tests {
     }
 
     #[test]
-    fn from_sample_zeroes_suspension_off_the_ground() {
-        let f = Frame::from_sample(&Sample {
+    fn a_frame_from_a_sample_zeroes_suspension_off_the_ground() {
+        let f = Frame::from(&Sample {
             contact: [true, false, true, true],
             suspension_compression: [0.1, 0.2, 0.3, 0.4],
             gear: 300,

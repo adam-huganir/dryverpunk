@@ -32,6 +32,12 @@ Remove items once verified in game.
 - [ ] **Car controls:** Crystal dome (armored car), police lights/siren, reverse lights in manual R, and EVS coexistence.
 - [ ] **Binds & gestures:** Rebinding/unsetting `pad.*`, HUD/strict-clutch toggles, `vehicle.*` actions, dial click latching, multi-device binds (unplug/replug), sequential shifter, timeout/page close without freezing.
 - [ ] **FFB & direct drive:** G923 soft-lock damper (`ffb.soft_lock` 1 vs 0.5), `ffb.parking_weight` (0/1/2), direct-drive base (no center notch/lock snap), tire-grip v4 understeer lightening (`ffb.tire_peak_deg`/`fade_deg`), light wall/pole brushes, wheel load check under high downforce (Semimaru) & landings.
+- [ ] **Wheelspin buzz:** On a motorcycle; in a burnout from a stop, in reverse and while rolling back down a hill.
+- [ ] **Vibrations:** Wheelspin, rear slides, the brake buzz, the engine buzz and gear shifts are strong enough but not too strong, and none pulls the wheel to one side; a thump is felt through them.
+- [ ] **Bumps:** A curb, a pothole and a joint thump by size, also at walking pace and from a rear wheel; a smooth road stays quiet, and no bump beats a crash.
+- [ ] **Road texture:** Dirt, grass and sand buzz clearly, higher in pitch the faster you go; asphalt leaves the engine buzz alone, and bumps still come through on dirt.
+- [ ] **Hits on the roof:** Sliding into something on the roof or side thumps.
+- [ ] **Big hits:** A high-speed crash rattles and thumps and a long fall thumps, each harder than a slow hit or a small jump; crashes are strong enough at the default **Master gain**, and softer with less.
 - [ ] **`steer.linear_lock` off:** Speed-taper stays inactive; verify crash behavior on affected systems; toggling `general.enabled` cleanly restores vanilla steering.
 - [ ] **VR:** Mid-drive wheel unplug/replug; `vr.match_cabin_lock` with autodrive handoff; leaving car despawns dash HUD; release build hides numpad editor; unlisted motorcycle fallback position; 600-frame flat HUD fallback.
 - [ ] **Hardware:** 7-gear H-shifter (`wheel.shifter_gears = 7`), Moza base force sign/axes/paddles, separate USB pedals.

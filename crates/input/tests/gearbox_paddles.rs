@@ -27,6 +27,7 @@ struct Tick {
     clutch_pressed: bool,
     throttle: f32,
     over_rev_guard: bool,
+    strict_clutch: bool,
 }
 
 impl Tick {
@@ -38,6 +39,7 @@ impl Tick {
             clutch_pressed: false,
             throttle: 0.0,
             over_rev_guard: false,
+            strict_clutch: false,
         }
     }
 
@@ -52,6 +54,7 @@ impl Tick {
         car.drivetrain.clutch.disengaged_by_pedal = self.clutch_pressed;
         let mut config = DrivetrainConfig::default();
         config.refusal.over_rev_guard = self.over_rev_guard;
+        config.strict_clutch = self.strict_clutch;
         let controls = controls_with(&RawControls {
             paddle_up: i32::from(self.press == Some(Step::Up)),
             paddle_down: i32::from(self.press == Some(Step::Down)),
@@ -140,11 +143,17 @@ fn a_gear_too_high_for_the_speed_steps_down_to_one_that_pulls() {
             throttle,
             ..Tick::new(gear, speed_m_s, None)
         };
-        assert_eq!(
-            tick.gear_after(),
-            gear_after,
-            "{gear:?} at {speed_m_s} m/s, throttle {throttle}"
-        );
+        for strict_clutch in [false, true] {
+            let tick = Tick {
+                strict_clutch,
+                ..tick
+            };
+            assert_eq!(
+                tick.gear_after(),
+                gear_after,
+                "{gear:?} at {speed_m_s} m/s, throttle {throttle}, strict clutch {strict_clutch}"
+            );
+        }
     }
     let upshift = Tick::new(SECOND, 5.0, Some(Step::Up));
     assert_eq!(upshift.gear_after(), SECOND, "3rd stalls there");

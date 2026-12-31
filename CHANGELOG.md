@@ -2,6 +2,31 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
+## v0.17.0-alpha.0 — Crashes, curbs and flat tires you can feel (2026-12-31)
+
+- **Vibrations play properly:** the G923 starts a vibration over whenever it changes, so any that kept changing barely shook the wheel and could pull it to one side. Dryverpunk now works them out itself and sends them as force. Expect every vibration to feel different, and most of them stronger.
+- **Crashes** rattle and thump, harder the faster you hit. **Master gain** makes them softer or stronger, and landings too. Hits count on the car's roof or side too. A long fall lands harder than a short one.
+- **Warning for strong wheels:** hold the wheel with your thumbs outside the rim. Crashes haven't been tried on a direct-drive wheel: start with a low **Master gain**, or turn off **Impact jolt** and **Thump (hits, landings, bumps)** (Dryverpunk: Advanced, Force feedback effects).
+- **New: bumps.** Curbs, potholes and joints thump by how hard they hit the suspension, from any wheel. Curbs at walking pace can still be faint.
+- **New: flat tires** wobble the wheel once per turn, and a flat front one pulls to its side, more with speed and under the brake. Not on motorcycles.
+- **New: brake buzz** when the front tires get close to their grip limit under the brake. Not on motorcycles.
+- **Wheelspin** follows how fast the wheels really spin, on any wheel that is on the ground.
+- **Road texture** rises in pitch with speed, and dirt, grass and sand are stronger.
+- The brake buzz and the flat tire each have a switch with the other effects on Dryverpunk: Advanced.
+- **For bug reports:** recordings have the force with the vibrations (`sent`) next to the steering force.
+- Most of these effects are based on javah88-dev's work ([#104](https://github.com/adam-huganir/dryverpunk/pull/104), [#110](https://github.com/adam-huganir/dryverpunk/pull/110)).
+- Driven on a G923, game 2.51. Not driven on other wheels, in VR or on game 2.50.
+
+## v0.16.0-alpha.0 — A force feedback switch you can see, and free + and − buttons (2026-12-30)
+
+- **Pause shows what it does:** pressing it, or the button you bind to **Force feedback on/off**, shows a message each time and is logged. If the force is off, turning **Enable force feedback** off and on always brings it back. Before, it could stay off while the setting said on, for example after you unbound the button.
+- **Pause works in any window** while the game runs, so also in VR when the desktop window isn't in front.
+- **Breaking, + and − on the G923 and G29:** they no longer switch force feedback and the manual gearbox, which was easy to do by accident. By default they are the gamepad's RB and LB: next and previous tab in menus, radio and aim in the car. To get the switches back, bind **Force feedback on/off** and **Manual gearbox on/off** (Mod Settings, Dryverpunk, Controls).
+- **Binding a wheel button** to cruise control, one of the on/off switches, Record or Mark takes it off the gamepad while you drive, so + as **Cruise faster** doesn't turn on the radio too.
+- **Delete unsets a bind:** click the row, press Delete, then Apply. A middle click still puts back the default.
+- These are based on javah88-dev's work ([#103](https://github.com/adam-huganir/dryverpunk/pull/103)).
+- Driven on a G923 with an H-shifter, game 2.51. Not driven on other wheels, in VR or on game 2.50.
+
 ## v0.15.0-alpha.0 — Cruise control, and hills without the game's help (2026-12-30)
 
 - **New: cruise control.** Bind **Cruise control** (Mod Settings, Dryverpunk, Controls; not bound by default). Hold it for half a second to hold your speed, from 30 km/h (19 mph); tap it to switch off, and again to go back to that speed. **Cruise faster** and **Cruise slower** change it by 1, or by 5 every half second while held, up to the car's top speed. It works with the manual gearbox and the automatic.
