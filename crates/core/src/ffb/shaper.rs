@@ -6,13 +6,15 @@
 //!
 //! Shaping: clamp to ±1 (counted as clipping), lift small forces past the wheel's weak zone
 //! ([`shape`], the wheel profile's or setting `wheel.min_force`), limit the slew rate, then
-//! apply the master gain and the fade.
+//! apply the master gain and the fade. The vibrations' waves (`wave.rs`) go on top.
 
 use std::time::{Duration, Instant};
 
+use super::impact::{RATTLE_HZ, THUMP_HZ};
 use super::safety::{Gate, Safety};
 use super::types::{Cue, Side, Target, Waveform};
 use super::vibration::FRONT_VIB_HZ;
+use super::wave::Wave;
 
 /// Time to fade from zero to full force after the gate opens.
 pub const FADE_IN: Duration = Duration::from_millis(500);
@@ -46,6 +48,10 @@ pub(super) const FOLLOW_MAX: f32 = 0.75;
 const FOLLOW_DAMPER: f32 = 0.0015;
 /// Smoothing of the rim speed from the device positions, s.
 const RIM_SPEED_TAU: f32 = 0.015;
+
+/// The firmware's friction eases while a thump or rattle plays, and is gone at this strength: the friction
+/// of a slow or stopped car would swallow the thump of a curb, or of the crash that stopped it.
+const THUMP_WITHOUT_FRICTION: f32 = 0.2;
 
 /// The minimum-force curve on a request `t` in -1..=1: past `MIN_FORCE_RAMP`,
 /// `m + (1 - m)|t|` (small forces lifted past the weak zone, full scale unchanged); below
@@ -93,7 +99,11 @@ fn centering(position: f32, strength: f32, rotation_deg: f32) -> f32 {
 /// [`Output`](super::Output) for the CSV and the overlay ([`Output::apply`](super::Output::apply)).
 #[derive(Clone, Copy, Debug)]
 pub struct Shaped {
+    /// The steering force, without the vibrations.
     pub force: f32,
+    /// The force to send: `force` and the vibrations' waves. They are added to the clamped
+    /// `force`, so half of a vibration is still felt when the steering is at full force.
+    pub sent: f32,
     pub gate: Gate,
     pub fade: f32,
     pub clipped: bool,
@@ -110,17 +120,20 @@ pub struct Shaped {
     pub vibration: f32,
     pub vibration_hz: f32,
     pub cue: Cue,
-    /// The wave the vibration plays, and the side its first swing pulls to.
+    /// The wave the vibration plays.
     pub waveform: Waveform,
-    pub first_pull: Side,
+    /// The thump's strength; it plays along with the vibration.
+    pub thump: f32,
+    /// The strength of a hit's rattle.
+    pub rattle: f32,
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
 }
 
 impl Shaped {
-    /// Set the vibration from `t`: its cue at this result's fade, so none while the gate is
-    /// closed (fade 0).
+    /// Set the vibration, the thump and the rattle from `t`: at this result's fade, so none while the gate
+    /// is closed (fade 0).
     pub fn play(&mut self, t: &Target) {
         self.vibration = t.vibration * self.fade;
         self.vibration_hz = t.vibration_hz;
@@ -130,13 +143,15 @@ impl Shaped {
             Cue::None
         };
         self.waveform = t.cue.waveform();
-        self.first_pull = t.cue.first_pull();
+        self.thump = t.thump * self.fade;
+        self.rattle = t.rattle * self.fade;
     }
 
     /// Zero everything, with `gate` saying why.
     pub fn closed(gate: Gate) -> Self {
         Shaped {
             force: 0.0,
+            sent: 0.0,
             unclipped: 0.0,
             gate,
             fade: 0.0,
@@ -151,7 +166,8 @@ impl Shaped {
             vibration_hz: FRONT_VIB_HZ,
             cue: Cue::None,
             waveform: Waveform::Sine,
-            first_pull: Side::Right,
+            thump: 0.0,
+            rattle: 0.0,
             spring: 0.0,
             damper: 0.0,
             friction: 0.0,
@@ -169,6 +185,9 @@ pub struct Shaper {
     /// The rim: last position (±1) and its smoothed speed, deg/s.
     last_position: Option<f32>,
     rim_speed: f32,
+    vibration: Wave,
+    thump: Wave,
+    rattle: Wave,
 }
 
 impl Default for Shaper {
@@ -186,6 +205,9 @@ impl Shaper {
             shaped: 0.0,
             last_position: None,
             rim_speed: 0.0,
+            vibration: Wave::default(),
+            thump: Wave::default(),
+            rattle: Wave::default(),
         }
     }
 
@@ -202,6 +224,34 @@ impl Shaper {
         }
         self.last_position = position;
         self.rim_speed
+    }
+
+    /// Play `t`'s vibrations on top of `shaped`'s force.
+    fn vibrate(&mut self, mut shaped: Shaped, t: &Target, dt: f32) -> Shaped {
+        shaped.play(t);
+        shaped.friction *= 1.0 - ((shaped.thump + shaped.rattle) / THUMP_WITHOUT_FRICTION).min(1.0);
+        let vibration = self.vibration.update(
+            shaped.vibration,
+            shaped.vibration_hz,
+            shaped.waveform,
+            shaped.cue.first_pull(),
+            dt,
+        );
+        // With the jolt: against it, the two would cancel out.
+        let side = if shaped.impact < 0.0 {
+            Side::Left
+        } else {
+            Cue::Thump.first_pull()
+        };
+        let thump = self
+            .thump
+            .update(shaped.thump, THUMP_HZ, Cue::Thump.waveform(), side, dt);
+        let rattle = self
+            .rattle
+            .update(shaped.rattle, RATTLE_HZ, Waveform::Square, side, dt);
+        let waves = vibration + thump + rattle;
+        shaped.sent = (shaped.force + waves).clamp(-1.0, 1.0);
+        shaped
     }
 
     /// The kill switch: while killed the force stays zero.
@@ -228,12 +278,11 @@ impl Shaper {
             // Closed: zero at once (no slew down), and restart the fade-in.
             self.opened_at = None;
             self.shaped = 0.0;
-            let mut closed = Shaped {
+            let closed = Shaped {
                 rim_speed,
                 ..Shaped::closed(gate)
             };
-            closed.play(t);
-            return closed;
+            return self.vibrate(closed, t, dt);
         }
         let opened = *self.opened_at.get_or_insert(now);
         let fade = (now.duration_since(opened).as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
@@ -280,12 +329,12 @@ impl Shaper {
             }
             _ => 0.0,
         };
-        // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
+        // The wall and the impact jolt (its gain already on) go on top, unslewed; one clip at the end.
         let impact = t.impact * fade;
         let force = (lifted * t.gain * fade + lock + impact).clamp(-1.0, 1.0);
         // The same sum with nothing clamped: the lift is continuous past ±1.
         let unclipped = shape(total + cut, t.min_force) * t.gain * fade + lock + impact;
-        let mut shaped = Shaped {
+        let shaped = Shaped {
             force,
             gate,
             fade,
@@ -302,8 +351,7 @@ impl Shaper {
             friction: t.friction * fade,
             ..Shaped::closed(gate)
         };
-        shaped.play(t);
-        shaped
+        self.vibrate(shaped, t, dt)
     }
 }
 

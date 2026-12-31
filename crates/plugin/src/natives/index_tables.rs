@@ -6,6 +6,7 @@
 const HUD_RS: &str = include_str!("hud.rs");
 const TELEMETRY_RS: &str = include_str!("telemetry.rs");
 const NATIVES_REDS: &str = include_str!("../../../../redscript/dryverpunk/natives.reds");
+const HUD_LAYOUT_REDS: &str = include_str!("../../../../redscript/dryverpunk/hud_layout.reds");
 const INPUT_ACTIONS_REDS: &str =
     include_str!("../../../../redscript/dryverpunk/input_actions.reds");
 const BRIDGE_LUA: &str = include_str!("../../../../cet/dryverpunk/plugin_bridge.lua");
@@ -80,6 +81,24 @@ fn hud_indices_match_the_scripts() {
         numbered(&hud, snake_case),
         "plugin_bridge.lua Plugin.HUD"
     );
+}
+
+/// The HUD's names for the vibration cues (`hud_layout.reds`), by `ffb::Cue` number.
+#[test]
+fn the_hud_names_every_cue() {
+    let names = block(
+        HUD_LAYOUT_REDS,
+        "func DryverpunkCueName(cue: Int32) -> String {",
+        "}",
+    );
+    // The first is `Cue::None`, shown as "-".
+    for (cue, name) in dryverpunk_core::ffb::Cue::NAMES.iter().enumerate().skip(1) {
+        let case = format!("case {cue}: return");
+        assert!(
+            names.iter().any(|line| line.starts_with(&case)),
+            "{name} has no `{case}`"
+        );
+    }
 }
 
 #[test]

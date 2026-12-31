@@ -277,16 +277,10 @@ fn run(window: HWND) {
                 shaped = shaper.shape(&f.target, position, true, focused, now);
             }
             let mut send = || -> windows::core::Result<()> {
-                w.set_force(shaped.force)?;
+                w.set_force(shaped.sent)?;
                 w.set_condition(Condition::Spring, shaped.spring)?;
                 w.set_condition(Condition::Damper, shaped.damper)?;
-                w.set_condition(Condition::Friction, shaped.friction)?;
-                w.set_vibration(
-                    shaped.vibration,
-                    shaped.vibration_hz,
-                    shaped.waveform,
-                    shaped.first_pull,
-                )
+                w.set_condition(Condition::Friction, shaped.friction)
             };
             let sent_at = Instant::now();
             if let Err(e) = send() {

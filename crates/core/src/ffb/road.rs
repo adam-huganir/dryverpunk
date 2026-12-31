@@ -1,27 +1,21 @@
-//! Road texture: the dampers' force minus its
-//! short average, with a floor per surface material (`surfaces::SURFACES`) under the front wheels.
+//! Road texture: a buzz by the surface material (`surfaces::SURFACES`) under the front wheels,
+//! its pitch rising with speed.
 
 use super::by_speed;
 use super::surfaces::{SURFACE_UNKNOWN, texture as surface_texture};
-use dryverpunk_logic::car::{Chassis, Wheel};
+use dryverpunk_logic::car::Chassis;
 
-/// Each wheel's damper force minus its short average (time constant `ROAD_TAU`, s;
-/// short enough to keep weight transfer under braking out) is the bumps. Its size (N) where
-/// the buzz starts and is full (asphalt stays below the start), and the speed (m/s) over
-/// which it fades in. The fade is low so a curb taken at walking pace is felt; a parked car's
-/// damper force is steady, so the fade only stops stray readings at a standstill.
-const ROAD_TAU: f32 = 0.05;
-const ROAD_MIN: f32 = 2000.0;
-const ROAD_FULL: f32 = 8000.0;
-/// The strength holds its peaks and decays with this time constant (s), so the 30 Hz tone's
-/// amplitude doesn't change faster than its period.
-const ROAD_HOLD: f32 = 0.1;
-const ROAD_SPEEDS: (f32, f32) = (0.3, 1.5);
-/// Weight of a rear wheel's bumps against a front wheel's: the wheel is the only channel, so a
-/// rear wheel going over a curb is felt there too.
-const ROAD_REAR: f32 = 1.0;
-/// Speed range (m/s) over which the per-surface texture floor (`surfaces::SURFACES`) fades in.
-const SURFACE_SPEEDS: (f32, f32) = (2.0, 15.0);
+/// The buzz on a surface of roughness 1. Asphalt's stays under the engine buzz, and loose
+/// ground's under a clear bump, so neither is covered up.
+pub(super) const ROAD_VIB: f32 = 0.25;
+/// Speed range (m/s) over which the texture fades in.
+const SURFACE_SPEEDS: (f32, f32) = (2.0, 12.0);
+/// The road has one ripple in this distance (m).
+const RIPPLE_M: f32 = 0.5;
+/// The periods (ms) the buzz can have, so its pitch changes in steps instead of all the time.
+const RIPPLE_PERIODS_MS: [f32; 8] = [70.0, 56.0, 45.0, 35.0, 28.0, 22.0, 18.0, 14.0];
+/// The texture eases to a new surface over this time (s).
+const SURFACE_EASE_S: f32 = 0.1;
 
 /// Roughness level (`0..1`) for a `physMaterial` name (`SURFACES`, falling back to
 /// [`SURFACE_UNKNOWN`] for non-empty unknown names and `0.0` when empty).
@@ -57,7 +51,7 @@ pub fn unknown_surfaces<'a>(
         .filter(|name| surface_texture(name).is_none())
 }
 
-/// The texture floor under the front wheels on the ground (the rougher one), 0..1, from
+/// The texture under the front wheels on the ground (the rougher one), 0..1, from
 /// `SURFACES`; an unlisted material gets `SURFACE_UNKNOWN`.
 fn front_surface(surfaces: &[String; 2], chassis: Option<Chassis>) -> f32 {
     let Some(ch) = chassis else {
@@ -68,72 +62,34 @@ fn front_surface(surfaces: &[String; 2], chassis: Option<Chassis>) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// The road texture's state: each front wheel's short average of its damper force (None
-/// until it is on the ground with a finite reading), the held bump strength, and the smoothed
-/// surface floor.
+/// The buzz's frequency (Hz) at `speed`: the longest period that keeps up with the ripples.
+pub(super) fn ripple_hz(speed: f32) -> f32 {
+    let [.., shortest_ms] = RIPPLE_PERIODS_MS;
+    let ripple_ms = 1000.0 * RIPPLE_M / speed.abs();
+    let period_ms = RIPPLE_PERIODS_MS
+        .into_iter()
+        .find(|&period_ms| period_ms <= ripple_ms)
+        .unwrap_or(shortest_ms);
+    1000.0 / period_ms
+}
+
 #[derive(Default)]
 pub(super) struct Road {
-    average: [Option<f32>; 4],
-    level: f32,
     pub(super) surface_level: f32,
 }
 
 impl Road {
-    /// This frame's road texture: the bumps faded in with speed, and the surface floor, both
-    /// 0..1. Tracked whether or not the gate is open.
+    /// This frame's road texture, 0..1. Tracked whether or not the gate is open.
     pub(super) fn update(
         &mut self,
         surfaces: &[String; 2],
         chassis: Option<Chassis>,
         speed: f32,
         dt: f32,
-    ) -> (f32, f32) {
-        // The floor eases toward its target (time constant `ROAD_HOLD`), so a change of
-        // material or a front wheel lifting doesn't step the 30 Hz tone in one tick.
+    ) -> f32 {
         let target = front_surface(surfaces, chassis) * by_speed(speed, (0.0, 1.0), SURFACE_SPEEDS);
-        self.surface_level += (target - self.surface_level) * (dt / (ROAD_HOLD + dt));
-        let bumps = self.bumps(chassis, dt) * by_speed(speed, (0.0, 1.0), ROAD_SPEEDS);
-        (bumps, self.surface_level)
-    }
-
-    /// The bumps, 0..1: how far a wheel's damper force is from its short average (rear wheels
-    /// weighted by `ROAD_REAR`), the largest over the wheels on the ground, with peaks held for `ROAD_HOLD`. A wheel's average is
-    /// reseeded on touchdown, so landing or a wheel dropping off a curb isn't read as a bump
-    /// (the force jumps from about 0 to the static load; the landing thump covers that).
-    fn bumps(&mut self, chassis: Option<Chassis>, dt: f32) -> f32 {
-        let Some(ch) = chassis else {
-            self.average = [None; 4];
-            self.level = 0.0;
-            return 0.0;
-        };
-        let alpha = dt / (ROAD_TAU + dt);
-        let mut bump = 0.0_f32;
-        for w in Wheel::ALL {
-            let i = w.index();
-            if !ch.layout.wheels().contains(&w) {
-                self.average[i] = None;
-                continue;
-            }
-            // Per wheel, so one wheel's bad reading or lift doesn't clear the others.
-            let wheel = ch.wheels[w];
-            let force = wheel.damper_force_n;
-            if !wheel.contact || !force.is_finite() {
-                self.average[i] = None;
-                continue;
-            }
-            let average = self.average[i].get_or_insert(force);
-            let fast = force - *average;
-            *average += fast * alpha;
-            let weight = if ch.layout.front().contains(&w) {
-                1.0
-            } else {
-                ROAD_REAR
-            };
-            bump = bump.max(fast.abs() * weight);
-        }
-        let raw = ((bump - ROAD_MIN) / (ROAD_FULL - ROAD_MIN)).clamp(0.0, 1.0);
-        self.level = raw.max(self.level * (-dt / ROAD_HOLD).exp());
-        self.level
+        self.surface_level += (target - self.surface_level) * (dt / (SURFACE_EASE_S + dt));
+        self.surface_level
     }
 }
 
@@ -144,33 +100,51 @@ mod tests {
     use dryverpunk_logic::car::Layout;
 
     #[test]
-    fn motorcycle_surface_ignores_rear_wheel_but_bumps_count_it() {
+    fn motorcycle_surface_ignores_rear_wheel() {
         let bike = |damper: [f32; 2]| Chassis {
             layout: Layout::Motorcycle,
             ..chassis(damper, true)
         };
         let surfaces = ["asphalt.physmat".to_string(), "sand.physmat".to_string()];
         assert_eq!(front_surface(&surfaces, Some(bike([0.0; 2]))), 0.08);
-
-        let mut road = Road::default();
-        road.bumps(Some(bike([10_000.0, 10_000.0])), 0.016);
-        // A big jump on wheel 1 (the rear on a bike) is a bump.
-        assert!(road.bumps(Some(bike([10_000.0, 30_000.0])), 0.016) > 0.0);
     }
 
     #[test]
-    fn rear_wheel_over_a_curb_is_a_bump() {
-        let car = |rear: f32| {
-            let mut ch = chassis([5_000.0; 2], true);
-            ch.wheels[Wheel::RearRight].damper_force_n = rear;
-            ch
-        };
-        let mut road = Road::default();
-        for _ in 0..50 {
-            assert_eq!(road.bumps(Some(car(5_000.0)), 0.016), 0.0);
+    fn the_pitch_rises_with_speed_in_steps() {
+        let slowest = 1000.0 / RIPPLE_PERIODS_MS[0];
+        assert_eq!(ripple_hz(0.0), slowest);
+        // 10 m/s passes 20 ripples a second: the next step up, 45 ms.
+        assert!((ripple_hz(10.0) - 22.2).abs() < 0.1);
+        assert_eq!(ripple_hz(10.0), ripple_hz(10.5));
+        assert_eq!(ripple_hz(-10.0), ripple_hz(10.0));
+        let mut last = 0.0;
+        for speed in 0..80 {
+            let hz = ripple_hz(speed as f32);
+            assert!(hz >= last, "{speed} m/s: {hz} after {last}");
+            last = hz;
         }
-        let bump = road.bumps(Some(car(15_000.0)), 0.016);
-        assert!(bump > 0.9 * ROAD_REAR, "{bump}");
+        assert!((last - 71.4).abs() < 0.1, "{last}");
+    }
+
+    #[test]
+    fn fades_in_with_speed_and_eases_to_a_new_surface() {
+        let on = |surface: &str| [format!("{surface}.physmat"), format!("{surface}.physmat")];
+        let car = Some(chassis([0.0; 2], true));
+        let settled = |speed| {
+            let mut road = Road::default();
+            for _ in 0..200 {
+                road.update(&on("dirt"), car, speed, 0.016);
+            }
+            road
+        };
+        assert_eq!(settled(1.0).surface_level, 0.0);
+        let half = settled(7.0).surface_level;
+        let mut full = settled(12.0);
+        assert!(half > 0.0 && half < full.surface_level, "{half}");
+        assert!((full.surface_level - 0.45).abs() < 1e-3);
+
+        let onto_asphalt = full.update(&on("asphalt"), car, 12.0, 0.016);
+        assert!(onto_asphalt < 0.45 && onto_asphalt > 0.3, "{onto_asphalt}");
     }
 
     #[test]
@@ -195,79 +169,5 @@ mod tests {
             ["gravel.physmat"]
         );
         assert_eq!(unknown_surfaces(&surfaces, Some(&on_ground)).count(), 0);
-    }
-
-    #[test]
-    fn road_texture_follows_bumps_not_load() {
-        let mut road = Road::default();
-        // A steady (even large) damper force is load, not texture.
-        for _ in 0..200 {
-            assert_eq!(road.bumps(Some(chassis([20_000.0; 2], true)), 0.016), 0.0);
-        }
-        // A sudden jump is a bump; the cue is full for a big one.
-        let bump = road.bumps(Some(chassis([30_000.0, 20_000.0], true)), 0.016);
-        assert!(bump > 0.9, "{bump}");
-        // Then it decays back as the average follows.
-        let mut last = bump;
-        for _ in 0..200 {
-            last = road.bumps(Some(chassis([30_000.0, 20_000.0], true)), 0.016);
-        }
-        assert!(last < 0.01, "{last}");
-    }
-
-    #[test]
-    fn walking_pace_curb_is_felt_but_parked_is_not() {
-        let mut road = Road::default();
-        let surfaces = [String::new(), String::new()];
-        for _ in 0..50 {
-            road.update(&surfaces, Some(chassis([5_000.0; 2], true)), 1.5, 0.016);
-        }
-        // A curb at 1.5 m/s (about 5 km/h): the front left damper jumps.
-        let (bumps, _) = road.update(
-            &surfaces,
-            Some(chassis([15_000.0, 5_000.0], true)),
-            1.5,
-            0.016,
-        );
-        assert!(bumps > 0.9, "{bumps}");
-        // The same jump parked gives nothing.
-        let mut parked = Road::default();
-        parked.update(&surfaces, Some(chassis([5_000.0; 2], true)), 0.0, 0.016);
-        let (bumps, _) = parked.update(
-            &surfaces,
-            Some(chassis([15_000.0, 5_000.0], true)),
-            0.0,
-            0.016,
-        );
-        assert_eq!(bumps, 0.0);
-    }
-
-    #[test]
-    fn road_texture_ignores_touchdown() {
-        let mut road = Road::default();
-        for _ in 0..50 {
-            road.bumps(Some(chassis([0.0; 2], false)), 0.016);
-        }
-        // Back on the ground at the static load: no bump.
-        assert_eq!(road.bumps(Some(chassis([15_000.0; 2], true)), 0.016), 0.0);
-        assert_eq!(road.bumps(Some(chassis([15_000.0; 2], true)), 0.016), 0.0);
-    }
-
-    #[test]
-    fn road_texture_holds_its_peak_briefly() {
-        let mut road = Road::default();
-        road.bumps(Some(chassis([10_000.0; 2], true)), 0.016);
-        let peak = road.bumps(Some(chassis([20_000.0; 2], true)), 0.016);
-        let next = road.bumps(Some(chassis([20_000.0; 2], true)), 0.016);
-        assert!(peak > 0.9 && next > 0.5 && next < peak, "{peak} {next}");
-    }
-
-    #[test]
-    fn road_texture_ignores_wheels_in_the_air_and_missing_data() {
-        let mut road = Road::default();
-        road.bumps(Some(chassis([0.0; 2], false)), 0.016);
-        assert_eq!(road.bumps(Some(chassis([30_000.0; 2], false)), 0.016), 0.0);
-        assert_eq!(road.bumps(Some(chassis([f32::NAN; 2], true)), 0.016), 0.0);
-        assert_eq!(road.bumps(None, 0.016), 0.0);
     }
 }

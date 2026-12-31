@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2026-12-31
+
+- **Result** The G923 starts a periodic effect's wave over whenever it changes, so vibrations are sent as constant force instead ([FFB model](design/ffb/model.md)).
+
 ## 2026-12-30
 
 - **Breaking** No wheel's `+` and `−` toggle FFB or the gearbox by default any more; they are pad RB and LB ([Input mappings](using/input-mappings.md#g923-default-button-map-0-based)).

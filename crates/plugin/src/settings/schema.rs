@@ -121,7 +121,7 @@ settings! {
         "Off, no force goes to the wheel at all (every effect, the centering and the engine buzz), while the wheel still steers and the pedals work. Turning it off and on again also undoes the Pause key and the FFB on/off button, which stop the force without changing this.";
     Main [ffb_on] ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Driving", "Master gain",
-        "Scales the force from the FFB model (not the soft-lock wall or impact jolts).";
+        "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).";
     Main steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Driving", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends.";
@@ -506,9 +506,15 @@ settings! {
     Advanced fx_wheelspin: Bool = true,
         "ffb.fx.wheelspin", "Force feedback effects", "Wheelspin buzz",
         "On/off, for testing effects one at a time.";
+    Advanced fx_brake: Bool = true,
+        "ffb.fx.brake", "Force feedback effects", "Brake slip buzz",
+        "A buzz when the front tires get close to their grip limit under the brake. Not on motorcycles.";
+    Advanced fx_flat_tire: Bool = true,
+        "ffb.fx.flat_tire", "Force feedback effects", "Flat tire wobble and pull",
+        "A wobble once per turn of a flat tire, and a pull toward a flat front one, stronger with speed and under the brake. Not on motorcycles.";
     Advanced fx_thump: Bool = true,
-        "ffb.fx.thump", "Force feedback effects", "Impact thump",
-        "On/off, for testing effects one at a time.";
+        "ffb.fx.thump", "Force feedback effects", "Thump (hits, landings, bumps)",
+        "A thump for a crash, a landing, and a bump in the road such as a curb or a pothole, stronger for a harder one.";
     Advanced fx_road: Bool = true,
         "ffb.fx.road", "Force feedback effects", "Road texture",
         "On/off, for testing effects one at a time.";
