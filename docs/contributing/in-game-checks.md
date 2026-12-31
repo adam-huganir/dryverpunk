@@ -26,9 +26,6 @@ Remove items once verified in game.
 # Controls, FFB, VR & hardware
 
 - [ ] **Cruise control:** The game's automatic without PRND; no speed to resume in another car; messages with the HUD hidden, and 3 digits fit under the gear; hills and fast cars without throttle twitch; **Faster** stops at the car's top speed.
-- [ ] **Kill switch:** Pause and a bound button stop the force and bring it back, each with a message; after Pause, `ffb.enabled` off and on brings it back; with it off, Pause only says so. Pause also works with another window in front.
-- [ ] **`+` and `−`:** Next and previous tab in menus, radio and aim in the car; bound to cruise they do only that while driving.
-- [ ] **Delete in a bind row:** Unsets it, and Apply keeps it.
 - [ ] **`physics.uphill_assist` off:** The car rolls back in neutral on a slope; traffic still gets up the city's ramps.
 - [ ] **Other driving mods:** With Authentic Shift, a car it tunes logs one `other mod:` line; without it, none.
 - [ ] **Car controls:** Crystal dome (armored car), police lights/siren, reverse lights in manual R, and EVS coexistence.
