@@ -47,7 +47,7 @@ const VERSIONS: [Version; 5] = [
     Version {
         name: "as in the game now",
         hit: |t, jolt| {
-            jolt + 0.55 * fade(t, 0.26) * square(t, 12.0) + 0.45 * fade(t, 0.35) * sine(t, 6.0)
+            jolt + 0.33 * fade(t, 0.26) * square(t, 12.0) + 0.27 * fade(t, 0.35) * sine(t, 6.0)
         },
         alone_s: 0.75,
     },

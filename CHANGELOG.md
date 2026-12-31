@@ -5,8 +5,8 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 ## v0.17.0-alpha.0 — Crashes, curbs and flat tires you can feel (2026-12-31)
 
 - **Vibrations play properly:** the G923 starts a vibration over whenever it changes, so any that kept changing barely shook the wheel and could pull it to one side. Dryverpunk now works them out itself and sends them as force. Expect every vibration to feel different, and most of them stronger.
-- **Crashes** rattle and thump, harder the faster you hit, up to the wheel's full force. Hits count on the car's roof or side too. A long fall lands harder than a short one.
-- **Warning for strong wheels:** hold the wheel with your thumbs outside the rim. **Master gain** doesn't lower crashes, so on a direct-drive wheel lower the force in the wheel's own software first, or turn off **Thump (hits, landings, bumps)** (Dryverpunk: Advanced, Force feedback effects).
+- **Crashes** rattle and thump, harder the faster you hit. **Master gain** makes them softer or stronger, and landings too. Hits count on the car's roof or side too. A long fall lands harder than a short one.
+- **Warning for strong wheels:** hold the wheel with your thumbs outside the rim. Crashes haven't been tried on a direct-drive wheel: start with a low **Master gain**, or turn off **Impact jolt** and **Thump (hits, landings, bumps)** (Dryverpunk: Advanced, Force feedback effects).
 - **New: bumps.** Curbs, potholes and joints thump by how hard they hit the suspension, from any wheel. Curbs at walking pace can still be faint.
 - **New: flat tires** wobble the wheel once per turn, and a flat front one pulls to its side, more with speed and under the brake. Not on motorcycles.
 - **New: brake buzz** when the front tires get close to their grip limit under the brake. Not on motorcycles.

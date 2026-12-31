@@ -121,7 +121,7 @@ settings! {
         "Off, no force goes to the wheel at all (every effect, the centering and the engine buzz), while the wheel still steers and the pedals work. Turning it off and on again also undoes the Pause key and the FFB on/off button, which stop the force without changing this.";
     Main [ffb_on] ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Driving", "Master gain",
-        "Scales the force from the FFB model (not the soft-lock wall or impact jolts).";
+        "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).";
     Main steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Driving", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends.";

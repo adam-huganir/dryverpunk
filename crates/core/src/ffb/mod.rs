@@ -196,7 +196,7 @@ impl Ffb {
             front_buzz: vibration::front_buzz(corner.grip_use),
             rear_rumble: REAR_VIB * corner.oversteer.abs(),
             wheelspin: SPIN_VIB * wheelspin,
-            thump: self.impacts.thump().max(bump),
+            thump: (self.impacts.thump() * c.gain).max(bump),
             road: ROAD_VIB * road,
             stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
             engine: if c.stalled {
@@ -236,7 +236,7 @@ impl Ffb {
             shift,
             brake: cue_levels.brake,
         };
-        let rattle = self.impacts.rattle * level(Category::Thump);
+        let rattle = self.impacts.rattle * c.gain * level(Category::Thump);
         let ((mut vibration, vibration_hz, mut cue), mut engine) = vibration::with_engine(
             cues.strongest(),
             c.stalled,
@@ -258,7 +258,7 @@ impl Ffb {
             lock_strength: c.soft_lock,
             lock_ramp_deg: c.soft_lock_ramp_deg,
             follow: c.follow,
-            impact: self.impacts.jolt * level(Category::Impact),
+            impact: self.impacts.jolt * c.gain * level(Category::Impact),
             center: base::center_pull(c.speed)
                 * c.mass_weight
                 * c.centering
@@ -591,6 +591,36 @@ mod tests {
         rig.ffb.impacts.update(driving(0.0), false, 2.0);
         let (_, target) = rig.ffb.effects(0.0, &stopped);
         assert_eq!((target.rattle, target.cue), (0.0, Cue::Limiter));
+    }
+
+    #[test]
+    fn the_master_gain_scales_a_crash() {
+        let crash = |gain| {
+            let driving = |speed_m_s| {
+                Some(Motion {
+                    world_velocity_m_s: Vec3::new(speed_m_s, speed_m_s, 0.0),
+                    flat_forward: [1.0, 0.0],
+                    axes: Axes::flat([1.0, 0.0]),
+                    ..Motion::default()
+                })
+            };
+            let mut rig = Rig::faded_in();
+            rig.ffb.impacts.update(driving(20.0), false, 0.016);
+            rig.ffb.impacts.update(driving(0.0), false, 0.016);
+            let stopped = Conditions {
+                gain,
+                motion: driving(0.0),
+                ..engine_conditions(2)
+            };
+            let (_, target) = rig.ffb.effects(0.0, &stopped);
+            (target.rattle + target.thump, target.impact.abs())
+        };
+        let (hit, jolt) = crash(0.8);
+        assert!((hit - 0.6).abs() < 0.01, "{hit}");
+        let (softer_hit, softer_jolt) = crash(0.4);
+        assert!((softer_hit - 0.5 * hit).abs() < 0.01, "{softer_hit}");
+        assert!((softer_jolt - 0.5 * jolt).abs() < 0.01, "{softer_jolt}");
+        assert_eq!(crash(0.0), (0.0, 0.0));
     }
 
     #[test]

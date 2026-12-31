@@ -558,7 +558,7 @@ pub struct Target {
     /// Autodrive: turn the rim to this position (±1 over the half rotation) instead of the
     /// aligning torque and centering.
     pub follow: Option<f32>,
-    /// Impact jolt, after its switch.
+    /// Impact jolt, after the gain and its switch.
     pub impact: f32,
     /// High-speed centering pull at saturation for this frame's speed, car mass and setting
     /// (0 when off); the device stage applies it to the rim position.

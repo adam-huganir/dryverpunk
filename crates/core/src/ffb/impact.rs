@@ -1,6 +1,7 @@
 //! Impacts: a jump in world velocity within one tick,
 //! or the game's collision force, jolts the wheel toward the side that was hit, with a rattle
-//! and a thump. A landing thumps.
+//! and a thump. A landing thumps. The strengths here are before the master gain (0.8 by
+//! default).
 
 use super::vibration::CUE_FLOOR;
 use dryverpunk_logic::car::{Motion, Vec3};
@@ -18,14 +19,14 @@ const IMPACT_DT_MAX: f32 = 0.05;
 /// floor up to all of it.
 const COLLISION_MIN: f32 = 0.1;
 const TOUCH_FLOOR: f32 = 0.5;
-/// Largest jolt (force, after the master gain; kept well below full scale for thumbs), and
+/// Largest jolt (force; kept well below full scale for thumbs), and
 /// its decay time constant, s.
-const IMPACT_GAIN: f32 = 0.6;
+const IMPACT_GAIN: f32 = 0.75;
 const IMPACT_TAU: f32 = 0.08;
 /// A hit's strength at `IMPACT_DV_FULL`, and what a harder one adds, all of it at
-/// `IMPACT_DV_BIG`: the motor's full force.
-const HIT_GAIN: f32 = 0.6;
-const HIT_BIG: f32 = 0.4;
+/// `IMPACT_DV_BIG`.
+const HIT_GAIN: f32 = 0.45;
+const HIT_BIG: f32 = 0.3;
 const IMPACT_DV_BIG: f32 = 20.0;
 /// How a hit's strength is shared between the rattle and the thump, and their decay time
 /// constants (s).
@@ -38,8 +39,8 @@ pub(super) const RATTLE_HZ: f32 = 12.0;
 const RATTLE_END: f32 = 0.03;
 /// The landing thump: strength, what a harder one adds (all of it at `LANDING_VZ_BIG`), and
 /// its decay time constant (s).
-const LANDING_GAIN: f32 = 0.4;
-const LANDING_BIG: f32 = 0.3;
+const LANDING_GAIN: f32 = 0.5;
+const LANDING_BIG: f32 = 0.375;
 const LANDING_TAU: f32 = 0.12;
 /// Share of `HIT_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
 /// pace) is still felt; the strength fills the rest.

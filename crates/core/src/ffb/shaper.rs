@@ -329,7 +329,7 @@ impl Shaper {
             }
             _ => 0.0,
         };
-        // The wall and the impact jolt go on top of the gained effects, unslewed; one clip at the end.
+        // The wall and the impact jolt (its gain already on) go on top, unslewed; one clip at the end.
         let impact = t.impact * fade;
         let force = (lifted * t.gain * fade + lock + impact).clamp(-1.0, 1.0);
         // The same sum with nothing clamped: the lift is continuous past ±1.

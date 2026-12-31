@@ -47,7 +47,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "ffb_on")
     @runtimeProperty("ModSettings.displayName", "Master gain")
-    @runtimeProperty("ModSettings.description", "Scales the force from the FFB model (not the soft-lock wall or impact jolts).")
+    @runtimeProperty("ModSettings.description", "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "1")
     @runtimeProperty("ModSettings.step", "0.01")

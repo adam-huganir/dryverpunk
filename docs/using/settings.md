@@ -34,7 +34,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | --- | --- | --- | --- |
 | General | `general.enabled` | on | Master switch for input, FFB, gearbox, HUD, rev lights, VR, and UDP telemetry. |
 | Driving | `ffb.enabled` | on | Enables FFB (steering/pedals still work without it). Off and on again clears the kill switch ([Safety](../design/ffb/safety.md)). |
-| Driving | `ffb.gain` | 0.8 | Master FFB gain (excludes soft-lock wall and impact jolts). |
+| Driving | `ffb.gain` | 0.8 | Master FFB gain: steering force, crashes and landings (not the soft-lock wall, bumps or other vibrations). |
 | Driving | `steer.range_deg` | 540 | Lock-to-lock wheel degrees for full steering lock and soft-lock placement. |
 | Driving | `wheel.rev_lights` | off | Logitech rev LEDs via driver escape (requires G HUB). |
 | Transmission | `gearbox.manual` | off | Manual gearbox (H-shifter/paddles) blocking automatic per vehicle via hook. |
