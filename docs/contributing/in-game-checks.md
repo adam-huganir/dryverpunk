@@ -25,7 +25,7 @@ Remove items once verified in game.
 
 # Controls, FFB, VR & hardware
 
-- [ ] **`general.enabled` off at game start:** The CET log says the startup tweaks were not applied; the plugin log has no hooks (one with the debug tools on) and doesn't open the wheel, which keeps its own centering; a recording has `game_accelerate` and `game_turn` values, no `device` rows and the car's own `turnUpdateInputFastChangeSpeed`. Turned on mid-session, the hooks install and the wheel, gearbox and FFB work; turned off, the wheel is let go.
+- [ ] **Recording with `general.enabled` off at game start:** It has `game_accelerate` and `game_turn` values, no `device` rows and the car's own `turnUpdateInputFastChangeSpeed`.
 - [ ] **Cruise control:** The game's automatic without PRND; no speed to resume in another car; messages with the HUD hidden, and 3 digits fit under the gear; hills and fast cars without throttle twitch; **Faster** stops at the car's top speed.
 - [ ] **`physics.uphill_assist` off:** The car rolls back in neutral on a slope; traffic still gets up the city's ramps.
 - [ ] **Other driving mods:** With Authentic Shift, a car it tunes logs one `other mod:` line; without it, none.

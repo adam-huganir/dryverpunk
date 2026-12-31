@@ -113,7 +113,7 @@ settings! {
     // ── Page 1: Dryverpunk ──────────────────────────────────────────────────────────────────────
 
     Main enabled: Bool = true,
-        "general.enabled", "General", "Enable Dryverpunk",
+        "general.enabled", "General", "Enable Dryverpunk (Restart Needed)",
         "Master switch. Off, Dryverpunk does nothing to the game: no force feedback, no wheel input (the game's own controls apply), no wheel buttons, no manual gearbox (the automatic is unblocked), no HUD, no rev lights, no handbrake lever or separate pedals, no UDP telemetry, and the wheel isn't opened. Restart the game after changing it: the steering and uphill assist changes to the cars, and the hooks in the game's code, are made at game start. Your other settings are kept.";
 
     Main ffb_on: Bool = true,
@@ -161,7 +161,7 @@ settings! {
         "physics.air_drag", "Car physics", "Air drag from the car's size (experimental)",
         "Your car's air drag comes from its body's width and height, as a real car's does, and its tires get rolling resistance. The game's air drag is about six times a sports car's. Cars coast further and are faster at speed. Experimental.";
     Main uphill_assist: Bool = true,
-        "physics.uphill_assist", "Car physics", "Game's uphill assist",
+        "physics.uphill_assist", "Car physics", "Game's uphill assist (Restart Needed)",
         "The game pushes cars up slopes of up to 20 degrees. Off, a slope slows a car going up and rolls it back, as in real life. It counts for every car, traffic too. Read when the game starts: restart the game after changing it.";
 
     Main hud_wheel: Bool = true,

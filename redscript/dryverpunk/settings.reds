@@ -29,7 +29,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "General")
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "0")
-    @runtimeProperty("ModSettings.displayName", "Enable Dryverpunk")
+    @runtimeProperty("ModSettings.displayName", "Enable Dryverpunk (Restart Needed)")
     @runtimeProperty("ModSettings.description", "Master switch. Off, Dryverpunk does nothing to the game: no force feedback, no wheel input (the game's own controls apply), no wheel buttons, no manual gearbox (the automatic is unblocked), no HUD, no rev lights, no handbrake lever or separate pedals, no UDP telemetry, and the wheel isn't opened. Restart the game after changing it: the steering and uphill assist changes to the cars, and the hooks in the game's code, are made at game start. Your other settings are kept.")
     public let enabled: Bool = true;
 
@@ -152,7 +152,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Car physics")
     @runtimeProperty("ModSettings.category.order", "3")
     @runtimeProperty("ModSettings.order", "1")
-    @runtimeProperty("ModSettings.displayName", "Game's uphill assist")
+    @runtimeProperty("ModSettings.displayName", "Game's uphill assist (Restart Needed)")
     @runtimeProperty("ModSettings.description", "The game pushes cars up slopes of up to 20 degrees. Off, a slope slows a car going up and rolls it back, as in real life. It counts for every car, traffic too. Read when the game starts: restart the game after changing it.")
     public let uphill_assist: Bool = true;
 

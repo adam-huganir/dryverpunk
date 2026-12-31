@@ -7,7 +7,8 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Enable Dryverpunk off now leaves the game and the wheel alone.** Before, the steering changes to every car, **Air drag from the car's size** and **Game's uphill assist** off still counted, and the wheel was still opened and lost its own centering. Restart the game after changing the switch: the changes to the cars are made at game start.
 - **Other mods:** started with Dryverpunk off, it no longer hooks into the game's code, so it's easier to tell whether it gets in another mod's way. With the debug tools on it keeps one hook, for recordings.
 - **Recording the game without Dryverpunk:** `.drvp` recordings work with it off, for comparing how a car drives by itself. You drive with the keyboard or a gamepad then.
-- Not checked in game yet.
+- **Mod Settings** marks the two settings that only fully apply after restarting the game with "(Restart Needed)": **Enable Dryverpunk** and **Game's uphill assist**.
+- Driven on a G923, game 2.51: with it off, switched on while playing (the game's own steering stays until a restart), and after a restart with it on. A recording with it off is not checked yet.
 
 ## v0.16.0-alpha.0 — A force feedback switch you can see, and free + and − buttons (2026-12-30)
 
