@@ -26,7 +26,7 @@ generated:
 | Wheelspin | With the throttle over 0.2, the largest slip ratio of the wheels on the ground: a 45 Hz buzz from 0.2 (half strength) to 1.0 (full). |
 | Flat tire | One wobble per turn of the flat wheel, up to 12 Hz: 0.12 front, 0.06 rear. A flat front tire also pulls toward its side: 0.08 at 10 m/s, up to 2.5× at 55 m/s, doubled by a full brake, at most 0.3. Both 30% when crawling; off on bikes. |
 | Bumps | 10 Hz thump from the larger of two readings: a wheel's damper force against its 0.05 s average (starts at 2 kN, clear at 8 kN) and the front suspension's speed (0.15, 1.5 m/s; half on the way out). 0.2 for a clear bump, toward 0.4 for harder ones, dying away over 0.15 s. Shares `ffb.fx.thump`. |
-| Impacts & landings | Decaying directional jolts from per-tick velocity jumps; light steering while airborne + landing thump. |
+| Impacts & landings | Decaying directional jolts from per-tick velocity jumps; light steering while airborne + landing thump. The thump is 0.4 at a 6 m/s hit or fall, and up to 0.7 for harder ones (20 m/s hit, 14 m/s fall). |
 
 # Output shaping
 

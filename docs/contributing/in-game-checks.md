@@ -35,6 +35,7 @@ Remove items once verified in game.
 - [ ] **Wheelspin buzz:** On a motorcycle.
 - [ ] **Bumps:** A curb, a pothole and a joint thump by size, also at walking pace and from a rear wheel; a smooth road stays quiet, and no bump beats a crash.
 - [ ] **Road texture:** Dirt, grass and sand buzz clearly, higher in pitch the faster you go; asphalt leaves the engine buzz alone, and bumps still come through on dirt.
+- [ ] **Big hits:** A high-speed crash and a long fall thump harder than a slow hit or a small jump.
 - [ ] **Flat tire:** A flat front right alone pulls right.
 - [ ] **`steer.linear_lock` off:** Speed-taper stays inactive; verify crash behavior on affected systems; toggling `general.enabled` cleanly restores vanilla steering.
 - [ ] **VR:** Mid-drive wheel unplug/replug; `vr.match_cabin_lock` with autodrive handoff; leaving car despawns dash HUD; release build hides numpad editor; unlisted motorcycle fallback position; 600-frame flat HUD fallback.

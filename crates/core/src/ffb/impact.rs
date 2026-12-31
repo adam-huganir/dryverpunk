@@ -24,6 +24,10 @@ const IMPACT_GAIN: f32 = 0.6;
 const IMPACT_TAU: f32 = 0.08;
 /// Thump on the vibration effect: strength, frequency, decay time constant (s).
 const THUMP_GAIN: f32 = 0.4;
+/// A hit or landing over the speed for `THUMP_GAIN` adds up to this much more, all of it at
+/// `IMPACT_DV_BIG` or `LANDING_VZ_BIG`.
+const THUMP_BIG: f32 = 0.3;
+const IMPACT_DV_BIG: f32 = 20.0;
 /// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
 /// pace) is still felt; the strength fills the rest.
 const THUMP_HIT_FLOOR: f32 = 0.5;
@@ -32,6 +36,7 @@ const THUMP_TAU: f32 = 0.12;
 /// Landing: least time in the air (s), and the downward speed (m/s) for a full thump.
 const AIR_TIME_MIN: f32 = 0.15;
 const LANDING_VZ_FULL: f32 = 6.0;
+const LANDING_VZ_BIG: f32 = 14.0;
 
 /// The decaying jolt and thump, with the last world velocity and the time in the air (s).
 #[derive(Default)]
@@ -90,22 +95,29 @@ impl Impacts {
                 } else {
                     THUMP_HIT_FLOOR * (TOUCH_FLOOR + (1.0 - TOUCH_FLOOR) * size / IMPACT_DV_MIN)
                 };
-                self.thump = self.thump.max(THUMP_GAIN * thump);
+                self.thump = self
+                    .thump
+                    .max(THUMP_GAIN * thump + big_thump(size, (IMPACT_DV_FULL, IMPACT_DV_BIG)));
             }
             if in_air {
                 self.air_time += dt;
             } else {
                 if self.air_time > AIR_TIME_MIN {
                     // Landing: the downward speed just before touching down.
-                    self.thump = self
-                        .thump
-                        .max(THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0));
+                    let thump = THUMP_GAIN * (-lz / LANDING_VZ_FULL).clamp(0.0, 1.0)
+                        + big_thump(-lz, (LANDING_VZ_FULL, LANDING_VZ_BIG));
+                    self.thump = self.thump.max(thump);
                 }
                 self.air_time = 0.0;
             }
         }
         self.last_velocity = Some([vx, vy, vz]);
     }
+}
+
+/// What a hard hit adds to the thump: none at `full` (m/s), all of `THUMP_BIG` at `big`.
+fn big_thump(speed: f32, (full, big): (f32, f32)) -> f32 {
+    THUMP_BIG * ((speed - full) / (big - full)).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -142,18 +154,62 @@ mod tests {
     }
 
     #[test]
-    fn thump_grows_to_full_and_ignores_driving() {
+    fn hard_braking_is_no_hit() {
         let mut impacts = Impacts::default();
         impacts.update(moving(10.0), false, 0.016);
-        // Hard braking (about 1 g) isn't a hit.
+        // About 1 g.
         impacts.update(moving(9.85), false, 0.016);
         assert_eq!(impacts.thump, 0.0);
-        impacts.update(moving(0.0), false, 0.016);
-        assert!(
-            (impacts.thump - THUMP_GAIN).abs() < 1e-6,
-            "{}",
+    }
+
+    #[test]
+    fn a_harder_hit_thumps_harder_up_to_the_maximum() {
+        let stopped_from = |speed| {
+            let mut impacts = Impacts::default();
+            impacts.update(moving(speed), false, 0.016);
+            impacts.update(moving(0.0), false, 0.016);
             impacts.thump
+        };
+        assert!(stopped_from(3.0) < THUMP_GAIN);
+        assert!((stopped_from(IMPACT_DV_FULL) - THUMP_GAIN).abs() < 1e-6);
+        // Halfway from full to big.
+        let halfway = stopped_from(13.0);
+        assert!(
+            (halfway - (THUMP_GAIN + 0.5 * THUMP_BIG)).abs() < 1e-6,
+            "{halfway}"
         );
+        let hardest = stopped_from(IMPACT_DV_BIG);
+        assert!(
+            (hardest - (THUMP_GAIN + THUMP_BIG)).abs() < 1e-6,
+            "{hardest}"
+        );
+        assert_eq!(stopped_from(40.0), hardest);
+    }
+
+    #[test]
+    fn a_longer_fall_lands_harder_up_to_the_maximum() {
+        let landed_at = |fall_m_s: f32| {
+            let falling = moving(0.0).map(|motion| Motion {
+                world_velocity_m_s: Vec3::new(0.0, 0.0, -fall_m_s),
+                ..motion
+            });
+            let mut impacts = Impacts::default();
+            for _ in 0..20 {
+                impacts.update(falling, true, 0.016);
+            }
+            assert_eq!(impacts.thump, 0.0);
+            impacts.update(moving(0.0), false, 0.016);
+            impacts.thump
+        };
+        assert!((landed_at(3.0) - 0.5 * THUMP_GAIN).abs() < 1e-6);
+        assert!((landed_at(LANDING_VZ_FULL) - THUMP_GAIN).abs() < 1e-6);
+        assert!(landed_at(10.0) > THUMP_GAIN);
+        let hardest = landed_at(LANDING_VZ_BIG);
+        assert!(
+            (hardest - (THUMP_GAIN + THUMP_BIG)).abs() < 1e-6,
+            "{hardest}"
+        );
+        assert_eq!(landed_at(30.0), hardest);
     }
 
     #[test]
