@@ -337,8 +337,8 @@ dryverpunk_record::drvp_stream! {
         /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
         /// channels read 0 for a switched-off cue).
         ffb_raw: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
-        /// What each vibration cue played after the arbitration and the fade: the playing
-        /// cue's strength, zero for the others.
+        /// What each vibration cue played after the arbitration and the fade: the strengths of
+        /// the playing cue and the thump, zero for the others.
         ffb_played: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
         ffb_hz: [f32; 11] = q16_step(0.1), "Hz", CueLevels::NAMES;

@@ -22,11 +22,11 @@ const TOUCH_FLOOR: f32 = 0.5;
 /// its decay time constant, s.
 const IMPACT_GAIN: f32 = 0.6;
 const IMPACT_TAU: f32 = 0.08;
-/// Thump on the vibration effect: strength, frequency, decay time constant (s).
-const THUMP_GAIN: f32 = 0.4;
+/// The thump: strength, frequency, decay time constant (s).
+const THUMP_GAIN: f32 = 0.2;
 /// A hit or landing over the speed for `THUMP_GAIN` adds up to this much more, all of it at
 /// `IMPACT_DV_BIG` or `LANDING_VZ_BIG`.
-const THUMP_BIG: f32 = 0.3;
+const THUMP_BIG: f32 = 0.15;
 const IMPACT_DV_BIG: f32 = 20.0;
 /// Share of `THUMP_GAIN` any hit gets, so a hit just over `IMPACT_DV_MIN` (a pole at walking
 /// pace) is still felt; the strength fills the rest.

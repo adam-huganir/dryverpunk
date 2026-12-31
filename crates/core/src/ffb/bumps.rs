@@ -23,8 +23,8 @@ const MIN_LEVEL: f32 = 0.1;
 /// stray readings aren't.
 const FADE_IN_SPEEDS: (f32, f32) = (0.3, 1.5);
 /// The thump at a clear bump, and what harder ones rise toward.
-const CLEAR_BUMP_VIB: f32 = 0.2;
-const MAX_BUMP_VIB: f32 = 0.4;
+const CLEAR_BUMP_VIB: f32 = 0.1;
+const MAX_BUMP_VIB: f32 = 0.2;
 /// The frame times (s) a suspension speed can be taken over.
 const USABLE_DT: std::ops::Range<f32> = 0.001..0.1;
 

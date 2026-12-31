@@ -28,7 +28,7 @@ To add a new wheel profile, see [Adding hardware support](../contributing/hardwa
 # Logitech G923 notes
 
 - **G HUB:** Operating range 900°, sensitivity 50 (linear), centering spring off, allow game settings on.
-- **FFB quirks:** ~2–2.5 Nm gear drive with a center weak zone (compensated by profile `min_force = 0.04`); soft lock can be overpowered by hand. DirectInput periodic effects ignore X direction and start left at phase 0° / right at phase 180°. TrueForce is out of scope.
+- **FFB quirks:** ~2–2.5 Nm gear drive with a center weak zone (compensated by profile `min_force = 0.04`); soft lock can be overpowered by hand. DirectInput periodic effects ignore X direction and start left at phase 0° / right at phase 180°, and changing one while it plays starts its wave over, so vibrations are sent as constant force. TrueForce is out of scope.
 - **Rev lights (`wheel.rev_lights`):** Sent via DirectInput `Escape` cmd 0 (`Wheel::play_leds`, requires G HUB) at 60%–93% of each gear's `maxEngineRPM`, blinking above redline. (Raw HID++ 0x807A broke FFB and was removed.)
 
 # Overrides, separate pedals & handbrakes

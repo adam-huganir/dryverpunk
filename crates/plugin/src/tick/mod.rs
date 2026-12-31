@@ -1749,7 +1749,7 @@ impl Probe {
             ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_crank: ffb_out.cue_levels.crank,
             ffb_brake: ffb_out.cue_levels.brake,
-            ffb_played: ffb::CueLevels::playing(ffb_out.cue, ffb_out.vibration).to_array(),
+            ffb_played: ffb_out.played().to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
             ffb_raw: ffb_out.cue_raw.to_array(),
             ffb_wave: ffb::CueLevels::CUES.map(|c| c.waveform() as u8),

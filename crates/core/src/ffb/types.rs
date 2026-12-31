@@ -6,7 +6,8 @@ use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
 use dryverpunk_logic::car::{Chassis, Motion, Wheel};
 
-/// The vibration cue playing (one at a time), for the HUD: its number is exported.
+/// A vibration cue. One plays at a time, except that a thump plays along with another. The HUD
+/// and the telemetry export its number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cue {
     None = 0,
@@ -43,14 +44,13 @@ impl Cue {
     ];
 }
 
-/// The shape of a vibration's wave on the wheel's periodic effect. Recordings carry the names
-/// in their schema, so a new shape needs no format change; the wheel
-/// (`directinput::Wheel::set_vibration`) has to play each one.
+/// The shape of a vibration's wave (`wave.rs`). Recordings carry the names in their schema, so
+/// a new shape needs no format change.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Waveform {
     #[default]
     Sine = 0,
-    /// A rising sawtooth (DirectInput `SawtoothUp`): a ramp, then a drop, each period.
+    /// A rising sawtooth: a ramp, then a drop, each period.
     SawUp = 1,
 }
 
@@ -61,9 +61,7 @@ impl Waveform {
 
 /// The side a vibration's first swing pulls the rim to, in our force convention (positive
 /// pushes right). At low frequencies the first pull is felt, so each cue starts its wave on a
-/// chosen side ([`Cue::first_pull`]); the wheel turns it into the periodic effect's phase
-/// (`directinput::Wheel::set_vibration`), since the effect's direction is ignored for periodic
-/// effects (G923).
+/// chosen side ([`Cue::first_pull`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Side {
     Left,
@@ -276,7 +274,7 @@ impl Conditions {
 
 /// One value per vibration cue: in [`Output::cue_levels`] each candidate's triggered magnitude
 /// (`0..1`, after its category switch and settings, before single-cue arbitration picks the
-/// strongest cue to play on the sine motor), in [`Output::cue_raw`] the same before the switch,
+/// strongest cue to play), in [`Output::cue_raw`] the same before the switch,
 /// in [`Output::cue_hz`] its frequency.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CueLevels {
@@ -339,7 +337,7 @@ impl CueLevels {
         ]
     }
 
-    /// `level` on `cue`, zero on every other: what each cue played, one at a time.
+    /// `level` on `cue`, zero on every other.
     pub fn playing(cue: Cue, level: f32) -> Self {
         let mut out = CueLevels::default();
         let slot = match cue {
@@ -382,15 +380,14 @@ pub struct Output {
     pub rear_slip: f32,
     /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
     pub oversteer: f32,
-    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz: slip, or
-    /// an impact thump when that's stronger.
+    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz.
     pub vibration: f32,
     pub vibration_hz: f32,
-    /// Which cue `vibration` is (None when nothing plays), its wave and the side its first
-    /// swing pulls to.
+    /// Which cue `vibration` is (None when nothing plays), and its wave.
     pub cue: Cue,
     pub waveform: Waveform,
-    pub first_pull: Side,
+    /// The strength of the thump playing along with it (zero while the gate is closed).
+    pub played_thump: f32,
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
@@ -398,7 +395,7 @@ pub struct Output {
     pub surface: f32,
     /// Impact jolt part of `force` (after the fade).
     pub impact: f32,
-    /// The thump's strength, and the part of it from bumps.
+    /// The thump's strength before the gate's fade, and the part of it from bumps.
     pub thump: f32,
     pub bump: f32,
     /// The car is in the air.
@@ -414,6 +411,7 @@ pub struct Output {
     pub wheelspin: f32,
     /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).
     pub yaw_rate: f32,
+    /// The steering force, without the vibrations.
     pub force: f32,
     pub gate: Gate,
     pub fade: f32,
@@ -460,7 +458,7 @@ impl From<Shaped> for Output {
             vibration_hz: 0.0,
             cue: Cue::None,
             waveform: Waveform::Sine,
-            first_pull: Side::Right,
+            played_thump: 0.0,
             road: 0.0,
             surface: 0.0,
             impact: 0.0,
@@ -511,13 +509,30 @@ impl Output {
         self.vibration = s.vibration;
         self.vibration_hz = s.vibration_hz;
         self.waveform = s.waveform;
-        self.first_pull = s.first_pull;
+        self.played_thump = s.thump;
         self.cue = s.cue;
         self.spring = s.spring;
         self.damper = s.damper;
         self.friction = s.friction;
         if s.gate != Gate::Open {
             (self.engine, self.shift, self.limiter) = (0.0, 0.0, 0.0);
+        }
+    }
+
+    /// What each cue played: the vibration's cue, and the thump along with it.
+    pub fn played(&self) -> CueLevels {
+        CueLevels {
+            thump: self.played_thump,
+            ..CueLevels::playing(self.cue, self.vibration)
+        }
+    }
+
+    /// The cue felt most: the thump while it is stronger than the vibration.
+    pub fn strongest_cue(&self) -> Cue {
+        if self.played_thump > self.vibration {
+            Cue::Thump
+        } else {
+            self.cue
         }
     }
 }
@@ -553,6 +568,8 @@ pub struct Target {
     pub vibration: f32,
     pub vibration_hz: f32,
     pub cue: Cue,
+    /// The thump's strength, before the fade.
+    pub thump: f32,
     /// Device effect strengths before the fade.
     pub spring: f32,
     pub damper: f32,

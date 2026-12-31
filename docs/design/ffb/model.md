@@ -21,12 +21,12 @@ generated:
 | Aligning torque | Constant force from lateral acceleration × front-tire slip grip window (`ffb.tire_peak_deg` 12° → `ffb.tire_fade_deg` 22°, 30% floor). Mass-weighted by $`(m/1500)^p`$ (0.7–1.4); off on bikes. |
 | Centering, damping, friction | DirectInput spring/damper/friction by speed (`ffb.parking_weight` at standstill) + high-speed (>10 m/s) centering & damper (`ffb.centering*`). |
 | Soft lock | Linear wall + damper past `steer.range_deg` (profile ramp 10° Logitech / 20° others), added at device rate, scaled by `ffb.soft_lock` (unscaled by `ffb.gain`). |
-| Vibrations | Periodic effects (one active cue prioritized at a time): road texture by surface (0.25 × its roughness, one ripple per 0.5 m: 14 to 71 Hz in 8 steps, full from 12 m/s), front understeer buzz, rear slide rumble, RPM engine buzz, shift kick, rev limiter, stall/crank shudder. |
+| Vibrations | Waves worked out on the device thread and added to the constant force after the gain; the wheel's own periodic effects start over with every change, so they aren't used. The strongest cue plays, with the thump on top: road texture by surface (0.25 × its roughness, one ripple per 0.5 m: 14 to 71 Hz in 8 steps, full from 12 m/s), front understeer buzz, rear slide rumble, RPM engine buzz, shift kick, rev limiter, stall/crank shudder. |
 | Braking | Front wheels' slip ratio under the brake pedal: a 22 Hz buzz from 0.10 (half strength) to 0.30 (full), fading out from 8 to 3 m/s. Off on bikes. The game brakes just short of locking a wheel, so there is no lock-up cue. |
 | Wheelspin | With the throttle over 0.2, the largest slip ratio of the wheels on the ground: a 45 Hz buzz from 0.2 (half strength) to 1.0 (full). |
 | Flat tire | One wobble per turn of the flat wheel, up to 12 Hz: 0.12 front, 0.06 rear. A flat front tire also pulls toward its side: 0.08 at 10 m/s, up to 2.5× at 55 m/s, doubled by a full brake, at most 0.3. Both 30% when crawling; off on bikes. |
-| Bumps | 10 Hz thump from the larger of two readings: a wheel's damper force against its 0.05 s average (starts at 2 kN, clear at 8 kN) and the front suspension's speed (0.15, 1.5 m/s; half on the way out). 0.2 for a clear bump, toward 0.4 for harder ones, dying away over 0.15 s. Shares `ffb.fx.thump`. |
-| Impacts & landings | Decaying directional jolts from per-tick velocity jumps; a car on its side or roof is hit like one on its wheels; light steering while airborne + landing thump. The thump is 0.4 at a 6 m/s hit or fall, and up to 0.7 for harder ones (20 m/s hit, 14 m/s fall). |
+| Bumps | 10 Hz thump from the larger of two readings: a wheel's damper force against its 0.05 s average (starts at 2 kN, clear at 8 kN) and the front suspension's speed (0.15, 1.5 m/s; half on the way out). 0.1 for a clear bump, toward 0.2 for harder ones, dying away over 0.15 s. Shares `ffb.fx.thump`. |
+| Impacts & landings | Decaying directional jolts from per-tick velocity jumps; a car on its side or roof is hit like one on its wheels; light steering while airborne + landing thump. The thump is 0.2 at a 6 m/s hit or fall, and up to 0.35 for harder ones (20 m/s hit, 14 m/s fall). |
 
 # Output shaping
 

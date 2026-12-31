@@ -10,7 +10,7 @@
 //! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), bumps (`bumps.rs`), road texture (`road.rs`),
 //! braking (`braking.rs`), wheelspin (`wheelspin.rs`), flat tires
 //! (`flat_tire.rs`),
-//! the vibration cues (`vibration.rs`), and the base effects (`base.rs`): the wheel firmware's
+//! the vibration cues (`vibration.rs`, played by `wave.rs`), and the base effects (`base.rs`): the wheel firmware's
 //! spring, damper and friction, and the device stage's soft lock, high-speed centering and
 //! damper.
 //!
@@ -31,6 +31,7 @@ mod shaper;
 mod surfaces;
 mod types;
 mod vibration;
+mod wave;
 mod wheelspin;
 
 use std::time::Instant;
@@ -227,7 +228,6 @@ impl Ffb {
             front: cue_levels.front_buzz,
             rear: cue_levels.rear_rumble,
             spin: cue_levels.wheelspin,
-            thump: cue_levels.thump,
             stall: cue_levels.stall,
             crank: cue_levels.crank,
             limiter: cue_levels.limiter,
@@ -265,6 +265,7 @@ impl Ffb {
             vibration,
             vibration_hz,
             cue,
+            thump: cue_levels.thump,
             spring: base::spring(c.speed, in_air) * c.mass_weight * level(Category::Spring),
             damper: base::damper(c.speed, c.parking_weight)
                 * c.mass_weight
@@ -315,7 +316,7 @@ mod tests {
     use super::test_chassis as chassis;
     use super::vibration::{LIMITER_HZ, LIMITER_VIB};
     use super::*;
-    use dryverpunk_logic::car::PerWheel;
+    use dryverpunk_logic::car::{Axes, Motion, PerWheel, Vec3};
 
     /// Both stages at once, with the device's view of the wheel fixed: [`Ffb::effects`], then
     /// the shaper on the frame's target.
@@ -533,6 +534,69 @@ mod tests {
         let mut closed = Shaped::closed(Gate::Unfocused);
         closed.play(&limiter);
         assert_eq!((closed.vibration, closed.cue), (0.0, Cue::None));
+    }
+
+    #[test]
+    fn a_thump_plays_along_with_another_vibration() {
+        let mut rig = Rig::faded_in();
+        // The rev limiter shudders as the car falls 6 m/s onto its wheels.
+        let falling = |speed_down: f32, in_air| Conditions {
+            rpm_fraction: Some(1.0),
+            motion: Some(Motion {
+                world_velocity_m_s: Vec3::new(0.0, 0.0, -speed_down),
+                axes: Axes::flat([1.0, 0.0]),
+                in_air,
+                ..Motion::default()
+            }),
+            ..engine_conditions(2)
+        };
+        rig.ffb.impacts.update(falling(6.0, true).motion, true, 0.2);
+        rig.ffb.impacts.update(falling(6.0, true).motion, true, 0.2);
+        let out = rig.update(0.0, &falling(0.0, false));
+        assert_eq!((out.cue, out.vibration), (Cue::Limiter, LIMITER_VIB));
+        assert!(out.played_thump > 0.0);
+        let played = out.played();
+        assert_eq!(
+            (played.limiter, played.thump),
+            (LIMITER_VIB, out.played_thump)
+        );
+    }
+
+    #[test]
+    fn vibrations_add_to_the_steering_force() {
+        let mut rig = Rig::faded_in();
+        let (_, target) = rig.ffb.effects(
+            1.0,
+            &Conditions {
+                gain: 1.0,
+                rpm_fraction: Some(1.0),
+                ..engine_conditions(2)
+            },
+        );
+        let forces: Vec<Shaped> = (1..200)
+            .map(|tick| {
+                let now = target.at + Duration::from_millis(2 * u64::from(tick));
+                // The game keeps updating the car, so the gate stays open.
+                let gate = GateInputs {
+                    player_updates: tick,
+                    ..target.gate
+                };
+                let target = Target {
+                    at: now,
+                    gate,
+                    ..target
+                };
+                rig.shaper.shape(&target, None, true, true, now)
+            })
+            .collect();
+        // At full force, the half of the wave that pulls back is still felt.
+        let last = &forces[150..];
+        assert!(
+            last.iter()
+                .all(|shaped| shaped.force == 1.0 && shaped.sent <= 1.0)
+        );
+        let lowest = last.iter().map(|shaped| shaped.sent).fold(1.0, f32::min);
+        assert!((lowest - (1.0 - LIMITER_VIB)).abs() < 0.02, "{lowest}");
     }
 
     #[test]

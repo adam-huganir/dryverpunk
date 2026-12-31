@@ -32,6 +32,7 @@ Remove items once verified in game.
 - [ ] **Binds & gestures:** Rebinding/unsetting `pad.*`, HUD/strict-clutch toggles, `vehicle.*` actions, dial click latching, multi-device binds (unplug/replug), sequential shifter, timeout/page close without freezing.
 - [ ] **FFB & direct drive:** G923 soft-lock damper (`ffb.soft_lock` 1 vs 0.5), `ffb.parking_weight` (0/1/2), direct-drive base (no center notch/lock snap), tire-grip v4 understeer lightening (`ffb.tire_peak_deg`/`fade_deg`), light wall/pole brushes, wheel load check under high downforce (Semimaru) & landings.
 - [ ] **Wheelspin buzz:** On a motorcycle.
+- [ ] **Vibrations:** Wheelspin, rear slides, the brake buzz, the engine buzz and gear shifts are strong enough but not too strong, and none pulls the wheel to one side; a thump is felt through them.
 - [ ] **Bumps:** A curb, a pothole and a joint thump by size, also at walking pace and from a rear wheel; a smooth road stays quiet, and no bump beats a crash.
 - [ ] **Road texture:** Dirt, grass and sand buzz clearly, higher in pitch the faster you go; asphalt leaves the engine buzz alone, and bumps still come through on dirt.
 - [ ] **Hits on the roof:** Sliding into something on the roof or side thumps.

@@ -1,4 +1,5 @@
-//! The vibration cues, played one at a time on the wheel's sine effect: slip (a fine buzz near
+//! The vibration cues. One plays at a time, with the thump on top (`wave.rs` turns them into
+//! force): slip (a fine buzz near
 //! the front grip limit, a coarser rumble when the rear slides), engine and drivetrain (engine
 //! buzz with RPM, shift kick, rev limiter, stall shudder), and the impact thump, road texture,
 //! braking and wheelspin cues from their own modules.
@@ -82,12 +83,11 @@ pub(super) fn cue_hz(rpm_fraction: Option<f32>, road_hz: f32) -> CueLevels {
     }
 }
 
-/// The cue strengths this frame, each after its switch.
+/// The strengths this frame of the cues that take turns, each after its switch.
 pub(super) struct Cues {
     pub front: f32,
     pub rear: f32,
     pub spin: f32,
-    pub thump: f32,
     pub stall: f32,
     pub crank: f32,
     pub limiter: f32,
@@ -101,7 +101,7 @@ pub(super) struct Cues {
 pub(super) type Playing = (f32, f32, Cue);
 
 impl Cues {
-    /// The strongest cue (one vibration at a time). The road texture only plays when no slip
+    /// The strongest cue. The road texture only plays when no slip
     /// cue is active, so it can't hide their onsets.
     pub(super) fn strongest(&self) -> Playing {
         let slipping = [self.front, self.rear, self.spin, self.brake]
@@ -111,7 +111,6 @@ impl Cues {
             (self.front, FRONT_VIB_HZ, Cue::FrontBuzz),
             (self.rear, REAR_VIB_HZ, Cue::RearRumble),
             (self.spin, SPIN_HZ, Cue::Wheelspin),
-            (self.thump, THUMP_HZ, Cue::Thump),
             (self.stall, STALL_HZ, Cue::Stall),
             (self.crank, CRANK_HZ, Cue::Crank),
             (self.limiter, LIMITER_HZ, Cue::Limiter),

@@ -37,7 +37,7 @@ generated:
 - **Build & run:** `task plugin` (release), `task deploy` (debug default; copies DLL/CET/redscript to game; close game first), `task undeploy`, `task start`, `task plugin:log`, `task version`.
 - **Checks:** `task check` (`fmt`, `clippy -D warnings`, `cargo test`, `.drvp` self-test, `task lint`), `task lint` (StyLua, selene, Ruff, whitespace), `task reds` (compile redscript against game), `task docs` (Kiso wiki).
 - **Codegen & tools:** `task settings:reds`, `task telemetry:decode`, `task memscan`, `task overlay`, `task nativedb`.
-- **Bench probes (game closed):** `task probe`, `task probe:release`, `task probe:slots`, `task probe:latency`, `task probe:thump`, `task probe:telemetry`, `task leds`.
+- **Bench probes (game closed):** `task probe`, `task probe:release`, `task probe:slots`, `task probe:latency`, `task probe:telemetry`, `task leds`.
 - **Releases:** `task release [-- --push]`, `task nexus:page [-- --apply]`.
 
 # Conventions

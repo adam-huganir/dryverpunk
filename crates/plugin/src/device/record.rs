@@ -24,8 +24,10 @@ dryverpunk_record::drvp_stream! {
         /// Rim angle, right positive (NaN without a reading).
         rim_deg: f32 = Ty::F32, "deg";
         rim_speed: f32 = Ty::F32, "deg/s";
-        /// The force sent.
+        /// The steering force, without the vibrations.
         force: f32 = qs16(1.0), "";
+        /// The force sent: `force` and the vibrations.
+        sent: f32 = qs16(1.0), "";
         /// The game frame's requested force.
         requested: f32 = qs16(1.0), "";
         /// Whether the effects passed full scale before the gain.
@@ -105,6 +107,7 @@ pub fn record(
         rim_deg: position.map_or(f32::NAN, |p| p * f.target.rotation_deg / 2.0),
         rim_speed: shaped.rim_speed,
         force: shaped.force,
+        sent: shaped.sent,
         requested: f.target.requested,
         clipped: shaped.clipped,
         unclipped: shaped.unclipped,
