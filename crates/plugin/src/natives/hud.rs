@@ -129,6 +129,15 @@ pub fn show_message(text: &str, seconds: f32) -> Result<(), String> {
     shown.then_some(()).ok_or_else(|| "no HUD".into())
 }
 
+/// Flashes the mark's number, or that nothing is being recorded (`DryverpunkMarkFlash`,
+/// `mark_flash.reds`). Game thread only.
+pub fn flash_mark(mark: Option<u32>) -> Result<(), String> {
+    let text = mark.map_or_else(|| "NOT RECORDING".into(), |number| format!("MARK {number}"));
+    let shown = call!("DryverpunkMarkFlash;String" (RedString::from(text.as_str())) -> bool)
+        .map_err(|e| e.to_string())?;
+    shown.then_some(()).ok_or_else(|| "no HUD".into())
+}
+
 /// `Dryverpunk_Hud(index: Int32) -> Float`: one HUD value ([`Hud`]), NaN if out of range.
 pub fn hud_value(index: i32) -> f32 {
     usize::try_from(index)

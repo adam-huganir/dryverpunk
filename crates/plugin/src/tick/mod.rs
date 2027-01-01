@@ -795,11 +795,15 @@ impl Probe {
             (Action::GearboxToggle, "gearbox_key"),
             (Action::HudToggle, "hud_key"),
             (Action::StrictClutchToggle, "strict_clutch_key"),
-            (Action::Mark, "mark_key"),
         ] {
             if on(action) {
                 natives::recording::marker(label);
             }
+        }
+        if on(Action::Mark)
+            && let Err(error) = natives::hud::flash_mark(natives::recording::mark())
+        {
+            warn!(env, "mark not shown: {error}");
         }
         if on(Action::Record) {
             natives::recording::request_record_toggle();

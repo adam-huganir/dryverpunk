@@ -1541,7 +1541,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
-    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording and flashes its number at the top of the screen, to line the recording up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_mark: String = "Unset (Click to bind)";
 

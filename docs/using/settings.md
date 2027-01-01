@@ -83,4 +83,4 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | Wheel overrides | `wheel.steer`, `throttle`, `brake`, `clutch`, `shifter_reverse`, `shifter_first_gear`, `shifter_gears` | Profile / 6 | Axis and H-shifter gate overrides (supports separate USB devices and 6–7 forward gears). |
 | Handbrake | `handbrake.lever`, `handbrake.on_at` | Unset / 0.3 | Standalone USB handbrake lever bind and trigger threshold (releases 0.1 lower). |
 | VR overrides | `vr.allow_unfocused`, `vr.suppress_hand_steering` | on / on | Keep wheel/FFB active via OpenXR heartbeat when desktop mirror unfocused; suppress VR road curve & hold center. |
-| Debug | `debug.enabled`, `telemetry_dump`, `record`, `mark` | off (on in debug) / `Key: F6` / Unset | CET debug window, automatic `.drvp` v3 recording per drive, manual record toggle, and event marker. |
+| Debug | `debug.enabled`, `telemetry_dump`, `record`, `mark` | off (on in debug) / `Key: F6` / Unset | CET debug window, automatic `.drvp` v3 recording per drive, manual record toggle, and event marker that flashes its number on screen. |

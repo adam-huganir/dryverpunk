@@ -52,6 +52,8 @@ struct Open {
     log: Handle,
     setting: Handle,
     marker: Handle,
+    /// Presses of the mark input in this file.
+    marks: u32,
     /// The `cet` stream, once declared, and which of its columns are text.
     cet: Option<(Handle, Vec<bool>)>,
 }
@@ -91,6 +93,7 @@ pub fn set_open(sink: Option<&Sink>) {
             log,
             setting,
             marker,
+            marks: 0,
             cet: None,
         }
     });
@@ -194,6 +197,16 @@ pub fn marker(label: &str) {
     if let Some(o) = open().as_ref() {
         o.sink.event(&o.marker, |w| w.str(label));
     }
+}
+
+/// Record a press of the mark input. Returns its number in the file, counting from 1 like the
+/// overlay's `--mark`, or `None` if no file is open.
+pub fn mark() -> Option<u32> {
+    marker("mark_key");
+    let mut open = open();
+    let file = open.as_mut()?;
+    file.marks += 1;
+    Some(file.marks)
 }
 
 /// `Dryverpunk_RecordingId() -> Int32`: a number for the open recording, new with each file;

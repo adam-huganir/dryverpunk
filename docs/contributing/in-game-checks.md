@@ -46,4 +46,5 @@ Remove items once verified in game.
 - [ ] **`steer.linear_lock` off:** Speed-taper stays inactive; verify crash behavior on affected systems; toggling `general.enabled` cleanly restores vanilla steering.
 - [ ] **VR:** Mid-drive wheel unplug/replug; `vr.match_cabin_lock` with autodrive handoff; leaving car despawns dash HUD; release build hides numpad editor; unlisted motorcycle fallback position; 600-frame flat HUD fallback.
 - [ ] **Hardware:** 7-gear H-shifter (`wheel.shifter_gears = 7`), Moza base force sign/axes/paddles, separate USB pedals.
+- [ ] **Mark flash:** The mark input flashes `MARK 1`, `MARK 2`, ... at the top of the screen for half a second, counting again in a new recording, and `NOT RECORDING` without one.
 - [ ] **Recordings & telemetry:** Bike wheel slots & ramp vertical speed/g; F6 manual record/stop, Mark/Pause events, crash-truncated decode, CET Recordings buttons (fullscreen behavior), frame-time cost.
