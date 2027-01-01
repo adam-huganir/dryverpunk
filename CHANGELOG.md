@@ -13,7 +13,7 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Other mods:** started with Dryverpunk off, it no longer hooks into the game's code, so it's easier to tell whether it gets in another mod's way. With the debug tools on it keeps one hook, for recordings.
 - **Recording the game without Dryverpunk:** `.drvp` recordings work with it off, for comparing how a car drives by itself. You drive with the keyboard or a gamepad then.
 - **Mod Settings** marks the two settings that only fully apply after restarting the game with "(Restart Needed)": **Enable Dryverpunk** and **Game's uphill assist**.
-- Turning Dryverpunk off and on, and recording with it off, was driven on a G923, game 2.51. The rest is not driven yet, on any wheel.
+- Driven on a G923, game 2.51, with PRND and the manual gearbox. Not driven on motorcycles, on other wheels, in VR or on game 2.50.
 
 ## v0.17.0-alpha.0 — Crashes, curbs and flat tires you can feel (2026-12-31)
 
