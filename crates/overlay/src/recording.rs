@@ -231,9 +231,8 @@ impl Conditions {
 
 impl Frame {
     /// The frame `u` (0..1) of the way from `self` to `b`: continuous values blend; discrete ones
-    /// (gear, flags) and the vibrations come from `self`. Vibrations switch from one cue to
-    /// another between frames, so a blend would show two cues playing where the wheel played one,
-    /// and frequencies it never played.
+    /// (gear, flags) and the vibrations come from `self`: a hit starts at once, and a blend would
+    /// show frequencies the wheel never played.
     pub fn lerp(&self, b: &Frame, u: f32) -> Frame {
         Frame {
             t: self.t + (b.t - self.t) * f64::from(u),
@@ -257,7 +256,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lerp_holds_vibrations_across_a_cue_switch() {
+    fn lerp_holds_vibrations_between_frames() {
         let mut a = Frame::default();
         a.vibrations.front_slip = Vibration {
             requested: 0.15,

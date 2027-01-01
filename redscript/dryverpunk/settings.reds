@@ -47,7 +47,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "ffb_on")
     @runtimeProperty("ModSettings.displayName", "Master gain")
-    @runtimeProperty("ModSettings.description", "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).")
+    @runtimeProperty("ModSettings.description", "Scales everything the wheel does: steering, the soft-lock wall, crashes, bumps, vibrations, and its spring, damper and friction.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "1")
     @runtimeProperty("ModSettings.step", "0.01")
@@ -200,7 +200,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.dependency", "hud_wheel")
     @runtimeProperty("ModSettings.displayName", "Force feedback cue")
-    @runtimeProperty("ModSettings.description", "The HUD's name of the vibration cue playing.")
+    @runtimeProperty("ModSettings.description", "The HUD's name of the strongest vibration playing.")
     public let hud_cue: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -1083,7 +1083,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Engine buzz strength (0 = off)")
-    @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.")
+    @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. The Engine buzz switch below also turns it off.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "2")
     @runtimeProperty("ModSettings.step", "0.01")

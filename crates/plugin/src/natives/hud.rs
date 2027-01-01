@@ -63,7 +63,7 @@ pub enum Hud {
     RumbleRight,
     /// The engine's RPM, as the game reports it (NaN when unknown).
     Rpm,
-    /// The vibration cue playing ([`Cue`](dryverpunk_core::ffb::Cue); 0 none).
+    /// The strongest vibration cue playing ([`Cue`](dryverpunk_core::ffb::Cue); 0 none).
     Cue,
     /// Autodrive is on (0/1; NaN while the HUD script isn't reporting).
     Autodrive,

@@ -3,7 +3,7 @@
 //! the `frame` stream doesn't carry. With the settings in the metadata and `setting` events,
 //! enough to run a recording back through the model.
 
-use dryverpunk_core::ffb::{Category, Conditions, Cue, Output, Target, Waveform};
+use dryverpunk_core::ffb::{Category, Conditions, Output, Target};
 use dryverpunk_logic::car::{Chassis, GEARS, Layout, Motion, Wheel, gear_code};
 use dryverpunk_record::drvp::{self, Ty, bits32, enumeration};
 
@@ -96,32 +96,16 @@ dryverpunk_record::drvp_stream! {
         target_center: f32 = Ty::F32, "";
         /// Device-stage target: high-speed damper, force per rim deg/s.
         target_damping: f32 = Ty::F32, "";
-        /// Device-stage target: impact jolt.
-        target_impact: f32 = Ty::F32, "";
-        /// Device-stage target: the vibration before the fade, its frequency, cue and wave.
-        target_vibration: f32 = Ty::F32, "";
-        target_vibration_hz: f32 = Ty::F32, "Hz";
-        target_cue: u8 = enumeration(&Cue::NAMES), "";
-        target_waveform: u8 = enumeration(&Waveform::NAMES), "";
-        /// Device-stage target: a hit's rattle before the fade.
-        target_rattle: f32 = Ty::F32, "";
         /// Device-stage target: condition strengths before the fade.
         target_spring: f32 = Ty::F32, "";
         target_damper: f32 = Ty::F32, "";
         target_friction: f32 = Ty::F32, "";
         /// Road texture cue strength, of its own full scale.
         out_road: f32 = Ty::F32, "";
-        /// Thump strength, and the part of it from bumps.
-        out_thump: f32 = Ty::F32, "";
-        out_bump: f32 = Ty::F32, "";
         /// The wheelspin buzz's share of its full strength.
         out_wheelspin: f32 = Ty::F32, "";
         /// The model's yaw rate, right positive.
         out_yaw_rate: f32 = Ty::F32, "deg/s";
-        /// Engine buzz, shift kick and limiter as playing (0 while the gate is closed).
-        out_engine: f32 = Ty::F32, "";
-        out_shift: f32 = Ty::F32, "";
-        out_limiter: f32 = Ty::F32, "";
         out_in_air: bool = Ty::Bool, "";
     }
 }
@@ -198,23 +182,12 @@ impl Model {
             target_requested: t.requested,
             target_center: t.center,
             target_damping: t.damping,
-            target_impact: t.impact,
-            target_vibration: t.vibration,
-            target_vibration_hz: t.vibration_hz,
-            target_cue: t.cue as u8,
-            target_waveform: t.cue.waveform() as u8,
-            target_rattle: t.rattle,
             target_spring: t.spring,
             target_damper: t.damper,
             target_friction: t.friction,
             out_road: out.road,
-            out_thump: out.thump,
-            out_bump: out.bump,
             out_wheelspin: out.wheelspin,
             out_yaw_rate: out.yaw_rate,
-            out_engine: out.engine,
-            out_shift: out.shift,
-            out_limiter: out.limiter,
             out_in_air: out.in_air,
         }
     }

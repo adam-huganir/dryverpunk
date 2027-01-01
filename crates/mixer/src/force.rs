@@ -1,5 +1,5 @@
 use std::iter::Sum;
-use std::ops::{Add, AddAssign, Mul, Neg};
+use std::ops::{Add, AddAssign, Mul, Neg, Sub};
 
 /// A push on the rim, right positive. 1.0 is all the motor has; a sum can go past it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
@@ -19,6 +19,14 @@ impl Add for Force {
 
     fn add(self, other: Self) -> Self {
         Self(self.0 + other.0)
+    }
+}
+
+impl Sub for Force {
+    type Output = Self;
+
+    fn sub(self, other: Self) -> Self {
+        Self(self.0 - other.0)
     }
 }
 

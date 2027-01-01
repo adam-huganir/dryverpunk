@@ -10,10 +10,8 @@ const BRAKE_PEDAL_MIN: f32 = 0.1;
 const BUZZ_SLIP: (f32, f32) = (0.10, 0.30);
 /// The speeds (m/s) over which the buzz fades in, so a stop doesn't end in a step.
 const BUZZ_SPEEDS: (f32, f32) = (3.0, 8.0);
-const BUZZ_VIB: f32 = 0.2;
-pub(super) const BUZZ_HZ: f32 = 22.0;
 
-/// The buzz's strength, from the front wheel closest to locking.
+/// The buzz, 0 to 1, from the front wheel closest to locking.
 pub(super) fn brake_buzz(c: &Conditions) -> f32 {
     let Some(chassis) = c.chassis.filter(|_| c.brake > BRAKE_PEDAL_MIN) else {
         return 0.0;
@@ -23,7 +21,7 @@ pub(super) fn brake_buzz(c: &Conditions) -> f32 {
         .filter_map(|wheel| wheel.slip_ratio())
         .map(|ratio| (-ratio).clamp(0.0, 1.0))
         .fold(0.0, f32::max);
-    BUZZ_VIB * from_half(slip, BUZZ_SLIP) * by_speed(c.speed, (0.0, 1.0), BUZZ_SPEEDS)
+    from_half(slip, BUZZ_SLIP) * by_speed(c.speed, (0.0, 1.0), BUZZ_SPEEDS)
 }
 
 #[cfg(test)]
@@ -56,11 +54,11 @@ mod tests {
     fn buzz_starts_at_half_strength_near_the_grip_limit() {
         assert_eq!(brake_buzz(&braking(20.0, [0.08; 2])), 0.0);
         let start = brake_buzz(&braking(20.0, [0.101; 2]));
-        assert!((start - 0.5 * BUZZ_VIB).abs() < 0.001, "{start}");
+        assert!((start - 0.5).abs() < 0.005, "{start}");
         let middle = brake_buzz(&braking(20.0, [0.2; 2]));
-        assert!((middle - 0.75 * BUZZ_VIB).abs() < 0.001, "{middle}");
+        assert!((middle - 0.75).abs() < 0.001, "{middle}");
         let full = brake_buzz(&braking(20.0, [0.4; 2]));
-        assert!((full - BUZZ_VIB).abs() < 1e-6, "{full}");
+        assert!((full - 1.0).abs() < 1e-6, "{full}");
     }
 
     #[test]

@@ -34,7 +34,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | --- | --- | --- | --- |
 | General | `general.enabled` | on | Master switch for input, FFB, gearbox, HUD, rev lights, VR, UDP telemetry, car physics and steering changes. Off, the wheel isn't opened. Restart the game after changing it: car changes and hooks are made at game start. |
 | Driving | `ffb.enabled` | on | Enables FFB (steering/pedals still work without it). Off and on again clears the kill switch ([Safety](../design/ffb/safety.md)). |
-| Driving | `ffb.gain` | 0.8 | Master FFB gain: steering force, crashes and landings (not the soft-lock wall, bumps or other vibrations). |
+| Driving | `ffb.gain` | 0.8 | Master FFB gain: everything the wheel does, also the soft-lock wall and its own spring, damper and friction. |
 | Driving | `steer.range_deg` | 540 | Lock-to-lock wheel degrees for full steering lock and soft-lock placement. |
 | Driving | `wheel.rev_lights` | off | Logitech rev LEDs via driver escape (requires G HUB). |
 | Transmission | `gearbox.manual` | off | Manual gearbox (H-shifter/paddles) blocking automatic per vehicle via hook. |
@@ -72,7 +72,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | FFB tuning | `ffb.mass_weight` | 0.5 | Exponent for $`(m/1500)^p`$ steering weight (clamped 0.7–1.4; 0 = off; skipped on bikes). |
 | FFB tuning | `ffb.centering`, `centering_damper` | 1 / 1 | High-speed (>10 m/s) centering pull and stabilizing damper. |
 | FFB tuning | `ffb.engine_buzz`, `shift_kick`, `parking_weight` | 1 / 1 / 1 | Engine RPM buzz, shift kick, and standstill friction/damper weight. |
-| FFB tuning | `ffb.soft_lock` | 1 | Soft-lock wall strength (0–1, unscaled by `ffb.gain`; lower on DD bases). |
+| FFB tuning | `ffb.soft_lock` | 1 | Soft-lock wall strength (0–1, times `ffb.gain`; lower on DD bases). |
 | FFB tuning | `ffb.device_rate` | `normal_500` | Device thread rate: `low_250`, `normal_500`, or `high_1000` Hz. |
 | Steering & gearbox | `steer.curve`, `steer.linear_lock` | 1.0 / on | Steering exponent (`scaled^(1/curve)`); `linear_lock` keeps full lock at speed. |
 | Steering & gearbox | `gearbox.clutch_bite`, `prnd_creep` | 0.5 / 0.25 | Clutch disengage point; PRND idle creep throttle (fades to 0 at 1.5 m/s). |

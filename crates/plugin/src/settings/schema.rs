@@ -121,7 +121,7 @@ settings! {
         "Off, no force goes to the wheel at all (every effect, the centering and the engine buzz), while the wheel still steers and the pedals work. Turning it off and on again also undoes the Pause key and the FFB on/off button, which stop the force without changing this.";
     Main [ffb_on] ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Driving", "Master gain",
-        "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).";
+        "Scales everything the wheel does: steering, the soft-lock wall, crashes, bumps, vibrations, and its spring, damper and friction.";
     Main steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Driving", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends.";
@@ -178,7 +178,7 @@ settings! {
         "The HUD's clutch, brake and throttle meters.";
     Main [hud_wheel] hud_cue: Bool = true,
         "hud.cue", "HUD", "Force feedback cue",
-        "The HUD's name of the vibration cue playing.";
+        "The HUD's name of the strongest vibration playing.";
 
     Main clutch_as_brake: Bool = false,
         "wheel.clutch_as_brake", "Wheel preferences", "Clutch pedal brakes",
@@ -431,7 +431,7 @@ settings! {
         "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.";
     Advanced ffb_engine_buzz: Float { 0.0, 2.0 } = 1.0,
         "ffb.engine_buzz", "Force feedback tuning", "Engine buzz strength (0 = off)",
-        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.";
+        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. The Engine buzz switch below also turns it off.";
     Advanced ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
         "ffb.shift_kick", "Force feedback tuning", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";

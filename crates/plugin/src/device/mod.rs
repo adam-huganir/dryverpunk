@@ -15,6 +15,7 @@
 
 pub mod record;
 
+use std::mem;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -22,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use crate::log::{error, info, warn};
 use dryverpunk_core::directinput::{Condition, DeviceInfo, Wheel};
-use dryverpunk_core::ffb::{CueLevels, Gate, Shaped, Shaper, Target};
+use dryverpunk_core::ffb::{CueLevels, Gate, Hit, Shaped, Shaper, Target};
 use dryverpunk_core::input::{AXIS_MAX, State};
 use dryverpunk_core::profile::{RevLights, WheelProfile};
 use red4ext_rs::PluginOps;
@@ -103,6 +104,8 @@ const EMPTY: Snapshot = Snapshot {
 
 struct Shared {
     frame: Option<Frame>,
+    /// Not played yet.
+    hits: Vec<Hit>,
     snapshot: Snapshot,
     /// The wheel's buttons read down since the game tick last took a snapshot.
     latched: Latch,
@@ -110,6 +113,7 @@ struct Shared {
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared {
     frame: None,
+    hits: Vec::new(),
     snapshot: EMPTY,
     latched: Latch::ZERO,
 });
@@ -156,13 +160,18 @@ pub fn stop() {
     }
     let mut shared = shared();
     shared.frame = None;
+    shared.hits.clear();
     shared.snapshot = EMPTY;
     shared.latched = Latch::ZERO;
 }
 
-/// Hand over this game frame's force target.
-pub fn publish(frame: Frame) {
-    shared().frame = Some(frame);
+/// Hand over this game frame's force target, and its hits to play once.
+pub fn publish(frame: Frame, hits: Vec<Hit>) {
+    let mut shared = shared();
+    shared.frame = Some(frame);
+    if ALIVE.load(Ordering::SeqCst) {
+        shared.hits.extend(hits);
+    }
 }
 
 /// The wheel and its latest state, with every button pressed since the last snapshot held
@@ -250,7 +259,10 @@ fn run(window: HWND) {
             }
         }
 
-        let frame = shared().frame;
+        let (frame, hits) = {
+            let mut shared = shared();
+            (shared.frame, mem::take(&mut shared.hits))
+        };
         if let Some(f) = &frame {
             let wanted = rate_hz(f.rate);
             if wanted != hz {
@@ -293,7 +305,7 @@ fn run(window: HWND) {
                     .map(|&v| v as f32 / AXIS_MAX as f32 * f.steer_sign)
             });
             if let Some(f) = &frame {
-                shaped = shaper.shape(&f.target, position, true, focused, now);
+                shaped = shaper.shape(&f.target, &hits, position, true, focused, now);
             }
             let mut send = || -> windows::core::Result<()> {
                 w.set_force(shaped.sent)?;

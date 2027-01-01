@@ -117,14 +117,60 @@ fn two_hits_add_in_step_and_cancel_half_a_wave_apart() {
 }
 
 #[test]
-fn the_oldest_makes_room_first_and_only_as_much_as_needed() {
-    let (mut mixer, [old, middle, new]) = mixer([(); 3].map(|()| track(Signal::Steady)));
-    mixer.hold(old, Force(0.5));
-    mixer.hold(middle, Force(0.4));
-    mixer.hold(new, Force(0.3));
+fn the_oldest_hit_makes_room_first_and_only_as_much_as_needed() {
+    let lasting = || Track {
+        envelope: Envelope {
+            hold: Duration::from_secs(1),
+            ..Envelope::default()
+        },
+        ..track(Signal::Steady)
+    };
+    let (mut mixer, [old, middle, new]) = mixer([(); 3].map(|()| lasting()));
+    mixer.hit(old, Force(0.5));
+    mixer.hit(middle, Force(0.4));
+    mixer.hit(new, Force(0.3));
     assert!(close(mixer.tick(DT).0, 1.0));
     let kept: Vec<f32> = mixer.channels().iter().map(|c| c.level().kept).collect();
     assert!(close(kept[0], 0.6) && kept[1..] == [1.0, 1.0], "{kept:?}");
+}
+
+#[test]
+fn held_forces_make_room_before_hits_and_the_first_track_first() {
+    let (mut mixer, [first, second, hit]) = mixer([
+        track(Signal::Steady),
+        track(Signal::Steady),
+        square(10.0, 100_000),
+    ]);
+    mixer.hit(hit, Force(0.5));
+    mixer.hold(second, Force(0.3));
+    mixer.hold(first, Force(0.6));
+    mixer.tick(DT);
+    let strengths = mixer.channels().iter().map(|c| c.level().strength);
+    let strengths: Vec<f32> = strengths.collect();
+    assert!(close(strengths[0], 0.2), "{strengths:?}");
+    assert!(close(strengths[1], 0.3) && close(strengths[2], 0.5));
+}
+
+#[test]
+fn a_quieter_mixer_makes_less_room() {
+    let (mut mixer, [first, second]) = mixer([(); 2].map(|()| track(Signal::Steady)));
+    mixer.hold(first, Force(0.8));
+    mixer.hold(second, Force(0.8));
+    assert!(close(mixer.tick(DT).0, 1.0));
+    mixer.volume = 0.5;
+    assert!(close(mixer.tick(DT).0, 0.8));
+    assert_eq!(mixer.channels()[0].level().kept, 1.0);
+}
+
+#[test]
+fn what_is_left_of_the_hits_falls_with_them() {
+    let (mut mixer, [rattle]) = mixer([square(10.0, 500)]);
+    mixer.hold(rattle, Force(0.3));
+    assert_eq!(mixer.hits_left(rattle), Force::ZERO);
+    mixer.hit(rattle, Force(-0.8));
+    assert_eq!(mixer.hits_left(rattle), Force(-0.8));
+    run(&mut mixer, 501);
+    assert!(close(mixer.hits_left(rattle).0, -0.04));
 }
 
 #[test]

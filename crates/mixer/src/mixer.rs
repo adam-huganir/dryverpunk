@@ -7,6 +7,8 @@ use crate::voice::Voice;
 
 /// A meter's peak falls to 37% in this time.
 const PEAK_FALL_TIME: Duration = Duration::from_millis(600);
+/// A quieter mixer makes room as if it were this loud.
+const QUIETEST: f32 = 0.01;
 
 /// Given out by [`Mixer::add`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub struct Channel {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Level {
     pub force: Force,
+    /// How strongly it plays, wherever its waves are.
+    pub strength: f32,
     /// The strongest lately, falling back slowly.
     pub peak: f32,
     /// The share kept after making room for newer forces, 0 to 1.
@@ -37,7 +41,7 @@ pub struct Mixer {
     /// Of the sum, before it's held to what the motor has.
     pub volume: f32,
     channels: Vec<Channel>,
-    /// Oldest first: those make room first.
+    /// In the order they make room: held ones by track, then hits, oldest first.
     voices: Vec<Voice>,
     master: Level,
 }
@@ -84,6 +88,15 @@ impl Mixer {
         if let Signal::Wave { hz, .. } = &mut self.channels[track.0].track.signal {
             *hz = new_hz;
         }
+    }
+
+    /// What is left of a track's hits, or still rising, before its volume.
+    pub fn hits_left(&self, track: TrackId) -> Force {
+        self.voices
+            .iter()
+            .filter(|voice| voice.track == track && voice.is_hit())
+            .map(Voice::still_to_come)
+            .sum()
     }
 
     /// Silence at once, without decaying.
@@ -141,9 +154,15 @@ impl Mixer {
         self.channels.iter().any(|channel| channel.solo)
     }
 
-    /// Turns voices down so that together they fit the motor. The oldest make room first, down
-    /// to their track's guaranteed share.
+    /// Turns voices down so that together they fit the motor, down to their track's guaranteed
+    /// share. Held ones make room first, then the oldest hits.
     fn make_room(&mut self) {
+        self.voices.sort_by_key(|voice| match voice.is_hit() {
+            true => (true, 0),
+            false => (false, voice.track.0),
+        });
+        // Before the mixer's volume.
+        let motor = 1.0 / self.volume.max(QUIETEST);
         let any_solo = self.any_solo();
         let wanted_by = |voice: &Voice| {
             let channel = &self.channels[voice.track.0];
@@ -162,15 +181,17 @@ impl Mixer {
             .channels
             .iter()
             .zip(&wanted)
-            .map(|(channel, wanted)| channel.track.guaranteed.clamp(0.0, 1.0).min(*wanted))
+            .map(|(channel, wanted)| {
+                (channel.track.guaranteed.clamp(0.0, 1.0) * motor).min(*wanted)
+            })
             .collect();
         let promised: f32 = reserved.iter().sum();
-        if promised > 1.0 {
+        if promised > motor {
             for share in &mut reserved {
-                *share /= promised;
+                *share *= motor / promised;
             }
         }
-        let mut free = (1.0 - reserved.iter().sum::<f32>()).max(0.0);
+        let mut free = (motor - reserved.iter().sum::<f32>()).max(0.0);
 
         let mut given = vec![0.0; self.channels.len()];
         for voice in self.voices.iter_mut().rev() {
@@ -187,6 +208,7 @@ impl Mixer {
             };
         }
         for (channel, (given, wanted)) in self.channels.iter_mut().zip(given.iter().zip(&wanted)) {
+            channel.level.strength = *given;
             channel.level.kept = if *wanted > 0.0 { given / wanted } else { 1.0 };
         }
     }
@@ -225,6 +247,7 @@ impl Default for Level {
     fn default() -> Self {
         Self {
             force: Force::ZERO,
+            strength: 0.0,
             peak: 0.0,
             kept: 1.0,
         }

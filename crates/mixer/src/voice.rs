@@ -58,6 +58,19 @@ impl Voice {
         self.lets_go == LetsGo::WhenTold && self.goal != Force::ZERO
     }
 
+    pub fn is_hit(&self) -> bool {
+        matches!(self.lets_go, LetsGo::After(_))
+    }
+
+    /// Its strength, or what it is rising to.
+    pub fn still_to_come(&self) -> Force {
+        if self.goal == Force::ZERO {
+            self.strength
+        } else {
+            self.goal
+        }
+    }
+
     pub fn is_over(&self) -> bool {
         self.goal == Force::ZERO && self.strength == Force::ZERO
     }

@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2027-01-01
+
+- **Breaking** The mod plays its force feedback on the mixer: all vibrations play at once, and `ffb.gain` scales everything, the soft lock included ([FFB model](design/ffb/model.md)).
+
 ## 2026-12-31
 
 - **Result** The G923 resonates at about 75 to 85 Hz and drops off suddenly above it, at a higher pitch the stronger the force, so effects stay under 60 Hz ([Wheels](using/wheels.md#logitech-g923-notes)).

@@ -1,188 +1,52 @@
-//! The vibration cues. One plays at a time, with the thump on top (`wave.rs` turns them into
-//! force): slip (a fine buzz near
-//! the front grip limit, a coarser rumble when the rear slides), engine and drivetrain (engine
-//! buzz with RPM, shift kick, rev limiter, stall shudder), and the impact thump, road texture,
-//! braking and wheelspin cues from their own modules.
+//! Slip, engine and drivetrain vibrations: how strong each is, as a share of its track's volume
+//! (`sounds.rs`).
 
-use super::braking::BUZZ_HZ;
-use super::impact::THUMP_HZ;
-use super::types::{Cue, CueLevels};
-use super::wheelspin::SPIN_HZ;
-
-/// Slip vibration: grip in use where the front buzz starts (full at 1.0), its strength and
-/// frequency; the rear rumble's strength and frequency.
+/// Grip in use where the front buzz starts, full at 1.0.
 pub(super) const FRONT_VIB_START: f32 = 0.85;
-const FRONT_VIB: f32 = 0.2;
-pub(super) const FRONT_VIB_HZ: f32 = 40.0;
-pub(super) const REAR_VIB: f32 = 0.3;
-const REAR_VIB_HZ: f32 = 15.0;
-/// Stalled engine (manual gearbox): a slow sawtooth shudder as it dies, and the starter's
-/// faster, lighter one while it cranks (both [`Cue::waveform`] saw).
-pub(super) const STALL_VIB: f32 = 0.3;
-const STALL_HZ: f32 = 5.0;
-pub(super) const CRANK_VIB: f32 = 0.2;
-const CRANK_HZ: f32 = 8.0;
-/// Rev limiter: RPM fraction where the shudder starts (steady, a sawtooth like the stall's, at a
-/// higher frequency), its strength and frequency. Just below where cars sit at the limiter.
+/// RPM fraction where the limiter's shudder starts, just below where cars sit at the limiter.
 const LIMITER_START: f32 = 0.93;
-pub(super) const LIMITER_VIB: f32 = 0.2;
-pub(super) const LIMITER_HZ: f32 = 18.0;
-/// Engine buzz: strength and frequency at idle and at max RPM, linear in the RPM fraction
-/// between; times the `ffb.engine_buzz` setting.
-const ENGINE_VIB: (f32, f32) = (0.02, 0.05);
+/// Engine buzz at idle and at max RPM, linear in between.
+const ENGINE_STRENGTH: (f32, f32) = (0.4, 1.0);
 const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
-/// Shift kick: least speed (m/s; selecting a gear at a standstill gives none), the pulse's
-/// strength (times the `ffb.shift_kick` setting), frequency and decay time constant (s).
+/// Selecting a gear slower than this (m/s) gives no kick.
 const SHIFT_MIN_SPEED: f32 = 1.0;
-pub(super) const SHIFT_VIB: f32 = 0.4;
-const SHIFT_HZ: f32 = 12.0;
-const SHIFT_TAU: f32 = 0.06;
-/// Vibration below this counts as none: the engine buzz plays under it, and the decaying
-/// thump and shift kick are cut to 0 there (an exponential decay never reaches 0, and its
-/// tail would keep the buzz off for seconds).
-pub(super) const CUE_FLOOR: f32 = 1e-3;
 
-/// The front buzz, 0..`FRONT_VIB`, from the grip in use.
 pub(super) fn front_buzz(grip_use: f32) -> f32 {
-    FRONT_VIB * ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0)
+    ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0)
 }
 
-/// The rev limiter's shudder at `rpm_fraction`, before its switch; none when stalled.
-pub(super) fn limiter(stalled: bool, rpm_fraction: Option<f32>) -> f32 {
-    if !stalled && rpm_fraction.is_some_and(|r| r >= LIMITER_START) {
-        LIMITER_VIB
-    } else {
-        0.0
-    }
+pub(super) fn at_limiter(stalled: bool, rpm_fraction: Option<f32>) -> bool {
+    !stalled && rpm_fraction.is_some_and(|rpm| rpm >= LIMITER_START)
 }
 
-/// Engine buzz at `rpm_fraction` (0 idle .. 1 max RPM): strength (before the setting) and
-/// frequency, Hz.
-pub(super) fn engine_buzz(rpm_fraction: f32) -> (f32, f32) {
-    let t = rpm_fraction.clamp(0.0, 1.0);
-    (
-        ENGINE_VIB.0 + (ENGINE_VIB.1 - ENGINE_VIB.0) * t,
-        ENGINE_HZ.0 + (ENGINE_HZ.1 - ENGINE_HZ.0) * t,
-    )
+/// `rpm_fraction` is 0 at idle, 1 at max RPM.
+pub(super) fn engine_strength(rpm_fraction: f32) -> f32 {
+    between(ENGINE_STRENGTH, rpm_fraction)
 }
 
-/// Each cue's frequency, Hz; the engine buzz's follows `rpm_fraction` (idle without one).
-pub(super) fn cue_hz(rpm_fraction: Option<f32>, road_hz: f32) -> CueLevels {
-    CueLevels {
-        front_buzz: FRONT_VIB_HZ,
-        rear_rumble: REAR_VIB_HZ,
-        wheelspin: SPIN_HZ,
-        thump: THUMP_HZ,
-        road: road_hz,
-        stall: STALL_HZ,
-        engine: engine_buzz(rpm_fraction.unwrap_or(0.0)).1,
-        shift: SHIFT_HZ,
-        limiter: LIMITER_HZ,
-        crank: CRANK_HZ,
-        brake: BUZZ_HZ,
-    }
+pub(super) fn engine_hz(rpm_fraction: f32) -> f32 {
+    between(ENGINE_HZ, rpm_fraction)
 }
 
-/// The strengths this frame of the cues that take turns, each after its switch.
-pub(super) struct Cues {
-    pub front: f32,
-    pub rear: f32,
-    pub spin: f32,
-    pub stall: f32,
-    pub crank: f32,
-    pub limiter: f32,
-    pub road: f32,
-    pub road_hz: f32,
-    pub shift: f32,
-    pub brake: f32,
+fn between((idle, max): (f32, f32), rpm_fraction: f32) -> f32 {
+    idle + (max - idle) * rpm_fraction.clamp(0.0, 1.0)
 }
 
-/// The cue playing: its strength, frequency and kind.
-pub(super) type Playing = (f32, f32, Cue);
-
-impl Cues {
-    /// The strongest cue. The road texture only plays when no slip
-    /// cue is active, so it can't hide their onsets.
-    pub(super) fn strongest(&self) -> Playing {
-        let slipping = [self.front, self.rear, self.spin, self.brake]
-            .iter()
-            .any(|&level| level > 0.0);
-        [
-            (self.front, FRONT_VIB_HZ, Cue::FrontBuzz),
-            (self.rear, REAR_VIB_HZ, Cue::RearRumble),
-            (self.spin, SPIN_HZ, Cue::Wheelspin),
-            (self.stall, STALL_HZ, Cue::Stall),
-            (self.crank, CRANK_HZ, Cue::Crank),
-            (self.limiter, LIMITER_HZ, Cue::Limiter),
-            (
-                if slipping { 0.0 } else { self.road },
-                self.road_hz,
-                Cue::Road,
-            ),
-            (self.shift, SHIFT_HZ, Cue::Shift),
-            (self.brake, BUZZ_HZ, Cue::Brake),
-        ]
-        .into_iter()
-        .fold((0.0, FRONT_VIB_HZ, Cue::None), |best, cue| {
-            if cue.0 > best.0 { cue } else { best }
-        })
-    }
-}
-
-/// Engine buzz, the background: it replaces only the road texture, and only when stronger,
-/// so smooth roads' light floor doesn't silence it; any other cue wins. None when stalled or
-/// the engine is off. `setting` is `ffb.engine_buzz`, `switch` its category (0 or 1). Returns
-/// the cue playing and the buzz (0 unless it plays).
-pub(super) fn with_engine(
-    playing: Playing,
-    stalled: bool,
-    rpm_fraction: Option<f32>,
-    setting: f32,
-    switch: f32,
-) -> (Playing, f32) {
-    let (vibration, _, cue) = playing;
-    if (vibration < CUE_FLOOR || cue == Cue::Road)
-        && !stalled
-        && let Some(rpm) = rpm_fraction
-    {
-        let (level, hz) = engine_buzz(rpm);
-        let buzz = level * setting * switch;
-        if buzz > 0.0 && buzz >= vibration {
-            return ((buzz, hz, Cue::Engine), buzz);
-        }
-    }
-    (playing, 0.0)
-}
-
-/// The shift kick: the last engaged gear (neutral skipped) and the decaying pulse.
 #[derive(Default)]
 pub(super) struct ShiftKick {
     last_gear: Option<i32>,
-    level: f32,
 }
 
 impl ShiftKick {
-    /// Shift kick, 0..`SHIFT_VIB`: a pulse when the engaged gear changes while moving faster
-    /// than `SHIFT_MIN_SPEED`, decaying over `SHIFT_TAU`. Neutral (-1) is skipped, so 2-N-3
-    /// is one shift and 1-N-1 none; an unknown gear forgets the last one. Tracked whether or
-    /// not the gate is open, so a shift isn't replayed when it opens.
-    pub(super) fn update(&mut self, gear: Option<i32>, speed: f32, dt: f32) -> f32 {
-        self.level *= (-dt / SHIFT_TAU).exp();
-        if self.level < CUE_FLOOR {
-            self.level = 0.0;
+    /// Whether the engaged gear changed while moving. Neutral (-1) is skipped, so 2-N-3 is one
+    /// shift and 1-N-1 none; an unknown gear forgets the last one.
+    pub(super) fn update(&mut self, gear: Option<i32>, speed: f32) -> bool {
+        if gear == Some(-1) {
+            return false;
         }
-        match gear {
-            None => self.last_gear = None,
-            Some(-1) => {}
-            Some(gear) => {
-                if self.last_gear.is_some_and(|last| last != gear) && speed.abs() > SHIFT_MIN_SPEED
-                {
-                    self.level = SHIFT_VIB;
-                }
-                self.last_gear = Some(gear);
-            }
-        }
-        self.level
+        let last_gear = std::mem::replace(&mut self.last_gear, gear);
+        let shifted = last_gear.is_some() && gear.is_some() && last_gear != gear;
+        shifted && speed.abs() > SHIFT_MIN_SPEED
     }
 }
 
@@ -192,41 +56,25 @@ mod tests {
 
     #[test]
     fn engine_buzz_rises_with_rpm() {
-        let (idle, idle_hz) = engine_buzz(0.0);
-        let (max, max_hz) = engine_buzz(1.0);
-        assert_eq!((idle, idle_hz), (ENGINE_VIB.0, ENGINE_HZ.0));
-        assert_eq!((max, max_hz), (ENGINE_VIB.1, ENGINE_HZ.1));
-        let (mid, mid_hz) = engine_buzz(0.5);
-        assert!(idle < mid && mid < max && idle_hz < mid_hz && mid_hz < max_hz);
+        let at = |rpm| (engine_strength(rpm), engine_hz(rpm));
+        assert_eq!(at(0.0), (ENGINE_STRENGTH.0, ENGINE_HZ.0));
+        assert_eq!(at(1.0), (ENGINE_STRENGTH.1, ENGINE_HZ.1));
+        let (middle, middle_hz) = at(0.5);
+        assert!(ENGINE_STRENGTH.0 < middle && middle < ENGINE_STRENGTH.1);
+        assert!(ENGINE_HZ.0 < middle_hz && middle_hz < ENGINE_HZ.1);
     }
 
     #[test]
-    fn shift_kick_on_engaged_gear_changes_while_moving() {
-        let dt = 0.016;
-        let mut kick = ShiftKick::default();
-        // The first gear seen doesn't kick; a change at speed does, then decays.
-        assert_eq!(kick.update(Some(1), 10.0, dt), 0.0);
-        let first = kick.update(Some(2), 10.0, dt);
-        assert_eq!(first, SHIFT_VIB);
-        let mut last = first;
-        for _ in 0..30 {
-            last = kick.update(Some(2), 10.0, dt);
-        }
-        assert!(last < 0.01, "{last}");
-        // Through neutral: 2-N-3 is one shift, 3-N-3 none.
-        let mut kick = ShiftKick::default();
-        kick.update(Some(2), 10.0, dt);
-        assert_eq!(kick.update(Some(-1), 10.0, dt), 0.0);
-        assert_eq!(kick.update(Some(3), 10.0, dt), SHIFT_VIB);
-        let mut kick = ShiftKick::default();
-        kick.update(Some(3), 10.0, dt);
-        kick.update(Some(-1), 10.0, dt);
-        assert_eq!(kick.update(Some(3), 10.0, dt), 0.0);
-        // At a standstill, and after the gear was unknown: none.
-        let mut kick = ShiftKick::default();
-        kick.update(Some(0), 0.0, dt);
-        assert_eq!(kick.update(Some(1), 0.0, dt), 0.0);
-        kick.update(None, 10.0, dt);
-        assert_eq!(kick.update(Some(2), 10.0, dt), 0.0);
+    fn kicks_once_per_engaged_gear_while_moving() {
+        let kicks = |gears: &[Option<i32>], speed| {
+            let mut kick = ShiftKick::default();
+            let kicks = gears.iter().filter(|gear| kick.update(**gear, speed));
+            kicks.count()
+        };
+        assert_eq!(kicks(&[Some(1), Some(2), Some(2)], 10.0), 1);
+        assert_eq!(kicks(&[Some(2), Some(-1), Some(3)], 10.0), 1);
+        assert_eq!(kicks(&[Some(3), Some(-1), Some(3)], 10.0), 0);
+        assert_eq!(kicks(&[Some(0), Some(1)], 0.0), 0);
+        assert_eq!(kicks(&[Some(1), None, Some(2)], 10.0), 0);
     }
 }

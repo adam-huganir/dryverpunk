@@ -14,6 +14,7 @@ fn board(pads: Vec<Pad>) -> Board {
             Strip::new("second", Signal::Steady, 0, 0.25),
         ],
         pads,
+        volume: 1.0,
         ..Board::default()
     }
 }

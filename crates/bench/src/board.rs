@@ -4,12 +4,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::{fs, io};
 
-use dryverpunk_mixer::{Envelope, Signal, Track, WaveShape, seconds};
+use dryverpunk::ffb::Sound;
+use dryverpunk_mixer::{Envelope, Signal, Track, seconds};
 use serde::{Deserialize, Serialize};
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/boards");
 /// The board as it was when the window closed.
 pub const LAST: &str = "last";
+/// The mod's default master gain.
+const DEFAULT_GAIN: f32 = 0.8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Board {
@@ -179,49 +182,53 @@ impl Step {
     }
 }
 
-/// The mod's own effects at its default gain, as hard as they get.
+/// The mod's own tracks at its default gain. Pads play them as hard as they get.
 impl Default for Board {
     fn default() -> Self {
-        let wave = |shape, hz| Signal::Wave { shape, hz };
-        let mut steering = Strip::new("Steering", Signal::Steady, 100, 0.3);
-        steering.track.guaranteed = 0.4;
-        let strips = vec![
-            steering,
-            Strip::new("Jolt", Signal::Steady, 240, 0.6),
-            Strip::new("Rattle", wave(WaveShape::Square, 12.0), 780, 0.33),
-            Strip::new("Crash thump", wave(WaveShape::Sine, 6.0), 1050, 0.27),
-            Strip::new("Landing thump", wave(WaveShape::Sine, 6.0), 360, 0.4),
-            Strip::new("Bump thump", wave(WaveShape::Sine, 6.0), 450, 0.2),
-            Strip::new("Road", wave(WaveShape::Sine, 30.0), 100, 0.1),
-            Strip::new("Rear slide", wave(WaveShape::Sine, 15.0), 100, 0.3),
-            Strip::new("Engine", wave(WaveShape::Sine, 40.0), 100, 0.05),
-        ];
+        let mut strips: Vec<Strip> = Sound::ALL
+            .into_iter()
+            .map(|sound| Strip {
+                track: sound.track(),
+                muted: false,
+                solo: false,
+            })
+            .collect();
+        // Held by a pad, not by the tires.
+        let steering = &mut strips[Sound::Steering as usize].track;
+        steering.envelope.decay = Duration::from_millis(100);
+
+        let step = |sound: Sound, at_ms, strength| Step::new(sound as usize, at_ms, strength);
         let crash = vec![
-            Step::new(1, 0, 1.0),
-            Step::new(2, 0, 1.0),
-            Step::new(3, 0, 1.0),
+            step(Sound::Jolt, 0, 1.0),
+            step(Sound::Rattle, 0, 1.0),
+            step(Sound::CrashThump, 0, 1.0),
         ];
         let twice = Pad {
             times: 2,
             ..Pad::new("Crash twice", PadMode::Hit, crash.clone())
         };
-        let one = |track| vec![Step::new(track, 0, 1.0)];
+        let one = |sound| vec![step(sound, 0, 1.0)];
+        let curb = vec![
+            step(Sound::BumpThump, 0, 0.5),
+            step(Sound::BumpThump, 200, 0.5),
+        ];
         Self {
-            volume: 1.0,
+            volume: DEFAULT_GAIN,
             strips,
             pads: vec![
                 Pad::new("Crash", PadMode::Hit, crash),
                 twice,
-                Pad::new("Landing", PadMode::Hit, one(4)),
+                Pad::new("Landing", PadMode::Hit, one(Sound::LandingThump)),
+                Pad::new("Curb, two axles", PadMode::Hit, curb),
+                Pad::new("Gear shift", PadMode::Hit, one(Sound::ShiftKick)),
                 Pad::new(
-                    "Curb, two axles",
-                    PadMode::Hit,
-                    vec![Step::new(5, 0, 1.0), Step::new(5, 200, 1.0)],
+                    "Steer right",
+                    PadMode::Hold,
+                    vec![step(Sound::Steering, 0, 0.4)],
                 ),
-                Pad::new("Steer right", PadMode::Hold, one(0)),
-                Pad::new("Road", PadMode::Switch, one(6)),
-                Pad::new("Rear slide", PadMode::Switch, one(7)),
-                Pad::new("Engine", PadMode::Switch, one(8)),
+                Pad::new("Road", PadMode::Switch, one(Sound::Road)),
+                Pad::new("Rear slide", PadMode::Switch, one(Sound::RearRumble)),
+                Pad::new("Engine", PadMode::Switch, one(Sound::Engine)),
             ],
             rim: Rim {
                 spring: 0.2,

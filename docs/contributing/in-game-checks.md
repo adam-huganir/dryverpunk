@@ -37,11 +37,12 @@ Remove items once verified in game.
 - [ ] **Binds & gestures:** Rebinding/unsetting `pad.*`, HUD/strict-clutch toggles, `vehicle.*` actions, dial click latching, multi-device binds (unplug/replug), sequential shifter, timeout/page close without freezing.
 - [ ] **FFB & direct drive:** G923 soft-lock damper (`ffb.soft_lock` 1 vs 0.5), `ffb.parking_weight` (0/1/2), direct-drive base (no center notch/lock snap), tire-grip v4 understeer lightening (`ffb.tire_peak_deg`/`fade_deg`), light wall/pole brushes, wheel load check under high downforce (Semimaru) & landings.
 - [ ] **Wheelspin buzz:** On a motorcycle; in a burnout from a stop, in reverse and while rolling back down a hill.
-- [ ] **Vibrations:** Wheelspin, rear slides, the brake buzz, the engine buzz and gear shifts are strong enough but not too strong, and none pulls the wheel to one side; a thump is felt through them.
+- [ ] **Vibrations:** They all play at once now. Wheelspin, rear slides, the brake buzz, the engine buzz and gear shifts are strong enough but not too strong, the start of a slide is still felt over the road, and none pulls the wheel to one side.
 - [ ] **Bumps:** A curb, a pothole and a joint thump by size, also at walking pace and from a rear wheel; a smooth road stays quiet, and no bump beats a crash.
 - [ ] **Road texture:** Dirt, grass and sand buzz clearly, higher in pitch the faster you go; asphalt leaves the engine buzz alone, and bumps still come through on dirt.
 - [ ] **Hits on the roof:** Sliding into something on the roof or side thumps.
-- [ ] **Big hits:** A high-speed crash rattles and thumps and a long fall thumps, each harder than a slow hit or a small jump; crashes are strong enough at the default **Master gain**, and softer with less.
+- [ ] **Big hits:** A high-speed crash rattles and thumps and a long fall thumps, each harder than a slow hit or a small jump; scraping along a wall doesn't pile up; steering comes back smoothly after a crash.
+- [ ] **Master gain:** Scales everything, also the soft lock and the wheel's own weight; 0 gives no force. The soft lock is still firm enough at the default 0.8.
 - [ ] **`steer.linear_lock` off:** Speed-taper stays inactive; verify crash behavior on affected systems; toggling `general.enabled` cleanly restores vanilla steering.
 - [ ] **VR:** Mid-drive wheel unplug/replug; `vr.match_cabin_lock` with autodrive handoff; leaving car despawns dash HUD; release build hides numpad editor; unlisted motorcycle fallback position; 600-frame flat HUD fallback.
 - [ ] **Hardware:** 7-gear H-shifter (`wheel.shifter_gears = 7`), Moza base force sign/axes/paddles, separate USB pedals.

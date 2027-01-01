@@ -3,23 +3,23 @@
 
 use super::by_speed;
 
-/// Device effect strengths (0..1 of the device maximum) parked → moving, and the speeds
-/// (m/s) over which they blend.
-const SPRING: (f32, f32) = (0.0, 0.35);
+/// Device effect strengths (0..1 of the device maximum, before the master gain) parked → moving,
+/// and the speeds (m/s) over which they blend.
+const SPRING: (f32, f32) = (0.0, 0.4375);
 const SPRING_SPEEDS: (f32, f32) = (1.0, 8.0);
 /// Spring taken away at speed, handing the weight over to aligning torque (which changes
-/// with grip): 0.35 at 10 m/s down to 0.15 at 20 m/s.
-const SPRING_HANDOVER: (f32, f32) = (0.0, 0.2);
+/// with grip), from 10 to 20 m/s.
+const SPRING_HANDOVER: (f32, f32) = (0.0, 0.25);
 const SPRING_HANDOVER_SPEEDS: (f32, f32) = (10.0, 20.0);
-const FRICTION: (f32, f32) = (0.35, 0.05);
+const FRICTION: (f32, f32) = (0.4375, 0.0625);
 const FRICTION_SPEEDS: (f32, f32) = (0.0, 5.0);
-const DAMPER: (f32, f32) = (0.25, 0.12);
+const DAMPER: (f32, f32) = (0.3125, 0.15);
 const DAMPER_SPEEDS: (f32, f32) = (0.0, 10.0);
 /// Extra damping added at high speed. The aligning torque follows the car's lateral
 /// acceleration, which lags the wheel by about 100 ms, so it acts as a late spring that
 /// feeds a 1.4 Hz wheel oscillation at 30+ m/s; damping on the wheel itself has no lag and
 /// cancels that.
-const DAMPER_HIGH_SPEED: (f32, f32) = (0.0, 0.2);
+const DAMPER_HIGH_SPEED: (f32, f32) = (0.0, 0.25);
 const DAMPER_HIGH_SPEEDS: (f32, f32) = (15.0, 35.0);
 /// Spring left while in the air (fraction).
 const AIR_SPRING: f32 = 0.3;

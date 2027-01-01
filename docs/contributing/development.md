@@ -21,7 +21,7 @@ generated:
 | `crates/ffb/`, `crates/plumbing/` | `ffb_model` stream; paths, zero-PII env scan, saved settings (`user.ini`) migrator. |
 | `crates/feel/`, `crates/game/`, `crates/link/` | Target crates for the 1.0 split ([Split into mods](../design/mod-split.md)). |
 | `crates/binds/` | Standalone `input-binds` crate (bind text, listener, tap/hold/double-tap gestures). |
-| `crates/mixer/` | Standalone FFB mixer ([FFB mixer](../design/ffb/mixer.md)); the plugin doesn't use it yet. |
+| `crates/mixer/` | Game-free FFB mixer ([FFB mixer](../design/ffb/mixer.md)). |
 | `crates/bench/` | `task bench`: a window with a mixing board and pads, to try force feedback without the game. |
 | `crates/overlay/` | Standalone CLI rendering `.drvp` FFB video overlays via `resvg` + `ffmpeg`. |
 | `cet/dryverpunk/` | CET Lua mod: TweakDB startup tweaks, TweakDB car data, debug window, player status window. |

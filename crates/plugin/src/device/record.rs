@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use dryverpunk_core::ffb::{Cue, CueLevels, Gate, Shaped, Waveform};
+use dryverpunk_core::ffb::{CueLevels, Gate, Shaped};
 use dryverpunk_record::drvp::{Handle, Sink, Stream, Ty, enumeration, q16, qs16};
 
 use super::Frame;
@@ -14,19 +14,15 @@ fn gate() -> Ty {
     enumeration(&Gate::NAMES)
 }
 
-fn cue() -> Ty {
-    enumeration(&Cue::NAMES)
-}
-
 dryverpunk_record::drvp_stream! {
     /// One device tick: the rim and what was sent to the wheel.
     pub struct Device: "device" {
         /// Rim angle, right positive (NaN without a reading).
         rim_deg: f32 = Ty::F32, "deg";
         rim_speed: f32 = Ty::F32, "deg/s";
-        /// The steering force, without the vibrations.
+        /// The steering force, after making room for hits and vibrations.
         force: f32 = qs16(1.0), "";
-        /// The force sent: `force` and the vibrations.
+        /// The force sent: everything the mixer plays.
         sent: f32 = qs16(1.0), "";
         /// The game frame's requested force.
         requested: f32 = qs16(1.0), "";
@@ -41,17 +37,14 @@ dryverpunk_record::drvp_stream! {
         speed_damper: f32 = qs16(1.0), "";
         /// Aligning torque fade.
         align_fade: f32 = q16(0.0, 1.0), "";
-        /// Impact jolt part of the force.
+        /// Impact jolt part of the force sent.
         impact: f32 = qs16(1.0), "";
         spring: f32 = q16(0.0, 1.0), "";
         damper: f32 = q16(0.0, 1.0), "";
         friction: f32 = q16(0.0, 1.0), "";
-        vibration: f32 = q16(0.0, 1.0), "";
-        vibration_hz: f32 = Ty::F32, "Hz";
-        cue: u8 = cue(), "";
-        /// The wave the vibration plays.
-        waveform: u8 = enumeration(&Waveform::NAMES), "";
-        /// Every vibration cue's level from the game frame in use, and the same before its
+        /// How strongly each vibration cue plays.
+        played: [f32; 11] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        /// What every vibration cue asks for in the game frame in use, and the same before its
         /// `ffb.fx.*` switch: each game frame's values, even those the `frame` stream skips.
         level: [f32; 11] = q16(0.0, 1.0), "", CueLevels::NAMES;
         raw: [f32; 11] = q16(0.0, 1.0), "", CueLevels::NAMES;
@@ -119,10 +112,7 @@ pub fn record(
         spring: shaped.spring,
         damper: shaped.damper,
         friction: shaped.friction,
-        vibration: shaped.vibration,
-        vibration_hz: shaped.vibration_hz,
-        cue: shaped.cue as u8,
-        waveform: shaped.waveform as u8,
+        played: shaped.played.to_array(),
         level: f.cue_levels.to_array(),
         raw: f.cue_raw.to_array(),
         fade: shaped.fade,

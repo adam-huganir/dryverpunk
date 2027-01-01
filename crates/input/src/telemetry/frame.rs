@@ -9,7 +9,7 @@ use crate::gearbox::engine::EngineState;
 use crate::gearbox::refusal::Refused;
 use crate::gearbox::stall::StallCause;
 use dryverpunk_core::clutch::Mode as ClutchMode;
-use dryverpunk_core::ffb::{Cue, CueLevels, Gate, Waveform};
+use dryverpunk_core::ffb::{Cue, CueLevels, Gate};
 use dryverpunk_logic::car::{GEARS, gear_code};
 use dryverpunk_record::drvp::{self, Ty, bits16, enumeration, q8, q16, q16_step, qs16};
 
@@ -117,10 +117,8 @@ dryverpunk_record::drvp_stream! {
         contact: [bool; 4] = Ty::Bool, "", drvp::WHEELS;
         /// Flat tire bitmask from the game.
         flat_tires: u8 = Ty::U8, "";
-        /// The vibration cue playing.
+        /// The strongest vibration cue playing.
         ffb_cue: u8 = cue(), "";
-        /// The wave the vibration plays.
-        ffb_waveform: u8 = enumeration(&Waveform::NAMES), "";
         /// What gates the force feedback.
         ffb_gate: u8 = gate(), "";
         /// Game/gearbox gear.
@@ -284,9 +282,9 @@ dryverpunk_record::drvp_stream! {
         xinput_buttons: u16 = bits16(&PAD_BUTTONS), "";
         /// Gate fade-in multiplier.
         ffb_fade: f32 = q16(0.0, UNIT), "";
-        /// Winning vibration frequency.
+        /// The strongest vibration's frequency.
         ffb_vibration_hz: f32 = q16_step(0.1), "Hz";
-        /// Winning vibration amplitude.
+        /// The strongest vibration's strength.
         ffb_vibration: f32 = q16(0.0, UNIT), "";
         /// Final shaped wheel force.
         ffb_force: f32 = qs16(UNIT), "";
@@ -339,13 +337,10 @@ dryverpunk_record::drvp_stream! {
         /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
         /// channels read 0 for a switched-off cue).
         ffb_raw: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
-        /// What each vibration cue played after the arbitration and the fade: the strengths of
-        /// the playing cue and the thump, zero for the others.
+        /// How strongly each vibration cue plays, after the fade and making room for others.
         ffb_played: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
         ffb_hz: [f32; 11] = q16_step(0.1), "Hz", CueLevels::NAMES;
-        /// Each vibration cue's wave.
-        ffb_wave: [u8; 11] = enumeration(&Waveform::NAMES), "", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.
@@ -491,16 +486,15 @@ mod tests {
             CueLevels::CUES.map(|c| Cue::NAMES[c as usize]),
             CueLevels::NAMES
         );
-        // Only the playing cue reads its level.
-        let played = CueLevels::playing(Cue::Thump, 0.3).to_array();
-        assert_eq!(
-            played,
-            [0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-        );
-        assert_eq!(CueLevels::playing(Cue::None, 0.3).to_array(), [0.0; 11]);
+        let thump = CueLevels {
+            thump: 0.3,
+            ..CueLevels::default()
+        };
+        assert_eq!(thump.strongest(), (Cue::Thump, 0.3));
+        assert_eq!(CueLevels::default().strongest(), (Cue::None, 0.0));
         let s = Frame::schema();
         for cue in CueLevels::NAMES {
-            for prefix in ["ffb_played_", "ffb_hz_", "ffb_wave_"] {
+            for prefix in ["ffb_played_", "ffb_hz_"] {
                 let name = format!("{prefix}{cue}");
                 assert!(s.channels.iter().any(|c| c.name == name), "{name}");
             }
