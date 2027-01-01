@@ -1,0 +1,37 @@
+---
+type: Model Spec
+title: FFB mixer
+description: Tracks, envelopes and how they share the motor, and the bench to tune them on.
+tags: [ffb, mixer, tuning]
+status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: 2026-12-31
+---
+
+`crates/mixer/` is developed on its own; the plugin still uses the [FFB model](model.md).
+
+# Parts
+
+| Part | Meaning |
+| --- | --- |
+| `Force` | One push, right positive, 1.0 is the whole motor. |
+| `Signal` | The pattern: steady, a wave (sine, saw, square) or a recorded clip. |
+| `Envelope` | Rise, hold and decay (until 5% is left). Held forces rise and decay with it too. |
+| `Track` | One sound: a signal, an envelope, a volume and a guaranteed share of the motor. |
+| `Mixer` | Plays hits (end by themselves) and held forces (until released), with mute, solo and a meter per track. |
+
+# Rules
+
+- Hits on one track add up, so they can also cancel each other out, by where each is in its wave.
+- When the strengths add up to more than the motor has, the oldest force makes room first, by only as much as needed and never below its track's guaranteed share. A guaranteed share is free for others while unused.
+- Strength is shared out, not the force of the moment, so a wave gets weaker as a whole instead of losing its peaks.
+- Muted tracks take no room.
+
+# Bench
+
+`task bench` (game closed). Pads play one or more tracks, each at its own time and strength: as a hit (also repeated or looped), while held, or switched on and off. Keys 1 to 9 play the pads, space stops everything.
+
+- The wheel is off at the start, and at half strength. The force is cut when the rim turns more than 120° from where it began, and everything stops when the window stops drawing.
+- Waves reach the motor as they are, without the minimum-force lift that the FFB model gives to steering.
+- Boards are saved in `crates/bench/boards/`. Closing the window keeps the current one.

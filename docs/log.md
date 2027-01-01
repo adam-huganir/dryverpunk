@@ -2,6 +2,8 @@
 
 ## 2026-12-31
 
+- **Result** The G923 resonates at about 75 to 85 Hz and drops off suddenly above it, at a higher pitch the stronger the force, so effects stay under 60 Hz ([Wheels](using/wheels.md#logitech-g923-notes)).
+- **Decision** Force feedback becomes a mixer with a track per sound, where the oldest force makes room first and steering keeps a guaranteed share; it is developed apart from the plugin ([FFB mixer](design/ffb/mixer.md)).
 - **Decision** `general.enabled` off leaves the game, the wheel and the game's code alone, so `.drvp` can record the unmodified game ([Recording the unmodified game](using/reporting-a-bug.md#recording-the-unmodified-game)).
 - **Breaking** A standing car is parked when the driver gets in, and where autodrive arrives: PRND in P, otherwise the parking brake ([Gearbox rules](design/gearbox-rules.md#gear-selection--prnd)).
 - **Result** The G923 starts a periodic effect's wave over whenever it changes, so vibrations are sent as constant force instead ([FFB model](design/ffb/model.md)).

@@ -12,6 +12,8 @@ members = [
     "crates/record",
     "crates/plumbing",
     "crates/link",
+    "crates/mixer",
+    "crates/bench",
 ]
 resolver = "3"
 

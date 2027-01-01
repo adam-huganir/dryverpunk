@@ -64,6 +64,7 @@ Dryverpunk is MIT-licensed. Facts/API usage from GPL sources is permitted; never
 # Build, docs, and overlay tools (not shipped in plugin)
 
 - **Overlay (`crates/overlay/`):** `resvg` (MIT/Apache-2.0), `clap` (MIT/Apache-2.0), `serde`/`serde_json`, external `ffmpeg`/`ffprobe`, Chakra Petch & Inter fonts (OFL 1.1).
+- **Bench (`crates/bench/`):** [egui/eframe](https://github.com/emilk/egui) (MIT/Apache-2.0), `raw-window-handle` (MIT/Apache-2.0/Zlib), `serde`/`serde_json`.
 - **Docs & build:** [OKF](https://github.com/open-knowledge-format/open-knowledge-format) (Apache-2.0), [Kiso](https://github.com/oak-invest/kiso) (Apache-2.0), Lucide (ISC), Mermaid (MIT), KaTeX (MIT), LLVM/libclang (Apache-2.0).
 
 Cyberpunk 2077 © CD PROJEKT S.A. No game files are shipped.
