@@ -20,7 +20,16 @@ fn the_pedals_swap_with_the_gear_and_the_way_the_car_rolls() {
         (false, 0.0, 0.7, 0.9, (0.7, 0.0)),
         (true, 0.0, 0.7, 0.9, (0.0, 0.7)),
         (false, 0.052, 0.0, 0.9, (0.0, 0.9)),
-        (false, -0.052, 0.0, 0.9, (0.9, 0.0)),
+        (true, -0.052, 0.0, 0.9, (0.9, 0.0)),
+        // Suspension rebound against the gear must not flip the brake into throttle.
+        (false, -0.052, 0.0, 0.9, (0.0, 0.0)),
+        (false, -0.2, 0.0, 1.0, (0.0, 0.0)),
+        (false, -0.39, 0.0, 0.9, (0.0, 0.0)),
+        (false, -0.41, 0.0, 0.9, (0.9, 0.0)),
+        (true, 0.052, 0.0, 0.9, (0.0, 0.0)),
+        (true, 0.2, 0.0, 1.0, (0.0, 0.0)),
+        (true, 0.39, 0.0, 0.9, (0.0, 0.0)),
+        (true, 0.41, 0.0, 0.9, (0.0, 0.9)),
     ] {
         let pedals = GamePedals::from_pedals(throttle, brake, in_reverse, speed_m_s);
         assert_eq!(

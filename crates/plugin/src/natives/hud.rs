@@ -1,7 +1,7 @@
 //! The HUD script's side (`redscript/dryverpunk/hud.reds`): the values its widgets show, read
 //! each frame, and what it pushes back (autodrive, flat tires).
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomic_float::AtomicF32;
 use red4ext_rs::call;
@@ -139,6 +139,8 @@ pub fn hud_value(index: i32) -> f32 {
 
 /// Whether the game's autodrive is on (`UI_AutodriveData.AutoDriveEnabled`).
 static AUTODRIVE: Reported<bool> = Reported::new();
+/// Autodrive began to brake the car to a stop; cleared by [`take_autodrive_stops`].
+static AUTODRIVE_STOPS: AtomicBool = AtomicBool::new(false);
 /// The flat tires (bit 0 front left, 1 front right, 2 rear right, 3 rear left: the physics
 /// wheel order).
 static FLAT_TIRES: Reported<u8> = Reported::new();
@@ -146,6 +148,17 @@ static FLAT_TIRES: Reported<u8> = Reported::new();
 /// `Dryverpunk_SetAutodrive(on: Bool)`, called by the HUD script each frame.
 pub fn set_autodrive(on: bool) {
     AUTODRIVE.set(on);
+}
+
+/// `Dryverpunk_AutodriveStops()`, called when the game's autodrive begins to brake the car to a
+/// stop.
+pub fn autodrive_stops() {
+    AUTODRIVE_STOPS.store(true, Ordering::Relaxed);
+}
+
+/// Whether it began to since the last call.
+pub fn take_autodrive_stops() -> bool {
+    AUTODRIVE_STOPS.swap(false, Ordering::Relaxed)
 }
 
 /// `Dryverpunk_SetFlatTires(mask: Int32)`, called by the HUD script each frame.

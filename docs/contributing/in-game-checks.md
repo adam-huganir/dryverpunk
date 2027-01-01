@@ -16,6 +16,11 @@ Remove items once verified in game.
 - [ ] **Shared logic crate:** Direct steering + `steer.curve`, autodrive rim follow, VR cabin match, car `Spec` (car & bike), FFB + `.drvp` decode (`car.spec`), and `memscan` gear ranking.
 - [ ] **New gearbox:** Car switch & toggling manual off restores automatic; 5-gear car (shifter 6th = 5th); paddle over-rev refusal; strict-clutch throttle start (no start bind) & `vehicle.engine` ignition; HUD states (`STALLED`/`STARTING`/`OFF`/`STRICT`/`CLUTCH`/`SPEED`/`ROLLING` + "Gear refused" cue); parking brake latch/hill hold/release; hill start assist; clutch slip pull-away/choke; PRND handbrake stops creep; alt-tab/menu/autodrive handoff; `dash_speed` matches speedometer; saved settings migration on first start.
 - [ ] **Over-rev guard** (`gearbox.over_rev_guard` on; off by default): the lever into 1st at motorway speed is refused.
+- [ ] **Game forced braking & PRND:** N at speed coasts freely, and D with throttle picks the right gear again; a pad or keyboard drives normally with no wheel connected; engine shut-off stops PRND creep.
+
+- [ ] **Autodrive takeover:** A pedal held since before autodrive started doesn't end it; a Delamain ride is untouched.
+- [ ] **Autodrive arrival:** With the game's automatic the car ends with the parking brake on; switching autodrive off yourself at a red light doesn't park.
+- [ ] **Getting into a standing car:** A motorcycle is parked too; a pad's or the keyboard's throttle releases the parking brake; a rolling car isn't parked.
 
 # Game builds & plumbing
 

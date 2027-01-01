@@ -14,6 +14,7 @@ pub mod input_hook;
 pub mod mem;
 pub mod memscan;
 pub mod offsets;
+pub mod pedal_controller;
 pub mod player_vehicle;
 pub mod resistance;
 pub mod shift_sound;

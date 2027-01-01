@@ -18,6 +18,7 @@ local state = {
     rpmMax = nil,
     rpmIdle = nil,
     maxWheelTurnDeg = nil,
+    turnInputSpeed = nil,
     wheelPresets = {},
     wheelFindLines = {},
 }
@@ -249,6 +250,8 @@ function VehicleData.read(vehicle, debug)
     local model = try(function() return TweakDB:GetFlat(TweakDBID.new(recordId, ".vehDriveModelData")) end)
     state.maxWheelTurnDeg = model
         and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".maxWheelTurnDeg")) end)
+    state.turnInputSpeed = model
+        and try(function() return TweakDB:GetFlat(TweakDBID.new(model, ".turnUpdateInputFastChangeSpeed")) end)
     if model == nil then
         table.insert(state.driveModel, "vehDriveModelData not found")
         return
@@ -289,6 +292,9 @@ function VehicleData.gears() return state.gears end
 
 -- The drive model's full lock, degrees (nil if unknown).
 function VehicleData.maxWheelTurnDeg() return state.maxWheelTurnDeg end
+
+-- The drive model's turnUpdateInputFastChangeSpeed (nil if unknown): 100 with the startup tweaks in.
+function VehicleData.turnInputSpeed() return state.turnInputSpeed end
 
 -- The Drive model section's text lines.
 function VehicleData.lines() return state.driveModel end

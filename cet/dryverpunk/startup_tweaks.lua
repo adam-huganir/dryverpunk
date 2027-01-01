@@ -76,6 +76,11 @@ local function removeUphillAssist(model, seen)
 end
 
 function StartupTweaks.apply()
+    if Plugin.setting("general.enabled") == "0" then
+        StartupTweaks.summary = "startup tweaks: not applied, Dryverpunk is off"
+        print("[dryverpunk] " .. StartupTweaks.summary)
+        return
+    end
     local records = try(function() return TweakDB:GetRecords("gamedataVehicle_Record") end) or {}
     local seen, models, flats, originals, firstIssue, forms = {}, 0, 0, 0, nil, {}
     -- Only when it is known to be off.

@@ -100,6 +100,8 @@ dryverpunk_record::drvp_stream! {
         input_captured: bool = Ty::Bool, "";
         /// The `game_*` inputs were read from the game this tick.
         game_input_valid: bool = Ty::Bool, "";
+        /// The game is force-braking the player's car (`PedalController`).
+        game_force_braking: bool = Ty::Bool, "";
         /// The effects passed full scale before the gain (so with a gain below 1 a clipped
         /// force can read under full scale).
         ffb_clipped: bool = Ty::Bool, "";

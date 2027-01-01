@@ -220,10 +220,37 @@ fn the_handbrake_stops_the_creep() {
 }
 
 #[test]
+fn engine_off_and_force_braking_stop_the_creep() {
+    let mut selector = PrndSelector::new(PrndConfig::default());
+    for position in [Prnd::Drive, Prnd::Reverse] {
+        selector.restart(position);
+
+        let mut engine_off = car_at(0.0);
+        engine_off.engine.on = false;
+        assert_eq!(
+            selector.game_pedals(&Controls::default(), &engine_off),
+            GamePedals::default(),
+            "engine off in {position:?}"
+        );
+
+        let mut forced = car_at(0.0);
+        forced.force_braking = true;
+        assert_eq!(
+            selector.game_pedals(&Controls::default(), &forced),
+            GamePedals::default(),
+            "force braking in {position:?}"
+        );
+    }
+}
+
+#[test]
 fn it_starts_the_way_the_car_rolls() {
     assert_eq!(Prnd::starting_at(0.0), Prnd::Neutral);
     assert_eq!(Prnd::starting_at(1.0), Prnd::Neutral);
     assert_eq!(Prnd::starting_at(-1.0), Prnd::Neutral);
     assert_eq!(Prnd::starting_at(1.1), Prnd::Drive);
     assert_eq!(Prnd::starting_at(-1.1), Prnd::Reverse);
+    assert_eq!(Prnd::after_autodrive(0.0), Prnd::Drive);
+    assert_eq!(Prnd::after_autodrive(20.0), Prnd::Drive);
+    assert_eq!(Prnd::after_autodrive(-1.1), Prnd::Reverse);
 }

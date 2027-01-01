@@ -26,6 +26,7 @@
 
 mod device;
 mod game;
+mod hooks;
 mod input;
 mod log;
 mod natives;
@@ -39,6 +40,7 @@ mod vr;
 mod vr_mounts;
 mod window;
 
+use crate::hooks::Hooks;
 use crate::log::{error, info};
 use red4ext_rs::{
     Exportable, Plugin, SdkEnv, SemVer, StateListener, StateType, U16CStr, export_plugin_symbols,
@@ -65,13 +67,11 @@ impl Plugin for Dryverpunk {
             return;
         }
         settings::migrations::run(env);
+        settings::load_saved_switches();
         dryverpunk_plumbing::env_scan::warm();
         input::attached::warm();
         natives::status::set_status("loaded; waiting for the game loop".into());
-        input::xinput::install(env);
-        game::input_hook::install(env);
-        game::gear_hook::install(env);
-        game::clutch_hook::install(env);
+        hooks::install_at_load(env, Hooks::from(&settings::get()));
         let listener = StateListener::default()
             .with_on_update(tick::on_running_update)
             .with_on_exit(tick::on_running_exit);

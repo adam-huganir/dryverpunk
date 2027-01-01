@@ -14,9 +14,12 @@ mod schema;
 mod value;
 
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::path::Path;
 use std::sync::RwLock;
 
 use dryverpunk_input::telemetry::{self, Protocol, forza};
+use dryverpunk_plumbing::paths;
+use dryverpunk_plumbing::saved_settings::{Location, saved_value};
 
 pub use schema::{SCHEMA, Settings};
 
@@ -134,6 +137,30 @@ pub fn apply(text: &str) -> String {
     errors
 }
 
+/// The settings needed before the page sends any, as Mod Settings saved them.
+const SAVED_SWITCHES: [&str; 2] = ["general.enabled", "debug.enabled"];
+
+/// Once, when the plugin loads. One that isn't saved keeps its default.
+pub fn load_saved_switches() {
+    apply(&saved_switches(&paths::mod_settings_ini()));
+}
+
+/// As `key=value` lines.
+fn saved_switches(file: &Path) -> String {
+    SCHEMA
+        .iter()
+        .filter(|setting| SAVED_SWITCHES.contains(&setting.key))
+        .filter_map(|setting| {
+            let location = Location {
+                section: setting.page.class_name(),
+                name: setting.field,
+            };
+            let value = saved_value(file, location)?;
+            Some(format!("{}={value}\n", setting.key))
+        })
+        .collect()
+}
+
 /// One setting's current value as text (`1`/`0` for a bool, a choice's index), by key, for
 /// `Dryverpunk_Setting`; `None` for an unknown key.
 pub fn value(key: &str) -> Option<String> {
@@ -147,6 +174,8 @@ impl Settings {
         if !self.enabled {
             self.ffb_on = false;
             self.gearbox_manual = false;
+            self.air_drag = false;
+            self.uphill_assist = true;
             self.game_rumble = true;
             self.pad_buttons = false;
             self.hud_wheel = false;
@@ -249,6 +278,8 @@ mod tests {
     fn the_master_switch_turns_every_feature_off() {
         let mut s = Settings {
             gearbox_manual: true,
+            air_drag: true,
+            uphill_assist: false,
             hud_wheel: true,
             rev_lights: true,
             telemetry_enabled: true,
@@ -261,6 +292,8 @@ mod tests {
         assert!(!e.ffb_on && !e.gearbox_manual && !e.pad_buttons && !e.hud_wheel);
         assert!(!e.rev_lights && !e.vr_enabled);
         assert!(!e.telemetry_enabled);
+        // The game's own physics.
+        assert!(!e.air_drag && e.uphill_assist);
         // A debug tool: stays as set.
         assert!(e.debug_telemetry_dump);
         assert!(e.game_rumble);
@@ -268,6 +301,25 @@ mod tests {
         assert!(s.gearbox_manual && s.ffb_on && !s.game_rumble && s.vr_enabled);
         assert!(s.telemetry_enabled);
         assert!(s.debug_telemetry_dump);
+    }
+
+    #[test]
+    fn the_saved_switches_are_read_from_their_pages() {
+        let file = std::env::temp_dir().join(format!("dryverpunk-{}.ini", std::process::id()));
+        std::fs::write(
+            &file,
+            "[OtherMod]\nenabled = true\n[DryverpunkAdvancedSettings]\ndebug = true\n\
+             [DryverpunkSettings]\nffb_on = true\nenabled = false\n",
+        )
+        .unwrap();
+        let text = saved_switches(&file);
+        std::fs::remove_file(&file).unwrap();
+
+        let mut s = Settings::default_for(false);
+        assert_eq!(apply_to(&mut s, &text), "");
+        assert!(!s.enabled && s.debug);
+        assert_eq!(text.lines().count(), SAVED_SWITCHES.len());
+        assert_eq!(saved_switches(&file), "");
     }
 
     #[test]

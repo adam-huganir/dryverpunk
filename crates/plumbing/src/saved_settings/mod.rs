@@ -236,6 +236,12 @@ impl SavedSettings<'_> {
     }
 }
 
+/// As in the file. `None` when it isn't saved or the file can't be read.
+pub fn saved_value(file: &Path, location: Location) -> Option<String> {
+    let ini = Ini::parse(&fs::read(file).ok()?);
+    ini.value(location.section, location.name).map(Into::into)
+}
+
 /// In one step, so the file is never half written.
 fn replace(file: &Path, contents: &[u8]) -> Result<(), Error> {
     let new_file = with_suffix(file, ".new-settings");

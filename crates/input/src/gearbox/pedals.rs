@@ -1,7 +1,10 @@
 //! The pedals as the game's inputs, which swap when reversing.
 
-/// Under this speed the car counts as stopped.
+/// Under this speed in the gear's direction, the car counts as stopped.
 const STOPPED_SPEED_M_S: f32 = 0.05;
+/// Rolling against the gear must pass this speed before the brake maps onto the throttle input
+/// (above the game's 0.3 m/s instant-shift cutoff and brake-stop suspension rebound).
+const AGAINST_GEAR_BRAKE_MIN_SPEED_M_S: f32 = 0.4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GamePedals {
@@ -17,10 +20,15 @@ enum Rolling {
 }
 
 impl Rolling {
-    fn from_speed(speed_m_s: f32) -> Self {
-        if speed_m_s >= STOPPED_SPEED_M_S {
+    fn from_speed(speed_m_s: f32, in_reverse: bool) -> Self {
+        let (forwards_min, backwards_min) = if in_reverse {
+            (AGAINST_GEAR_BRAKE_MIN_SPEED_M_S, STOPPED_SPEED_M_S)
+        } else {
+            (STOPPED_SPEED_M_S, AGAINST_GEAR_BRAKE_MIN_SPEED_M_S)
+        };
+        if speed_m_s >= forwards_min {
             Self::Forwards
-        } else if speed_m_s <= -STOPPED_SPEED_M_S {
+        } else if speed_m_s <= -backwards_min {
             Self::Backwards
         } else {
             Self::Stopped
@@ -36,7 +44,7 @@ impl GamePedals {
             (throttle, 0.0)
         };
 
-        match Rolling::from_speed(speed_m_s) {
+        match Rolling::from_speed(speed_m_s, in_reverse) {
             Rolling::Forwards => decelerate = decelerate.max(brake),
             Rolling::Backwards => accelerate = accelerate.max(brake),
             Rolling::Stopped => {}
