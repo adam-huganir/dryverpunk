@@ -9,7 +9,11 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 - **Breaking: a standing car is parked when you get in.** PRND starts in P instead of N, so shift to D first (move the H-shifter's lever even if it is already in a gear). With the manual gearbox or the game's automatic the parking brake is on, and lets go as you pull away. Turn off **Parking brake** to start without it; PRND still starts in P. All of this needs a wheel connected, and works on motorcycles too.
 - **Fixed: fighting the game's own braking.** Where the game stops the car itself, such as at the Dogtown border or a drop-off, the wheel's pedals and the PRND creep no longer push against it.
 - **Fixed: PRND** no longer shifts into the opposite gear when you brake to a stop, goes to neutral in N at any speed, and doesn't creep with the engine off.
-- Not driven yet, on any wheel.
+- **Enable Dryverpunk off now leaves the game and the wheel alone.** Before, the steering changes to every car, **Air drag from the car's size** and **Game's uphill assist** off still counted, and the wheel was still opened and lost its own centering. Restart the game after changing the switch: the changes to the cars are made at game start.
+- **Other mods:** started with Dryverpunk off, it no longer hooks into the game's code, so it's easier to tell whether it gets in another mod's way. With the debug tools on it keeps one hook, for recordings.
+- **Recording the game without Dryverpunk:** `.drvp` recordings work with it off, for comparing how a car drives by itself. You drive with the keyboard or a gamepad then.
+- **Mod Settings** marks the two settings that only fully apply after restarting the game with "(Restart Needed)": **Enable Dryverpunk** and **Game's uphill assist**.
+- Turning Dryverpunk off and on, and recording with it off, was driven on a G923, game 2.51. The rest is not driven yet, on any wheel.
 
 ## v0.17.0-alpha.0 — Crashes, curbs and flat tires you can feel (2026-12-31)
 

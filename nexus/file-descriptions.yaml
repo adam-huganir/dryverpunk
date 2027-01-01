@@ -8,9 +8,9 @@
 # `uv run scripts/nexus_file_description.py <version>`.
 
 "0.18.0-alpha.0": >-
-  Take over from autodrive with the pedals or handbrake, and it parks the car where it arrives. A
-  standing car is parked when you get in: PRND starts in P. PRND and the wheel's pedals no longer
-  fight the game's own braking.
+  Take over from autodrive with the pedals or handbrake; it parks where it arrives. A standing car
+  is parked when you get in: PRND starts in P. The pedals no longer fight the game's own braking.
+  Enable Dryverpunk off leaves the game and wheel alone.
 
 "0.17.0-alpha.0": >-
   Vibrations now play properly. Crashes rattle and thump, and curbs, flat tires and brakes near

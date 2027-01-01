@@ -35,6 +35,7 @@ Game vehicle ──── native memory reads ──► Telemetry (chassis, whee
 | --- | --- | --- |
 | Device layer & thread | `crates/core/src/directinput/`, `crates/plugin/src/device/` | Owns DirectInput8 wheel (exclusive/background) at 250–1000 Hz: reads axes/buttons, shapes FFB, drives constant/spring/damper/friction/sine effects & Logitech rev LEDs. |
 | Extra devices & binds | `crates/binds/`, `crates/plugin/src/input/` | Non-exclusive background reader for separate pedals/handbrakes/shifters, gesture engine, and `XInputGetState`/`XInputSetState` detours. |
+| Hooks | `crates/plugin/src/hooks.rs` | Installs every detour at load. With `general.enabled` off at game start: none, or only `UpdateVehicleCameraInput` with the debug tools on, for recordings. Turning either on installs the rest; none are removed before the game closes. |
 | Input injection | `crates/plugin/src/game/input_hook.rs`, `steer_taper.rs` | Detours `UpdateVehicleCameraInput` (`501486464`) for TurnX/throttle/brake; patches steering speed-taper; CET `startup_tweaks.lua` removes drive-model smoothing. |
 | Manual gearbox & PRND | `crates/input/src/gearbox/`, `crates/plugin/src/game/gear_*.rs` | Decides gears/clutch/stall/rev-match; detours `Transmission::ChangeGear` (`2988707990`) per player car; writes gears/RPM directly to memory. |
 | Telemetry & physics | `crates/plugin/src/game/wheel_phys.rs`, `engine.rs`, `player_vehicle.rs` | Reads vehicle speed, velocity, heading, per-wheel physics, engine RPM, and game pause/menu/photo-mode states. |

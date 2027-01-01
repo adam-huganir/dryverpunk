@@ -21,6 +21,13 @@ generated:
    - Drag `dryverpunk-report-<unix>.zip` into the description box.
 5. **Clean up:** Turn **Record telemetry binary per drive** (or **Debug tools**) back off so normal drives don't keep saving `.drvp` files.
 
+# Recording the unmodified game
+
+1. In Mod Settings, turn **Enable Dryverpunk** off, and **Debug tools** and **Record telemetry binary per drive** on.
+2. Restart the game, and drive with the keyboard or a gamepad.
+
+The recording has the car, its physics and the game's own inputs, but no wheel, pedal or `device` rows. `ffb_model` holds what the force feedback would have asked for; none of it is sent. In the `cet` stream, `turnUpdateInputFastChangeSpeed` is 100 if the steering changes were still in (no restart). Other mods still count.
+
 # Privacy (what's inside `.drvp`)
 
 Captures game version, generic hardware specs (OS/CPU/RAM/GPU — no usernames, hostnames, or serials), installed mod names/versions, DirectInput controller IDs, settings (non-loopback `telemetry.target` IPs redacted), car physics/gear tables, per-frame telemetry/FFB/wheel/game driving inputs, and Dryverpunk log/hotkey events. Never records raw keyboard typing; pauses in menus/overlays.
