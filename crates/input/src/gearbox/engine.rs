@@ -11,13 +11,25 @@ const DEFAULT_STRICT_STALL_RECOVERY_TIME: Duration = Duration::from_millis(500);
 const DEFAULT_STARTER_CRANK_TIME: Duration = Duration::from_millis(500);
 const DEFAULT_THROTTLE_AUTO_RESTART_DELAY: Duration = Duration::from_millis(1500);
 
-#[derive(Default)]
 pub struct Engine {
     pub spec: EngineSpec,
     /// Read from the game.
     pub rpm: Option<f32>,
+    /// Read from the game; off when the game shuts the engine down.
+    pub on: bool,
     /// The mod's own: the game's engine never stalls.
     pub simulated: SimulatedEngine,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self {
+            spec: EngineSpec::default(),
+            rpm: None,
+            on: true,
+            simulated: SimulatedEngine::default(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

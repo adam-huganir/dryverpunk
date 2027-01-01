@@ -1,6 +1,7 @@
 //! Drives the car's transmission: what the driver does and how the car moves go in
 //! (`read.rs`), the gears and the pedals come out.
 
+mod autodrive;
 mod cruise;
 mod log;
 mod read;
@@ -9,6 +10,7 @@ mod status;
 use std::time::{Duration, Instant};
 
 use dryverpunk_core::input::Gear;
+use dryverpunk_input::autodrive::Autodrive;
 use dryverpunk_input::cruise::{Cruise, CruiseConfig};
 use dryverpunk_input::gearbox::car::Car;
 use dryverpunk_input::gearbox::clutch::ClutchConfig;
@@ -18,7 +20,7 @@ use dryverpunk_input::gearbox::hold::HillStartConfig;
 use dryverpunk_input::gearbox::input::{AxisConfig, AxisRange, Controls};
 use dryverpunk_input::gearbox::lever::{HShifter, LeverConfig};
 use dryverpunk_input::gearbox::paddles::{Paddles, PaddlesConfig};
-use dryverpunk_input::gearbox::parking_brake::ParkingBrake;
+use dryverpunk_input::gearbox::parking_brake::{ParkingBrake, ParkingBrakeChange};
 use dryverpunk_input::gearbox::pedals::GamePedals;
 use dryverpunk_input::gearbox::prnd::{Prnd, PrndConfig, PrndSelector};
 use dryverpunk_input::gearbox::refusal::RefusalConfig;
@@ -31,7 +33,7 @@ use super::{Pedals, Probe, Tick};
 use crate::game::clutch_hook;
 use crate::game::gear_ratios::RealGearRatios;
 use crate::game::gear_writer::{GearWriter, WriteError};
-use crate::game::{player_vehicle, shift_sound};
+use crate::game::{input_hook, player_vehicle, shift_sound};
 use crate::settings::Settings;
 
 /// Switched on over this speed, the manual gearbox goes on from the game's gear.
@@ -46,6 +48,16 @@ enum ActiveTransmission {
     Manual(Box<DrivetrainControl>),
     /// The game shifts the forward gears.
     Prnd(PrndSelector),
+}
+
+/// How the driver gets the car.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Start {
+    /// Standing, so it is parked.
+    Parked,
+    FromAutodrive,
+    /// Going on as it moves.
+    AsItRolls,
 }
 
 /// Setting `gearbox.shift_mode`.
@@ -91,6 +103,11 @@ pub struct Driving {
     gear_writer: GearWriter,
     real_gear_ratios: RealGearRatios,
     parking_brake: ParkingBrake,
+    pub autodrive: Autodrive,
+    /// It drove the car in the last tick.
+    autodrive_drove: bool,
+    /// It has stopped the car, which is parked once it is the driver's.
+    parks_next: bool,
     /// `None` when the gears weren't written this tick.
     decision: Option<Decision>,
     write_error: Option<WriteError>,
@@ -116,6 +133,9 @@ impl Default for Driving {
             gear_writer: GearWriter::default(),
             real_gear_ratios: RealGearRatios::default(),
             parking_brake: ParkingBrake::default(),
+            autodrive: Autodrive::default(),
+            autodrive_drove: false,
+            parks_next: false,
             decision: None,
             write_error: None,
             log: log::GearboxLog::default(),
@@ -128,11 +148,16 @@ impl Probe {
     /// selector's park.
     pub fn drive(&mut self, t: &Tick) {
         let now = Instant::now();
-        self.driving.start_transmission(t);
+        let start = self.driving.start(t);
+        if start == Start::Parked {
+            self.driving.set_parking_brake(t);
+        }
+        self.driving.start_transmission(t, start);
         self.driving.change_gear_ratios(t);
         let raw = self.raw_controls(t);
         self.driving.read_car(t);
         self.driving.read_controls(raw, t, now);
+        self.driving.update_autodrive(t);
         self.driving.shift(t, now);
         self.driving.park(t, now);
         self.driving.log.update(&self.driving.car, t);
@@ -140,8 +165,34 @@ impl Probe {
 }
 
 impl Driving {
+    /// Parked only with a wheel, which can take the car out of park.
+    fn start(&mut self, t: &Tick) -> Start {
+        let from_autodrive = std::mem::replace(&mut self.autodrive_drove, t.autodrive);
+        if t.autodrive || t.vehicle == 0 {
+            return Start::AsItRolls;
+        }
+        let another_car = self.started_for.0 != t.vehicle;
+        let parks = std::mem::take(&mut self.parks_next)
+            || (another_car && ParkingBrake::can_hold(t.speed));
+        if parks && t.pedals.is_some() {
+            Start::Parked
+        } else if from_autodrive && !another_car {
+            Start::FromAutodrive
+        } else {
+            Start::AsItRolls
+        }
+    }
+
+    /// The PRND selector parks the car itself.
+    fn set_parking_brake(&mut self, t: &Tick) {
+        if t.settings.enabled && t.settings.park_brake && !t.prnd {
+            self.parking_brake.latch();
+            log::parking_brake(ParkingBrakeChange::Latched);
+        }
+    }
+
     /// For another car, or another choice in the settings: with a running engine.
-    fn start_transmission(&mut self, t: &Tick) {
+    fn start_transmission(&mut self, t: &Tick, start: Start) {
         let choice = t.transmission_choice();
         if self.started_for == (t.vehicle, choice) {
             return;
@@ -160,7 +211,7 @@ impl Driving {
                 let mut control = DrivetrainControl::new(config, shifter);
                 let gear = t
                     .adopt_gear()
-                    .filter(|_| t.speed > KEEP_GEAR_MIN_SPEED_M_S)
+                    .filter(|_| t.speed > KEEP_GEAR_MIN_SPEED_M_S && start != Start::Parked)
                     .map_or(Gear::Neutral, Gear::Forward);
                 // Not the lever's, wherever it rests.
                 let selection = Selection {
@@ -172,7 +223,11 @@ impl Driving {
             }
             Choice::Prnd(_) => {
                 let mut selector = PrndSelector::new(prnd_config(&t.settings));
-                selector.restart(Prnd::starting_at(t.speed));
+                selector.restart(match start {
+                    Start::Parked => Prnd::Park,
+                    Start::FromAutodrive => Prnd::after_autodrive(t.speed),
+                    Start::AsItRolls => Prnd::starting_at(t.speed),
+                });
                 ActiveTransmission::Prnd(selector)
             }
         };
@@ -224,7 +279,11 @@ impl Driving {
 
     /// Setting `handbrake.park`.
     fn park(&mut self, t: &Tick, now: Instant) {
-        if !(t.settings.park_brake && t.settings.enabled && player_vehicle::driving()) {
+        let usable = t.settings.park_brake
+            && t.settings.enabled
+            && player_vehicle::driving()
+            && !t.autodrive; // which couldn't pull away
+        if !usable {
             self.parking_brake = ParkingBrake::default();
             return;
         }
@@ -232,9 +291,13 @@ impl Driving {
             return;
         }
         let in_gear = self.in_gear();
-        let change = self
-            .parking_brake
-            .update(&self.controls, &self.car, in_gear, now);
+        let change = self.parking_brake.update(
+            &self.controls,
+            input_hook::game_throttle(),
+            &self.car,
+            in_gear,
+            now,
+        );
         if let Some(change) = change {
             log::parking_brake(change);
         }

@@ -3,6 +3,8 @@
 ## 2026-12-31
 
 - **Decision** `general.enabled` off leaves the game, the wheel and the game's code alone, so `.drvp` can record the unmodified game ([Recording the unmodified game](using/reporting-a-bug.md#recording-the-unmodified-game)).
+- **Breaking** A standing car is parked when the driver gets in, and where autodrive arrives: PRND in P, otherwise the parking brake ([Gearbox rules](design/gearbox-rules.md#gear-selection--prnd)).
+- **Result** The G923 starts a periodic effect's wave over whenever it changes, so vibrations are sent as constant force instead ([FFB model](design/ffb/model.md)).
 
 ## 2026-12-30
 

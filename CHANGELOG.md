@@ -2,13 +2,37 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.16.1-alpha.0 — Off means off (2026-12-31)
+## v0.18.1-alpha.0 — Off means off (2026-12-31)
 
 - **Enable Dryverpunk off now leaves the game and the wheel alone.** Before, the steering changes to every car, **Air drag from the car's size** and **Game's uphill assist** off still counted, and the wheel was still opened and lost its own centering. Restart the game after changing the switch: the changes to the cars are made at game start.
 - **Other mods:** started with Dryverpunk off, it no longer hooks into the game's code, so it's easier to tell whether it gets in another mod's way. With the debug tools on it keeps one hook, for recordings.
 - **Recording the game without Dryverpunk:** `.drvp` recordings work with it off, for comparing how a car drives by itself. You drive with the keyboard or a gamepad then.
 - **Mod Settings** marks the two settings that only fully apply after restarting the game with "(Restart Needed)": **Enable Dryverpunk** and **Game's uphill assist**.
-- Driven on a G923, game 2.51: with it off, switched on while playing (the game's own steering stays until a restart), and after a restart with it on. Recordings work with it off.
+- Driven on a G923, game 2.51: with it off, switched on while playing (the game's own steering stays until a restart), and after a restart with it on. Recordings work with it off. Not driven yet together with v0.17.0 and v0.18.0.
+
+## v0.18.0-alpha.0 — Take over from autodrive, and park where it stops (2026-12-31)
+
+- **Take over from autodrive** with the gas, the brake or the handbrake, as on a gamepad. Before, the game didn't notice the wheel's pedals. Let go of a pedal that was already down first. Steering doesn't switch it off.
+- **Autodrive parks the car** where it arrives, so it no longer rolls away: PRND goes to P, the manual gearbox to neutral with the parking brake on. The gas, brake or handbrake while it is still braking gives you the car at once, without parking.
+- **Breaking: a standing car is parked when you get in.** PRND starts in P instead of N, so shift to D first (move the H-shifter's lever even if it is already in a gear). With the manual gearbox or the game's automatic the parking brake is on, and lets go as you pull away. Turn off **Parking brake** to start without it; PRND still starts in P. All of this needs a wheel connected, and works on motorcycles too.
+- **Fixed: fighting the game's own braking.** Where the game stops the car itself, such as at the Dogtown border or a drop-off, the wheel's pedals and the PRND creep no longer push against it.
+- **Fixed: PRND** no longer shifts into the opposite gear when you brake to a stop, goes to neutral in N at any speed, and doesn't creep with the engine off.
+- Not driven yet, on any wheel.
+
+## v0.17.0-alpha.0 — Crashes, curbs and flat tires you can feel (2026-12-31)
+
+- **Vibrations play properly:** the G923 starts a vibration over whenever it changes, so any that kept changing barely shook the wheel and could pull it to one side. Dryverpunk now works them out itself and sends them as force. Expect every vibration to feel different, and most of them stronger.
+- **Crashes** rattle and thump, harder the faster you hit. **Master gain** makes them softer or stronger, and landings too. Hits count on the car's roof or side too. A long fall lands harder than a short one.
+- **Warning for strong wheels:** hold the wheel with your thumbs outside the rim. Crashes haven't been tried on a direct-drive wheel: start with a low **Master gain**, or turn off **Impact jolt** and **Thump (hits, landings, bumps)** (Dryverpunk: Advanced, Force feedback effects).
+- **New: bumps.** Curbs, potholes and joints thump by how hard they hit the suspension, from any wheel. Curbs at walking pace can still be faint.
+- **New: flat tires** wobble the wheel once per turn, and a flat front one pulls to its side, more with speed and under the brake. Not on motorcycles.
+- **New: brake buzz** when the front tires get close to their grip limit under the brake. Not on motorcycles.
+- **Wheelspin** follows how fast the wheels really spin, on any wheel that is on the ground.
+- **Road texture** rises in pitch with speed, and dirt, grass and sand are stronger.
+- The brake buzz and the flat tire each have a switch with the other effects on Dryverpunk: Advanced.
+- **For bug reports:** recordings have the force with the vibrations (`sent`) next to the steering force.
+- Most of these effects are based on javah88-dev's work ([#104](https://github.com/adam-huganir/dryverpunk/pull/104), [#110](https://github.com/adam-huganir/dryverpunk/pull/110)).
+- Driven on a G923, game 2.51. Not driven on other wheels, in VR or on game 2.50.
 
 ## v0.16.0-alpha.0 — A force feedback switch you can see, and free + and − buttons (2026-12-30)
 

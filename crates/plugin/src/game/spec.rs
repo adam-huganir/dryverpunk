@@ -41,6 +41,14 @@ pub fn spec() -> Option<Spec> {
     lock().as_ref().map(|(_, spec)| spec.clone())
 }
 
+/// Each wheel's tire radius on `vehicle`; 0 until its spec is read.
+pub fn tire_radii_m(vehicle: usize) -> [f32; 4] {
+    match lock().as_ref() {
+        Some((read_from, spec)) if *read_from == vehicle => spec.wheels.map(|w| w.tire_radius_m).0,
+        _ => [0.0; 4],
+    }
+}
+
 fn lock() -> std::sync::MutexGuard<'static, Option<(usize, Spec)>> {
     SPEC.lock().unwrap_or_else(|e| e.into_inner())
 }

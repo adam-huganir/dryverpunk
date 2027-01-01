@@ -43,6 +43,11 @@ tasks:
     cmds:
       - cargo run --release --example ffb_release -- {{.CLI_ARGS}}
 
+  probe:replay:
+    desc: "Crash replay: plays the crash in target/crash.csv on the wheel with different versions of the hit, chosen with the paddles (game closed, hold the wheel, thumbs outside the rim)"
+    cmds:
+      - cargo run --release --example ffb_replay
+
   probe:latency:
     desc: "FFB latency probe: times the wheel's response to force steps at 60-1000 writes/s (game closed, hands off the wheel)"
     cmds:

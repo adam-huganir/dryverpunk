@@ -19,6 +19,17 @@ pub const DECELERATE: usize = 0x268; // 0..1
 pub const FORWARD_AXIS: usize = 0x270; // accelerate - decelerate (plus anything else the game mixes in)
 pub const TURN_X: usize = 0x278; // -1..1, right positive
 
+// Pedal controller, at `[vehicle + PEDAL_CONTROLLER]` (docs/internals/memory-layout.md).
+pub const PEDAL_CONTROLLER: usize = 0xBC0;
+/// Back-pointer to `vehicle::BaseObject`.
+pub const PEDAL_CONTROLLER_VEHICLE: usize = 0x00;
+/// Forced braking active flag (`u8`: `0` inactive, `1` active).
+pub const PEDAL_CONTROLLER_FORCE_BRAKES: usize = 0x20;
+/// `vehicle::BaseObject`: secondary object checked by `IsForceBraking` (`+0x68` bit 2).
+pub const VEH_FORCE_BRAKE_OBJ: usize = 0x538;
+pub const FORCE_BRAKE_FLAGS: usize = 0x68;
+pub const FORCE_BRAKE_FLAG_BIT: u32 = 1 << 2;
+
 // Transmission, at `[vehicle + TRANSMISSION]`; what not to write:
 // docs/internals/memory-layout.md.
 pub const TRANSMISSION: usize = 0xBC8;

@@ -67,6 +67,7 @@ pub struct Forces {
     pub aligning: f32,
     pub counter_steer: f32,
     pub pull: f32,
+    pub wobble: f32,
     pub heave: f32,
     pub torque_steer: f32,
     /// High-speed centering.
@@ -110,6 +111,7 @@ pub struct Vibrations {
     pub limiter: Vibration,
     pub shift: Vibration,
     pub crank: Vibration,
+    pub brake: Vibration,
 }
 
 /// A vibration cue, for looping over [`Vibrations`].
@@ -125,10 +127,11 @@ pub enum Cue {
     Limiter,
     Shift,
     Crank,
+    Brake,
 }
 
 impl Cue {
-    pub const ALL: [Cue; 10] = [
+    pub const ALL: [Cue; 11] = [
         Cue::FrontSlip,
         Cue::RearSlide,
         Cue::Wheelspin,
@@ -139,6 +142,7 @@ impl Cue {
         Cue::Limiter,
         Cue::Shift,
         Cue::Crank,
+        Cue::Brake,
     ];
 
     /// The cue's frequency before a recording has played it: the model's fixed frequencies, or
@@ -147,7 +151,7 @@ impl Cue {
         match self {
             Cue::FrontSlip => 40.0,
             Cue::RearSlide => 15.0,
-            Cue::Wheelspin => 25.0,
+            Cue::Wheelspin => 45.0,
             Cue::Thump => 10.0,
             Cue::Road => 30.0,
             Cue::Stall => 5.0,
@@ -155,6 +159,7 @@ impl Cue {
             Cue::Limiter => 18.0,
             Cue::Shift => 12.0,
             Cue::Crank => 8.0,
+            Cue::Brake => 22.0,
         }
     }
 }
@@ -172,6 +177,7 @@ impl Vibrations {
             Cue::Limiter => &self.limiter,
             Cue::Shift => &self.shift,
             Cue::Crank => &self.crank,
+            Cue::Brake => &self.brake,
         }
     }
 
@@ -187,6 +193,7 @@ impl Vibrations {
             Cue::Limiter => &mut self.limiter,
             Cue::Shift => &mut self.shift,
             Cue::Crank => &mut self.crank,
+            Cue::Brake => &mut self.brake,
         }
     }
 }
@@ -201,6 +208,7 @@ impl Forces {
             aligning: lerp(self.aligning, b.aligning, u),
             counter_steer: lerp(self.counter_steer, b.counter_steer, u),
             pull: lerp(self.pull, b.pull, u),
+            wobble: lerp(self.wobble, b.wobble, u),
             heave: lerp(self.heave, b.heave, u),
             torque_steer: lerp(self.torque_steer, b.torque_steer, u),
             centering: lerp(self.centering, b.centering, u),

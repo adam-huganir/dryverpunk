@@ -7,8 +7,10 @@
 //!   rim position read that tick (`shaper.rs`, with the gate in `safety.rs`).
 //!
 //! Effects, one [`Category`] switch each (see the effect pages under `docs/tasks/08-ffb/`):
-//! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), road texture (`road.rs`),
-//! the vibration cues (`vibration.rs`), and the base effects (`base.rs`): the wheel firmware's
+//! aligning torque and slip (`aligning.rs`), impacts (`impact.rs`), bumps (`bumps.rs`), road texture (`road.rs`),
+//! braking (`braking.rs`), wheelspin (`wheelspin.rs`), flat tires
+//! (`flat_tire.rs`),
+//! the vibration cues (`vibration.rs`, played by `wave.rs`), and the base effects (`base.rs`): the wheel firmware's
 //! spring, damper and friction, and the device stage's soft lock, high-speed centering and
 //! damper.
 //!
@@ -19,6 +21,9 @@
 
 mod aligning;
 mod base;
+mod braking;
+mod bumps;
+mod flat_tire;
 mod impact;
 mod road;
 mod safety;
@@ -26,6 +31,8 @@ mod shaper;
 mod surfaces;
 mod types;
 mod vibration;
+mod wave;
+mod wheelspin;
 
 use std::time::Instant;
 
@@ -37,9 +44,13 @@ pub use surfaces::{SURFACE_UNKNOWN, SURFACES};
 pub use types::{Category, Conditions, Cue, CueLevels, Output, Side, Target, Waveform};
 
 use aligning::{TireWeight, YawRate};
+use braking::brake_buzz;
+use bumps::Bumps;
+use flat_tire::FlatTire;
 use impact::Impacts;
-use road::Road;
-use vibration::{CRANK_VIB, Cues, FLAT_NOISE, REAR_VIB, ROAD_VIB, SPIN_VIB, STALL_VIB, ShiftKick};
+use road::{ROAD_VIB, Road};
+use vibration::{CRANK_VIB, Cues, REAR_VIB, STALL_VIB, ShiftKick};
+use wheelspin::{SPIN_VIB, wheelspin};
 
 #[cfg(any(doc, test))]
 use dryverpunk_logic::car::Chassis;
@@ -65,6 +76,27 @@ pub(crate) fn test_chassis(front_damper: [f32; 2], contact: bool) -> Chassis {
     }
 }
 
+/// A wheel on the ground at `speed_m_s` with this slip ratio.
+#[cfg(test)]
+fn rolling_wheel(speed_m_s: f32, slip_ratio: f32) -> dryverpunk_logic::car::WheelState {
+    const TIRE_RADIUS_M: f32 = 0.34;
+    dryverpunk_logic::car::WheelState {
+        contact: true,
+        ground_speed_m_s: [speed_m_s, 0.0],
+        tire_radius_m: TIRE_RADIUS_M,
+        angular_velocity_rad_s: speed_m_s * (1.0 + slip_ratio) / TIRE_RADIUS_M,
+        ..Default::default()
+    }
+}
+
+/// 0 below `start`, then from a half up to 1 at `full`: a cue that begins clearly.
+fn from_half(value: f32, (start, full): (f32, f32)) -> f32 {
+    if value < start {
+        return 0.0;
+    }
+    0.5 + 0.5 * ((value - start) / (full - start)).min(1.0)
+}
+
 /// `parked` below `speeds.0`, `moving` above `speeds.1`, linear between.
 fn by_speed(speed: f32, (parked, moving): (f32, f32), (from, to): (f32, f32)) -> f32 {
     let t = ((speed.abs() - from) / (to - from)).clamp(0.0, 1.0);
@@ -77,9 +109,11 @@ pub struct Ffb {
     last_tick: Instant,
     yaw: YawRate,
     impacts: Impacts,
+    bumps: Bumps,
     road: Road,
     shift: ShiftKick,
     tire_weight: TireWeight,
+    flat_tire: FlatTire,
 }
 
 impl Default for Ffb {
@@ -94,9 +128,11 @@ impl Ffb {
             last_tick: Instant::now(),
             yaw: YawRate::default(),
             impacts: Impacts::default(),
+            bumps: Bumps::default(),
             road: Road::default(),
             shift: ShiftKick::default(),
             tire_weight: TireWeight::default(),
+            flat_tire: FlatTire::default(),
         }
     }
 
@@ -127,9 +163,9 @@ impl Ffb {
         // Before its switch, like every cue's raw level below.
         let shift_raw = self.shift.update(c.gear.filter(|_| c.driving), c.speed, dt) * c.shift_kick;
         let shift = shift_raw * level(Category::Shift);
-        let (bumps, surface) = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
-        let noise = if c.flat_tires != 0 { FLAT_NOISE } else { 1.0 };
-        let road = bumps.max(surface) * noise;
+        let bump = self.bumps.update(c, dt);
+        let road = self.road.update(&c.surfaces, c.chassis, c.speed, dt);
+        let road_hz = road::ripple_hz(c.speed);
 
         let tire_slip = c.chassis.as_ref().and_then(aligning::front_tire_slip);
         let tire = self.tire_weight.update(tire_slip, c.tire_window, dt);
@@ -147,17 +183,20 @@ impl Ffb {
         } else {
             0.0
         };
-        let requested = requested + aligning;
+        let flat_tire = self.flat_tire.update(c, dt);
+        let pull = flat_tire.pull * level(Category::FlatTire);
+        let wobble = flat_tire.wobble * level(Category::FlatTire);
+        let requested = requested + aligning + pull + wobble;
 
         let wheel_slip = c.motion.map_or(0.0, |m| m.skid);
-        let wheelspin = vibration::wheelspin(wheel_slip, c.throttle, in_air);
+        let wheelspin = wheelspin(c);
         // Each cue's level whatever its `ffb.fx.*` switch says (recorded as `cue_raw`), then
         // with the switch.
         let cue_raw = CueLevels {
             front_buzz: vibration::front_buzz(corner.grip_use),
             rear_rumble: REAR_VIB * corner.oversteer.abs(),
-            wheelspin: SPIN_VIB * wheelspin * noise,
-            thump: self.impacts.thump,
+            wheelspin: SPIN_VIB * wheelspin,
+            thump: (self.impacts.thump() * c.gain).max(bump),
             road: ROAD_VIB * road,
             stall: if c.stall_shudder { STALL_VIB } else { 0.0 },
             engine: if c.stalled {
@@ -169,6 +208,7 @@ impl Ffb {
             shift: shift_raw,
             limiter: vibration::limiter(c.stalled, c.rpm_fraction),
             crank: if c.crank { CRANK_VIB } else { 0.0 },
+            brake: brake_buzz(c),
         };
         let cue_levels = CueLevels {
             front_buzz: cue_raw.front_buzz * level(Category::FrontBuzz),
@@ -182,25 +222,32 @@ impl Ffb {
             limiter: cue_raw.limiter * level(Category::Limiter),
             // The starter is part of the stall's switch.
             crank: cue_raw.crank * level(Category::Stall),
+            brake: cue_raw.brake * level(Category::Brake),
         };
         let cues = Cues {
             front: cue_levels.front_buzz,
             rear: cue_levels.rear_rumble,
             spin: cue_levels.wheelspin,
-            thump: cue_levels.thump,
             stall: cue_levels.stall,
             crank: cue_levels.crank,
             limiter: cue_levels.limiter,
             road: cue_levels.road,
+            road_hz,
             shift,
+            brake: cue_levels.brake,
         };
-        let ((vibration, vibration_hz, cue), engine) = vibration::with_engine(
+        let rattle = self.impacts.rattle * c.gain * level(Category::Thump);
+        let ((mut vibration, vibration_hz, mut cue), mut engine) = vibration::with_engine(
             cues.strongest(),
             c.stalled,
             c.rpm_fraction,
             c.engine_buzz,
             level(Category::Engine),
         );
+        // A hit has the whole motor.
+        if rattle > 0.0 {
+            (vibration, cue, engine) = (0.0, Cue::None, 0.0);
+        }
 
         let target = Target {
             requested,
@@ -211,7 +258,7 @@ impl Ffb {
             lock_strength: c.soft_lock,
             lock_ramp_deg: c.soft_lock_ramp_deg,
             follow: c.follow,
-            impact: self.impacts.jolt * level(Category::Impact),
+            impact: self.impacts.jolt * c.gain * level(Category::Impact),
             center: base::center_pull(c.speed)
                 * c.mass_weight
                 * c.centering
@@ -223,6 +270,8 @@ impl Ffb {
             vibration,
             vibration_hz,
             cue,
+            thump: cue_levels.thump,
+            rattle,
             spring: base::spring(c.speed, in_air) * c.mass_weight * level(Category::Spring),
             damper: base::damper(c.speed, c.parking_weight)
                 * c.mass_weight
@@ -239,12 +288,15 @@ impl Ffb {
             requested,
             slip_angle: corner.slip_angle.map_or(f32::NAN, f32::to_degrees),
             aligning,
+            pull,
+            wobble,
             grip_use: corner.grip_use,
             rear_slip: corner.rear_slip,
             oversteer: corner.oversteer * level(Category::RearRumble),
             road: road * level(Category::Road),
-            surface: surface * level(Category::Road),
-            thump: self.impacts.thump * level(Category::Thump),
+            surface: road * level(Category::Road),
+            thump: cue_levels.thump,
+            bump: bump * level(Category::Thump),
             in_air,
             engine,
             shift,
@@ -254,7 +306,7 @@ impl Ffb {
             yaw_rate: yaw_rate.to_degrees(),
             cue_levels,
             cue_raw,
-            cue_hz: vibration::cue_hz(c.rpm_fraction),
+            cue_hz: vibration::cue_hz(c.rpm_fraction, road_hz),
             // The device stage's values, until [`Output::apply`].
             ..Output::from(Shaped::closed(Gate::Watchdog))
         };
@@ -270,7 +322,7 @@ mod tests {
     use super::test_chassis as chassis;
     use super::vibration::{LIMITER_HZ, LIMITER_VIB};
     use super::*;
-    use dryverpunk_logic::car::{Axes, Motion, Vec3};
+    use dryverpunk_logic::car::{Axes, Motion, PerWheel, Vec3};
 
     /// Both stages at once, with the device's view of the wheel fixed: [`Ffb::effects`], then
     /// the shaper on the frame's target.
@@ -308,7 +360,7 @@ mod tests {
         }
     }
 
-    fn engine_conditions(gear: i32) -> Conditions {
+    pub(super) fn engine_conditions(gear: i32) -> Conditions {
         Conditions {
             enabled: Category::ALL_ON,
             gain: 0.8,
@@ -322,6 +374,7 @@ mod tests {
             lock: None,
             motion: None,
             throttle: 0.0,
+            brake: 0.0,
             road_wheel: None,
             chassis: None,
             flat_tires: 0,
@@ -345,13 +398,16 @@ mod tests {
     }
 
     #[test]
-    fn bike_turns_off_aligning_and_front_buzz_only() {
+    fn bike_turns_off_the_car_only_effects() {
         let all = Category::ALL_ON;
         assert_eq!(Category::for_vehicle(all, false), all);
         let bike = Category::for_vehicle(all, true);
         assert_eq!(
             bike,
-            all & !Category::Aligning.bit() & !Category::FrontBuzz.bit()
+            all & !Category::Aligning.bit()
+                & !Category::FrontBuzz.bit()
+                & !Category::Brake.bit()
+                & !Category::FlatTire.bit()
         );
         // A category the settings turned off stays off.
         let no_road = all & !Category::Road.bit();
@@ -417,8 +473,15 @@ mod tests {
         // Smooth asphalt's floor (0.08 of the road cue) is under the buzz: the buzz plays.
         let mut rig = Rig::faded_in();
         rig.ffb.road.surface_level = 0.08;
-        let out = rig.update(0.0, &on_road("asphalt"));
-        assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
+        // At idle too, where the buzz is weakest.
+        for rpm_fraction in [0.0, 0.5] {
+            let on_asphalt = Conditions {
+                rpm_fraction: Some(rpm_fraction),
+                ..on_road("asphalt")
+            };
+            let out = rig.update(0.0, &on_asphalt);
+            assert!(out.road > 0.0 && out.cue == Cue::Engine, "{out:?}");
+        }
         // Sand's texture is stronger than the buzz: the road plays.
         let mut rig = Rig::faded_in();
         rig.ffb.road.surface_level = 0.55;
@@ -477,6 +540,153 @@ mod tests {
         let mut closed = Shaped::closed(Gate::Unfocused);
         closed.play(&limiter);
         assert_eq!((closed.vibration, closed.cue), (0.0, Cue::None));
+    }
+
+    #[test]
+    fn a_thump_plays_along_with_another_vibration() {
+        let mut rig = Rig::faded_in();
+        // The rev limiter shudders as the car falls 6 m/s onto its wheels.
+        let falling = |speed_down: f32, in_air| Conditions {
+            rpm_fraction: Some(1.0),
+            motion: Some(Motion {
+                world_velocity_m_s: Vec3::new(0.0, 0.0, -speed_down),
+                axes: Axes::flat([1.0, 0.0]),
+                in_air,
+                ..Motion::default()
+            }),
+            ..engine_conditions(2)
+        };
+        rig.ffb.impacts.update(falling(6.0, true).motion, true, 0.2);
+        rig.ffb.impacts.update(falling(6.0, true).motion, true, 0.2);
+        let out = rig.update(0.0, &falling(0.0, false));
+        assert_eq!((out.cue, out.vibration), (Cue::Limiter, LIMITER_VIB));
+        assert!(out.played_thump > 0.0);
+        let played = out.played();
+        assert_eq!(
+            (played.limiter, played.thump),
+            (LIMITER_VIB, out.played_thump)
+        );
+    }
+
+    #[test]
+    fn a_hit_silences_the_other_vibrations_until_its_rattle_ends() {
+        let mut rig = Rig::faded_in();
+        let driving = |speed| {
+            Some(Motion {
+                world_velocity_m_s: Vec3::new(speed, 0.0, 0.0),
+                axes: Axes::flat([1.0, 0.0]),
+                ..Motion::default()
+            })
+        };
+        rig.ffb.impacts.update(driving(20.0), false, 0.016);
+        rig.ffb.impacts.update(driving(0.0), false, 0.016);
+        let stopped = Conditions {
+            rpm_fraction: Some(1.0),
+            motion: driving(0.0),
+            ..engine_conditions(2)
+        };
+        let (_, target) = rig.ffb.effects(0.0, &stopped);
+        assert!(target.rattle > 0.0 && target.thump > 0.0);
+        assert_eq!((target.vibration, target.cue), (0.0, Cue::None));
+        rig.ffb.impacts.update(driving(0.0), false, 2.0);
+        let (_, target) = rig.ffb.effects(0.0, &stopped);
+        assert_eq!((target.rattle, target.cue), (0.0, Cue::Limiter));
+    }
+
+    #[test]
+    fn the_master_gain_scales_a_crash() {
+        let crash = |gain| {
+            let driving = |speed_m_s| {
+                Some(Motion {
+                    world_velocity_m_s: Vec3::new(speed_m_s, speed_m_s, 0.0),
+                    flat_forward: [1.0, 0.0],
+                    axes: Axes::flat([1.0, 0.0]),
+                    ..Motion::default()
+                })
+            };
+            let mut rig = Rig::faded_in();
+            rig.ffb.impacts.update(driving(20.0), false, 0.016);
+            rig.ffb.impacts.update(driving(0.0), false, 0.016);
+            let stopped = Conditions {
+                gain,
+                motion: driving(0.0),
+                ..engine_conditions(2)
+            };
+            let (_, target) = rig.ffb.effects(0.0, &stopped);
+            (target.rattle + target.thump, target.impact.abs())
+        };
+        let (hit, jolt) = crash(0.8);
+        assert!((hit - 0.6).abs() < 0.01, "{hit}");
+        let (softer_hit, softer_jolt) = crash(0.4);
+        assert!((softer_hit - 0.5 * hit).abs() < 0.01, "{softer_hit}");
+        assert!((softer_jolt - 0.5 * jolt).abs() < 0.01, "{softer_jolt}");
+        assert_eq!(crash(0.0), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_crash_thumps_the_way_it_jolts_and_frees_the_rim() {
+        let parked = Conditions {
+            speed: 0.0,
+            rpm_fraction: None,
+            ..engine_conditions(2)
+        };
+        for jolt in [-0.2, 0.2] {
+            let mut rig = Rig::faded_in();
+            let (_, target) = rig.ffb.effects(0.0, &parked);
+            let mut shape = |thump, ticks: u64| {
+                let now = target.at + Duration::from_millis(2 * ticks);
+                let target = Target {
+                    impact: jolt,
+                    thump,
+                    at: now,
+                    ..target
+                };
+                rig.shaper.shape(&target, None, true, true, now)
+            };
+            let calm = shape(0.0, 1);
+            shape(0.4, 2);
+            let hit = shape(0.4, 14);
+            assert!(hit.sent.abs() > 0.5 && hit.sent.signum() == jolt.signum());
+            assert!(calm.friction > 0.3 && hit.friction == 0.0);
+            assert!(shape(0.1, 15).friction > 0.0);
+        }
+    }
+
+    #[test]
+    fn vibrations_add_to_the_steering_force() {
+        let mut rig = Rig::faded_in();
+        let (_, target) = rig.ffb.effects(
+            1.0,
+            &Conditions {
+                gain: 1.0,
+                rpm_fraction: Some(1.0),
+                ..engine_conditions(2)
+            },
+        );
+        let forces: Vec<Shaped> = (1..200)
+            .map(|tick| {
+                let now = target.at + Duration::from_millis(2 * u64::from(tick));
+                // The game keeps updating the car, so the gate stays open.
+                let gate = GateInputs {
+                    player_updates: tick,
+                    ..target.gate
+                };
+                let target = Target {
+                    at: now,
+                    gate,
+                    ..target
+                };
+                rig.shaper.shape(&target, None, true, true, now)
+            })
+            .collect();
+        // At full force, the half of the wave that pulls back is still felt.
+        let last = &forces[150..];
+        assert!(
+            last.iter()
+                .all(|shaped| shaped.force == 1.0 && shaped.sent <= 1.0)
+        );
+        let lowest = last.iter().map(|shaped| shaped.sent).fold(1.0, f32::min);
+        assert!((lowest - (1.0 - LIMITER_VIB)).abs() < 0.02, "{lowest}");
     }
 
     #[test]
@@ -583,6 +793,31 @@ mod tests {
         // Switched on, the two agree.
         let (on, _) = Ffb::new().effects(0.0, &engine_conditions(2));
         assert_eq!(on.cue_levels.engine, on.cue_raw.engine);
+    }
+
+    #[test]
+    fn the_brake_buzz_plays_over_the_road_and_has_a_switch() {
+        let mut locked = chassis([0.0; 2], true);
+        for wheel in locked.wheels.0.iter_mut() {
+            wheel.ground_speed_m_s = [20.0, 0.0];
+            wheel.tire_radius_m = 0.34;
+        }
+        let braking = |enabled| Conditions {
+            enabled,
+            speed: 20.0,
+            brake: 1.0,
+            chassis: Some(locked),
+            surfaces: ["sand.physmat".into(), "sand.physmat".into()],
+            ..engine_conditions(2)
+        };
+        let (on, target) = Ffb::new().effects(0.0, &braking(Category::ALL_ON));
+        assert!(on.cue_levels.brake > 0.0);
+        assert_eq!(target.cue, Cue::Brake);
+        let (off, target) =
+            Ffb::new().effects(0.0, &braking(Category::ALL_ON & !Category::Brake.bit()));
+        assert_eq!(off.cue_levels.brake, 0.0);
+        assert_eq!(off.cue_raw.brake, on.cue_raw.brake);
+        assert_ne!(target.cue, Cue::Brake);
     }
 
     #[test]
@@ -715,23 +950,23 @@ mod tests {
     }
 
     #[test]
-    fn flat_tires_make_the_road_and_wheelspin_noisier() {
-        let mut c = engine_conditions(2);
-        c.speed = 20.0;
-        c.throttle = 1.0;
-        c.motion = Some(Motion {
-            forward_speed_m_s: 20.0,
-            world_velocity_m_s: Vec3::new(20.0, 0.0, 0.0),
-            flat_forward: [1.0, 0.0],
-            axes: Axes::flat([1.0, 0.0]),
-            skid: 5.0,
-            ..Motion::default()
-        });
-        let (_, plain) = Ffb::new().effects(0.0, &c);
-        c.flat_tires = 0b0001;
-        let (_, flat) = Ffb::new().effects(0.0, &c);
-        assert!(plain.vibration > 0.0);
-        assert!((flat.vibration / plain.vibration - FLAT_NOISE).abs() < 1e-3);
+    fn a_flat_tire_adds_its_forces_and_has_a_switch() {
+        let c = |enabled| Conditions {
+            enabled,
+            speed: 20.0,
+            flat_tires: 0b0010,
+            chassis: Some(Chassis {
+                wheels: PerWheel([rolling_wheel(20.0, 0.0); 4]),
+                ..Chassis::default()
+            }),
+            ..engine_conditions(2)
+        };
+        let (on, _) = Ffb::new().effects(0.0, &c(Category::ALL_ON));
+        assert!(on.pull > 0.0);
+        assert_eq!(on.requested, on.aligning + on.pull + on.wobble);
+        let (off, _) = Ffb::new().effects(0.0, &c(Category::ALL_ON & !Category::FlatTire.bit()));
+        assert_eq!((off.pull, off.wobble), (0.0, 0.0));
+        assert_eq!(off.requested, off.aligning);
     }
 
     #[test]

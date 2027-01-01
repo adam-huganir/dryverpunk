@@ -17,6 +17,7 @@ struct Parked {
     brake: ParkingBrake,
     car: Car,
     raw: RawControls,
+    other_throttle: f32,
     in_gear: bool,
     controls: Controls,
     start: Instant,
@@ -32,6 +33,7 @@ impl Parked {
                 handbrake_button: 1,
                 ..RawControls::default()
             },
+            other_throttle: 0.0,
             in_gear: true,
             controls: Controls::default(),
             start: Instant::now(),
@@ -53,8 +55,13 @@ impl Parked {
     fn at(&mut self, ms: u64) -> Option<ParkingBrakeChange> {
         let now = self.start + Duration::from_millis(ms);
         self.controls.update(&self.raw, now);
-        self.brake
-            .update(&self.controls, &self.car, self.in_gear, now)
+        self.brake.update(
+            &self.controls,
+            self.other_throttle,
+            &self.car,
+            self.in_gear,
+            now,
+        )
     }
 }
 
@@ -112,6 +119,27 @@ fn pulling_away_lets_it_go() {
     assert_eq!(parked.at(1200), None);
     parked.raw.throttle = pedal(0.16);
     assert_eq!(parked.at(1300), PULLED_AWAY);
+}
+
+#[test]
+fn so_does_pulling_away_with_a_pad() {
+    let mut parked = Parked::latched();
+    parked.other_throttle = 1.0;
+    parked.in_gear = false;
+    assert_eq!(parked.at(1200), None);
+    parked.in_gear = true;
+    assert_eq!(parked.at(1300), PULLED_AWAY);
+}
+
+#[test]
+fn latched_without_the_button_it_is_let_go_the_same_way() {
+    let mut parked = Parked::pressing();
+    parked.raw.handbrake_button = 0;
+    parked.at(100);
+    parked.brake.latch();
+    assert_eq!(parked.at(5000), None);
+    parked.raw.handbrake_button = 1;
+    assert_eq!(parked.at(5100), LET_GO);
 }
 
 #[test]

@@ -4,9 +4,10 @@ use std::time::Instant;
 
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
-use dryverpunk_logic::car::{Chassis, Motion};
+use dryverpunk_logic::car::{Chassis, Motion, Wheel};
 
-/// The vibration cue playing (one at a time), for the HUD: its number is exported.
+/// A vibration cue. One plays at a time, except that a thump plays along with another. The HUD
+/// and the telemetry export its number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cue {
     None = 0,
@@ -21,11 +22,13 @@ pub enum Cue {
     Engine,
     /// The starter turning a stalled engine (manual gearbox).
     Crank,
+    /// The front tires near their grip limit under the brake (`braking.rs`).
+    Brake,
 }
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 12] = [
         "none",
         "front_buzz",
         "rear_rumble",
@@ -37,30 +40,30 @@ impl Cue {
         "shift",
         "engine",
         "crank",
+        "brake",
     ];
 }
 
-/// The shape of a vibration's wave on the wheel's periodic effect. Recordings carry the names
-/// in their schema, so a new shape needs no format change; the wheel
-/// (`directinput::Wheel::set_vibration`) has to play each one.
+/// The shape of a vibration's wave (`wave.rs`). Recordings carry the names in their schema, so
+/// a new shape needs no format change.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Waveform {
     #[default]
     Sine = 0,
-    /// A rising sawtooth (DirectInput `SawtoothUp`): a ramp, then a drop, each period.
+    /// A rising sawtooth: a ramp, then a drop, each period.
     SawUp = 1,
+    /// Full force to one side, then the other.
+    Square = 2,
 }
 
 impl Waveform {
     /// Each shape's name, by number, for recordings.
-    pub const NAMES: [&'static str; 2] = ["sine", "saw_up"];
+    pub const NAMES: [&'static str; 3] = ["sine", "saw_up", "square"];
 }
 
 /// The side a vibration's first swing pulls the rim to, in our force convention (positive
 /// pushes right). At low frequencies the first pull is felt, so each cue starts its wave on a
-/// chosen side ([`Cue::first_pull`]); the wheel turns it into the periodic effect's phase
-/// (`directinput::Wheel::set_vibration`), since the effect's direction is ignored for periodic
-/// effects (G923).
+/// chosen side ([`Cue::first_pull`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Side {
     Left,
@@ -79,7 +82,8 @@ impl Cue {
             | Cue::Thump
             | Cue::Road
             | Cue::Shift
-            | Cue::Engine => Waveform::Sine,
+            | Cue::Engine
+            | Cue::Brake => Waveform::Sine,
             Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
         }
     }
@@ -97,7 +101,8 @@ impl Cue {
             | Cue::Road
             | Cue::Shift
             | Cue::Engine
-            | Cue::Crank => Side::Right,
+            | Cue::Crank
+            | Cue::Brake => Side::Right,
         }
     }
 }
@@ -122,11 +127,15 @@ pub enum Category {
     Shift,
     Limiter,
     Centering,
+    /// The brake buzz.
+    Brake,
+    /// A flat tire's wobble and pull.
+    FlatTire,
 }
 
 impl Category {
     /// Each category's name, by bit, for recordings.
-    pub const NAMES: [&'static str; 16] = [
+    pub const NAMES: [&'static str; 18] = [
         "aligning",
         "soft_lock",
         "impact",
@@ -143,15 +152,22 @@ impl Category {
         "shift",
         "limiter",
         "centering",
+        "brake",
+        "flat_tire",
     ];
 
     /// Every category on (the settings' default; checked by tests).
-    pub const ALL_ON: u32 = (1 << (Category::Centering as u32 + 1)) - 1;
+    pub const ALL_ON: u32 = (1 << (Category::FlatTire as u32 + 1)) - 1;
 
     /// Categories off on a motorcycle, whatever the settings: the car's tire model (aligning
     /// torque, and the front buzz from its grip limit, which a leaning bike reaches in ordinary
-    /// corners) doesn't fit a bike.
-    pub const BIKE_OFF: [Category; 2] = [Category::Aligning, Category::FrontBuzz];
+    /// corners) doesn't fit a bike. The braking cues and the flat tire aren't tuned for one.
+    pub const BIKE_OFF: [Category; 4] = [
+        Category::Aligning,
+        Category::FrontBuzz,
+        Category::Brake,
+        Category::FlatTire,
+    ];
 
     /// This category's bit in a mask.
     pub const fn bit(self) -> u32 {
@@ -195,6 +211,8 @@ pub struct Conditions {
     pub motion: Option<Motion>,
     /// Throttle pedal, 0..1 (the wheel's pedal), for wheelspin.
     pub throttle: f32,
+    /// Brake pedal, 0..1 (the wheel's pedal), for the braking cues.
+    pub brake: f32,
     /// The front road-wheel angle, rad, right positive: the engine's when `chassis` is read,
     /// else what the game is commanded to. `None` skips the front slip angle, a CSV
     /// diagnostic (unknown car lock, or not in direct mode).
@@ -243,6 +261,10 @@ pub struct Conditions {
 }
 
 impl Conditions {
+    pub(super) fn is_flat(&self, wheel: Wheel) -> bool {
+        self.flat_tires & (1 << wheel.index()) != 0
+    }
+
     pub(super) fn gate_inputs(&self) -> GateInputs {
         GateInputs {
             driving: self.driving,
@@ -254,7 +276,7 @@ impl Conditions {
 
 /// One value per vibration cue: in [`Output::cue_levels`] each candidate's triggered magnitude
 /// (`0..1`, after its category switch and settings, before single-cue arbitration picks the
-/// strongest cue to play on the sine motor), in [`Output::cue_raw`] the same before the switch,
+/// strongest cue to play), in [`Output::cue_raw`] the same before the switch,
 /// in [`Output::cue_hz`] its frequency.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CueLevels {
@@ -268,11 +290,12 @@ pub struct CueLevels {
     pub shift: f32,
     pub limiter: f32,
     pub crank: f32,
+    pub brake: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 10] = [
+    pub const CUES: [Cue; 11] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -283,9 +306,10 @@ impl CueLevels {
         Cue::Shift,
         Cue::Limiter,
         Cue::Crank,
+        Cue::Brake,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 10] = [
+    pub const NAMES: [&'static str; 11] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -296,9 +320,10 @@ impl CueLevels {
         "shift",
         "limiter",
         "crank",
+        "brake",
     ];
 
-    pub fn to_array(&self) -> [f32; 10] {
+    pub fn to_array(&self) -> [f32; 11] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -310,10 +335,11 @@ impl CueLevels {
             self.shift,
             self.limiter,
             self.crank,
+            self.brake,
         ]
     }
 
-    /// `level` on `cue`, zero on every other: what each cue played, one at a time.
+    /// `level` on `cue`, zero on every other.
     pub fn playing(cue: Cue, level: f32) -> Self {
         let mut out = CueLevels::default();
         let slot = match cue {
@@ -328,6 +354,7 @@ impl CueLevels {
             Cue::Shift => &mut out.shift,
             Cue::Engine => &mut out.engine,
             Cue::Crank => &mut out.crank,
+            Cue::Brake => &mut out.brake,
         };
         *slot = level;
         out
@@ -337,12 +364,17 @@ impl CueLevels {
 /// One tick's result, for the wheel, the overlay and the telemetry CSV.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
-    /// Total requested force: aligning torque plus any extra request (tests).
+    /// Total requested force: aligning torque, the pull and wobble below, plus any extra request
+    /// (tests).
     pub requested: f32,
     /// Front slip angle estimate, degrees (NaN when not computed).
     pub slip_angle: f32,
     /// Aligning torque part of `requested`.
     pub aligning: f32,
+    /// Parts of `requested`, right positive: the pull toward a flat front tire, and a flat
+    /// tire's wobble.
+    pub pull: f32,
+    pub wobble: f32,
     /// Grip in use, 0..1, from the front tires' slip angle against the grip window's peak
     /// (0 without wheel data).
     pub grip_use: f32,
@@ -350,23 +382,24 @@ pub struct Output {
     pub rear_slip: f32,
     /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
     pub oversteer: f32,
-    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz: slip, or
-    /// an impact thump when that's stronger.
+    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz.
     pub vibration: f32,
     pub vibration_hz: f32,
-    /// Which cue `vibration` is (None when nothing plays), its wave and the side its first
-    /// swing pulls to.
+    /// Which cue `vibration` is (None when nothing plays), and its wave.
     pub cue: Cue,
     pub waveform: Waveform,
-    pub first_pull: Side,
+    /// The strength of the thump playing along with it (zero while the gate is closed).
+    pub played_thump: f32,
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
-    /// The surface texture floor part of `road` (before the bumps are added in).
+    /// The same as `road`.
     pub surface: f32,
-    /// Impact jolt part of `force` (after the fade), and the thump strength.
+    /// Impact jolt part of `force` (after the fade).
     pub impact: f32,
+    /// The thump's strength before the gate's fade, and the part of it from bumps.
     pub thump: f32,
+    pub bump: f32,
     /// The car is in the air.
     pub in_air: bool,
     /// Engine buzz and shift kick strengths, after their settings and switches (the engine
@@ -375,11 +408,12 @@ pub struct Output {
     pub shift: f32,
     /// Rev limiter shudder strength (after its switch).
     pub limiter: f32,
-    /// The game's wheel slip level, and how much of it counts as wheelspin (0..1).
+    /// The game's wheel slip level (telemetry only), and the wheelspin buzz's share (0..1).
     pub wheel_slip: f32,
     pub wheelspin: f32,
     /// Yaw rate, deg/s, right positive (the engine's, or smoothed from the heading).
     pub yaw_rate: f32,
+    /// The steering force, without the vibrations.
     pub force: f32,
     pub gate: Gate,
     pub fade: f32,
@@ -417,6 +451,8 @@ impl From<Shaped> for Output {
             requested: 0.0,
             slip_angle: f32::NAN,
             aligning: 0.0,
+            pull: 0.0,
+            wobble: 0.0,
             grip_use: 0.0,
             rear_slip: f32::NAN,
             oversteer: 0.0,
@@ -424,11 +460,12 @@ impl From<Shaped> for Output {
             vibration_hz: 0.0,
             cue: Cue::None,
             waveform: Waveform::Sine,
-            first_pull: Side::Right,
+            played_thump: 0.0,
             road: 0.0,
             surface: 0.0,
             impact: 0.0,
             thump: 0.0,
+            bump: 0.0,
             in_air: false,
             engine: 0.0,
             shift: 0.0,
@@ -474,13 +511,30 @@ impl Output {
         self.vibration = s.vibration;
         self.vibration_hz = s.vibration_hz;
         self.waveform = s.waveform;
-        self.first_pull = s.first_pull;
+        self.played_thump = s.thump;
         self.cue = s.cue;
         self.spring = s.spring;
         self.damper = s.damper;
         self.friction = s.friction;
         if s.gate != Gate::Open {
             (self.engine, self.shift, self.limiter) = (0.0, 0.0, 0.0);
+        }
+    }
+
+    /// What each cue played: the vibration's cue, and the thump along with it.
+    pub fn played(&self) -> CueLevels {
+        CueLevels {
+            thump: self.played_thump,
+            ..CueLevels::playing(self.cue, self.vibration)
+        }
+    }
+
+    /// The cue felt most: the thump while it is stronger than the vibration.
+    pub fn strongest_cue(&self) -> Cue {
+        if self.played_thump > self.vibration {
+            Cue::Thump
+        } else {
+            self.cue
         }
     }
 }
@@ -490,7 +544,7 @@ impl Output {
 /// thread shapes the latest one against the wheel's position at its own rate.
 #[derive(Clone, Copy, Debug)]
 pub struct Target {
-    /// Total requested force (aligning torque plus any extra request), full scale ±1, unclamped.
+    /// Total requested force ([`Output::requested`]), full scale ±1, unclamped.
     pub requested: f32,
     pub gain: f32,
     pub min_force: f32,
@@ -504,7 +558,7 @@ pub struct Target {
     /// Autodrive: turn the rim to this position (±1 over the half rotation) instead of the
     /// aligning torque and centering.
     pub follow: Option<f32>,
-    /// Impact jolt, after its switch.
+    /// Impact jolt, after the gain and its switch.
     pub impact: f32,
     /// High-speed centering pull at saturation for this frame's speed, car mass and setting
     /// (0 when off); the device stage applies it to the rim position.
@@ -516,6 +570,9 @@ pub struct Target {
     pub vibration: f32,
     pub vibration_hz: f32,
     pub cue: Cue,
+    /// The thump's strength, and a hit's rattle, before the fade.
+    pub thump: f32,
+    pub rattle: f32,
     /// Device effect strengths before the fade.
     pub spring: f32,
     pub damper: f32,
