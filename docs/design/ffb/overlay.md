@@ -27,5 +27,5 @@ task overlay -- drive.drvp --burn gameplay.mp4 --offset 12.5 -o with-overlay.mp4
 ```
 
 - Outputs ProRes 4444 `.mov` with alpha, PNG sequence, or x264 burned video (`--crf 18`, `--margin 40`).
-- Sync via `--offset <s>` or `--sync <s>` against a `mark_key` marker (`--mark N`). Uses Chakra Petch / Inter if installed (`--fonts DIR`), else Segoe UI / Arial.
+- Sync via `--offset <s>` or `--sync <s>` against a `mark_key` marker: the footage time where the white `MARK N` block first shows, and `--mark N`. Uses Chakra Petch / Inter if installed (`--fonts DIR`), else Segoe UI / Arial.
 - Reads the `.drvp` `frame` stream by channel name (`speed`, `rpm`, `gear`, `steer_deg`, `steer_range_deg`, `ffb_*`).

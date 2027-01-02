@@ -47,7 +47,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.dependency", "ffb_on")
     @runtimeProperty("ModSettings.displayName", "Master gain")
-    @runtimeProperty("ModSettings.description", "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).")
+    @runtimeProperty("ModSettings.description", "Scales everything the wheel does: steering, the soft-lock wall, crashes, bumps, vibrations, and its spring, damper and friction.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "1")
     @runtimeProperty("ModSettings.step", "0.01")
@@ -128,7 +128,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "6")
     @runtimeProperty("ModSettings.displayName", "Parking brake")
-    @runtimeProperty("ModSettings.description", "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops; the PRND automatic goes to P there instead, also with this off.")
+    @runtimeProperty("ModSettings.description", "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops (there the PRND automatic goes to P instead, also with this off).")
     public let park_brake: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -200,7 +200,7 @@ public class DryverpunkSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "4")
     @runtimeProperty("ModSettings.dependency", "hud_wheel")
     @runtimeProperty("ModSettings.displayName", "Force feedback cue")
-    @runtimeProperty("ModSettings.description", "The HUD's name of the vibration cue playing.")
+    @runtimeProperty("ModSettings.description", "The HUD's name of the strongest vibration playing.")
     public let hud_cue: Bool = true;
 
     @runtimeProperty("ModSettings.mod", "Dryverpunk")
@@ -1017,7 +1017,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Soft-lock wall strength")
-    @runtimeProperty("ModSettings.description", "The wall's force at the car's full lock, as a share of the wheel's full force (not scaled by Master gain). Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.")
+    @runtimeProperty("ModSettings.description", "The wall's force at the car's full lock, as a share of the wheel's full force, times Master gain. Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "1")
     @runtimeProperty("ModSettings.step", "0.01")
@@ -1083,7 +1083,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "7")
     @runtimeProperty("ModSettings.displayName", "Engine buzz strength (0 = off)")
-    @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.")
+    @runtimeProperty("ModSettings.description", "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. The Engine buzz switch below also turns it off.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "2")
     @runtimeProperty("ModSettings.step", "0.01")
@@ -1356,14 +1356,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "16")
-    @runtimeProperty("ModSettings.displayName", "Rev limiter shudder")
-    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-    public let fx_limiter: Bool = true;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Force feedback effects")
-    @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "17")
     @runtimeProperty("ModSettings.displayName", "High-speed centering")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_centering: Bool = true;
@@ -1541,7 +1533,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.order", "3")
     @runtimeProperty("ModSettings.dependency", "debug")
     @runtimeProperty("ModSettings.displayName", "Mark (debug tools)")
-    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.")
+    @runtimeProperty("ModSettings.description", "Adds a marker to the open .drvp recording and flashes its number at the top of the screen, to line the recording up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.")
     @runtimeProperty("ModSettings.maxLength", "80")
     public let bind_mark: String = "Unset (Click to bind)";
 
@@ -1609,7 +1601,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.fx.stall=" + ToString(this.fx_stall) + "\n";
         text = text + "ffb.fx.engine=" + ToString(this.fx_engine) + "\n";
         text = text + "ffb.fx.shift=" + ToString(this.fx_shift) + "\n";
-        text = text + "ffb.fx.limiter=" + ToString(this.fx_limiter) + "\n";
         text = text + "ffb.fx.centering=" + ToString(this.fx_centering) + "\n";
         text = text + "wheel.rotation_deg=" + ToString(this.wheel_rotation_deg) + "\n";
         text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";

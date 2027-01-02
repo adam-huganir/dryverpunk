@@ -7,6 +7,7 @@ pub mod hud;
 #[cfg(test)]
 mod index_tables;
 pub mod input;
+pub mod mixer;
 pub mod recording;
 pub mod settings;
 pub mod status;
@@ -88,6 +89,9 @@ pub fn exports() -> impl Exportable {
             c"Dryverpunk_MemscanPokeText",
             telemetry::memscan_poke_text
         )),
+        GlobalExport(global!(c"Dryverpunk_Mixer", mixer::mixer)),
+        GlobalExport(global!(c"Dryverpunk_SetMixerStrip", mixer::set_mixer_strip)),
+        GlobalExport(global!(c"Dryverpunk_SetMixerLeads", mixer::set_mixer_leads)),
         GlobalExport(global!(c"Dryverpunk_Hud", hud::hud_value)),
         GlobalExport(global!(c"Dryverpunk_VrActive", vr::vr_active)),
         GlobalExport(global!(c"Dryverpunk_VrDashSpawn", vr::vr_dash_spawn)),

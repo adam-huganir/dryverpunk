@@ -795,11 +795,15 @@ impl Probe {
             (Action::GearboxToggle, "gearbox_key"),
             (Action::HudToggle, "hud_key"),
             (Action::StrictClutchToggle, "strict_clutch_key"),
-            (Action::Mark, "mark_key"),
         ] {
             if on(action) {
                 natives::recording::marker(label);
             }
+        }
+        if on(Action::Mark)
+            && let Err(error) = natives::hud::flash_mark(natives::recording::mark())
+        {
+            warn!(env, "mark not shown: {error}");
         }
         if on(Action::Record) {
             natives::recording::request_record_toggle();
@@ -1146,8 +1150,8 @@ impl Probe {
                 )
             });
         }
-        let (mut out, target) = self.ffb.effects(0.0, &conditions);
-        device::publish(device::Frame {
+        let (mut out, target, hits) = self.ffb.effects(0.0, &conditions);
+        let frame = device::Frame {
             target,
             cue_levels: out.cue_levels,
             cue_raw: out.cue_raw,
@@ -1156,14 +1160,11 @@ impl Probe {
             steer_sign: if map.steer.positive { 1.0 } else { -1.0 },
             rate: settings.ffb_device_rate,
             vr_focused: t.vr_focused,
-        });
+        };
+        device::publish(frame, hits);
+        // Shaped from the last frame's target.
         if let Some(shaped) = &self.device.shaped {
-            // The device thread's latest result was shaped from the last frame's target. Its
-            // vibration is this frame's target at the same fade, as the device thread will play
-            // it within a tick, so the played cue lines up with this frame's cue levels.
-            let mut shaped = *shaped;
-            shaped.play(&target);
-            out.apply(&shaped);
+            out.apply(shaped);
         }
         telemetry::set_ffb_values(&out);
         (out, conditions, target)
@@ -1780,14 +1781,11 @@ impl Probe {
             ffb_stall: ffb_out.cue_levels.stall,
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
-            ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_crank: ffb_out.cue_levels.crank,
             ffb_brake: ffb_out.cue_levels.brake,
-            ffb_played: ffb_out.played().to_array(),
+            ffb_played: ffb_out.played.to_array(),
             ffb_hz: ffb_out.cue_hz.to_array(),
             ffb_raw: ffb_out.cue_raw.to_array(),
-            ffb_wave: ffb::CueLevels::CUES.map(|c| c.waveform() as u8),
-            ffb_waveform: ffb_out.waveform as u8,
             wheel_buttons,
             wheel_axes,
             wheel_pov,

@@ -16,15 +16,13 @@ const SUSPENSION_BUMP_M_S: (f32, f32) = (0.15, 1.5);
 const REBOUND_SHARE: f32 = 0.5;
 /// A clear bump is level 1; harder ones are held at this level.
 const MAX_LEVEL: f32 = 6.0;
-/// A bump dies away over this time (s), and ends at this level.
-const DECAY_S: f32 = 0.15;
-const MIN_LEVEL: f32 = 0.1;
+/// Anything lower is the road, not a bump.
+const MIN_LEVEL: f32 = 0.3;
 /// Bumps fade in over these speeds (m/s): a curb at walking pace is felt, a parked car's
 /// stray readings aren't.
 const FADE_IN_SPEEDS: (f32, f32) = (0.3, 1.5);
-/// The thump at a clear bump, and what harder ones rise toward.
-const CLEAR_BUMP_VIB: f32 = 0.2;
-const MAX_BUMP_VIB: f32 = 0.4;
+/// The thump at a clear bump. Harder ones rise toward 1.
+const CLEAR_BUMP: f32 = 0.5;
 /// The frame times (s) a suspension speed can be taken over.
 const USABLE_DT: std::ops::Range<f32> = 0.001..0.1;
 
@@ -40,19 +38,17 @@ struct WheelTrack {
 #[derive(Default)]
 pub(super) struct Bumps {
     tracks: PerWheel<WheelTrack>,
-    level: f32,
 }
 
 impl Bumps {
-    /// The thump's strength.
+    /// This frame's bump, 0 to 1.
     pub(super) fn update(&mut self, c: &Conditions, dt: f32) -> f32 {
         let Some(chassis) = c.chassis else {
             *self = Self::default();
             return 0.0;
         };
         if chassis.airborne() {
-            // Landing with every wheel is the landing thump's. The bump that threw the car up
-            // still dies away.
+            // Landing with every wheel is the landing thump's.
             self.tracks = PerWheel::default();
         }
         let mut bump = 0.0_f32;
@@ -66,11 +62,10 @@ impl Bumps {
                 ));
             }
         }
-        self.level = bump.max(self.level * (-dt / DECAY_S).exp());
-        if self.level < MIN_LEVEL {
-            self.level = 0.0;
+        if bump < MIN_LEVEL {
+            return 0.0;
         }
-        thump(self.level) * by_speed(c.speed, (0.0, 1.0), FADE_IN_SPEEDS)
+        thump(bump) * by_speed(c.speed, (0.0, 1.0), FADE_IN_SPEEDS)
     }
 }
 
@@ -121,9 +116,9 @@ fn level(reading: f32, (start, clear): (f32, f32)) -> f32 {
 /// In proportion up to a clear bump, then toward the maximum without reaching it.
 fn thump(level: f32) -> f32 {
     if level <= 1.0 {
-        CLEAR_BUMP_VIB * level
+        CLEAR_BUMP * level
     } else {
-        MAX_BUMP_VIB - (MAX_BUMP_VIB - CLEAR_BUMP_VIB) * (1.0 - level).exp()
+        1.0 - (1.0 - CLEAR_BUMP) * (1.0 - level).exp()
     }
 }
 
@@ -173,10 +168,10 @@ mod tests {
         let rest = force(Wheel::FrontLeft, REST_N);
         let by = |jump_n| thump_after(&rest, &force(Wheel::FrontLeft, REST_N + jump_n));
         assert_eq!(by(1_000.0), 0.0);
-        assert!((by(5_000.0) - 0.5 * CLEAR_BUMP_VIB).abs() < 1e-5);
-        assert!((by(8_000.0) - CLEAR_BUMP_VIB).abs() < 1e-5);
+        assert!((by(5_000.0) - 0.5 * CLEAR_BUMP).abs() < 1e-5);
+        assert!((by(8_000.0) - CLEAR_BUMP).abs() < 1e-5);
         assert!(by(20_000.0) > by(8_000.0) && by(35_000.0) > by(20_000.0));
-        assert!(by(1e6) <= MAX_BUMP_VIB);
+        assert!(by(1e6) <= 1.0);
     }
 
     #[test]
@@ -214,19 +209,18 @@ mod tests {
         // 1.9 m/s in, and the same out.
         let pressed_in = thump_after(&compression(0.1), &compression(0.13));
         let let_out = thump_after(&compression(0.13), &compression(0.1));
-        assert!(pressed_in > CLEAR_BUMP_VIB, "{pressed_in}");
+        assert!(pressed_in > CLEAR_BUMP, "{pressed_in}");
         assert!(let_out > 0.0 && let_out < pressed_in, "{let_out}");
     }
 
     #[test]
-    fn dies_away_and_ends() {
+    fn a_held_load_stops_being_a_bump() {
         let hit = force(Wheel::FrontLeft, 15_000.0);
         let mut bumps = Bumps::default();
         bumps.update(&force(Wheel::FrontLeft, REST_N), DT);
-        let peak = bumps.update(&hit, DT);
-        let next = bumps.update(&hit, DT);
-        assert!(next < peak && next > 0.5 * peak, "{peak} {next}");
-        for _ in 0..60 {
+        let first = bumps.update(&hit, DT);
+        assert!(bumps.update(&hit, DT) < first);
+        for _ in 0..10 {
             bumps.update(&hit, DT);
         }
         assert_eq!(bumps.update(&hit, DT), 0.0);
@@ -241,7 +235,7 @@ mod tests {
                 &with_speed(force(Wheel::FrontLeft, 15_000.0)),
             )
         };
-        assert!(at(1.5) > CLEAR_BUMP_VIB);
+        assert!(at(1.5) > CLEAR_BUMP);
         assert_eq!(at(0.0), 0.0);
     }
 
@@ -260,20 +254,6 @@ mod tests {
         assert_eq!(bumps.update(&force(Wheel::FrontLeft, 500.0), DT), 0.0);
         bumps.update(&lifted, DT);
         assert!(bumps.update(&force(Wheel::FrontLeft, 16_000.0), DT) > 0.0);
-    }
-
-    #[test]
-    fn a_bump_that_throws_the_car_up_still_dies_away() {
-        let mut bumps = Bumps::default();
-        bumps.update(&force(Wheel::FrontLeft, REST_N), DT);
-        let hit = bumps.update(&force(Wheel::FrontLeft, 15_000.0), DT);
-        let in_the_air = on(test_chassis([0.0; 2], false));
-        let next = bumps.update(&in_the_air, DT);
-        assert!(next < hit && next > 0.5 * hit, "{hit} {next}");
-        for _ in 0..60 {
-            bumps.update(&in_the_air, DT);
-        }
-        assert_eq!(bumps.update(&in_the_air, DT), 0.0);
     }
 
     #[test]

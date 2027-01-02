@@ -5,15 +5,13 @@ use super::by_speed;
 use super::surfaces::{SURFACE_UNKNOWN, texture as surface_texture};
 use dryverpunk_logic::car::Chassis;
 
-/// The buzz on a surface of roughness 1. Asphalt's stays under the engine buzz, and loose
-/// ground's under a clear bump, so neither is covered up.
-pub(super) const ROAD_VIB: f32 = 0.25;
 /// Speed range (m/s) over which the texture fades in.
 const SURFACE_SPEEDS: (f32, f32) = (2.0, 12.0);
 /// The road has one ripple in this distance (m).
 const RIPPLE_M: f32 = 0.5;
 /// The periods (ms) the buzz can have, so its pitch changes in steps instead of all the time.
-const RIPPLE_PERIODS_MS: [f32; 8] = [70.0, 56.0, 45.0, 35.0, 28.0, 22.0, 18.0, 14.0];
+/// None near the G923's resonance, from about 70 Hz.
+const RIPPLE_PERIODS_MS: [f32; 7] = [70.0, 56.0, 45.0, 35.0, 28.0, 22.0, 18.0];
 /// The texture eases to a new surface over this time (s).
 const SURFACE_EASE_S: f32 = 0.1;
 
@@ -123,7 +121,7 @@ mod tests {
             assert!(hz >= last, "{speed} m/s: {hz} after {last}");
             last = hz;
         }
-        assert!((last - 71.4).abs() < 0.1, "{last}");
+        assert!((last - 55.6).abs() < 0.1, "{last}");
     }
 
     #[test]

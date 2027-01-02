@@ -106,7 +106,7 @@ pub fn car_records(car: RedString, records: RedString, values: RedString) {
 
 /// The blackboard gear and RPM, reference values only CET reads. CET stops sending out of a car
 /// or when its telemetry read fails, and nothing resets the values, so the FFB treats old ones
-/// as unknown (a frozen RPM would play the limiter shudder forever).
+/// as unknown (a frozen RPM would play the engine buzz forever).
 static REFS: Reported<(f32, f32)> = Reported::new();
 
 /// `Dryverpunk_SetRefs(gear: Int32, rpm: Float)`, called by the CET mod each tick.

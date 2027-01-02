@@ -33,6 +33,11 @@ tasks:
     cmds:
       - uv run --quiet scripts/drvp_decode.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
+  telemetry:shared:
+    desc: "How long force feedback tracks play at the same time in the newest (or given) .drvp recordings (pass -- [--asked] [file ...])"
+    cmds:
+      - uv run --quiet scripts/shared_time.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
+
   overlay:
     desc: "Render the FFB overlay from a recording as video: -- <recording> -o overlay.mov, --burn footage.mp4 -o out.mp4, or --still <s> -o look.png (-- --help for all options; needs ffmpeg)"
     cmds:
@@ -47,6 +52,16 @@ tasks:
     desc: "Crash replay: plays the crash in target/crash.csv on the wheel with different versions of the hit, chosen with the paddles (game closed, hold the wheel, thumbs outside the rim)"
     cmds:
       - cargo run --release --example ffb_replay
+
+  bench:
+    desc: "FFB bench: a mixing board with pads to try force feedback on the wheel (game closed, hold the wheel)"
+    cmds:
+      - cargo run -p dryverpunk-bench
+
+  probe:sweep:
+    desc: "Sine sweep: plays each frequency for a second and records how the rim follows (game closed; hands off, or held to compare; pass -- --from 50 --to 100)"
+    cmds:
+      - cargo run --release --example ffb_sweep -- {{.CLI_ARGS}}
 
   probe:latency:
     desc: "FFB latency probe: times the wheel's response to force steps at 60-1000 writes/s (game closed, hands off the wheel)"

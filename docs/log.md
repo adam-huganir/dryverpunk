@@ -1,7 +1,20 @@
 # Dryverpunk wiki log
 
+## 2027-01-02
+
+- **Breaking** PRND starts in N with the parking brake on in a standing car, one step from D; only autodrive's arrival goes to P ([Gearbox rules](design/gearbox-rules.md#gear-selection--prnd)).
+
+## 2027-01-01
+
+- **Decision** Only the three strongest vibrations play in full, the others at 30%, since all at once felt muddy ([FFB mixer](design/ffb/mixer.md#rules)).
+- **Breaking** The rev limiter shudder and its switch `ffb.fx.limiter` are gone: the engine buzz already rises to the limiter ([FFB model](design/ffb/model.md)).
+- **Result** Two waves cancel for the same share of the time at any pitches, only faster the further apart they are, so sounds that play together get pitches far apart ([FFB mixer](design/ffb/mixer.md#rules)).
+- **Breaking** The mod plays its force feedback on the mixer: all vibrations play at once, and `ffb.gain` scales everything, the soft lock included ([FFB model](design/ffb/model.md)).
+
 ## 2026-12-31
 
+- **Result** The G923 resonates at about 75 to 85 Hz and drops off suddenly above it, at a higher pitch the stronger the force, so effects stay under 60 Hz ([Wheels](using/wheels.md#logitech-g923-notes)).
+- **Decision** Force feedback becomes a mixer with a track per sound, where the oldest force makes room first and steering keeps a guaranteed share; it is developed apart from the plugin ([FFB mixer](design/ffb/mixer.md)).
 - **Decision** `general.enabled` off leaves the game, the wheel and the game's code alone, so `.drvp` can record the unmodified game ([Recording the unmodified game](using/reporting-a-bug.md#recording-the-unmodified-game)).
 - **Breaking** A standing car is parked when the driver gets in, and where autodrive arrives: PRND in P, otherwise the parking brake ([Gearbox rules](design/gearbox-rules.md#gear-selection--prnd)).
 - **Result** The G923 starts a periodic effect's wave over whenever it changes, so vibrations are sent as constant force instead ([FFB model](design/ffb/model.md)).

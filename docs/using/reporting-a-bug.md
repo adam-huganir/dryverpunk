@@ -11,13 +11,13 @@ generated:
 
 # Steps
 
-1. **Enable recording:** In **Mod Settings → Dryverpunk: Advanced → Debug**, turn on **Debug tools** (`debug.enabled`) and **Record telemetry binary per drive** (`debug.telemetry_dump`). (You can also toggle manual recording with `F6` and add markers with `debug.mark`.)
+1. **Enable recording:** In **Mod Settings → Dryverpunk: Advanced → Debug**, turn on **Debug tools** (`debug.enabled`) and **Record telemetry binary per drive** (`debug.telemetry_dump`). (You can also toggle manual recording with `F6` and add markers with `debug.mark`: each flashes its number at the top of the screen, so the moment can be found in a video too.)
 2. **Reproduce cleanly:** Close menus, enter a vehicle, drive 10–30 s reproducing the issue, then **exit the vehicle** (flushes and closes `telemetry-<unix>.drvp`).
 3. **Package the report:** Open the CET overlay → **Dryverpunk debug → Recordings** → click **Make bug report zip**. Explorer opens with `dryverpunk-report-<unix>.zip` (latest `.drvp` + newest plugin log).
    - *Manual paths (under the Cyberpunk 2077 install folder):* `.drvp` in `bin\x64\plugins\cyber_engine_tweaks\mods\dryverpunk\`, log in `red4ext\logs\dryverpunk_plugin-*.log`. Zip the `.drvp` before uploading (GitHub rejects raw `.drvp`).
 4. **Submit on GitHub:** Open a [Bug report](https://github.com/adam-huganir/dryverpunk/issues/new?template=bug.yaml):
    - Describe what happened, expected behavior, and approximate timestamps.
-   - Include the **Dryverpunk version** from the CET **Dryverpunk** window (for example `0.18.0-alpha.0`), game version, wheel/pedals, VR status, changed settings, and the tail of the plugin log.
+   - Include the **Dryverpunk version** from the CET **Dryverpunk** window (for example `0.19.0-alpha.0`), game version, wheel/pedals, VR status, changed settings, and the tail of the plugin log.
    - Drag `dryverpunk-report-<unix>.zip` into the description box.
 5. **Clean up:** Turn **Record telemetry binary per drive** (or **Debug tools**) back off so normal drives don't keep saving `.drvp` files.
 

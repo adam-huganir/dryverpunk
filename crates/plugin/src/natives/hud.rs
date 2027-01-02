@@ -63,7 +63,7 @@ pub enum Hud {
     RumbleRight,
     /// The engine's RPM, as the game reports it (NaN when unknown).
     Rpm,
-    /// The vibration cue playing ([`Cue`](dryverpunk_core::ffb::Cue); 0 none).
+    /// The strongest vibration cue playing ([`Cue`](dryverpunk_core::ffb::Cue); 0 none).
     Cue,
     /// Autodrive is on (0/1; NaN while the HUD script isn't reporting).
     Autodrive,
@@ -125,6 +125,15 @@ impl Hud {
 /// Game thread only.
 pub fn show_message(text: &str, seconds: f32) -> Result<(), String> {
     let shown = call!("DryverpunkMessage;StringFloat" (RedString::from(text), seconds) -> bool)
+        .map_err(|e| e.to_string())?;
+    shown.then_some(()).ok_or_else(|| "no HUD".into())
+}
+
+/// Flashes the mark's number, or that nothing is being recorded (`DryverpunkMarkFlash`,
+/// `mark_flash.reds`). Game thread only.
+pub fn flash_mark(mark: Option<u32>) -> Result<(), String> {
+    let text = mark.map_or_else(|| "NOT RECORDING".into(), |number| format!("MARK {number}"));
+    let shown = call!("DryverpunkMarkFlash;String" (RedString::from(text.as_str())) -> bool)
         .map_err(|e| e.to_string())?;
     shown.then_some(()).ok_or_else(|| "no HUD".into())
 }

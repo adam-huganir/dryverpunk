@@ -12,6 +12,9 @@
 -- (telemetry.lua: recording, method dump, memory scan, drive model) and the export telemetry
 -- section (export_telemetry.lua).
 --
+-- "Dryverpunk mixer", with the debug tools on and a debug build of the plugin: the force
+-- feedback's tracks (mixer_window.lua).
+--
 -- version.lua is not in the repo: deploy and the release write it from the plugin DLL's
 -- version (scripts/stamp_cet_version.ps1), so the window shows which build these files are.
 
@@ -19,6 +22,7 @@ local Plugin = require("plugin_bridge")
 local Telemetry = require("telemetry")
 local ExportTelemetry = require("export_telemetry")
 local GearboxSettings = require("gearbox_settings")
+local MixerWindow = require("mixer_window")
 
 local Window = {}
 
@@ -125,6 +129,7 @@ function Window.poll(overlayOpen)
         local w = Plugin.settingsWarning()
         state.settingsWarning = (type(w) == "string" and #w > 0) and w or nil
         local built, lines = pcall(buildSummary)
+        MixerWindow.poll()
         state.summary = built and lines or { "Couldn't read the plugin's state: " .. tostring(lines) }
     end
 end
@@ -190,10 +195,14 @@ local function drawWindow(title, width, height, contents, debug, telemetryError)
     ImGui.End()
 end
 
--- onDraw: the main window, and the debug window with the debug tools on.
+-- onDraw: the main window, and the debug and mixer windows with the debug tools on.
 function Window.draw(debug, telemetryError)
     drawWindow("Dryverpunk", 380, 260, drawMain, debug, telemetryError)
-    if debug then drawWindow("Dryverpunk debug", 460, 560, drawDebug, debug, telemetryError) end
+    if not debug then return end
+    drawWindow("Dryverpunk debug", 460, 560, drawDebug, debug, telemetryError)
+    if MixerWindow.available() then
+        drawWindow("Dryverpunk mixer", 680, 520, MixerWindow.draw, debug, telemetryError)
+    end
 end
 
 return Window

@@ -7,6 +7,11 @@
 # value; line breaks become spaces. Check an entry with
 # `uv run scripts/nexus_file_description.py <version>`.
 
+"0.19.0-alpha.0": >-
+  All force feedback effects now play together, and are tuned again. Breaking: Master gain scales
+  everything, also the soft lock; no rev limiter shudder; PRND starts in N, parking brake on. On a
+  direct-drive wheel, start with a low Master gain.
+
 "0.18.0-alpha.0": >-
   Take over from autodrive with the pedals or handbrake; it parks where it arrives. A standing car
   is parked when you get in: PRND starts in P. The pedals no longer fight the game's own braking.

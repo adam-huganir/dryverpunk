@@ -121,7 +121,7 @@ settings! {
         "Off, no force goes to the wheel at all (every effect, the centering and the engine buzz), while the wheel still steers and the pedals work. Turning it off and on again also undoes the Pause key and the FFB on/off button, which stop the force without changing this.";
     Main [ffb_on] ffb_gain: Float { 0.0, 1.0 } = 0.8,
         "ffb.gain", "Driving", "Master gain",
-        "Scales the steering force, crashes and landings (not the soft-lock wall, bumps or the other vibrations).";
+        "Scales everything the wheel does: steering, the soft-lock wall, crashes, bumps, vibrations, and its spring, damper and friction.";
     Main steer_range_deg: Float { 90.0, 3600.0 } = 540.0,
         "steer.range_deg", "Driving", "Steering range, degrees lock to lock",
         "Wheel rotation that turns the car's wheels from full left to full right. The soft-lock wall sits at its ends.";
@@ -151,7 +151,7 @@ settings! {
 
     Main park_brake: Bool = true,
         "handbrake.park", "Transmission", "Parking brake",
-        "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops; the PRND automatic goes to P there instead, also with this off.";
+        "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops (there the PRND automatic goes to P instead, also with this off).";
 
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",
@@ -178,7 +178,7 @@ settings! {
         "The HUD's clutch, brake and throttle meters.";
     Main [hud_wheel] hud_cue: Bool = true,
         "hud.cue", "HUD", "Force feedback cue",
-        "The HUD's name of the vibration cue playing.";
+        "The HUD's name of the strongest vibration playing.";
 
     Main clutch_as_brake: Bool = false,
         "wheel.clutch_as_brake", "Wheel preferences", "Clutch pedal brakes",
@@ -413,7 +413,7 @@ settings! {
         "How heavy the steering is when stopped: the wheel's friction and damper at a standstill, fading to their driving level by 5 m/s (friction) and 10 m/s (damper); 1 = the designed level. Some wheel drivers scale these effects too (Moza Pit House's game friction and damper).";
     Advanced ffb_soft_lock: Float { 0.0, 1.0 } = 1.0,
         "ffb.soft_lock", "Force feedback tuning", "Soft-lock wall strength",
-        "The wall's force at the car's full lock, as a share of the wheel's full force (not scaled by Master gain). Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.";
+        "The wall's force at the car's full lock, as a share of the wheel's full force, times Master gain. Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.";
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
@@ -431,7 +431,7 @@ settings! {
         "Drag against how fast the wheel turns, above 10 m/s (full by 20 m/s), so a released wheel settles at center instead of swinging past it; 1 = the designed level. Raise it if the wheel still swings, lower it if steering feels sluggish.";
     Advanced ffb_engine_buzz: Float { 0.0, 2.0 } = 1.0,
         "ffb.engine_buzz", "Force feedback tuning", "Engine buzz strength (0 = off)",
-        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. Plays when no other cue does, or over a lighter road texture. The Engine buzz switch below also turns it off.";
+        "A faint vibration that rises in strength and pitch with RPM; 1 = the designed level. The Engine buzz switch below also turns it off.";
     Advanced ffb_shift_kick: Float { 0.0, 2.0 } = 1.0,
         "ffb.shift_kick", "Force feedback tuning", "Gear shift kick (0 = off)",
         "A short pulse on each gear change while moving; 1 = the designed level.";
@@ -527,9 +527,6 @@ settings! {
     Advanced fx_shift: Bool = true,
         "ffb.fx.shift", "Force feedback effects", "Gear shift kick",
         "On/off, for testing effects one at a time.";
-    Advanced fx_limiter: Bool = true,
-        "ffb.fx.limiter", "Force feedback effects", "Rev limiter shudder",
-        "On/off, for testing effects one at a time.";
     Advanced fx_centering: Bool = true,
         "ffb.fx.centering", "Force feedback effects", "High-speed centering",
         "On/off, for testing effects one at a time.";
@@ -593,5 +590,5 @@ settings! {
         "Starts or stops a .drvp recording of this drive, with the memory scan, even with Record telemetry binary per drive off. Only with Debug tools on above. Default F6. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.";
     Advanced [debug] bind_mark: Bind { ACTION, "Press the mark input" } = UNSET,
         "debug.mark", "Debug", "Mark (debug tools)",
-        "Adds a marker to the open .drvp recording, for example to line it up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.";
+        "Adds a marker to the open .drvp recording and flashes its number at the top of the screen, to line the recording up with a video of the drive. Only with Debug tools on above. Unset by default. Click the row, then press the input; Apply to keep it (hold the input for a hold action, tap it twice for a double tap, or hold the modifier first for its layer). Click again to stop listening; Delete unsets it, and middle click on it puts back the default.";
 }

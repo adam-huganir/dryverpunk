@@ -34,7 +34,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | --- | --- | --- | --- |
 | General | `general.enabled` | on | Master switch for input, FFB, gearbox, HUD, rev lights, VR, UDP telemetry, car physics and steering changes. Off, the wheel isn't opened. Restart the game after changing it: car changes and hooks are made at game start. |
 | Driving | `ffb.enabled` | on | Enables FFB (steering/pedals still work without it). Off and on again clears the kill switch ([Safety](../design/ffb/safety.md)). |
-| Driving | `ffb.gain` | 0.8 | Master FFB gain: steering force, crashes and landings (not the soft-lock wall, bumps or other vibrations). |
+| Driving | `ffb.gain` | 0.8 | Master FFB gain: everything the wheel does, also the soft-lock wall and its own spring, damper and friction. |
 | Driving | `steer.range_deg` | 540 | Lock-to-lock wheel degrees for full steering lock and soft-lock placement. |
 | Driving | `wheel.rev_lights` | off | Logitech rev LEDs via driver escape (requires G HUB). |
 | Transmission | `gearbox.manual` | off | Manual gearbox (H-shifter/paddles) blocking automatic per vehicle via hook. |
@@ -43,7 +43,7 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | Transmission | `gearbox.strict_clutch` | off | Disables H-shifter clutch assists (auto-clutch, rev-match assists); paddles stay dual-clutch. |
 | Transmission | `gearbox.hill_start` | off | Holds car up to 2 s on ≥3% uphill after releasing brake until clutch bites. |
 | Transmission | `gearbox.throttle_start` | off | Allows throttle to restart a stalled engine (always active if no start bind is set). |
-| Transmission | `handbrake.park` | on | Hold handbrake button 1 s while stopped (<0.5 m/s) to latch parking brake; tap or drive off to release. With a wheel it is also on in a standing car you get into and where autodrive arrives (PRND goes to P instead, whatever this is set to). |
+| Transmission | `handbrake.park` | on | Hold handbrake button 1 s while stopped (<0.5 m/s) to latch parking brake; tap or drive off to release. With a wheel it is also on in a standing car you get into, and where autodrive arrives (there PRND goes to P instead, whatever this is set to). |
 | Transmission | `handbrake.gate` | Unset | Bind an H-shifter gate as a handbrake (switches `shift_mode` to `paddles` while set). |
 | Car physics | `physics.air_drag` | off | Scales air drag (`+0xC90`) from vehicle bounding box + applies rolling resistance in gear. |
 | Car physics | `physics.uphill_assist` | on | The game's push up slopes of up to 20°, about 40% of the slope's pull. Off sets every drive helper's `slopeCompensationFactor` to 0 at game start, for traffic too (restart the game after changing it). |
@@ -72,15 +72,15 @@ Inputs are bound as text (`crates/binds/`, `redscript/dryverpunk/bind_rows.reds`
 | FFB tuning | `ffb.mass_weight` | 0.5 | Exponent for $`(m/1500)^p`$ steering weight (clamped 0.7–1.4; 0 = off; skipped on bikes). |
 | FFB tuning | `ffb.centering`, `centering_damper` | 1 / 1 | High-speed (>10 m/s) centering pull and stabilizing damper. |
 | FFB tuning | `ffb.engine_buzz`, `shift_kick`, `parking_weight` | 1 / 1 / 1 | Engine RPM buzz, shift kick, and standstill friction/damper weight. |
-| FFB tuning | `ffb.soft_lock` | 1 | Soft-lock wall strength (0–1, unscaled by `ffb.gain`; lower on DD bases). |
+| FFB tuning | `ffb.soft_lock` | 1 | Soft-lock wall strength (0–1, times `ffb.gain`; lower on DD bases). |
 | FFB tuning | `ffb.device_rate` | `normal_500` | Device thread rate: `low_250`, `normal_500`, or `high_1000` Hz. |
 | Steering & gearbox | `steer.curve`, `steer.linear_lock` | 1.0 / on | Steering exponent (`scaled^(1/curve)`); `linear_lock` keeps full lock at speed. |
 | Steering & gearbox | `gearbox.clutch_bite`, `prnd_creep` | 0.5 / 0.25 | Clutch disengage point; PRND idle creep throttle (fades to 0 at 1.5 m/s). |
 | Steering & gearbox | `gearbox.rev_match`, `rev_match_ms`, `free_rev`, `clutch_pull` | on / 150 / off / on | Rev matching, post-shift throttle cut window (ms), clutch-in free rev, and engine pull-up. |
 | Steering & gearbox | `gearbox.over_rev_guard`, `clutch_to_shift`, `clutch_slip`, `shift_sound`, `free_roll` | off / off / off / on / on | Over-rev refusal, require clutch on H-shifter, torque-limited slipping clutch, shift audio, neutral free-roll (0.012 g rolling resistance). |
-| FFB effects | `ffb.fx.*` (`aligning`, `soft_lock`, `impact`, `spring`, `damper`, `friction`, `front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `limiter`, `centering`, `brake`, `flat_tire`) | on | Per-effect enable toggles (`ffb::Category`). |
+| FFB effects | `ffb.fx.*` (`aligning`, `soft_lock`, `impact`, `spring`, `damper`, `friction`, `front_buzz`, `rear_rumble`, `wheelspin`, `thump`, `road`, `stall`, `engine`, `shift`, `centering`, `brake`, `flat_tire`) | on | Per-effect enable toggles (`ffb::Category`). |
 | Wheel overrides | `wheel.rotation_deg`, `invert_force`, `custom_min_force`, `min_force` | 0 / off / off / 0 | Override driver rotation, force sign, and deadband min-force lift (Logitech profile default 0.04, others 0). |
 | Wheel overrides | `wheel.steer`, `throttle`, `brake`, `clutch`, `shifter_reverse`, `shifter_first_gear`, `shifter_gears` | Profile / 6 | Axis and H-shifter gate overrides (supports separate USB devices and 6–7 forward gears). |
 | Handbrake | `handbrake.lever`, `handbrake.on_at` | Unset / 0.3 | Standalone USB handbrake lever bind and trigger threshold (releases 0.1 lower). |
 | VR overrides | `vr.allow_unfocused`, `vr.suppress_hand_steering` | on / on | Keep wheel/FFB active via OpenXR heartbeat when desktop mirror unfocused; suppress VR road curve & hold center. |
-| Debug | `debug.enabled`, `telemetry_dump`, `record`, `mark` | off (on in debug) / `Key: F6` / Unset | CET debug window, automatic `.drvp` v3 recording per drive, manual record toggle, and event marker. |
+| Debug | `debug.enabled`, `telemetry_dump`, `record`, `mark` | off (on in debug) / `Key: F6` / Unset | CET debug window, automatic `.drvp` v3 recording per drive, manual record toggle, and event marker that flashes its number on screen. |

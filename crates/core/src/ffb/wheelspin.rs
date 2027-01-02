@@ -7,10 +7,8 @@ const THROTTLE_MIN: f32 = 0.2;
 /// The slip ratio (0 rolling, 1 twice the road's speed) where the buzz starts, at half its
 /// strength, and where it is full.
 const SPIN_SLIP: (f32, f32) = (0.2, 1.0);
-pub(super) const SPIN_VIB: f32 = 0.25;
-pub(super) const SPIN_HZ: f32 = 45.0;
 
-/// The buzz's share of [`SPIN_VIB`], from the wheel that spins most.
+/// The buzz, 0 to 1, from the wheel that spins most.
 pub(super) fn wheelspin(c: &Conditions) -> f32 {
     let Some(chassis) = c.chassis.filter(|_| c.throttle > THROTTLE_MIN) else {
         return 0.0;

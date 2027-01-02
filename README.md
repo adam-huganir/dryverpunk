@@ -3,18 +3,18 @@
 Drive Cyberpunk 2077 with a force-feedback steering wheel (tested on the Logitech G923):
 
 - A real steering angle and analog pedals, with the car's full steering lock at any speed.
-- Force feedback computed from the car's physics: self-aligning torque, a soft lock, road texture, bumps, crashes, flat tires, wheelspin, brakes near their limit, the engine and shifts. Each effect can be turned off.
+- Force feedback computed from the car's physics: self-aligning torque, a soft lock, road texture, bumps, crashes, flat tires, wheelspin, brakes near their limit, the engine and shifts, all at the same time. Each effect can be turned off.
 - A manual gearbox, with an H-shifter (6 or 7 gears), the paddles or a sequential shifter, and an optional clutch pedal that can slip. Each gear has a real ratio between road and engine speed and stalls at idle, and a stall keeps the engine off until you start it again (or push start it). With rev matching, the car's own gear-change sound, free rolling in neutral, hill start assist and a parking brake.
 - Cruise control on one button, with binds for faster and slower.
 - Autodrive hands over when you press a pedal or the handbrake, and parks the car where it arrives.
 - Rolling resistance from the tires, an experimental air drag from the car's own size in place of the game's, and a switch that turns off the game's uphill assist.
 - A USB handbrake lever as the handbrake: a PXN handbrake works with nothing to set, others bind in a click.
-- A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep. A standing car starts in P.
+- A PRND automatic: with the manual gearbox off, pick P, R, N or D and the game's automatic shifts. The brake no longer reverses the car at a stop, and D and R creep. A standing car starts in N with the parking brake on.
 - The wheel's buttons as pad buttons, with tap, hold, double tap and modifier binds for game actions and car controls.
 - A HUD with the gear, a tachometer, the indicators and what the engine is doing (stalled, starting, off), and the rev lights of Logitech wheels.
 - [CyberpunkVR Port](docs/using/vr-compatibility.md) compatibility and UDP telemetry out in the Forza format for dashboard apps.
 
-**Status: alpha (`0.18.0-alpha.0`).** Expect rough edges and changes between versions. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
+**Status: alpha (`0.19.0-alpha.0`).** Expect rough edges and changes between versions. It reads and writes game memory found by scanning, so it works only on the game versions below and a wrong offset can crash the game.
 
 ## Requirements
 

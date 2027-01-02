@@ -77,11 +77,10 @@ Plugin.FFB = {
     surface = 23,
     engine_buzz = 24,
     shift_kick = 25,
-    rev_limiter = 26,
-    cue = 27,
-    centering = 28,
-    speed_damper = 29,
-    rim_speed = 30,
+    cue = 26,
+    centering = 27,
+    speed_damper = 28,
+    rim_speed = 29,
 }
 
 -- Status and identity.
@@ -160,6 +159,19 @@ end
 -- One value by its Plugin.FFB index.
 function Plugin.ffb(i)
     return try(function() return Game.Dryverpunk_Ffb(i) end)
+end
+
+-- The mixer's strips (crates/plugin/src/natives/mixer.rs), "" in a release build.
+function Plugin.mixer()
+    return try(function() return Game.Dryverpunk_Mixer() end)
+end
+-- `track` counts from 0. `hz` and `shape` are ignored on a track without its own.
+function Plugin.setMixerStrip(track, volume, hz, shape, muted, solo)
+    return try(function() return Game.Dryverpunk_SetMixerStrip(track, volume, hz, shape, muted, solo) end)
+end
+-- How many vibrations play in full, and the volume of the others.
+function Plugin.setMixerLeads(count, rest)
+    return try(function() return Game.Dryverpunk_SetMixerLeads(count, rest) end)
 end
 
 -- What the plugin needs from the game's scripts.

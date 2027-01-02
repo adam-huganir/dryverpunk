@@ -1,0 +1,19 @@
+[package]
+name = "dryverpunk-mixer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Mixes the force feedback tracks into one force for the motor"
+
+[lints]
+workspace = true
+
+[features]
+# Tracks to and from files, for the bench.
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }

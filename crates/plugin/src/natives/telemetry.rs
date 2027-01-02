@@ -48,8 +48,7 @@ enum FfbValue {
     Surface,
     EngineBuzz,
     ShiftKick,
-    RevLimiter,
-    /// The vibration cue playing (`ffb::Cue` number).
+    /// The strongest vibration cue playing (`ffb::Cue` number).
     Cue,
     /// High-speed centering.
     Centering,
@@ -72,7 +71,7 @@ static FFB_VALUES: [AtomicF32; FfbValue::COUNT] = [const { AtomicF32::new(0.0) }
 pub fn set_ffb_values(out: &ffb::Output) {
     use FfbValue as F;
     let flag = |b: bool| b as i32 as f32;
-    Hud::Cue.set(out.strongest_cue() as i32 as f32);
+    Hud::Cue.set(out.cue as i32 as f32);
     F::Requested.set(out.requested);
     F::Output.set(out.force);
     F::Gate.set(out.gate as i32 as f32);
@@ -91,15 +90,14 @@ pub fn set_ffb_values(out: &ffb::Output) {
     F::Vibration.set(out.vibration);
     F::VibrationHz.set(out.vibration_hz);
     F::Impact.set(out.impact);
-    F::Thump.set(out.thump);
+    F::Thump.set(out.played.thump);
     F::InAir.set(flag(out.in_air));
     F::WheelSlip.set(out.wheel_slip);
     F::Wheelspin.set(out.wheelspin);
     F::Road.set(out.road);
     F::Surface.set(out.surface);
-    F::EngineBuzz.set(out.engine);
-    F::ShiftKick.set(out.shift);
-    F::RevLimiter.set(out.limiter);
+    F::EngineBuzz.set(out.played.engine);
+    F::ShiftKick.set(out.played.shift);
     F::Cue.set(out.cue as i32 as f32);
     F::Centering.set(out.centering);
     F::SpeedDamper.set(out.speed_damper);

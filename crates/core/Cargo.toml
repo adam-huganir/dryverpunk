@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 dryverpunk-logic = { path = "../logic" }
+dryverpunk-mixer = { path = "../mixer" }
 input-binds = { path = "../binds" }
 windows = { workspace = true }
 

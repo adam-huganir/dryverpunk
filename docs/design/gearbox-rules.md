@@ -18,7 +18,7 @@ Rules implemented in `crates/input/src/gearbox/` (`DrivetrainControl`, `PrndSele
 - **PRND (`PrndSelector`):** Steps `P ↔ R ↔ N ↔ D` (into P/R only <1 m/s). D/R creep with engine on, not force-braked, and brake and handbrake released (`gearbox.prnd_creep`, fading out by 1.5 m/s). While the wheel drives, `gear_hook` turns shifts into reverse in D, forward in R, and any gear in N/P into neutral, so brake never reverses; N/P take the engaged gear out at any speed. Without the wheel driving, the game shifts alone. P holds handbrake.
 
 - **Autodrive (`Autodrive`):** Has the gears while it is on and until the game's braking at its destination ends. The throttle or brake past 0.1 or the handbrake, pressed since it started, switches it off or ends that braking; steering doesn't, since the rim lags far behind the tires in turns. Then PRND is in D (R when rolling back) and manual goes on from the game's gear. Delamain rides are left alone.
-- **Parked:** With a wheel, a car that stands (<0.5 m/s) when the driver gets in, or that autodrive has stopped at its destination, starts in P with PRND, in neutral with manual. Without PRND the parking brake is latched (`handbrake.park`).
+- **Parked:** With a wheel, a car that stands (<0.5 m/s) when the driver gets in starts in neutral (N with PRND) with the parking brake latched (`handbrake.park`). Where autodrive has stopped at its destination it is the same, but PRND goes to P instead.
 
 # Gear refusals (first match wins)
 

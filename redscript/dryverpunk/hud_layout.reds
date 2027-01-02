@@ -3,7 +3,7 @@
 
 // Segments of one pedal meter (the rpm_empty strip, 254 wide, holds 15 bars of 10).
 public func DryverpunkPedalSegments() -> Int32 { return 15; }
-// RPM fraction where the bars turn red (`crates/core/src/ffb/vibration.rs` LIMITER_START, the rev lights' red line).
+// RPM fraction where the bars turn red (the rev lights' red line).
 public func Dryverpunk_RpmRed() -> Float { return 0.93; }
 
 // The indicator lights' frame, left of the wheel: 2 x 2 slots. Light n (0 top left, 1 top
@@ -62,12 +62,11 @@ public func DryverpunkCueName(cue: Int32) -> String {
         case 3: return "Wheelspin";
         case 4: return "Impact";
         case 5: return "Stalled";
-        case 6: return "Rev limiter";
-        case 7: return "Road surface";
-        case 8: return "Gear shift";
-        case 9: return "Engine";
-        case 10: return "Starter";
-        case 11: return "Brake slip";
+        case 6: return "Road surface";
+        case 7: return "Gear shift";
+        case 8: return "Engine";
+        case 9: return "Starter";
+        case 10: return "Brake slip";
     }
     return "-";
 }

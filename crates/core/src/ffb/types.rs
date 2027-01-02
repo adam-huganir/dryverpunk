@@ -4,10 +4,12 @@ use std::time::Instant;
 
 use super::safety::{Gate, GateInputs};
 use super::shaper::Shaped;
+use super::sounds::Sound;
 use dryverpunk_logic::car::{Chassis, Motion, Wheel};
+use dryverpunk_mixer::Force;
 
-/// A vibration cue. One plays at a time, except that a thump plays along with another. The HUD
-/// and the telemetry export its number.
+/// A vibration cue: one or more [`Sound`]s under one name. The HUD and the telemetry export its
+/// number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cue {
     None = 0,
@@ -16,7 +18,6 @@ pub enum Cue {
     Wheelspin,
     Thump,
     Stall,
-    Limiter,
     Road,
     Shift,
     Engine,
@@ -28,83 +29,19 @@ pub enum Cue {
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 12] = [
+    pub const NAMES: [&'static str; 11] = [
         "none",
         "front_buzz",
         "rear_rumble",
         "wheelspin",
         "thump",
         "stall",
-        "limiter",
         "road",
         "shift",
         "engine",
         "crank",
         "brake",
     ];
-}
-
-/// The shape of a vibration's wave (`wave.rs`). Recordings carry the names in their schema, so
-/// a new shape needs no format change.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Waveform {
-    #[default]
-    Sine = 0,
-    /// A rising sawtooth: a ramp, then a drop, each period.
-    SawUp = 1,
-    /// Full force to one side, then the other.
-    Square = 2,
-}
-
-impl Waveform {
-    /// Each shape's name, by number, for recordings.
-    pub const NAMES: [&'static str; 3] = ["sine", "saw_up", "square"];
-}
-
-/// The side a vibration's first swing pulls the rim to, in our force convention (positive
-/// pushes right). At low frequencies the first pull is felt, so each cue starts its wave on a
-/// chosen side ([`Cue::first_pull`]).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Side {
-    Left,
-    #[default]
-    Right,
-}
-
-impl Cue {
-    /// The wave this cue plays.
-    pub fn waveform(self) -> Waveform {
-        match self {
-            Cue::None
-            | Cue::FrontBuzz
-            | Cue::RearRumble
-            | Cue::Wheelspin
-            | Cue::Thump
-            | Cue::Road
-            | Cue::Shift
-            | Cue::Engine
-            | Cue::Brake => Waveform::Sine,
-            Cue::Stall | Cue::Crank | Cue::Limiter => Waveform::SawUp,
-        }
-    }
-
-    /// The side this cue's first swing pulls to when it starts ([`Side`]).
-    pub fn first_pull(self) -> Side {
-        match self {
-            Cue::None
-            | Cue::FrontBuzz
-            | Cue::RearRumble
-            | Cue::Wheelspin
-            | Cue::Thump
-            | Cue::Stall
-            | Cue::Limiter
-            | Cue::Road
-            | Cue::Shift
-            | Cue::Engine
-            | Cue::Crank
-            | Cue::Brake => Side::Right,
-        }
-    }
 }
 
 /// A switchable FFB category, for testing effects one at a time (settings `ffb.fx.*`).
@@ -125,7 +62,6 @@ pub enum Category {
     Stall,
     Engine,
     Shift,
-    Limiter,
     Centering,
     /// The brake buzz.
     Brake,
@@ -135,7 +71,7 @@ pub enum Category {
 
 impl Category {
     /// Each category's name, by bit, for recordings.
-    pub const NAMES: [&'static str; 18] = [
+    pub const NAMES: [&'static str; 17] = [
         "aligning",
         "soft_lock",
         "impact",
@@ -150,7 +86,6 @@ impl Category {
         "stall",
         "engine",
         "shift",
-        "limiter",
         "centering",
         "brake",
         "flat_tire",
@@ -190,7 +125,7 @@ impl Category {
 pub struct Conditions {
     /// The categories that are on, a bitmask of `Category`.
     pub enabled: u32,
-    /// Master gain on the shaped force (`gain` in the FFB model; setting `ffb.gain`).
+    /// Master gain on everything the wheel gets (setting `ffb.gain`).
     pub gain: f32,
     /// Minimum force lifting small requests past the weak zone (the wheel profile's, or the
     /// setting `wheel.min_force`).
@@ -227,7 +162,7 @@ pub struct Conditions {
     pub follow: Option<f32>,
     /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
     pub surfaces: [String; 2],
-    /// The manual gearbox has stalled the engine: no engine buzz or limiter.
+    /// The manual gearbox has stalled the engine: no engine buzz.
     pub stalled: bool,
     /// Play the stall shudder: as the engine stalls, and when the H-shifter refuses a gear
     /// without the clutch.
@@ -274,10 +209,7 @@ impl Conditions {
     }
 }
 
-/// One value per vibration cue: in [`Output::cue_levels`] each candidate's triggered magnitude
-/// (`0..1`, after its category switch and settings, before single-cue arbitration picks the
-/// strongest cue to play), in [`Output::cue_raw`] the same before the switch,
-/// in [`Output::cue_hz`] its frequency.
+/// One value per vibration cue.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CueLevels {
     pub front_buzz: f32,
@@ -288,14 +220,13 @@ pub struct CueLevels {
     pub stall: f32,
     pub engine: f32,
     pub shift: f32,
-    pub limiter: f32,
     pub crank: f32,
     pub brake: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 11] = [
+    pub const CUES: [Cue; 10] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -304,12 +235,11 @@ impl CueLevels {
         Cue::Stall,
         Cue::Engine,
         Cue::Shift,
-        Cue::Limiter,
         Cue::Crank,
         Cue::Brake,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 10] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -318,12 +248,11 @@ impl CueLevels {
         "stall",
         "engine",
         "shift",
-        "limiter",
         "crank",
         "brake",
     ];
 
-    pub fn to_array(&self) -> [f32; 11] {
+    pub fn to_array(&self) -> [f32; 10] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -333,31 +262,54 @@ impl CueLevels {
             self.stall,
             self.engine,
             self.shift,
-            self.limiter,
             self.crank,
             self.brake,
         ]
     }
 
-    /// `level` on `cue`, zero on every other.
-    pub fn playing(cue: Cue, level: f32) -> Self {
-        let mut out = CueLevels::default();
-        let slot = match cue {
-            Cue::None => return out,
-            Cue::FrontBuzz => &mut out.front_buzz,
-            Cue::RearRumble => &mut out.rear_rumble,
-            Cue::Wheelspin => &mut out.wheelspin,
-            Cue::Thump => &mut out.thump,
-            Cue::Stall => &mut out.stall,
-            Cue::Limiter => &mut out.limiter,
-            Cue::Road => &mut out.road,
-            Cue::Shift => &mut out.shift,
-            Cue::Engine => &mut out.engine,
-            Cue::Crank => &mut out.crank,
-            Cue::Brake => &mut out.brake,
-        };
-        *slot = level;
-        out
+    /// The strengths of `sounds`, added up by their cue.
+    pub(super) fn of(sounds: impl IntoIterator<Item = (Sound, f32)>) -> Self {
+        let mut levels = Self::default();
+        for (sound, strength) in sounds {
+            if let Some(level) = sound.cue().and_then(|cue| levels.get_mut(cue)) {
+                *level += strength;
+            }
+        }
+        levels
+    }
+
+    /// The strongest cue and its level, [`Cue::None`] when all are silent.
+    pub fn strongest(&self) -> (Cue, f32) {
+        Self::CUES
+            .into_iter()
+            .zip(self.to_array())
+            .fold(
+                (Cue::None, 0.0),
+                |best, cue| {
+                    if cue.1 > best.1 { cue } else { best }
+                },
+            )
+    }
+
+    /// 0 for [`Cue::None`].
+    pub fn get(mut self, cue: Cue) -> f32 {
+        self.get_mut(cue).copied().unwrap_or_default()
+    }
+
+    pub(super) fn get_mut(&mut self, cue: Cue) -> Option<&mut f32> {
+        Some(match cue {
+            Cue::None => return None,
+            Cue::FrontBuzz => &mut self.front_buzz,
+            Cue::RearRumble => &mut self.rear_rumble,
+            Cue::Wheelspin => &mut self.wheelspin,
+            Cue::Thump => &mut self.thump,
+            Cue::Stall => &mut self.stall,
+            Cue::Road => &mut self.road,
+            Cue::Shift => &mut self.shift,
+            Cue::Engine => &mut self.engine,
+            Cue::Crank => &mut self.crank,
+            Cue::Brake => &mut self.brake,
+        })
     }
 }
 
@@ -382,32 +334,21 @@ pub struct Output {
     pub rear_slip: f32,
     /// Rear slide, -1..1, signed toward counter-steer (drives the rear rumble).
     pub oversteer: f32,
-    /// Vibration strength (0..1, zero while the gate is closed) and frequency, Hz.
+    /// The strongest vibration playing, its strength and frequency (Hz).
+    pub cue: Cue,
     pub vibration: f32,
     pub vibration_hz: f32,
-    /// Which cue `vibration` is (None when nothing plays), and its wave.
-    pub cue: Cue,
-    pub waveform: Waveform,
-    /// The strength of the thump playing along with it (zero while the gate is closed).
-    pub played_thump: f32,
+    /// How strongly each cue plays, as sent to the wheel.
+    pub played: CueLevels,
     /// Road texture cue strength, 0..1 of its own full scale, after the speed fade-in and
     /// before the gate's fade.
     pub road: f32,
     /// The same as `road`.
     pub surface: f32,
-    /// Impact jolt part of `force` (after the fade).
+    /// The impact jolt, as sent.
     pub impact: f32,
-    /// The thump's strength before the gate's fade, and the part of it from bumps.
-    pub thump: f32,
-    pub bump: f32,
     /// The car is in the air.
     pub in_air: bool,
-    /// Engine buzz and shift kick strengths, after their settings and switches (the engine
-    /// buzz only counts when it is the cue playing).
-    pub engine: f32,
-    pub shift: f32,
-    /// Rev limiter shudder strength (after its switch).
-    pub limiter: f32,
     /// The game's wheel slip level (telemetry only), and the wheelspin buzz's share (0..1).
     pub wheel_slip: f32,
     pub wheelspin: f32,
@@ -435,7 +376,8 @@ pub struct Output {
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
-    /// Triggered magnitude of every individual vibration cue candidate before arbitration.
+    /// What each cue asks for this frame, before the fade and making room for others. A hit only
+    /// counts in the frame it happens.
     pub cue_levels: CueLevels,
     /// Each cue's level as `cue_levels` but whatever its `ffb.fx.*` switch says: what it would
     /// ask for switched on.
@@ -456,20 +398,14 @@ impl From<Shaped> for Output {
             grip_use: 0.0,
             rear_slip: f32::NAN,
             oversteer: 0.0,
+            cue: Cue::None,
             vibration: 0.0,
             vibration_hz: 0.0,
-            cue: Cue::None,
-            waveform: Waveform::Sine,
-            played_thump: 0.0,
+            played: CueLevels::default(),
             road: 0.0,
             surface: 0.0,
             impact: 0.0,
-            thump: 0.0,
-            bump: 0.0,
             in_air: false,
-            engine: 0.0,
-            shift: 0.0,
-            limiter: 0.0,
             wheel_slip: 0.0,
             wheelspin: 0.0,
             yaw_rate: 0.0,
@@ -495,8 +431,7 @@ impl From<Shaped> for Output {
 }
 
 impl Output {
-    /// Take the device stage's values. While the gate is closed the engine buzz, shift kick
-    /// and limiter read 0 (not playing), like the vibration.
+    /// Take the device stage's values.
     pub fn apply(&mut self, s: &Shaped) {
         self.force = s.force;
         self.gate = s.gate;
@@ -508,34 +443,12 @@ impl Output {
         self.speed_damper = s.speed_damper;
         self.rim_speed = s.rim_speed;
         self.impact = s.impact;
-        self.vibration = s.vibration;
-        self.vibration_hz = s.vibration_hz;
-        self.waveform = s.waveform;
-        self.played_thump = s.thump;
-        self.cue = s.cue;
+        self.played = s.played;
+        (self.cue, self.vibration) = s.played.strongest();
+        self.vibration_hz = self.cue_hz.get(self.cue);
         self.spring = s.spring;
         self.damper = s.damper;
         self.friction = s.friction;
-        if s.gate != Gate::Open {
-            (self.engine, self.shift, self.limiter) = (0.0, 0.0, 0.0);
-        }
-    }
-
-    /// What each cue played: the vibration's cue, and the thump along with it.
-    pub fn played(&self) -> CueLevels {
-        CueLevels {
-            thump: self.played_thump,
-            ..CueLevels::playing(self.cue, self.vibration)
-        }
-    }
-
-    /// The cue felt most: the thump while it is stronger than the vibration.
-    pub fn strongest_cue(&self) -> Cue {
-        if self.played_thump > self.vibration {
-            Cue::Thump
-        } else {
-            self.cue
-        }
     }
 }
 
@@ -558,22 +471,17 @@ pub struct Target {
     /// Autodrive: turn the rim to this position (±1 over the half rotation) instead of the
     /// aligning torque and centering.
     pub follow: Option<f32>,
-    /// Impact jolt, after the gain and its switch.
-    pub impact: f32,
     /// High-speed centering pull at saturation for this frame's speed, car mass and setting
     /// (0 when off); the device stage applies it to the rim position.
     pub center: f32,
     /// High-speed damper, force per rim degree per second (0 when off); the device stage
     /// applies it to the rim speed.
     pub damping: f32,
-    /// The vibration cue playing, its strength and frequency, before the fade.
-    pub vibration: f32,
-    pub vibration_hz: f32,
-    pub cue: Cue,
-    /// The thump's strength, and a hit's rattle, before the fade.
-    pub thump: f32,
-    pub rattle: f32,
-    /// Device effect strengths before the fade.
+    /// The vibrations that play on, 1 at their track's full volume.
+    pub held: [(Sound, f32); 8],
+    pub road_hz: f32,
+    pub engine_hz: f32,
+    /// Device effect strengths before the gain and the fade.
     pub spring: f32,
     pub damper: f32,
     pub friction: f32,
@@ -581,4 +489,11 @@ pub struct Target {
     /// When the frame was computed: a target older than [`WATCHDOG`](super::WATCHDOG) closes
     /// the gate (the game loop stopped or hangs).
     pub at: Instant,
+}
+
+/// A force that plays out by itself. 1 is its track's full volume.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub sound: Sound,
+    pub force: Force,
 }
