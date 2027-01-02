@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_mixer::{Channel, Force, Level, Mixer, TrackId};
+use dryverpunk_mixer::{Channel, Force, Level, Mixer, Signal, TrackId, WaveShape};
 
 use super::safety::{Gate, Safety};
 use super::sounds::Sound;
@@ -212,6 +212,13 @@ impl Shaper {
     /// Lasts only for a [`Sound::fixed_hz`].
     pub fn set_hz(&mut self, sound: Sound, hz: f32) {
         self.mixer.set_hz(self.track(sound), hz);
+    }
+
+    /// Nothing for a steady force.
+    pub fn set_shape(&mut self, sound: Sound, new_shape: WaveShape) {
+        if let Signal::Wave { shape, .. } = &mut self.channel_mut(sound).track.signal {
+            *shape = new_shape;
+        }
     }
 
     /// The meter of everything sent.

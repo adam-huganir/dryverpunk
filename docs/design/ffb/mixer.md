@@ -31,7 +31,7 @@ generated:
 
 # In game
 
-The **Dryverpunk mixer** window (CET overlay, debug builds with `debug.enabled`) has a strip per track: mute, solo, volume, a meter of its recent peak before the master gain, and pitch (not for road and engine, whose pitch the car sets). The master slider sets `ffb.gain` for the session. Strips last until the game closes; **Copy changes** copies the changed values for `sounds.rs`.
+The **Dryverpunk mixer** window (CET overlay, debug builds with `debug.enabled`) has a strip per track: mute, solo, volume, a meter of its recent peak before the master gain, pitch (not for road and engine, whose pitch the car sets) and its wave (sine, square or saw). The master slider sets `ffb.gain` for the session. Strips last until the game closes; **Copy changes** copies the changed values for `sounds.rs`.
 
 # Bench
 

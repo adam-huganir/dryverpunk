@@ -166,9 +166,9 @@ end
 function Plugin.mixer()
     return try(function() return Game.Dryverpunk_Mixer() end)
 end
--- `track` counts from 0. `hz` is ignored on a track without a pitch of its own.
-function Plugin.setMixerStrip(track, volume, hz, muted, solo)
-    return try(function() return Game.Dryverpunk_SetMixerStrip(track, volume, hz, muted, solo) end)
+-- `track` counts from 0. `hz` and `shape` are ignored on a track without its own.
+function Plugin.setMixerStrip(track, volume, hz, shape, muted, solo)
+    return try(function() return Game.Dryverpunk_SetMixerStrip(track, volume, hz, shape, muted, solo) end)
 end
 
 -- What the plugin needs from the game's scripts.

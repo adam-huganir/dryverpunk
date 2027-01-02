@@ -35,6 +35,7 @@ mod wheelspin;
 
 use std::time::Instant;
 
+pub use dryverpunk_mixer::WaveShape;
 use dryverpunk_mixer::{Force, Signal};
 
 pub use aligning::{mass_weight, rear_slide};

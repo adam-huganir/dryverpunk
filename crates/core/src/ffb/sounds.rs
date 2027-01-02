@@ -109,6 +109,14 @@ impl Sound {
         }
     }
 
+    /// Its wave, `None` for a steady force.
+    pub fn shape(self) -> Option<WaveShape> {
+        match self.track().signal {
+            Signal::Wave { shape, .. } => Some(shape),
+            Signal::Steady | Signal::Clip(_) => None,
+        }
+    }
+
     /// Its `ffb.fx.*` switch. The steering's parts have their own.
     pub fn switch(self) -> Option<Category> {
         match self {
