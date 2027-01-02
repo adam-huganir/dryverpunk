@@ -2,14 +2,15 @@
 
 Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow reads the matching version section here (via `scripts/release_notes.py`) to build the GitHub release title, body, and Nexus Mods changelog.
 
-## v0.19.0-alpha.0 — Feel everything at once (2027-01-01)
+## v0.19.0-alpha.0 — Feel everything at once (2027-01-02)
 
 - **All vibrations play together.** Before, only the strongest one played, the road went quiet during a slide, and a crash silenced the rest. Now the road, the engine, slides, bumps and hits mix into one force, and when the motor runs out, steering always keeps its share. The three strongest vibrations play in full and the others stay in the background, so it doesn't turn to mud.
-- **Every effect is tuned again** to fit together. Slides, wheelspin, the road and the engine feel sharper, crashes and landings hit harder, and gear shifts are softer.
+- **Every effect is tuned again** to fit together. Slides, wheelspin, the road and the engine feel sharper, crashes and landings hit harder, and gear shifts are softer. Small bumps in the road no longer thump.
 - **Breaking: Master gain scales everything**, also the soft lock and the wheel's own spring, damper and friction. At the default 0.8 the soft lock is 20% weaker than before; raise **Master gain** if you want it back.
 - **The soft lock stays hard** whatever else plays.
 - **Breaking: the rev limiter shudder is gone**, with its switch. The engine buzz already rises all the way to the limiter.
 - **Warning for strong wheels:** hold the wheel with your thumbs outside the rim. None of this has been tried on a direct-drive wheel: start with a low **Master gain**.
+- **Breaking: PRND starts in N again** when you get into a standing car, one step from D. The parking brake is on, and lets go as you press the gas in D or R. Autodrive still parks in P.
 - **For bug reports:** the mark input flashes its number on screen, to find the moment in a video. Recordings show how strongly each vibration played.
 - Tuned on a G923, game 2.51. Not driven on motorcycles, on other wheels or in VR.
 

@@ -1,5 +1,9 @@
 # Dryverpunk wiki log
 
+## 2027-01-02
+
+- **Breaking** PRND starts in N with the parking brake on in a standing car, one step from D; only autodrive's arrival goes to P ([Gearbox rules](design/gearbox-rules.md#gear-selection--prnd)).
+
 ## 2027-01-01
 
 - **Decision** Only the three strongest vibrations play in full, the others at 30%, since all at once felt muddy ([FFB mixer](design/ffb/mixer.md#rules)).

@@ -20,7 +20,7 @@ Remove items once verified in game.
 
 - [ ] **Autodrive takeover:** A pedal held since before autodrive started doesn't end it; a Delamain ride is untouched.
 - [ ] **Autodrive arrival:** With the game's automatic the car ends with the parking brake on; switching autodrive off yourself at a red light doesn't park.
-- [ ] **Getting into a standing car:** A motorcycle is parked too; a pad's or the keyboard's throttle releases the parking brake; a rolling car isn't parked.
+- [ ] **Getting into a standing car:** PRND starts in N with the parking brake on, and pulls away in D and R; after autodrive arrives it is in P. A motorcycle is parked too; a pad's or the keyboard's throttle releases the parking brake; a rolling car isn't parked.
 
 # Game builds & plumbing
 

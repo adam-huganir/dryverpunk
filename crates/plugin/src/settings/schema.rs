@@ -151,7 +151,7 @@ settings! {
 
     Main park_brake: Bool = true,
         "handbrake.park", "Transmission", "Parking brake",
-        "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops; the PRND automatic goes to P there instead, also with this off.";
+        "Hold the handbrake for a second while the car stands and it stays on after you let go, like a car's electric parking brake. Press the handbrake again to let it go, or just pull away: in gear, clutch up, on the throttle. While moving, the handbrake only holds while pressed. It is also on when you get into a standing car and where autodrive stops (there the PRND automatic goes to P instead, also with this off).";
 
     Main handbrake_gate: Bind { HANDBRAKE_GATE, "Move the H-shifter into the gate" } = UNSET,
         "handbrake.gate", "Transmission", "H-shifter handbrake gate",

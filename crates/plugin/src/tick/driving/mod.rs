@@ -53,11 +53,19 @@ enum ActiveTransmission {
 /// How the driver gets the car.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Start {
-    /// Standing, so it is parked.
-    Parked,
+    /// Getting in while it stands.
+    Standing,
+    /// Where autodrive has stopped it.
+    Arrived,
     FromAutodrive,
     /// Going on as it moves.
     AsItRolls,
+}
+
+impl Start {
+    fn is_parked(self) -> bool {
+        matches!(self, Self::Standing | Self::Arrived)
+    }
 }
 
 /// Setting `gearbox.shift_mode`.
@@ -149,9 +157,7 @@ impl Probe {
     pub fn drive(&mut self, t: &Tick) {
         let now = Instant::now();
         let start = self.driving.start(t);
-        if start == Start::Parked {
-            self.driving.set_parking_brake(t);
-        }
+        self.driving.set_parking_brake(t, start);
         self.driving.start_transmission(t, start);
         self.driving.change_gear_ratios(t);
         let raw = self.raw_controls(t);
@@ -172,10 +178,12 @@ impl Driving {
             return Start::AsItRolls;
         }
         let another_car = self.started_for.0 != t.vehicle;
-        let parks = std::mem::take(&mut self.parks_next)
-            || (another_car && ParkingBrake::can_hold(t.speed));
-        if parks && t.pedals.is_some() {
-            Start::Parked
+        let arrived = std::mem::take(&mut self.parks_next);
+        let wheel = t.pedals.is_some();
+        if wheel && another_car && ParkingBrake::can_hold(t.speed) {
+            Start::Standing
+        } else if wheel && arrived {
+            Start::Arrived
         } else if from_autodrive && !another_car {
             Start::FromAutodrive
         } else {
@@ -183,9 +191,14 @@ impl Driving {
         }
     }
 
-    /// The PRND selector parks the car itself.
-    fn set_parking_brake(&mut self, t: &Tick) {
-        if t.settings.enabled && t.settings.park_brake && !t.prnd {
+    /// For a car that is parked, unless the PRND selector's park holds it.
+    fn set_parking_brake(&mut self, t: &Tick, start: Start) {
+        let holds = match start {
+            Start::Standing => true,
+            Start::Arrived => !t.prnd,
+            Start::FromAutodrive | Start::AsItRolls => false,
+        };
+        if holds && t.settings.enabled && t.settings.park_brake {
             self.parking_brake.latch();
             log::parking_brake(ParkingBrakeChange::Latched);
         }
@@ -211,7 +224,7 @@ impl Driving {
                 let mut control = DrivetrainControl::new(config, shifter);
                 let gear = t
                     .adopt_gear()
-                    .filter(|_| t.speed > KEEP_GEAR_MIN_SPEED_M_S && start != Start::Parked)
+                    .filter(|_| t.speed > KEEP_GEAR_MIN_SPEED_M_S && !start.is_parked())
                     .map_or(Gear::Neutral, Gear::Forward);
                 // Not the lever's, wherever it rests.
                 let selection = Selection {
@@ -224,7 +237,9 @@ impl Driving {
             Choice::Prnd(_) => {
                 let mut selector = PrndSelector::new(prnd_config(&t.settings));
                 selector.restart(match start {
-                    Start::Parked => Prnd::Park,
+                    // A step away from drive.
+                    Start::Standing => Prnd::Neutral,
+                    Start::Arrived => Prnd::Park,
                     Start::FromAutodrive => Prnd::after_autodrive(t.speed),
                     Start::AsItRolls => Prnd::starting_at(t.speed),
                 });
