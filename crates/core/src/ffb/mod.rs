@@ -589,8 +589,8 @@ mod tests {
             (full.played.limiter, half.played.limiter),
             (full.played.engine, half.played.engine),
             // Quiet enough that nothing makes room.
-            (crash(0.5).impact, crash(0.25).impact),
-            (crash(0.5).played.thump, crash(0.25).played.thump),
+            (crash(0.4).impact, crash(0.2).impact),
+            (crash(0.4).played.thump, crash(0.2).played.thump),
         ] {
             assert!(full != 0.0 && (half - 0.5 * full).abs() < 1e-3);
         }
@@ -677,14 +677,34 @@ mod tests {
         let mut parked = Parked::new();
         parked.target.requested = 1.0;
         parked.target.gain = 1.0;
-        parked.target.held = [(Sound::Limiter, 1.0); 9];
+        parked.target.held = [(Sound::Stall, 1.0); 9];
         let forces: Vec<f32> = (0..300).map(|_| parked.tick(&[]).sent).collect();
         let settled = &forces[150..];
         let strongest = settled.iter().copied().fold(0.0, f32::max);
         let weakest = settled.iter().copied().fold(1.0, f32::min);
-        let swing = 2.0 * Sound::Limiter.track().volume;
+        let swing = 2.0 * Sound::Stall.track().volume;
         assert!(strongest > 0.95 && strongest <= 1.0, "{strongest}");
         assert!((strongest - weakest - swing).abs() < 0.05, "{weakest}");
+    }
+
+    #[test]
+    fn the_soft_lock_gives_way_to_nothing() {
+        let mut parked = Parked::new();
+        parked.target.gain = 1.0;
+        parked.target.lock = Some(0.5);
+        parked.target.held = [(Sound::Stall, 1.0); 9];
+        let now = parked.target.at;
+        let shaped = (1..300).map(|tick| {
+            let at = now + Duration::from_millis(2 * tick);
+            parked.target.at = at;
+            parked.target.gate.player_updates += 1;
+            let hits = Parked::rattle(1.0);
+            parked
+                .shaper
+                .shape(&parked.target, &hits, Some(1.0), true, true, at)
+        });
+        let last = shaped.last().unwrap();
+        assert!((last.soft_lock + 1.0).abs() < 1e-3, "{last:?}");
     }
 
     #[test]
@@ -839,12 +859,13 @@ mod tests {
         let fits = at(0.5);
         assert!(!fits.clipped);
         assert!((fits.unclipped - fits.force).abs() < 1e-6, "{fits:?}");
-        // 1.5 at a gain of 0.8: the force stops at 0.8, the unclipped goes on.
+        // 1.5: the force stops at full, the unclipped goes on.
+        let full = 0.8 * Sound::Steering.track().volume;
         let over = at(1.5);
         assert!(over.clipped);
-        assert!((over.force - 0.8).abs() < 1e-4, "{}", over.force);
+        assert!((over.force - full).abs() < 1e-4, "{}", over.force);
         assert!(
-            (over.unclipped - (0.04 + 0.96 * 1.5) * 0.8).abs() < 1e-4,
+            (over.unclipped - (0.04 + 0.96 * 1.5) * full).abs() < 1e-4,
             "{}",
             over.unclipped
         );

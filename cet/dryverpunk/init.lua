@@ -1,6 +1,6 @@
 -- Dryverpunk for Cyber Engine Tweaks: the game-side work the plugin can't do itself, and its
 -- windows (window.lua), shown only while the CET overlay is open: "Dryverpunk" for players,
--- and "Dryverpunk debug" with the debug tools on (debug.enabled).
+-- and "Dryverpunk debug" and "Dryverpunk mixer" with the debug tools on (debug.enabled).
 --
 -- Each tick: the vehicle is read (telemetry.lua, vehicle_data.lua), the export channels are
 -- built (export_telemetry.lua), and the hub menu flag is passed on. Every call to the plugin

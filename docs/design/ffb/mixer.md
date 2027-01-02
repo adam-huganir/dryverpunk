@@ -24,9 +24,14 @@ generated:
 # Rules
 
 - Hits on one track add up, so they can also cancel each other out, by where each is in its wave.
-- When the strengths add up to more than the motor has (after the mixer's volume), held forces make room first, in track order (steering first), then the oldest hits; by only as much as needed and never below the track's guaranteed share. A guaranteed share is free for others while unused.
+- When the strengths add up to more than the motor has (after the mixer's volume), held forces make room first, in track order (steering first), then the oldest hits; by only as much as needed and never below the track's guaranteed share. A guaranteed share is free for others while unused. The soft lock is guaranteed all of it, so the wall stays hard whatever else plays.
 - Strength is shared out, not the force of the moment, so a wave gets weaker as a whole instead of losing its peaks.
 - Muted tracks take no room.
+- Waves that play together get pitches far apart. Any two cancel for the same share of the time, but the dips come and go at the difference of their pitches, so close ones drop out slowly enough to feel.
+
+# In game
+
+The **Dryverpunk mixer** window (CET overlay, debug builds with `debug.enabled`) has a strip per track: mute, solo, volume, a meter of its recent peak before the master gain, and pitch (not for road and engine, whose pitch the car sets). The master slider sets `ffb.gain` for the session. Strips last until the game closes; **Copy changes** copies the changed values for `sounds.rs`.
 
 # Bench
 

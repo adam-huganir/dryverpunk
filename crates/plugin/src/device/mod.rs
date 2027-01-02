@@ -35,6 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 use crate::Dryverpunk;
 use crate::input::latch::Latch;
+use crate::natives::mixer;
 use crate::rev_lights;
 
 /// Device ticks per second for each `ffb.device_rate` choice. The game frame runs at 30–80/s.
@@ -273,6 +274,9 @@ fn run(window: HWND) {
         let focused =
             unsafe { GetForegroundWindow() } == window || frame.is_some_and(|f| f.vr_focused);
         shaper.set_killed(KILLED.load(Ordering::Relaxed));
+        if cfg!(debug_assertions) {
+            mixer::follow(&mut shaper);
+        }
         let mut input = None;
         let mut shaped = Shaped::closed(if wheel.is_some() {
             Gate::NotDriving

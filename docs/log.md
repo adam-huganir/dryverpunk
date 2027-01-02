@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+- **Result** Two waves cancel for the same share of the time at any pitches, only faster the further apart they are, so sounds that play together get pitches far apart ([FFB mixer](design/ffb/mixer.md#rules)).
 - **Breaking** The mod plays its force feedback on the mixer: all vibrations play at once, and `ffb.gain` scales everything, the soft lock included ([FFB model](design/ffb/model.md)).
 
 ## 2026-12-31

@@ -162,6 +162,15 @@ function Plugin.ffb(i)
     return try(function() return Game.Dryverpunk_Ffb(i) end)
 end
 
+-- The mixer's strips (crates/plugin/src/natives/mixer.rs), "" in a release build.
+function Plugin.mixer()
+    return try(function() return Game.Dryverpunk_Mixer() end)
+end
+-- `track` counts from 0. `hz` is ignored on a track without a pitch of its own.
+function Plugin.setMixerStrip(track, volume, hz, muted, solo)
+    return try(function() return Game.Dryverpunk_SetMixerStrip(track, volume, hz, muted, solo) end)
+end
+
 -- What the plugin needs from the game's scripts.
 function Plugin.setInMenu(on)
     return try(function() return Game.Dryverpunk_SetInMenu(on) end)

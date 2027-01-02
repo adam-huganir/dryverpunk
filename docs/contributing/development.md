@@ -24,7 +24,7 @@ generated:
 | `crates/mixer/` | Game-free FFB mixer ([FFB mixer](../design/ffb/mixer.md)). |
 | `crates/bench/` | `task bench`: a window with a mixing board and pads, to try force feedback without the game. |
 | `crates/overlay/` | Standalone CLI rendering `.drvp` FFB video overlays via `resvg` + `ffmpeg`. |
-| `cet/dryverpunk/` | CET Lua mod: TweakDB startup tweaks, TweakDB car data, debug window, player status window. |
+| `cet/dryverpunk/` | CET Lua mod: TweakDB startup tweaks, TweakDB car data, debug window, FFB mixer window (debug builds), player status window. |
 | `redscript/dryverpunk/` | Codeware HUD stack (`hud.reds`), VR 3D dash (`vr_dash.reds`), car actions (`vehicle_actions.reds`), and generated Mod Settings (`settings.reds`). |
 | `scripts/`, `nexus/`, `docs/` | Build/analysis scripts, Nexus page metadata/BBCode, OKF wiki. |
 

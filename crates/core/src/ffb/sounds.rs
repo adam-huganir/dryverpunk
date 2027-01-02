@@ -8,6 +8,8 @@ use super::types::{Category, Cue};
 
 /// The motor's share that hits and vibrations can't take from the steering.
 const STEERING_GUARANTEED: f32 = 0.4;
+/// The wall at the end of the range doesn't give way to anything.
+const SOFT_LOCK_GUARANTEED: f32 = 1.0;
 /// Until the first frame says otherwise.
 const START_ROAD_HZ: f32 = 30.0;
 const START_ENGINE_HZ: f32 = 25.0;
@@ -17,8 +19,9 @@ const HELD_DECAY_MS: u64 = 100;
 /// Each is a track on the mixer. A strength of 1 is its full volume.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sound {
-    /// The whole steering force, with the soft lock.
+    /// The whole steering force, without the soft lock.
     Steering,
+    SoftLock,
     Jolt,
     Rattle,
     CrashThump,
@@ -38,8 +41,9 @@ pub enum Sound {
 
 impl Sound {
     /// In track order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Steering,
+        Self::SoftLock,
         Self::Jolt,
         Self::Rattle,
         Self::CrashThump,
@@ -63,22 +67,23 @@ impl Sound {
         let wave = |shape, hz| Signal::Wave { shape, hz };
         let held = HELD_DECAY_MS;
         let (name, signal, decay_ms, volume) = match self {
-            Self::Steering => ("Steering", Steady, 0, 1.0),
-            Self::Jolt => ("Jolt", Steady, 240, 0.75),
-            Self::Rattle => ("Rattle", wave(Square, 12.0), 780, 0.41),
+            Self::Steering => ("Steering", Steady, 0, 0.8),
+            Self::SoftLock => ("Soft lock", Steady, 0, 1.0),
+            Self::Jolt => ("Jolt", Steady, 240, 1.0),
+            Self::Rattle => ("Rattle", wave(Square, 34.0), 780, 0.68),
             Self::CrashThump => ("Crash thump", wave(Sine, 6.0), 1050, 0.34),
-            Self::LandingThump => ("Landing thump", wave(Sine, 6.0), 360, 0.875),
+            Self::LandingThump => ("Landing thump", wave(Sine, 6.0), 360, 1.0),
             Self::BumpThump => ("Bump thump", wave(Sine, 6.0), 450, 0.5),
-            Self::ShiftKick => ("Shift kick", wave(Sine, 12.0), 180, 0.5),
-            Self::FrontBuzz => ("Front slip", wave(Sine, 40.0), held, 0.25),
-            Self::RearRumble => ("Rear slide", wave(Sine, 15.0), held, 0.375),
-            Self::Wheelspin => ("Wheelspin", wave(Sine, 45.0), held, 0.31),
+            Self::ShiftKick => ("Shift kick", wave(Sine, 12.0), 180, 0.26),
+            Self::FrontBuzz => ("Front slip", wave(Sine, 55.0), held, 0.25),
+            Self::RearRumble => ("Rear slide", wave(Sine, 35.0), held, 0.31),
+            Self::Wheelspin => ("Wheelspin", wave(Sine, 60.0), held, 0.0),
             Self::Brake => ("Brake", wave(Sine, 22.0), held, 0.25),
-            Self::Road => ("Road", wave(Sine, START_ROAD_HZ), held, 0.31),
-            Self::Engine => ("Engine", wave(Sine, START_ENGINE_HZ), held, 0.0625),
-            Self::Limiter => ("Rev limiter", wave(Saw, 18.0), held, 0.25),
-            Self::Stall => ("Stall", wave(Saw, 5.0), held, 0.375),
-            Self::Crank => ("Starter", wave(Saw, 8.0), held, 0.25),
+            Self::Road => ("Road", wave(Sine, START_ROAD_HZ), held, 0.4),
+            Self::Engine => ("Engine", wave(Sine, START_ENGINE_HZ), held, 0.08),
+            Self::Limiter => ("Rev limiter", wave(Saw, 26.0), held, 0.1),
+            Self::Stall => ("Stall", wave(Saw, 14.0), held, 0.51),
+            Self::Crank => ("Starter", wave(Saw, 11.0), held, 0.25),
         };
         Track {
             name: name.to_owned(),
@@ -90,8 +95,17 @@ impl Sound {
             volume,
             guaranteed: match self {
                 Self::Steering => STEERING_GUARANTEED,
+                Self::SoftLock => SOFT_LOCK_GUARANTEED,
                 _ => 0.0,
             },
+        }
+    }
+
+    /// Its pitch, `None` if it has none or the car sets it.
+    pub fn fixed_hz(self) -> Option<f32> {
+        match (self, self.track().signal) {
+            (Self::Road | Self::Engine, _) | (_, Signal::Steady | Signal::Clip(_)) => None,
+            (_, Signal::Wave { hz, .. }) => Some(hz),
         }
     }
 
@@ -99,6 +113,7 @@ impl Sound {
     pub fn switch(self) -> Option<Category> {
         match self {
             Self::Steering => None,
+            Self::SoftLock => Some(Category::SoftLock),
             Self::Jolt => Some(Category::Impact),
             Self::Rattle | Self::CrashThump | Self::LandingThump | Self::BumpThump => {
                 Some(Category::Thump)
@@ -118,7 +133,7 @@ impl Sound {
     /// What the HUD and the recordings count it as, `None` for a force that doesn't vibrate.
     pub fn cue(self) -> Option<Cue> {
         match self {
-            Self::Steering | Self::Jolt => None,
+            Self::Steering | Self::SoftLock | Self::Jolt => None,
             Self::Rattle | Self::CrashThump | Self::LandingThump | Self::BumpThump => {
                 Some(Cue::Thump)
             }

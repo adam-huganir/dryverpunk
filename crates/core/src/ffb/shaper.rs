@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_mixer::{Force, Mixer, TrackId};
+use dryverpunk_mixer::{Channel, Force, Level, Mixer, TrackId};
 
 use super::safety::{Gate, Safety};
 use super::sounds::Sound;
@@ -99,7 +99,7 @@ fn centering(position: f32, strength: f32, rotation_deg: f32) -> f32 {
 /// [`Output`](super::Output) for the CSV and the overlay ([`Output::apply`](super::Output::apply)).
 #[derive(Clone, Copy, Debug)]
 pub struct Shaped {
-    /// The steering force, after making room for the hits and vibrations.
+    /// The steering force with the soft lock, after making room for the hits and vibrations.
     pub force: f32,
     /// The force to send: everything the mixer plays.
     pub sent: f32,
@@ -204,6 +204,21 @@ impl Shaper {
         self.safety.killed = killed;
     }
 
+    /// The sound's strip on the mixer.
+    pub fn channel_mut(&mut self, sound: Sound) -> &mut Channel {
+        self.mixer.channel_mut(self.track(sound))
+    }
+
+    /// Lasts only for a [`Sound::fixed_hz`].
+    pub fn set_hz(&mut self, sound: Sound, hz: f32) {
+        self.mixer.set_hz(self.track(sound), hz);
+    }
+
+    /// The meter of everything sent.
+    pub fn master(&self) -> Level {
+        self.mixer.master()
+    }
+
     /// Gate and shape `t` into the force to send, with the wheel's `position` (±1) read this
     /// device tick. `hits` are the ones since the last tick.
     pub fn shape(
@@ -226,6 +241,7 @@ impl Shaper {
             self.opened_at = None;
             self.shaped = 0.0;
             self.mixer.stop();
+            self.mixer.tick(since_last_tick); // the meters fall
             return Shaped {
                 rim_speed,
                 ..Shaped::closed(gate)
@@ -276,25 +292,28 @@ impl Shaper {
         };
         let volume = t.gain * fade;
         self.mixer.volume = volume;
+        self.mixer.hold(self.track(Sound::Steering), Force(lifted));
         // The wall goes on top, unslewed.
-        let steering = Force((lifted + lock).clamp(-1.0, 1.0));
-        self.mixer.hold(self.track(Sound::Steering), steering);
+        self.mixer.hold(self.track(Sound::SoftLock), Force(lock));
         self.play(t, hits);
         let sent = self.mixer.tick(since_last_tick);
+        let volume_of = |sound| volume * self.mixer.channels()[sound as usize].track.volume;
+        let steering_volume = volume_of(Sound::Steering);
         let level = |sound| self.mixer.channels()[sound as usize].level();
         let played = CueLevels::of(Sound::ALL.map(|sound| (sound, level(sound).strength * volume)));
         let friction_left = 1.0 - (played.thump / THUMP_WITHOUT_FRICTION).min(1.0);
         Shaped {
-            force: level(Sound::Steering).force.0 * volume,
+            force: (level(Sound::Steering).force + level(Sound::SoftLock).force).0 * volume,
             sent: sent.0,
             gate,
             fade,
             clipped,
             // The lift is continuous past ±1.
-            unclipped: (shape(total + cut, t.min_force) + lock) * volume,
-            soft_lock: lock * volume,
-            centering: center * volume,
-            speed_damper: drag * volume,
+            unclipped: shape(total + cut, t.min_force) * steering_volume
+                + lock * volume_of(Sound::SoftLock),
+            soft_lock: level(Sound::SoftLock).force.0 * volume,
+            centering: center * steering_volume,
+            speed_damper: drag * steering_volume,
             rim_speed,
             align_fade,
             impact: level(Sound::Jolt).force.0 * volume,

@@ -35,6 +35,8 @@ Remove items once verified in game.
 - [ ] **Other driving mods:** With Authentic Shift, a car it tunes logs one `other mod:` line; without it, none.
 - [ ] **Car controls:** Crystal dome (armored car), police lights/siren, reverse lights in manual R, and EVS coexistence.
 - [ ] **Binds & gestures:** Rebinding/unsetting `pad.*`, HUD/strict-clutch toggles, `vehicle.*` actions, dial click latching, multi-device binds (unplug/replug), sequential shifter, timeout/page close without freezing.
+- [ ] **CET mixer window:** No window in a release build.
+- [ ] **Soft lock:** The wall at the end of the range is as hard as the motor gets at the master gain, whatever else plays.
 - [ ] **FFB & direct drive:** G923 soft-lock damper (`ffb.soft_lock` 1 vs 0.5), `ffb.parking_weight` (0/1/2), direct-drive base (no center notch/lock snap), tire-grip v4 understeer lightening (`ffb.tire_peak_deg`/`fade_deg`), light wall/pole brushes, wheel load check under high downforce (Semimaru) & landings.
 - [ ] **Wheelspin buzz:** On a motorcycle; in a burnout from a stop, in reverse and while rolling back down a hill.
 - [ ] **Vibrations:** They all play at once now. Wheelspin, rear slides, the brake buzz, the engine buzz and gear shifts are strong enough but not too strong, the start of a slide is still felt over the road, and none pulls the wheel to one side.
