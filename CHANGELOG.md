@@ -4,10 +4,9 @@ Release highlights for Dryverpunk. The `.github/workflows/release.yaml` workflow
 
 ## v0.19.0-alpha.0 — Feel everything at once (2027-01-01)
 
-- **All vibrations play together.** Before, only the strongest one played, the road went quiet during a slide, and a crash silenced the rest. Now the road, the engine, slides, bumps and hits mix into one force, and when the motor runs out, steering always keeps its share.
+- **All vibrations play together.** Before, only the strongest one played, the road went quiet during a slide, and a crash silenced the rest. Now the road, the engine, slides, bumps and hits mix into one force, and when the motor runs out, steering always keeps its share. The three strongest vibrations play in full and the others stay in the background, so it doesn't turn to mud.
 - **Every effect is tuned again** to fit together. Slides, wheelspin, the road and the engine feel sharper, crashes and landings hit harder, and gear shifts are softer.
 - **Breaking: Master gain scales everything**, also the soft lock and the wheel's own spring, damper and friction. At the default 0.8 the soft lock is 20% weaker than before; raise **Master gain** if you want it back.
-- **Steering force is 20% lighter** at the same **Master gain**, to leave room for the rest.
 - **The soft lock stays hard** whatever else plays.
 - **Breaking: the rev limiter shudder is gone**, with its switch. The engine buzz already rises all the way to the limiter.
 - **Warning for strong wheels:** hold the wheel with your thumbs outside the rim. None of this has been tried on a direct-drive wheel: start with a low **Master gain**.

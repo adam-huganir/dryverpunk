@@ -10,10 +10,10 @@
 
 use std::time::{Duration, Instant};
 
-use dryverpunk_mixer::{Channel, Force, Level, Mixer, Signal, TrackId, WaveShape};
+use dryverpunk_mixer::{Channel, Force, Leads, Level, Mixer, Signal, TrackId, WaveShape};
 
 use super::safety::{Gate, Safety};
-use super::sounds::Sound;
+use super::sounds::{LEADS, Sound};
 use super::types::{CueLevels, Hit, Target};
 
 /// Time to fade from zero to full force after the gate opens.
@@ -171,6 +171,7 @@ impl Default for Shaper {
 impl Shaper {
     pub fn new() -> Self {
         let mut mixer = Mixer::default();
+        mixer.leads = LEADS;
         let tracks = Sound::ALL.map(|sound| mixer.add(sound.track()));
         Shaper {
             safety: Safety::new(),
@@ -219,6 +220,10 @@ impl Shaper {
         if let Signal::Wave { shape, .. } = &mut self.channel_mut(sound).track.signal {
             *shape = new_shape;
         }
+    }
+
+    pub fn set_leads(&mut self, leads: Leads) {
+        self.mixer.leads = leads;
     }
 
     /// The meter of everything sent.

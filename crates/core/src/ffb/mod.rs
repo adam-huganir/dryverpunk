@@ -35,14 +35,14 @@ mod wheelspin;
 
 use std::time::Instant;
 
-pub use dryverpunk_mixer::WaveShape;
 use dryverpunk_mixer::{Force, Signal};
+pub use dryverpunk_mixer::{Leads, WaveShape};
 
 pub use aligning::{mass_weight, rear_slide};
 pub use road::{surface_level, unknown_surfaces};
 pub use safety::{Gate, GateInputs, WATCHDOG};
 pub use shaper::{FADE_IN, Shaped, Shaper, shape};
-pub use sounds::Sound;
+pub use sounds::{LEADS, Sound};
 pub use surfaces::{SURFACE_UNKNOWN, SURFACES};
 pub use types::{Category, Conditions, Cue, CueLevels, Hit, Output, Target};
 

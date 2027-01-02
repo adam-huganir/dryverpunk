@@ -91,6 +91,7 @@ pub fn exports() -> impl Exportable {
         )),
         GlobalExport(global!(c"Dryverpunk_Mixer", mixer::mixer)),
         GlobalExport(global!(c"Dryverpunk_SetMixerStrip", mixer::set_mixer_strip)),
+        GlobalExport(global!(c"Dryverpunk_SetMixerLeads", mixer::set_mixer_leads)),
         GlobalExport(global!(c"Dryverpunk_Hud", hud::hud_value)),
         GlobalExport(global!(c"Dryverpunk_VrActive", vr::vr_active)),
         GlobalExport(global!(c"Dryverpunk_VrDashSpawn", vr::vr_dash_spawn)),

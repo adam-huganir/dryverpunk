@@ -169,6 +169,10 @@ end
 function Plugin.setMixerStrip(track, volume, hz, shape, muted, solo)
     return try(function() return Game.Dryverpunk_SetMixerStrip(track, volume, hz, shape, muted, solo) end)
 end
+-- How many vibrations play in full, and the volume of the others.
+function Plugin.setMixerLeads(count, rest)
+    return try(function() return Game.Dryverpunk_SetMixerLeads(count, rest) end)
+end
 
 -- What the plugin needs from the game's scripts.
 function Plugin.setInMenu(on)

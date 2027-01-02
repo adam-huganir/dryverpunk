@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
+use dryverpunk::ffb::LEADS;
 use dryverpunk_mixer::{Force, Level, Mixer, TrackId};
 
 use crate::board::{Board, Pad, PadMode, Step};
@@ -164,6 +165,7 @@ impl Sequencer {
 
     fn send_board(&mut self) {
         self.mixer.volume = self.board.volume;
+        self.mixer.leads = LEADS;
         for (id, strip) in self.tracks.iter().zip(&self.board.strips) {
             let channel = self.mixer.channel_mut(*id);
             channel.track.clone_from(&strip.track);

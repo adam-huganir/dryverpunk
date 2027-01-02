@@ -11,4 +11,7 @@ pub struct Track {
     pub volume: f32,
     /// The share of the motor no other track can take.
     pub guaranteed: f32,
+    /// Turned down while a stronger one of these leads ([`Leads`](crate::Leads)).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub steps_back: bool,
 }

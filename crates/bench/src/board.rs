@@ -152,6 +152,7 @@ impl Strip {
                 },
                 volume,
                 guaranteed: 0.0,
+                steps_back: false,
             },
             muted: false,
             solo: false,

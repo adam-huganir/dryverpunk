@@ -17,13 +17,23 @@ local SHAPES = { "Sin", "Sqr", "Saw" } -- as in natives/mixer.rs
 local strips = {} -- in track order, empty without the plugin's mixer
 local masterPeak = 0
 local gain = nil
+local leads = {} -- how many vibrations play in full, and the volume of the rest
 
 -- Game thread, while the overlay is open.
 function MixerWindow.poll()
     strips = {}
     local text = Plugin.mixer()
     if type(text) ~= "string" or text == "" then return end
-    masterPeak = tonumber(text:match("^[^\n]*")) or 0
+    local total, most, defaultCount, count, defaultRest, rest =
+        text:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\n]*)")
+    masterPeak = tonumber(total) or 0
+    leads = {
+        most = tonumber(most),
+        defaultCount = tonumber(defaultCount),
+        count = tonumber(count),
+        defaultRest = tonumber(defaultRest),
+        rest = tonumber(rest),
+    }
     gain = tonumber(Plugin.setting(GAIN_KEY) or "")
     for line in text:gmatch("\n([^\n]*)") do
         local name, defaultVolume, volume, defaultHz, hz, defaultShape, shape, muted, solo, peak =
@@ -118,7 +128,23 @@ local function drawStrip(track, strip)
     if mutePressed or soloPressed or volumeUsed or hzUsed or shapePressed or reset then send(track, strip) end
 end
 
+local function sendLeads() Plugin.setMixerLeads(leads.count, leads.rest) end
+
+local function drawLeads()
+    label("Leading")
+    local countUsed, restUsed
+    ImGui.SetNextItemWidth(SLIDER_WIDTH)
+    leads.count, countUsed = ImGui.SliderInt("##leads", leads.count, 1, leads.most)
+    ImGui.SameLine()
+    ImGui.Text("the rest at")
+    ImGui.SameLine()
+    leads.rest, restUsed = volumeSlider("##rest", leads.rest)
+    if countUsed or restUsed then sendLeads() end
+end
+
 local function resetAll()
+    leads.count, leads.rest = leads.defaultCount, leads.defaultRest
+    sendLeads()
     for track, strip in ipairs(strips) do
         toDefaults(strip)
         strip.muted, strip.solo = false, false
@@ -129,6 +155,12 @@ end
 local function changesText()
     local lines = {}
     if gain then table.insert(lines, string.format("Master gain: %.3f", gain)) end
+    if leads.count ~= leads.defaultCount then
+        table.insert(lines, string.format("Leading: %d -> %d", leads.defaultCount, leads.count))
+    end
+    if math.abs(leads.rest - leads.defaultRest) > 0.0005 then
+        table.insert(lines, string.format("The rest at: %.3f -> %.3f", leads.defaultRest, leads.rest))
+    end
     for _, strip in ipairs(strips) do
         if volumeChanged(strip) then
             table.insert(lines, string.format("%s volume: %.3f -> %.3f", strip.name, strip.defaultVolume, strip.volume))
@@ -154,6 +186,7 @@ function MixerWindow.draw()
         ImGui.SameLine()
         meter(masterPeak)
     end
+    drawLeads()
     ImGui.Separator()
     for track, strip in ipairs(strips) do
         drawStrip(track, strip)

@@ -12,6 +12,6 @@ mod voice;
 
 pub use envelope::Envelope;
 pub use force::Force;
-pub use mixer::{Channel, Level, Mixer, TrackId};
+pub use mixer::{Channel, Leads, Level, Mixer, TrackId};
 pub use signal::{Clip, Signal, WaveShape};
 pub use track::Track;

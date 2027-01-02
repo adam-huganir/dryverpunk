@@ -26,12 +26,13 @@ generated:
 - Hits on one track add up, so they can also cancel each other out, by where each is in its wave.
 - When the strengths add up to more than the motor has (after the mixer's volume), held forces make room first, in track order (steering first), then the oldest hits; by only as much as needed and never below the track's guaranteed share. A guaranteed share is free for others while unused. The soft lock is guaranteed all of it, so the wall stays hard whatever else plays.
 - Strength is shared out, not the force of the moment, so a wave gets weaker as a whole instead of losing its peaks.
+- Of the vibrations that play on (slips, brake, road, engine, stall, starter), the three strongest lead and the others step back to 30% of their volume. Another takes the lead once it is 25% stronger. Hits and the steering always play in full.
 - Muted tracks take no room.
 - Waves that play together get pitches far apart. Any two cancel for the same share of the time, but the dips come and go at the difference of their pitches, so close ones drop out slowly enough to feel.
 
 # In game
 
-The **Dryverpunk mixer** window (CET overlay, debug builds with `debug.enabled`) has a strip per track: mute, solo, volume, a meter of its recent peak before the master gain, pitch (not for road and engine, whose pitch the car sets) and its wave (sine, square or saw). The master slider sets `ffb.gain` for the session. Strips last until the game closes; **Copy changes** copies the changed values for `sounds.rs`.
+The **Dryverpunk mixer** window (CET overlay, debug builds with `debug.enabled`) has a strip per track: mute, solo, volume, a meter of its recent peak before the master gain, pitch (not for road and engine, whose pitch the car sets) and its wave (sine, square or saw). **Leading** sets how many vibrations play in full, and how loud the rest are. The master slider sets `ffb.gain` for the session. Strips last until the game closes; **Copy changes** copies the changed values for `sounds.rs`.
 
 # Bench
 

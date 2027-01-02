@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use dryverpunk_mixer::{Envelope, Signal, Track, WaveShape};
+use dryverpunk_mixer::{Envelope, Leads, Signal, Track, WaveShape};
 
 use super::types::{Category, Cue};
 
@@ -15,6 +15,13 @@ const START_ROAD_HZ: f32 = 30.0;
 const START_ENGINE_HZ: f32 = 25.0;
 /// How long a held vibration takes to follow a weaker strength.
 const HELD_DECAY_MS: u64 = 100;
+/// A tire slips on and off: this carries the vibration over the short gaps.
+const SLIP_DECAY_MS: u64 = 250;
+/// The strongest vibrations play in full.
+pub const LEADS: Leads = Leads {
+    count: 3,
+    rest: 0.3,
+};
 
 /// Each is a track on the mixer. A strength of 1 is its full volume.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,19 +70,19 @@ impl Sound {
         use Signal::Steady;
         use WaveShape::{Saw, Sine, Square};
         let wave = |shape, hz| Signal::Wave { shape, hz };
-        let held = HELD_DECAY_MS;
+        let (held, slip) = (HELD_DECAY_MS, SLIP_DECAY_MS);
         let (name, signal, decay_ms, volume) = match self {
-            Self::Steering => ("Steering", Steady, 0, 0.8),
+            Self::Steering => ("Steering", Steady, 0, 1.0),
             Self::SoftLock => ("Soft lock", Steady, 0, 1.0),
             Self::Jolt => ("Jolt", Steady, 240, 1.0),
             Self::Rattle => ("Rattle", wave(Square, 34.0), 780, 0.68),
             Self::CrashThump => ("Crash thump", wave(Sine, 6.0), 1050, 0.34),
             Self::LandingThump => ("Landing thump", wave(Sine, 6.0), 360, 1.0),
-            Self::BumpThump => ("Bump thump", wave(Sine, 6.0), 450, 0.5),
+            Self::BumpThump => ("Bump thump", wave(Sine, 6.0), 200, 0.5),
             Self::ShiftKick => ("Shift kick", wave(Sine, 12.0), 180, 0.26),
-            Self::FrontBuzz => ("Front slip", wave(Saw, 55.0), held, 0.25),
-            Self::RearRumble => ("Rear slide", wave(Saw, 35.0), held, 0.31),
-            Self::Wheelspin => ("Wheelspin", wave(Square, 60.0), held, 0.31),
+            Self::FrontBuzz => ("Front slip", wave(Saw, 55.0), slip, 0.25),
+            Self::RearRumble => ("Rear slide", wave(Saw, 35.0), slip, 0.31),
+            Self::Wheelspin => ("Wheelspin", wave(Square, 60.0), slip, 0.31),
             Self::Brake => ("Brake", wave(Sine, 22.0), held, 0.25),
             Self::Road => ("Road", wave(Square, START_ROAD_HZ), held, 0.38),
             Self::Engine => ("Engine", wave(Square, START_ENGINE_HZ), held, 0.1),
@@ -95,6 +102,29 @@ impl Sound {
                 Self::SoftLock => SOFT_LOCK_GUARANTEED,
                 _ => 0.0,
             },
+            steps_back: self.steps_back(),
+        }
+    }
+
+    /// The vibrations that play on. Hits and the steering always play in full.
+    pub fn steps_back(self) -> bool {
+        match self {
+            Self::FrontBuzz
+            | Self::RearRumble
+            | Self::Wheelspin
+            | Self::Brake
+            | Self::Road
+            | Self::Engine
+            | Self::Stall
+            | Self::Crank => true,
+            Self::Steering
+            | Self::SoftLock
+            | Self::Jolt
+            | Self::Rattle
+            | Self::CrashThump
+            | Self::LandingThump
+            | Self::BumpThump
+            | Self::ShiftKick => false,
         }
     }
 

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use dryverpunk_mixer::{Clip, Envelope, Force, Mixer, Signal, Track, TrackId, WaveShape};
+use dryverpunk_mixer::{Clip, Envelope, Force, Leads, Mixer, Signal, Track, TrackId, WaveShape};
 
 const DT: Duration = Duration::from_millis(1);
 
@@ -11,6 +11,7 @@ fn track(signal: Signal) -> Track {
         envelope: Envelope::default(),
         volume: 1.0,
         guaranteed: 0.0,
+        steps_back: false,
     }
 }
 
@@ -188,6 +189,42 @@ fn a_guaranteed_share_is_kept_and_free_while_unused() {
     mixer.hold(steering, Force(0.0));
     mixer.tick(DT);
     assert!(close(mixer.channels()[1].level().force.0, 1.0));
+}
+
+#[test]
+fn the_strongest_leads_and_the_others_step_back() {
+    let background = || Track {
+        steps_back: true,
+        ..track(Signal::Steady)
+    };
+    let (mut mixer, [first, second, other]) =
+        mixer([background(), background(), track(Signal::Steady)]);
+    mixer.leads = Leads {
+        count: 1,
+        rest: 0.5,
+    };
+    let forces = |mixer: &mut Mixer| {
+        run(mixer, 500);
+        mixer
+            .channels()
+            .iter()
+            .map(|channel| channel.level().force.0)
+            .collect::<Vec<_>>()
+    };
+    mixer.hold(first, Force(0.2));
+    mixer.hold(other, Force(0.1));
+    assert!(close(forces(&mut mixer)[0], 0.2), "alone it leads");
+    mixer.hold(second, Force(0.22));
+    let now = forces(&mut mixer);
+    assert!(
+        close(now[0], 0.2) && close(now[1], 0.11),
+        "not clearly stronger"
+    );
+    mixer.hold(second, Force(0.4));
+    let now = forces(&mut mixer);
+    assert!(close(now[0], 0.1) && close(now[1], 0.4) && close(now[2], 0.1));
+    mixer.hold(second, Force(0.0));
+    assert!(close(forces(&mut mixer)[0], 0.2));
 }
 
 #[test]

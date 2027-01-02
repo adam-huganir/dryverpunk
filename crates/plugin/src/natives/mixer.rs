@@ -4,7 +4,7 @@ use std::fmt::Write;
 use std::ops::RangeInclusive;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
-use dryverpunk_core::ffb::{Shaper, Sound, WaveShape};
+use dryverpunk_core::ffb::{LEADS, Leads, Shaper, Sound, WaveShape};
 use red4ext_rs::types::RedString;
 
 /// Of the wave tracks. The wheel resonates above it.
@@ -23,6 +23,7 @@ static DESK: LazyLock<Mutex<Desk>> = LazyLock::new(Mutex::default);
 struct Desk {
     /// In track order.
     strips: [Strip; Sound::ALL.len()],
+    leads: Leads,
     master_peak: f32,
 }
 
@@ -44,6 +45,7 @@ impl Default for Desk {
     fn default() -> Self {
         Self {
             strips: Sound::ALL.map(Strip::from),
+            leads: LEADS,
             master_peak: 0.0,
         }
     }
@@ -90,10 +92,20 @@ pub fn follow(shaper: &mut Shaper) {
         channel.solo = strip.solo;
         strip.peak = channel.level().peak;
     }
+    shaper.set_leads(desk.leads);
     desk.master_peak = shaper.master().peak;
 }
 
-/// `Dryverpunk_Mixer() -> String`: the master's peak, then a line per track: name, default
+/// How many tracks can lead.
+fn most_leads() -> usize {
+    Sound::ALL
+        .into_iter()
+        .filter(|sound| sound.steps_back())
+        .count()
+}
+
+/// `Dryverpunk_Mixer() -> String`: a line with the master's peak, the most tracks that can lead,
+/// how many do by default and now, and the volume of the rest by default and now; then a line per track: name, default
 /// volume, volume, default pitch, pitch, default wave, wave (empty where they can't be set), muted,
 /// solo and peak, separated by tabs. Empty in a release build.
 pub fn mixer() -> String {
@@ -102,7 +114,15 @@ pub fn mixer() -> String {
     }
     let desk = *desk();
     let hz_text = |hz: Option<f32>| hz.map_or_else(String::new, |hz| format!("{hz:.2}"));
-    let mut text = format!("{:.3}", desk.master_peak);
+    let mut text = format!(
+        "{:.3}\t{}\t{}\t{}\t{:.3}\t{:.3}",
+        desk.master_peak,
+        most_leads(),
+        LEADS.count,
+        desk.leads.count,
+        LEADS.rest,
+        desk.leads.rest,
+    );
     for strip in desk.strips {
         let track = strip.sound.track();
         let _ = write!(
@@ -159,6 +179,19 @@ fn set_strip(track: i32, volume: f32, hz: f32, shape: &str, muted: bool, solo: b
     }
 }
 
+/// `Dryverpunk_SetMixerLeads(count: Int32, rest: Float)`: how many vibrations play in full, and
+/// the volume of the others, 0 to 1.
+pub fn set_mixer_leads(count: i32, rest: f32) {
+    if let Ok(count) = usize::try_from(count)
+        && rest.is_finite()
+    {
+        desk().leads = Leads {
+            count: count.clamp(1, most_leads()),
+            rest: rest.clamp(0.0, 1.0),
+        };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +203,9 @@ mod tests {
         set_strip(Sound::Jolt as i32, f32::NAN, 9.0, "", true, true);
         set_strip(-1, 0.5, 9.0, "", true, true);
         set_strip(99, 0.5, 9.0, "", true, true);
+
+        set_mixer_leads(99, 0.5);
+        set_mixer_leads(-1, 0.2);
 
         let mut shaper = Shaper::new();
         follow(&mut shaper);
@@ -184,6 +220,7 @@ mod tests {
 
         let text = mixer();
         let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "0.000\t8\t3\t8\t0.300\t0.500");
         assert_eq!(lines.len(), 1 + Sound::ALL.len());
         let volume = Sound::Stall.track().volume;
         let hz = Sound::Stall.fixed_hz().unwrap();

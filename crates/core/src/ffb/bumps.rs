@@ -16,8 +16,8 @@ const SUSPENSION_BUMP_M_S: (f32, f32) = (0.15, 1.5);
 const REBOUND_SHARE: f32 = 0.5;
 /// A clear bump is level 1; harder ones are held at this level.
 const MAX_LEVEL: f32 = 6.0;
-/// Anything lower is no bump.
-const MIN_LEVEL: f32 = 0.1;
+/// Anything lower is the road, not a bump.
+const MIN_LEVEL: f32 = 0.3;
 /// Bumps fade in over these speeds (m/s): a curb at walking pace is felt, a parked car's
 /// stray readings aren't.
 const FADE_IN_SPEEDS: (f32, f32) = (0.3, 1.5);
