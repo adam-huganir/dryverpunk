@@ -1017,7 +1017,7 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category.order", "0")
     @runtimeProperty("ModSettings.order", "1")
     @runtimeProperty("ModSettings.displayName", "Soft-lock wall strength")
-    @runtimeProperty("ModSettings.description", "The wall's force at the car's full lock, as a share of the wheel's full force (not scaled by Master gain). Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.")
+    @runtimeProperty("ModSettings.description", "The wall's force at the car's full lock, as a share of the wheel's full force, times Master gain. Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.")
     @runtimeProperty("ModSettings.min", "0")
     @runtimeProperty("ModSettings.max", "1")
     @runtimeProperty("ModSettings.step", "0.01")

@@ -413,7 +413,7 @@ settings! {
         "How heavy the steering is when stopped: the wheel's friction and damper at a standstill, fading to their driving level by 5 m/s (friction) and 10 m/s (damper); 1 = the designed level. Some wheel drivers scale these effects too (Moza Pit House's game friction and damper).";
     Advanced ffb_soft_lock: Float { 0.0, 1.0 } = 1.0,
         "ffb.soft_lock", "Force feedback tuning", "Soft-lock wall strength",
-        "The wall's force at the car's full lock, as a share of the wheel's full force (not scaled by Master gain). Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.";
+        "The wall's force at the car's full lock, as a share of the wheel's full force, times Master gain. Lower it on a strong direct-drive base. The Soft lock switch below turns the wall off.";
     Advanced ffb_mass_weight: Float { 0.0, 1.0 } = 0.5,
         "ffb.mass_weight", "Force feedback tuning", "Steering weight by car mass (0 = off)",
         "Heavier cars steer heavier: the cornering weight, centering, damper and friction scale with the car's mass against a 1,500 kg car. At 0.5 a 1,930 kg car is about 13% heavier and a 960 kg one 20% lighter; limited to 0.7-1.4 times. Not on motorcycles.";
