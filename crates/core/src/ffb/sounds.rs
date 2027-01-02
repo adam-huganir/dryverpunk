@@ -34,14 +34,13 @@ pub enum Sound {
     Brake,
     Road,
     Engine,
-    Limiter,
     Stall,
     Crank,
 }
 
 impl Sound {
     /// In track order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::Steering,
         Self::SoftLock,
         Self::Jolt,
@@ -56,7 +55,6 @@ impl Sound {
         Self::Brake,
         Self::Road,
         Self::Engine,
-        Self::Limiter,
         Self::Stall,
         Self::Crank,
     ];
@@ -75,13 +73,12 @@ impl Sound {
             Self::LandingThump => ("Landing thump", wave(Sine, 6.0), 360, 1.0),
             Self::BumpThump => ("Bump thump", wave(Sine, 6.0), 450, 0.5),
             Self::ShiftKick => ("Shift kick", wave(Sine, 12.0), 180, 0.26),
-            Self::FrontBuzz => ("Front slip", wave(Sine, 55.0), held, 0.25),
-            Self::RearRumble => ("Rear slide", wave(Sine, 35.0), held, 0.31),
-            Self::Wheelspin => ("Wheelspin", wave(Sine, 60.0), held, 0.0),
+            Self::FrontBuzz => ("Front slip", wave(Saw, 55.0), held, 0.25),
+            Self::RearRumble => ("Rear slide", wave(Saw, 35.0), held, 0.31),
+            Self::Wheelspin => ("Wheelspin", wave(Square, 60.0), held, 0.31),
             Self::Brake => ("Brake", wave(Sine, 22.0), held, 0.25),
-            Self::Road => ("Road", wave(Sine, START_ROAD_HZ), held, 0.4),
-            Self::Engine => ("Engine", wave(Sine, START_ENGINE_HZ), held, 0.08),
-            Self::Limiter => ("Rev limiter", wave(Saw, 26.0), held, 0.1),
+            Self::Road => ("Road", wave(Square, START_ROAD_HZ), held, 0.38),
+            Self::Engine => ("Engine", wave(Square, START_ENGINE_HZ), held, 0.1),
             Self::Stall => ("Stall", wave(Saw, 14.0), held, 0.51),
             Self::Crank => ("Starter", wave(Saw, 11.0), held, 0.25),
         };
@@ -133,7 +130,6 @@ impl Sound {
             Self::Brake => Some(Category::Brake),
             Self::Road => Some(Category::Road),
             Self::Engine => Some(Category::Engine),
-            Self::Limiter => Some(Category::Limiter),
             Self::Stall | Self::Crank => Some(Category::Stall),
         }
     }
@@ -152,7 +148,6 @@ impl Sound {
             Self::Brake => Some(Cue::Brake),
             Self::Road => Some(Cue::Road),
             Self::Engine => Some(Cue::Engine),
-            Self::Limiter => Some(Cue::Limiter),
             Self::Stall => Some(Cue::Stall),
             Self::Crank => Some(Cue::Crank),
         }

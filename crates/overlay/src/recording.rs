@@ -108,7 +108,6 @@ pub struct Vibrations {
     pub road: Vibration,
     pub stall: Vibration,
     pub engine: Vibration,
-    pub limiter: Vibration,
     pub shift: Vibration,
     pub crank: Vibration,
     pub brake: Vibration,
@@ -124,14 +123,13 @@ pub enum Cue {
     Road,
     Stall,
     Engine,
-    Limiter,
     Shift,
     Crank,
     Brake,
 }
 
 impl Cue {
-    pub const ALL: [Cue; 11] = [
+    pub const ALL: [Cue; 10] = [
         Cue::FrontSlip,
         Cue::RearSlide,
         Cue::Wheelspin,
@@ -139,7 +137,6 @@ impl Cue {
         Cue::Road,
         Cue::Stall,
         Cue::Engine,
-        Cue::Limiter,
         Cue::Shift,
         Cue::Crank,
         Cue::Brake,
@@ -149,16 +146,15 @@ impl Cue {
     /// a middle value for the ones that vary.
     pub fn default_hz(self) -> f32 {
         match self {
-            Cue::FrontSlip => 40.0,
-            Cue::RearSlide => 15.0,
-            Cue::Wheelspin => 45.0,
+            Cue::FrontSlip => 55.0,
+            Cue::RearSlide => 35.0,
+            Cue::Wheelspin => 60.0,
             Cue::Thump => 10.0,
             Cue::Road => 30.0,
-            Cue::Stall => 5.0,
+            Cue::Stall => 14.0,
             Cue::Engine => 40.0,
-            Cue::Limiter => 18.0,
             Cue::Shift => 12.0,
-            Cue::Crank => 8.0,
+            Cue::Crank => 11.0,
             Cue::Brake => 22.0,
         }
     }
@@ -174,7 +170,6 @@ impl Vibrations {
             Cue::Road => &self.road,
             Cue::Stall => &self.stall,
             Cue::Engine => &self.engine,
-            Cue::Limiter => &self.limiter,
             Cue::Shift => &self.shift,
             Cue::Crank => &self.crank,
             Cue::Brake => &self.brake,
@@ -190,7 +185,6 @@ impl Vibrations {
             Cue::Road => &mut self.road,
             Cue::Stall => &mut self.stall,
             Cue::Engine => &mut self.engine,
-            Cue::Limiter => &mut self.limiter,
             Cue::Shift => &mut self.shift,
             Cue::Crank => &mut self.crank,
             Cue::Brake => &mut self.brake,

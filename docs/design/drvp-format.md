@@ -41,3 +41,4 @@ Little-endian; varints are unsigned LEB128. Header: `"DRVP"` + `u16` version (`3
 
 - **Add a channel:** Add a field to a `drvp_stream!` struct (e.g. `crates/input/src/telemetry/frame.rs`); arrays auto-expand per element. Dynamic streams use `Schema` + `FieldWriter`.
 - **Decode:** `task telemetry:decode -- [file]` prints a Markdown summary; `--format json|jsonl|csv --stream <name>` exports rows (`--every`, `--limit`). `task check` runs `scripts/drvp_decode.py --self-test`.
+- **Shared time:** `task telemetry:shared -- [files]` prints how long each pair of force feedback tracks played together.

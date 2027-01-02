@@ -1356,14 +1356,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
     @runtimeProperty("ModSettings.category", "Force feedback effects")
     @runtimeProperty("ModSettings.category.order", "2")
     @runtimeProperty("ModSettings.order", "16")
-    @runtimeProperty("ModSettings.displayName", "Rev limiter shudder")
-    @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
-    public let fx_limiter: Bool = true;
-
-    @runtimeProperty("ModSettings.mod", "Dryverpunk: Advanced")
-    @runtimeProperty("ModSettings.category", "Force feedback effects")
-    @runtimeProperty("ModSettings.category.order", "2")
-    @runtimeProperty("ModSettings.order", "17")
     @runtimeProperty("ModSettings.displayName", "High-speed centering")
     @runtimeProperty("ModSettings.description", "On/off, for testing effects one at a time.")
     public let fx_centering: Bool = true;
@@ -1609,7 +1601,6 @@ public class DryverpunkAdvancedSettings extends ScriptableService {
         text = text + "ffb.fx.stall=" + ToString(this.fx_stall) + "\n";
         text = text + "ffb.fx.engine=" + ToString(this.fx_engine) + "\n";
         text = text + "ffb.fx.shift=" + ToString(this.fx_shift) + "\n";
-        text = text + "ffb.fx.limiter=" + ToString(this.fx_limiter) + "\n";
         text = text + "ffb.fx.centering=" + ToString(this.fx_centering) + "\n";
         text = text + "wheel.rotation_deg=" + ToString(this.wheel_rotation_deg) + "\n";
         text = text + "wheel.invert_force=" + ToString(this.invert_force) + "\n";

@@ -527,9 +527,6 @@ settings! {
     Advanced fx_shift: Bool = true,
         "ffb.fx.shift", "Force feedback effects", "Gear shift kick",
         "On/off, for testing effects one at a time.";
-    Advanced fx_limiter: Bool = true,
-        "ffb.fx.limiter", "Force feedback effects", "Rev limiter shudder",
-        "On/off, for testing effects one at a time.";
     Advanced fx_centering: Bool = true,
         "ffb.fx.centering", "Force feedback effects", "High-speed centering",
         "On/off, for testing effects one at a time.";

@@ -358,7 +358,6 @@ FFB_EFFECTS = (
     "stall",
     "engine",
     "shift",
-    "limiter",
     "brake",
 )
 

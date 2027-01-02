@@ -23,13 +23,12 @@ use crate::recording::{Cue, Frame, Meta, Recording};
 const MARK_KEY: &str = "mark_key";
 
 /// Each cue and its name in the plugin's `ffb::Cue`.
-const CUE_LABELS: [(Cue, &str); 11] = [
+const CUE_LABELS: [(Cue, &str); 10] = [
     (Cue::FrontSlip, "front_buzz"),
     (Cue::RearSlide, "rear_rumble"),
     (Cue::Wheelspin, "wheelspin"),
     (Cue::Thump, "thump"),
     (Cue::Stall, "stall"),
-    (Cue::Limiter, "limiter"),
     (Cue::Road, "road"),
     (Cue::Shift, "shift"),
     (Cue::Engine, "engine"),
@@ -328,14 +327,13 @@ mod tests {
                     ffb_road: 0.4,
                     ffb_thump: 0.2,
                     // `CueLevels` order: front_buzz, rear_rumble, wheelspin, thump, road, ...
-                    ffb_played: [0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                    ffb_played: [0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0],
                     ffb_hz: [
                         0.0,
                         0.0,
                         0.0,
                         0.0,
                         if i == 2 { 0.0 } else { 33.0 },
-                        0.0,
                         0.0,
                         0.0,
                         0.0,

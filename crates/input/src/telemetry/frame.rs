@@ -331,16 +331,15 @@ dryverpunk_record::drvp_stream! {
         ffb_stall: f32 = q16(0.0, UNIT), "";
         ffb_engine: f32 = q16(0.0, UNIT), "";
         ffb_shift: f32 = q16(0.0, UNIT), "";
-        ffb_limiter: f32 = q16(0.0, UNIT), "";
         ffb_crank: f32 = q16(0.0, UNIT), "";
         ffb_brake: f32 = q16(0.0, UNIT), "";
         /// Each vibration cue's level whatever its `ffb.fx.*` switch says (the `ffb_<cue>`
         /// channels read 0 for a switched-off cue).
-        ffb_raw: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_raw: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// How strongly each vibration cue plays, after the fade and making room for others.
-        ffb_played: [f32; 11] = q16(0.0, UNIT), "", CueLevels::NAMES;
+        ffb_played: [f32; 10] = q16(0.0, UNIT), "", CueLevels::NAMES;
         /// Each vibration cue's frequency this frame.
-        ffb_hz: [f32; 11] = q16_step(0.1), "Hz", CueLevels::NAMES;
+        ffb_hz: [f32; 10] = q16_step(0.1), "Hz", CueLevels::NAMES;
         /// DirectInput wheel buttons: bit `i` of word `w` is button `32 w + i`.
         wheel_buttons: [u32; 4] = Ty::U32, "";
         /// DirectInput wheel raw axes.

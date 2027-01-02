@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn a_strip_set_in_the_window_reaches_its_track() {
-        set_strip(Sound::Limiter as i32, 0.3, 9.0, "Sqr", true, false);
+        set_strip(Sound::Stall as i32, 0.3, 9.0, "Sqr", true, false);
         set_strip(Sound::Road as i32, 7.0, 9.0, "Triangle", false, true);
         set_strip(Sound::Jolt as i32, f32::NAN, 9.0, "", true, true);
         set_strip(-1, 0.5, 9.0, "", true, true);
@@ -177,7 +177,7 @@ mod tests {
             let channel = shaper.channel_mut(sound);
             (channel.track.volume, channel.muted, channel.solo)
         };
-        assert_eq!(strip(Sound::Limiter), (0.3, true, false));
+        assert_eq!(strip(Sound::Stall), (0.3, true, false));
         assert_eq!(strip(Sound::Road), (1.0, false, true));
         let untouched = (Sound::Jolt.track().volume, false, false);
         assert_eq!(strip(Sound::Jolt), untouched);
@@ -185,18 +185,18 @@ mod tests {
         let text = mixer();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 1 + Sound::ALL.len());
-        let volume = Sound::Limiter.track().volume;
-        let hz = Sound::Limiter.fixed_hz().unwrap();
+        let volume = Sound::Stall.track().volume;
+        let hz = Sound::Stall.fixed_hz().unwrap();
         assert_eq!(
-            lines[1 + Sound::Limiter as usize],
-            format!("Rev limiter\t{volume:.4}\t0.3000\t{hz:.2}\t9.00\tSaw\tSqr\t1\t0\t0.000")
+            lines[1 + Sound::Stall as usize],
+            format!("Stall\t{volume:.4}\t0.3000\t{hz:.2}\t9.00\tSaw\tSqr\t1\t0\t0.000")
         );
         let volume = Sound::Road.track().volume;
         assert_eq!(
             lines[1 + Sound::Road as usize],
-            format!("Road\t{volume:.4}\t1.0000\t\t\tSin\tSin\t0\t1\t0.000")
+            format!("Road\t{volume:.4}\t1.0000\t\t\tSqr\tSqr\t0\t1\t0.000")
         );
-        let signal = format!("{:?}", shaper.channel_mut(Sound::Limiter).track.signal);
+        let signal = format!("{:?}", shaper.channel_mut(Sound::Stall).track.signal);
         assert!(signal.contains("Square, hz: 9.0"), "{signal}");
     }
 }

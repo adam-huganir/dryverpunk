@@ -214,10 +214,6 @@ impl Ffb {
             (Sound::Brake, brake_buzz(c)),
             (Sound::Road, road),
             (Sound::Engine, engine_strength),
-            (
-                Sound::Limiter,
-                when(vibration::at_limiter(c.stalled, c.rpm_fraction)),
-            ),
             (Sound::Stall, when(c.stall_shudder)),
             (Sound::Crank, when(c.crank)),
         ];
@@ -474,7 +470,7 @@ mod tests {
         };
         rig.update(0.0, &on_sand(2));
         let played = rig.update(0.0, &on_sand(3)).played;
-        for level in [played.road, played.engine, played.limiter, played.shift] {
+        for level in [played.road, played.engine, played.shift] {
             assert!(level > 0.0, "{played:?}");
         }
     }
@@ -587,7 +583,6 @@ mod tests {
             (full.spring, half.spring),
             (full.damper, half.damper),
             (full.friction, half.friction),
-            (full.played.limiter, half.played.limiter),
             (full.played.engine, half.played.engine),
             // Quiet enough that nothing makes room.
             (crash(0.4).impact, crash(0.2).impact),
@@ -678,7 +673,7 @@ mod tests {
         let mut parked = Parked::new();
         parked.target.requested = 1.0;
         parked.target.gain = 1.0;
-        parked.target.held = [(Sound::Stall, 1.0); 9];
+        parked.target.held = [(Sound::Stall, 1.0); 8];
         let forces: Vec<f32> = (0..300).map(|_| parked.tick(&[]).sent).collect();
         let settled = &forces[150..];
         let strongest = settled.iter().copied().fold(0.0, f32::max);
@@ -693,7 +688,7 @@ mod tests {
         let mut parked = Parked::new();
         parked.target.gain = 1.0;
         parked.target.lock = Some(0.5);
-        parked.target.held = [(Sound::Stall, 1.0); 9];
+        parked.target.held = [(Sound::Stall, 1.0); 8];
         let now = parked.target.at;
         let shaped = (1..300).map(|tick| {
             let at = now + Duration::from_millis(2 * tick);
@@ -706,21 +701,6 @@ mod tests {
         });
         let last = shaped.last().unwrap();
         assert!((last.soft_lock + 1.0).abs() < 1e-3, "{last:?}");
-    }
-
-    #[test]
-    fn rev_limiter_shudders_at_the_top_of_the_range() {
-        let played = |rpm, stalled| {
-            let c = Conditions {
-                rpm_fraction: Some(rpm),
-                stalled,
-                ..engine_conditions(2)
-            };
-            Rig::faded_in().update(0.0, &c).played.limiter
-        };
-        assert_eq!(played(0.9, false), 0.0);
-        assert!(played(1.0, false) > 0.0);
-        assert_eq!(played(1.0, true), 0.0);
     }
 
     #[test]

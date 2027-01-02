@@ -18,7 +18,6 @@ pub enum Cue {
     Wheelspin,
     Thump,
     Stall,
-    Limiter,
     Road,
     Shift,
     Engine,
@@ -30,14 +29,13 @@ pub enum Cue {
 
 impl Cue {
     /// Each cue's name, by number (`Cue::Road as usize`), for recordings.
-    pub const NAMES: [&'static str; 12] = [
+    pub const NAMES: [&'static str; 11] = [
         "none",
         "front_buzz",
         "rear_rumble",
         "wheelspin",
         "thump",
         "stall",
-        "limiter",
         "road",
         "shift",
         "engine",
@@ -64,7 +62,6 @@ pub enum Category {
     Stall,
     Engine,
     Shift,
-    Limiter,
     Centering,
     /// The brake buzz.
     Brake,
@@ -74,7 +71,7 @@ pub enum Category {
 
 impl Category {
     /// Each category's name, by bit, for recordings.
-    pub const NAMES: [&'static str; 18] = [
+    pub const NAMES: [&'static str; 17] = [
         "aligning",
         "soft_lock",
         "impact",
@@ -89,7 +86,6 @@ impl Category {
         "stall",
         "engine",
         "shift",
-        "limiter",
         "centering",
         "brake",
         "flat_tire",
@@ -166,7 +162,7 @@ pub struct Conditions {
     pub follow: Option<f32>,
     /// The front wheels' surface names (`physMaterial`, e.g. `dirt.physmat`; "" if none).
     pub surfaces: [String; 2],
-    /// The manual gearbox has stalled the engine: no engine buzz or limiter.
+    /// The manual gearbox has stalled the engine: no engine buzz.
     pub stalled: bool,
     /// Play the stall shudder: as the engine stalls, and when the H-shifter refuses a gear
     /// without the clutch.
@@ -224,14 +220,13 @@ pub struct CueLevels {
     pub stall: f32,
     pub engine: f32,
     pub shift: f32,
-    pub limiter: f32,
     pub crank: f32,
     pub brake: f32,
 }
 
 impl CueLevels {
     /// The cues, in [`CueLevels::to_array`] order.
-    pub const CUES: [Cue; 11] = [
+    pub const CUES: [Cue; 10] = [
         Cue::FrontBuzz,
         Cue::RearRumble,
         Cue::Wheelspin,
@@ -240,12 +235,11 @@ impl CueLevels {
         Cue::Stall,
         Cue::Engine,
         Cue::Shift,
-        Cue::Limiter,
         Cue::Crank,
         Cue::Brake,
     ];
     /// The cues' names, in [`CueLevels::to_array`] order.
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 10] = [
         "front_buzz",
         "rear_rumble",
         "wheelspin",
@@ -254,12 +248,11 @@ impl CueLevels {
         "stall",
         "engine",
         "shift",
-        "limiter",
         "crank",
         "brake",
     ];
 
-    pub fn to_array(&self) -> [f32; 11] {
+    pub fn to_array(&self) -> [f32; 10] {
         [
             self.front_buzz,
             self.rear_rumble,
@@ -269,7 +262,6 @@ impl CueLevels {
             self.stall,
             self.engine,
             self.shift,
-            self.limiter,
             self.crank,
             self.brake,
         ]
@@ -312,7 +304,6 @@ impl CueLevels {
             Cue::Wheelspin => &mut self.wheelspin,
             Cue::Thump => &mut self.thump,
             Cue::Stall => &mut self.stall,
-            Cue::Limiter => &mut self.limiter,
             Cue::Road => &mut self.road,
             Cue::Shift => &mut self.shift,
             Cue::Engine => &mut self.engine,
@@ -487,7 +478,7 @@ pub struct Target {
     /// applies it to the rim speed.
     pub damping: f32,
     /// The vibrations that play on, 1 at their track's full volume.
-    pub held: [(Sound, f32); 9],
+    pub held: [(Sound, f32); 8],
     pub road_hz: f32,
     pub engine_hz: f32,
     /// Device effect strengths before the gain and the fade.

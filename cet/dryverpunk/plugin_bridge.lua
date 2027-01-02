@@ -77,11 +77,10 @@ Plugin.FFB = {
     surface = 23,
     engine_buzz = 24,
     shift_kick = 25,
-    rev_limiter = 26,
-    cue = 27,
-    centering = 28,
-    speed_damper = 29,
-    rim_speed = 30,
+    cue = 26,
+    centering = 27,
+    speed_damper = 28,
+    rim_speed = 29,
 }
 
 -- Status and identity.

@@ -43,11 +43,11 @@ dryverpunk_record::drvp_stream! {
         damper: f32 = q16(0.0, 1.0), "";
         friction: f32 = q16(0.0, 1.0), "";
         /// How strongly each vibration cue plays.
-        played: [f32; 11] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        played: [f32; 10] = q16(0.0, 1.0), "", CueLevels::NAMES;
         /// What every vibration cue asks for in the game frame in use, and the same before its
         /// `ffb.fx.*` switch: each game frame's values, even those the `frame` stream skips.
-        level: [f32; 11] = q16(0.0, 1.0), "", CueLevels::NAMES;
-        raw: [f32; 11] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        level: [f32; 10] = q16(0.0, 1.0), "", CueLevels::NAMES;
+        raw: [f32; 10] = q16(0.0, 1.0), "", CueLevels::NAMES;
         fade: f32 = q16(0.0, 1.0), "";
         gate: u8 = gate(), "";
         /// The game window (or the VR session) has focus.

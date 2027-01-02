@@ -9,6 +9,7 @@ local MixerWindow = {}
 local GAIN_KEY = "ffb.gain"
 local SLIDER_WIDTH = 130
 local METER_WIDTH = 100
+local LONGEST_NAME = "Landing thump"
 local LOWEST_HZ, HIGHEST_HZ = 1.0, 60.0 -- PITCH_RANGE_HZ in natives/mixer.rs
 
 local SHAPES = { "Sin", "Sqr", "Saw" } -- as in natives/mixer.rs
@@ -16,7 +17,6 @@ local SHAPES = { "Sin", "Sqr", "Saw" } -- as in natives/mixer.rs
 local strips = {} -- in track order, empty without the plugin's mixer
 local masterPeak = 0
 local gain = nil
-local namesAt = 0 -- x, past the wave buttons
 
 -- Game thread, while the overlay is open.
 function MixerWindow.poll()
@@ -75,16 +75,23 @@ end
 local function shapeButtons(id, strip)
     local pressed = false
     for _, shape in ipairs(SHAPES) do
+        ImGui.SameLine()
         if ImGui.RadioButton(shape .. id, strip.shape == shape) then
             strip.shape, pressed = shape, true
         end
-        ImGui.SameLine()
     end
     return pressed
 end
 
+-- The first column. The next widget goes on the same line.
+local function label(name)
+    ImGui.Text(name)
+    ImGui.SameLine(ImGui.CalcTextSize(LONGEST_NAME) + 20)
+end
+
 local function drawStrip(track, strip)
     local id = "##" .. track
+    label(strip.name)
     local mutePressed, soloPressed, volumeUsed
     strip.muted, mutePressed = ImGui.Checkbox("M" .. id, strip.muted)
     ImGui.SameLine()
@@ -101,15 +108,7 @@ local function drawStrip(track, strip)
     else
         ImGui.Dummy(SLIDER_WIDTH, 1)
     end
-    ImGui.SameLine()
-    local shapePressed = false
-    if strip.shape ~= "" then
-        shapePressed = shapeButtons(id, strip)
-        namesAt = ImGui.GetCursorPosX()
-    else
-        ImGui.SameLine(namesAt)
-    end
-    ImGui.Text(strip.name)
+    local shapePressed = strip.shape ~= "" and shapeButtons(id, strip)
     local reset = false
     if changed(strip) then
         ImGui.SameLine()
@@ -146,6 +145,7 @@ end
 
 function MixerWindow.draw()
     if gain then
+        label("Master gain")
         local value, used = volumeSlider("##gain", gain)
         if used then
             gain = value
@@ -153,8 +153,6 @@ function MixerWindow.draw()
         end
         ImGui.SameLine()
         meter(masterPeak)
-        ImGui.SameLine()
-        ImGui.Text("Master gain")
     end
     ImGui.Separator()
     for track, strip in ipairs(strips) do

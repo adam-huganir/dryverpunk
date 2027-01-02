@@ -1781,7 +1781,6 @@ impl Probe {
             ffb_stall: ffb_out.cue_levels.stall,
             ffb_engine: ffb_out.cue_levels.engine,
             ffb_shift: ffb_out.cue_levels.shift,
-            ffb_limiter: ffb_out.cue_levels.limiter,
             ffb_crank: ffb_out.cue_levels.crank,
             ffb_brake: ffb_out.cue_levels.brake,
             ffb_played: ffb_out.played.to_array(),

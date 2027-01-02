@@ -3,8 +3,6 @@
 
 /// Grip in use where the front buzz starts, full at 1.0.
 pub(super) const FRONT_VIB_START: f32 = 0.85;
-/// RPM fraction where the limiter's shudder starts, just below where cars sit at the limiter.
-const LIMITER_START: f32 = 0.93;
 /// Engine buzz at idle and at max RPM, linear in between.
 const ENGINE_STRENGTH: (f32, f32) = (0.4, 1.0);
 const ENGINE_HZ: (f32, f32) = (25.0, 60.0);
@@ -13,10 +11,6 @@ const SHIFT_MIN_SPEED: f32 = 1.0;
 
 pub(super) fn front_buzz(grip_use: f32) -> f32 {
     ((grip_use - FRONT_VIB_START) / (1.0 - FRONT_VIB_START)).clamp(0.0, 1.0)
-}
-
-pub(super) fn at_limiter(stalled: bool, rpm_fraction: Option<f32>) -> bool {
-    !stalled && rpm_fraction.is_some_and(|rpm| rpm >= LIMITER_START)
 }
 
 /// `rpm_fraction` is 0 at idle, 1 at max RPM.

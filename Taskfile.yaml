@@ -33,6 +33,11 @@ tasks:
     cmds:
       - uv run --quiet scripts/drvp_decode.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
 
+  telemetry:shared:
+    desc: "How long force feedback tracks play at the same time in the newest (or given) .drvp recordings (pass -- [--asked] [file ...])"
+    cmds:
+      - uv run --quiet scripts/shared_time.py --dir "{{.GAME_DIR}}/bin/x64/plugins/cyber_engine_tweaks/mods/dryverpunk" {{.CLI_ARGS}}
+
   overlay:
     desc: "Render the FFB overlay from a recording as video: -- <recording> -o overlay.mov, --burn footage.mp4 -o out.mp4, or --still <s> -o look.png (-- --help for all options; needs ffmpeg)"
     cmds:

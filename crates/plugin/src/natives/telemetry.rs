@@ -48,7 +48,6 @@ enum FfbValue {
     Surface,
     EngineBuzz,
     ShiftKick,
-    RevLimiter,
     /// The strongest vibration cue playing (`ffb::Cue` number).
     Cue,
     /// High-speed centering.
@@ -99,7 +98,6 @@ pub fn set_ffb_values(out: &ffb::Output) {
     F::Surface.set(out.surface);
     F::EngineBuzz.set(out.played.engine);
     F::ShiftKick.set(out.played.shift);
-    F::RevLimiter.set(out.played.limiter);
     F::Cue.set(out.cue as i32 as f32);
     F::Centering.set(out.centering);
     F::SpeedDamper.set(out.speed_damper);
